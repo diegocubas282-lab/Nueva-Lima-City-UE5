@@ -163,7 +163,7 @@ export class NuevaLimaEngine {
 
   private px = 65;
   private py = 0;
-  private pz = 48;
+  private pz = -595;
   private pvx = 0;
   private pvy = 0;
   private pvz = 0;
@@ -946,7 +946,7 @@ export class NuevaLimaEngine {
   public restart() {
     soundEngine.unlock();
     this.px = 65;
-    this.pz = 48;
+    this.pz = -595;
     this.py = groundHeightAt(this.px, this.pz);
     this.pvx = 0;
     this.pvy = 0;
@@ -1329,7 +1329,7 @@ export class NuevaLimaEngine {
       const numberValue = (key: string, fallback: number) =>
         typeof save[key] === 'number' && Number.isFinite(save[key]) ? save[key] as number : fallback;
       this.px = THREE.MathUtils.clamp(numberValue('px', 65), -640, HILLS_MAX_X - 12);
-      this.pz = THREE.MathUtils.clamp(numberValue('pz', 48), -890, 430);
+      this.pz = THREE.MathUtils.clamp(numberValue('pz', -595), -890, 430);
       this.py = groundHeightAt(this.px, this.pz);
       this.pvx = this.pvy = this.pvz = 0;
       this.health = THREE.MathUtils.clamp(numberValue('health', this.maxHealth), 1, this.maxHealth);
@@ -3091,7 +3091,7 @@ export class NuevaLimaEngine {
     // Kill-Z & NaN safety net
     if (!Number.isFinite(this.py) || !Number.isFinite(this.px) || !Number.isFinite(this.pz) || this.py < -36) {
       this.px = 65;
-      this.pz = 48;
+      this.pz = -595;
       this.py = groundHeightAt(this.px, this.pz);
       this.pvx = 0;
       this.pvy = 0;
