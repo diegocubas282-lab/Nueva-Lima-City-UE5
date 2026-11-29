@@ -5,9 +5,18 @@ interface OpeningCinematicProps {
 
 export function OpeningCinematic({ caption, onSkip }: OpeningCinematicProps) {
   return (
-    <div className="pointer-events-none absolute inset-0 z-30 flex flex-col justify-between">
+    <div className="pointer-events-none absolute inset-0 z-30 flex flex-col justify-between overflow-hidden">
+      {/* Subtle cinematic grade: edge falloff, top haze and restrained film texture. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-0"
+        style={{
+          backgroundImage:
+            'radial-gradient(ellipse at center, transparent 38%, rgba(3, 7, 15, 0.56) 100%), linear-gradient(180deg, rgba(8, 15, 28, 0.20), transparent 24%, transparent 76%, rgba(4, 8, 16, 0.24))',
+        }}
+      />
       {/* Top Cinematic Letterbox Bar */}
-      <div className="flex h-16 items-center justify-between border-b border-white/10 bg-[#060910] px-6 pt-2">
+      <div className="relative z-10 flex h-16 items-center justify-between border-b border-white/10 bg-[#060910]/90 px-6 pt-2 backdrop-blur-sm">
         <span className="font-mono-tabular text-[11px] font-semibold tracking-widest text-amber-400 uppercase">
           Prólogo · El regreso de Diego
         </span>
@@ -15,7 +24,7 @@ export function OpeningCinematic({ caption, onSkip }: OpeningCinematicProps) {
       </div>
 
       {/* Bottom Cinematic Letterbox Bar with Narrative Caption & Skip */}
-      <div className="pointer-events-auto flex min-h-20 items-center justify-between gap-4 border-t border-white/10 bg-[#060910] px-6 py-4">
+      <div className="pointer-events-auto relative z-10 flex min-h-20 items-center justify-between gap-4 border-t border-white/10 bg-[#060910]/90 px-6 py-4 backdrop-blur-sm">
         <div>
           <p className="font-display text-lg font-bold text-white">{caption}</p>
           <p className="mt-0.5 text-xs text-slate-400">
