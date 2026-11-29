@@ -51,6 +51,33 @@ export const HILL_LINKS = ([[-195, 640], [195, 660]] as Pt[]).map(([z, x]) => {
   return { cityZ: z, loopIndex, points };
 });
 
+// Entradas exteriores: las carreteras no cruzan las plazas ni las iglesias.
+export const HILL_VILLAGE_GATES = [
+  { name: 'Pueblo San Pedro de los Cerros', x: 990, z: -390, gateX: 930, gateZ: -435 },
+  { name: 'Villa Santa Rosa', x: 1440, z: -200, gateX: 1500, gateZ: -200 },
+  { name: 'Anexo La Huerta', x: 1200, z: -40, gateX: 1200, gateZ: 20 },
+] as const;
+
+export const HILL_VILLAGE_LINKS = HILL_VILLAGE_GATES.map((village) => {
+  const loopIndex = nearestLoopIndex([village.gateX, village.gateZ]);
+  const [sx, sz] = HILL_LOOP[loopIndex];
+  const dx = village.gateX - sx;
+  const dz = village.gateZ - sz;
+  const length = Math.hypot(dx, dz) || 1;
+  const middleX = (sx + village.gateX) * 0.5 - (dz / length) * 14;
+  const middleZ = (sz + village.gateZ) * 0.5 + (dx / length) * 14;
+  const curve = new THREE.CatmullRomCurve3(
+    [[sx, sz], [middleX, middleZ], [village.gateX, village.gateZ]].map(
+      ([x, z]) => new THREE.Vector3(x, 0, z)
+    ),
+    false,
+    'centripetal'
+  );
+  const points = curve.getSpacedPoints(Math.max(8, Math.ceil(curve.getLength() / 14)))
+    .map((point): Pt => [point.x, point.z]);
+  return { ...village, loopIndex, points };
+});
+
 const rawHills = (x: number, z: number) =>
   18 + 13 * Math.sin(x * 0.0113 + 1.3) * Math.cos(z * 0.0097) +
   7 * Math.sin(x * 0.027 + z * 0.019) + 4 * Math.cos(z * 0.041 - x * 0.013);
@@ -70,6 +97,7 @@ function sampleLine(line: Pt[]) {
 }
 sampleLine([...HILL_LOOP, HILL_LOOP[0]]);
 HILL_LINKS.forEach((l) => sampleLine([...l.points, HILL_LOOP[l.loopIndex]]));
+HILL_VILLAGE_LINKS.forEach((link) => sampleLine(link.points));
 
 /** Montaña donde nace el río. */
 export const MOUNTAIN = { x: 640, z: -380, radius: 130, height: 72 };

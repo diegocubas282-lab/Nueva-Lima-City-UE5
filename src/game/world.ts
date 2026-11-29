@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildSierra, SIERRA_VILLAGES } from './sierra';
 import { buildRiverSource } from './river';
-import { buildHills, hillHeightAt, HILL_LOOP } from './terrain';
+import { buildHills, hillHeightAt, HILL_VILLAGE_LINKS } from './terrain';
 import type { ProceduralTextures } from './textures';
 import type {
   BuildingDef,
@@ -949,20 +949,8 @@ export function buildLimaWorld(
   });
   const villageEdgeMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 });
   roadMaterials.push(villageRoadMat);
-  const villages = [{ x: 990, z: -390 }, { x: 1440, z: -200 }, { x: 1200, z: -40 }];
-  villages.forEach((village) => {
-    let nearest = HILL_LOOP[0];
-    let best = Infinity;
-    HILL_LOOP.forEach((point) => {
-      const d = Math.hypot(point[0] - village.x, point[1] - village.z);
-      if (d < best) { best = d; nearest = point; }
-    });
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(nearest[0], 0, nearest[1]),
-      new THREE.Vector3((nearest[0] + village.x) / 2, 0, (nearest[1] + village.z) / 2),
-      new THREE.Vector3(village.x, 0, village.z),
-    ]);
-    const points = curve.getSpacedPoints(Math.max(12, Math.ceil(best / 12)));
+  HILL_VILLAGE_LINKS.forEach((villageLink) => {
+    const points = villageLink.points.map(([x, z]) => new THREE.Vector3(x, 0, z));
     for (let i = 0; i < points.length - 1; i++) {
       const a = points[i], b = points[i + 1];
       const dx = b.x - a.x, dz = b.z - a.z;

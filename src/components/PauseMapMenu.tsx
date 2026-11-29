@@ -23,7 +23,8 @@ import type {
   WeatherMode,
 } from '../game/types';
 import { WEAPONS_BY_ID } from '../game/weapons';
-import { HILL_LINKS, HILL_LOOP, MOUNTAIN } from '../game/terrain';
+import { HILL_LINKS, HILL_LOOP, HILL_VILLAGE_GATES, HILL_VILLAGE_LINKS, MOUNTAIN } from '../game/terrain';
+import { buildWaypointRoute } from '../game/mapRouting';
 import { ROADWORK_ZONES, getDistrictName } from '../game/world';
 import { DIAGONAL_AVENUES } from '../game/roads';
 
@@ -47,20 +48,6 @@ const WORLD_MIN_Z = -910;
 const WORLD_MAX_Z = 420;
 const X_ROADS = [-335, -265, -130, 0, 130, 260, 390];
 const Z_ROADS = [-855, -725, -595, -465, -325, -195, -65, 65, 195, 325];
-const BRIDGES = [-130, 0, 130, 260];
-
-function nearestValue(val: number, list: number[]): number {
-  let best = list[0];
-  let bestD = Math.abs(val - best);
-  for (const item of list) {
-    const d = Math.abs(val - item);
-    if (d < bestD) {
-      bestD = d;
-      best = item;
-    }
-  }
-  return best;
-}
 
 export function worldToMap(
   wx: number,
@@ -118,8 +105,8 @@ export function PauseMapMenu({
   const [tab, setTab] = useState<PauseMenuTab>('map');
   const [zoom, setZoom] = useState(0.95);
   const [pan, setPan] = useState<{ x: number; z: number }>({
-    x: 40,
-    z: -240,
+    x: 730,
+    z: -245,
   });
   const [filters, setFilters] = useState({
     mission: true,
@@ -135,8 +122,8 @@ export function PauseMapMenu({
     moved: false,
     startX: 0,
     startY: 0,
-    origPanX: 40,
-    origPanZ: -240,
+    origPanX: 730,
+    origPanZ: -245,
   });
 
   useEffect(() => {
@@ -229,7 +216,7 @@ export function PauseMapMenu({
     // Carreteras de los cerros
     ctx.strokeStyle = 'rgba(250, 204, 21, 0.7)';
     ctx.lineWidth = Math.max(2, 3.5 * zoom);
-    [[...HILL_LOOP, HILL_LOOP[0]], ...HILL_LINKS.map((l) => [...l.points, HILL_LOOP[l.loopIndex]])].forEach((line) => {
+    [[...HILL_LOOP, HILL_LOOP[0]], ...HILL_LINKS.map((l) => [...l.points, HILL_LOOP[l.loopIndex]]), ...HILL_VILLAGE_LINKS.map((l) => l.points)].forEach((line) => {
       ctx.beginPath();
       line.forEach(([x, z], i) => {
         const p = toPx(x, z);
@@ -345,6 +332,9 @@ export function PauseMapMenu({
       ['MIRAFLORES · PARQUE KENNEDY', 65, 25],
       ['COSTA VERDE', -335, 110],
       ['CERROS LIMA ESTE', 445, -110],
+      ['PUEBLO SAN PEDRO', 930, -435],
+      ['VILLA SANTA ROSA', 1500, -200],
+      ['ANEXO LA HUERTA', 1200, 20],
     ];
     ctx.fillStyle = 'rgba(226, 232, 240, 0.65)';
     ctx.font = '600 10px sans-serif';
@@ -362,22 +352,7 @@ export function PauseMapMenu({
       : null;
 
     if (routeTarget) {
-      const startRoadX = nearestValue(hud.playerX, X_ROADS);
-      const startRoadZ = nearestValue(hud.playerZ, Z_ROADS);
-      const endRoadX = nearestValue(routeTarget.x, X_ROADS);
-      const endRoadZ = nearestValue(routeTarget.z, Z_ROADS);
-
-      const pts: Array<[number, number]> = [[hud.playerX, hud.playerZ]];
-      const crossesRimac =
-        (hud.playerZ > -358 && routeTarget.z < -402) ||
-        (hud.playerZ < -402 && routeTarget.z > -358);
-      if (crossesRimac) {
-        const bridgeX = nearestValue((hud.playerX + routeTarget.x) * 0.5, BRIDGES);
-        pts.push([hud.playerX, startRoadZ], [bridgeX, startRoadZ], [bridgeX, endRoadZ], [routeTarget.x, endRoadZ]);
-      } else {
-        pts.push([startRoadX, hud.playerZ], [startRoadX, endRoadZ], [endRoadX, endRoadZ]);
-      }
-      pts.push([routeTarget.x, routeTarget.z]);
+      const pts = buildWaypointRoute(hud.playerX, hud.playerZ, routeTarget.x, routeTarget.z);
 
       ctx.strokeStyle = routeTarget.color;
       ctx.lineWidth = 3;
@@ -494,9 +469,14 @@ export function PauseMapMenu({
     const mx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * canvasRef.current.width;
     const my = ((e.clientY - rect.top) / Math.max(1, rect.height)) * canvasRef.current.height;
     const { wx, wz } = mapToWorld(mx, my, canvasRef.current.width, canvasRef.current.height, zoom, pan.x, pan.z);
-    const clampedX = Math.round(Math.max(-380, Math.min(480, wx)));
-    const clampedZ = Math.round(Math.max(-880, Math.min(390, wz)));
-    const label = getDistrictName(clampedX, clampedZ);
+    const boundedX = Math.round(Math.max(WORLD_MIN_X + 4, Math.min(WORLD_MAX_X - 4, wx)));
+    const boundedZ = Math.round(Math.max(WORLD_MIN_Z + 4, Math.min(WORLD_MAX_Z - 4, wz)));
+    const villageGate = HILL_VILLAGE_GATES.find((village) =>
+      Math.hypot(boundedX - village.x, boundedZ - village.z) < 85
+    );
+    const clampedX = villageGate ? villageGate.gateX : boundedX;
+    const clampedZ = villageGate ? villageGate.gateZ : boundedZ;
+    const label = villageGate?.name ?? getDistrictName(clampedX, clampedZ);
     onSetWaypoint({ x: clampedX, z: clampedZ, label });
   };
 
