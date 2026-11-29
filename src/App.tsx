@@ -65,7 +65,7 @@ const INITIAL_HUD: HUDState = {
   missionDistance: 0,
   muted: false,
   playerX: 65,
-  playerZ: 48,
+  playerZ: -595,
   playerYaw: Math.PI,
   camYaw: Math.PI,
   blips: [],
