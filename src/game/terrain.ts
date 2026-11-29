@@ -219,6 +219,8 @@ export function buildHills(
       }
     }
     fine.push(line[line.length - 1]);
+    let along = 0;
+    let previous: Pt | null = null;
     fine.forEach(([x, z], i) => {
       const [ax, az] = fine[Math.max(0, i - 1)];
       const [bx, bz] = fine[Math.min(fine.length - 1, i + 1)];
@@ -226,7 +228,8 @@ export function buildHills(
       const nx = (-(bz - az) / len) * (width / 2);
       const nz = ((bx - ax) / len) * (width / 2);
       verts.push(x + nx, heightAt(x + nx, z + nz) + lift, z + nz, x - nx, heightAt(x - nx, z - nz) + lift, z - nz);
-      const along = i === 0 ? 0 : fine.slice(0, i).reduce((sum, point, j) => j === 0 ? sum : sum + Math.hypot(point[0] - fine[j-1][0], point[1] - fine[j-1][1]), 0);
+      if (previous) along += Math.hypot(x - previous[0], z - previous[1]);
+      previous = [x, z];
       uvs.push(0, along / 8, 1, along / 8);
       if (i > 0) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2);
     });
