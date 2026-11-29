@@ -215,6 +215,7 @@ export default function App() {
           onSetRadioStation={(s) => engineRef.current?.setRadioStation(s)}
           onBuySupplyItem={(itemId) => engineRef.current?.buySupplyItem(itemId)}
           onBuyMarketItem={(itemId: MarketItemId) => engineRef.current?.buyMarketItem(itemId)}
+          onCloseMarket={() => engineRef.current?.setMarketMenuOpen(false)}
           onToggleShoulderSide={() => engineRef.current?.toggleShoulderSide()}
           onToggleSoftLock={() => engineRef.current?.toggleSoftLock()}
           onWeatherChange={handleWeatherChange}
