@@ -247,15 +247,15 @@ export function buildHills(
     mesh.receiveShadow = true;
     scene.add(mesh);
   };
-  const lines: Pt[][] = [
-    [...HILL_LOOP, HILL_LOOP[0]],
-    ...HILL_LINKS.map((l): Pt[] => [[405, l.cityZ], ...l.points, HILL_LOOP[l.loopIndex]]),
-    ...HILL_VILLAGE_LINKS.map((link): Pt[] => link.points),
+  const roadLines: Array<{ line: Pt[]; width: number }> = [
+    { line: [...HILL_LOOP, HILL_LOOP[0]], width: 18 },
+    ...HILL_LINKS.map((l) => ({ line: [[405, l.cityZ], ...l.points, HILL_LOOP[l.loopIndex]] as Pt[], width: 18 })),
+    ...HILL_VILLAGE_LINKS.map((link) => ({ line: link.points, width: 12 })),
   ];
-  lines.forEach((line) => {
+  roadLines.forEach(({ line, width }) => {
     // Lift the asphalt slightly above the sampled terrain to prevent grass z-fighting
     // and small green wedges showing through at tight hill-road junctions.
-    ribbon(line, 18, 0.62, asphalt);
+    ribbon(line, width, 0.62, asphalt);
     ribbon(line, 0.35, 0.70, paint);
   });
 
