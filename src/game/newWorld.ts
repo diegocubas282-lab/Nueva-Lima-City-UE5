@@ -148,14 +148,10 @@ export function buildNuevaLimaWorld(
     scene.add(asphalt);
 
     // Marcas discontinuas centradas, con escala realista y orientación de tramo.
-    const dashCount = Math.max(1, Math.floor(length / 17));
-    for (let i = 0; i < dashCount; i++) {
-      const t = (i + 0.5) / dashCount;
-      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.035, Math.min(6.5, length / dashCount * 0.55)), laneWhite);
-      dash.position.set(THREE.MathUtils.lerp(a.x, b.x, t), y + 0.16, THREE.MathUtils.lerp(a.z, b.z, t));
-      dash.rotation.y = angle;
-      scene.add(dash);
-    }
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.035, Math.min(8, length * 0.42)), laneWhite);
+    dash.position.set(mx, y + 0.16, mz);
+    dash.rotation.y = angle;
+    scene.add(dash);
   };
 
   // Nueva jerarquía vial: arterias diagonales, avenidas de borde y conexiones radiales.
@@ -245,7 +241,7 @@ export function buildNuevaLimaWorld(
     metalness: 0.38, roughness: 0.3,
   });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0xd5d0c5, roughness: 0.82 });
-  const buildingWindows: THREE.InstancedMesh[] = [];
+  const windowMatrices: THREE.Matrix4[] = [];
   const windowGeo = new THREE.BoxGeometry(2.8, 2.1, 0.16);
   const dummy = new THREE.Object3D();
 
@@ -278,14 +274,14 @@ export function buildNuevaLimaWorld(
       for (let floor = 0; floor < floors; floor++) {
         for (let col = 0; col < columns; col++) {
           for (const side of [-1, 1]) {
-            const window = new THREE.Mesh(windowGeo, windowMat);
-            window.position.set(
+            dummy.position.set(
               b.x - b.w/2 + 4 + col * ((b.w-8)/Math.max(1,columns-1)),
               baseY + 3.2 + floor * 5.2,
               b.z + side * (b.d/2 + 0.09)
             );
-            window.castShadow = false;
-            scene.add(window);
+            dummy.rotation.set(0, 0, 0);
+            dummy.updateMatrix();
+            windowMatrices.push(dummy.matrix.clone());
           }
         }
       }
@@ -303,6 +299,12 @@ export function buildNuevaLimaWorld(
       scene.add(tank);
     }
   }
+
+  const windowInstances = new THREE.InstancedMesh(windowGeo, windowMat, windowMatrices.length);
+  windowMatrices.forEach((matrix, index) => windowInstances.setMatrixAt(index, matrix));
+  windowInstances.instanceMatrix.needsUpdate = true;
+  windowInstances.name = 'ventanas-fachadas-instanciadas';
+  scene.add(windowInstances);
 
   // Relleno de manzanas: casas de dos a cuatro pisos, con variación determinista.
   let seed = 20261129;
