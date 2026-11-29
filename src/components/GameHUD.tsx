@@ -32,6 +32,7 @@ import { OpeningCinematic } from './OpeningCinematic';
 import { PauseMapMenu } from './PauseMapMenu';
 import { SupplyMenu } from './SupplyMenu';
 import { WeaponWheel } from './WeaponWheel';
+import { MissionBoard } from './MissionBoard';
 
 interface GameHUDProps {
   hud: HUDState;
@@ -55,6 +56,7 @@ interface GameHUDProps {
   onResetCamera: () => void;
   onDepositBank: () => void;
   onBribePolice: () => void;
+  onSelectMission: (missionId: string) => void;
 }
 
 function formatClock(hours: number): string {
@@ -85,9 +87,11 @@ export function GameHUD({
   onResetCamera,
   onDepositBank,
   onBribePolice,
+  onSelectMission,
 }: GameHUDProps) {
   const [toolsOpen, setToolsOpen] = useState(false);
   const [starFlashOn, setStarFlashOn] = useState(true);
+  const [missionBoardOpen, setMissionBoardOpen] = useState(false);
 
   const activeWeaponSpec = WEAPONS_BY_ID[hud.currentWeaponId];
   const activeWeaponState = hud.weapons.find((w) => w.id === hud.currentWeaponId);
@@ -197,6 +201,8 @@ export function GameHUD({
 
   return (
     <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+      <button type="button" onClick={() => setMissionBoardOpen(true)} className="pointer-events-auto absolute right-4 top-16 rounded-lg border border-amber-300/35 bg-[#0b101b]/90 px-3 py-2 text-xs font-bold text-amber-200 shadow-lg backdrop-blur hover:bg-amber-300/15">Misiones [J]</button>
+      {missionBoardOpen && <MissionBoard onClose={() => setMissionBoardOpen(false)} onSelect={(id) => { onSelectMission(id); setMissionBoardOpen(false); }} activeMissionId={hud.mission?.missionKey ?? null} />}
       {/* 1. TOP-LEFT: Discrete Contextual Notifications, Status Badges & Compact Mission */}
       <div className="absolute left-4 top-16 flex max-w-xs flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
