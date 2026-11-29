@@ -31,6 +31,8 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
   ctx.fillStyle='#71675a';ctx.fillRect(cliffTop.x,cliffTop.y,cliffBottom.x-cliffTop.x,cliffBottom.y-cliffTop.y);
   const riverA=p(-290,-402),riverB=p(405,-358);
   ctx.fillStyle='#176b8b';ctx.fillRect(riverA.x,riverA.y,riverB.x-riverA.x,riverB.y-riverA.y);
+  const mouthA=p(-337,-409),mouthB=p(-432,-397);
+  ctx.beginPath();ctx.moveTo(mouthA.x,mouthA.y);ctx.lineTo(mouthB.x,mouthB.y);ctx.lineWidth=58*scale;ctx.strokeStyle='#176b8b';ctx.stroke();
   // Huellas reales de edificios y manzanas, sin bloques inventados ni calles diagonales antiguas.
   for(const b of LIMA_BUILDINGS){
    const a=p(b.x-b.w/2,b.z-b.d/2),q=p(b.x+b.w/2,b.z+b.d/2);
@@ -60,11 +62,12 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
   [[...HILL_LOOP,HILL_LOOP[0]],...HILL_LINKS.map(l=>[[405,l.cityZ] as [number,number],...l.points,HILL_LOOP[l.loopIndex]]),...HILL_VILLAGE_LINKS.map(l=>l.points)].forEach(line=>road(line,7,'#b7a58b'));
   HILL_LINKS.forEach(l=>road([[390,l.cityZ],[405,l.cityZ]],7,'#b7a58b'));
   // Isla Costa Verde, muelles y línea del ferry.
-  const island=p(-535,-220);
+  const island=p(-760,-220);
   ctx.fillStyle='#b6a47d';ctx.beginPath();ctx.ellipse(island.x,island.y,100*scale,66*scale,0,0,Math.PI*2);ctx.fill();
   ctx.fillStyle='#58754c';ctx.beginPath();ctx.ellipse(island.x,island.y,72*scale,50*scale,0,0,Math.PI*2);ctx.fill();
   road([[-386,-220],[-428,-220]],3,'#d0b58a');
-  road([[-432,-220],[-446,-220]],3,'#d0b58a');
+  road([[-639,-220],[-661,-220]],3,'#d0b58a');
+  road([[-407,-220],[-650,-220]],2,'#e6d4ad');
   // Parques.
   [[65,0,92,82],[65,-530,96,76]].forEach(([x,z,bw,bh])=>{const q=p(x,z);ctx.fillStyle='#526f51';ctx.fillRect(q.x-bw*scale/2,q.y-bh*scale/2,bw*scale,bh*scale);});
   const target=waypoint?{x:waypoint.x,z:waypoint.z,color:'#40c9ed'}:mission?{x:mission.targetX,z:mission.targetZ,color:'#f2d34c'}:null;
