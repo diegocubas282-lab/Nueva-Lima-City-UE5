@@ -1,5 +1,51 @@
 import * as THREE from 'three';
 
+
+/**
+ * Adds deterministic, tile-safe micro wear to procedural albedo maps.
+ * Keeps the authored color layout intact while breaking up the clean,
+ * computer-generated look with subtle mineral flecks and surface variation.
+ */
+function applySurfaceFinish(texture: THREE.CanvasTexture, intensity: number, seed: number) {
+  const canvas = texture.image as HTMLCanvasElement;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  let state = seed >>> 0;
+  const random = () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+  const count = Math.max(90, Math.floor((canvas.width * canvas.height) / 150));
+  ctx.save();
+  for (let i = 0; i < count; i++) {
+    const x = random() * canvas.width;
+    const y = random() * canvas.height;
+    const size = 0.45 + random() * (canvas.width > 512 ? 1.7 : 1.1);
+    const light = random() > 0.53;
+    const alpha = intensity * (0.12 + random() * 0.34);
+    ctx.fillStyle = light
+      ? `rgba(235, 226, 210, ${alpha})`
+      : `rgba(12, 17, 24, ${alpha})`;
+    ctx.fillRect(x, y, size, size * (0.7 + random() * 1.5));
+  }
+
+  // Very fine, irregular abrasion marks; short enough to remain unobtrusive.
+  ctx.lineCap = 'round';
+  for (let i = 0; i < Math.max(18, Math.floor(count / 90)); i++) {
+    const x = random() * canvas.width;
+    const y = random() * canvas.height;
+    ctx.strokeStyle = `rgba(10, 14, 20, ${intensity * (0.08 + random() * 0.16)})`;
+    ctx.lineWidth = 0.35 + random() * 0.65;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (random() - 0.5) * 9, y + (random() - 0.5) * 5);
+    ctx.stroke();
+  }
+  ctx.restore();
+  texture.needsUpdate = true;
+}
+
 export interface ProceduralTextures {
   road: THREE.CanvasTexture;
   roadRoughness: THREE.CanvasTexture;
@@ -565,6 +611,19 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   portContainer.wrapS = THREE.RepeatWrapping;
   portContainer.wrapT = THREE.RepeatWrapping;
   portContainer.anisotropy = aniso;
+
+  // Final cinematic material pass: restrained micro-detail prevents flat,
+  // overly-clean surfaces without adding extra draw calls or external assets.
+  applySurfaceFinish(road, 0.34, 101);
+  applySurfaceFinish(concrete, 0.28, 203);
+  applySurfaceFinish(cerroSoil, 0.36, 307);
+  applySurfaceFinish(modernBuilding, 0.18, 409);
+  applySurfaceFinish(colonialBuilding, 0.24, 503);
+  applySurfaceFinish(cerroBrick, 0.32, 607);
+  applySurfaceFinish(smpBuilding, 0.25, 701);
+  applySurfaceFinish(gamarraBuilding, 0.22, 809);
+  applySurfaceFinish(portContainer, 0.26, 907);
+  applySurfaceFinish(grass, 0.16, 1009);
 
   return {
     road,
