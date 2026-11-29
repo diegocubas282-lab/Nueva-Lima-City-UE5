@@ -270,8 +270,8 @@ export function PauseMapMenu({
     ctx.stroke();
 
     // Metro Línea 1 Viaduct (cyan dashed)
-    const l1A = toPx(260, -220);
-    const l1B = toPx(260, 240);
+    const l1A = toPx(260, -470);
+    const l1B = toPx(260, 270);
     ctx.save();
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
     ctx.lineWidth = Math.max(1.5, 2.0 * zoom);
@@ -283,7 +283,7 @@ export function PauseMapMenu({
     ctx.restore();
 
     // Línea 2 underground: dashed violet route with station dots.
-    const line2 = [[-250, -690], [-145, -620], [-35, -550], [75, -480], [185, -410], [295, -340]] as Array<[number, number]>;
+    const line2 = [[130, -470], [130, 270]] as Array<[number, number]>;
     ctx.save();
     ctx.strokeStyle = 'rgba(192, 132, 252, 0.95)';
     ctx.lineWidth = Math.max(2, 3.2 * zoom);
