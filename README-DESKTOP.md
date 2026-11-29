@@ -23,4 +23,4 @@ npm run package:win
 
 Los archivos se generan en `release/` (instalador NSIS y versión portable x64).
 
-El ejecutable empaqueta la aplicación web actual mediante Electron; no convierte el proyecto en un juego Three.js 5 nativo.
+El ejecutable empaqueta la aplicación 3D de Three.js mediante Electron.
