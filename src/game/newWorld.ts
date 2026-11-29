@@ -644,7 +644,7 @@ export function buildNuevaLimaWorld(
     const pier=new THREE.Mesh(new THREE.BoxGeometry(3.4,14.8,3.8),metroConcrete);
     pier.position.set(260,7.35,z); pier.castShadow=true; pier.receiveShadow=true; scene.add(pier);
     const cap=new THREE.Mesh(new THREE.BoxGeometry(12,0.85,4.2),metroConcrete);
-    cap.position.set(260,14.65,z); cap.castShadow=true; scene.add(cap);
+    cap.position.set(260,14.95,z); cap.castShadow=true; scene.add(cap);
     addCollider(260,7.35,z,3.5,14.8,3.9,'metro_l1_support');
   }
   for(const offset of [-1.35,1.35]){
