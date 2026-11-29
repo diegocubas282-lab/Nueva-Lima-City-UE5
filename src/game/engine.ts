@@ -2782,10 +2782,13 @@ export class NuevaLimaEngine {
       this.ferryTravelTimer = Math.max(0, this.ferryTravelTimer - dt);
       const t = 1 - this.ferryTravelTimer / this.ferryTravelDuration;
       const smooth = t * t * (3 - 2 * t);
+      this.px = THREE.MathUtils.lerp(this.ferryTravelStart.x, this.ferryTravelTarget.x, smooth);
+      this.py = THREE.MathUtils.lerp(this.ferryTravelStart.y, this.ferryTravelTarget.y, smooth);
+      this.pz = THREE.MathUtils.lerp(this.ferryTravelStart.z, this.ferryTravelTarget.z, smooth);
       this.playerRig.group.position.set(
-        THREE.MathUtils.lerp(this.ferryTravelStart.x, this.ferryTravelTarget.x, smooth),
-        THREE.MathUtils.lerp(this.ferryTravelStart.y, this.ferryTravelTarget.y, smooth) + Math.sin(Math.PI * t) * 1.25,
-        THREE.MathUtils.lerp(this.ferryTravelStart.z, this.ferryTravelTarget.z, smooth)
+        this.px,
+        this.py + Math.sin(Math.PI * t) * 1.25,
+        this.pz
       );
       if (this.ferryTravelTimer <= 0) {
         this.px = this.ferryTravelTarget.x;
