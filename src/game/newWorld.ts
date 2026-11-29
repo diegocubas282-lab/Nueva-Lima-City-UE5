@@ -164,38 +164,39 @@ export function buildNuevaLimaWorld(
   const islandGrass = new THREE.MeshStandardMaterial({color:0x667d50,map:textures.grass,roughness:0.98});
   const islandRock = new THREE.MeshStandardMaterial({color:0x756d61,map:textures.cerroSoil,roughness:1});
   const islandBeach = new THREE.Mesh(new THREE.CylinderGeometry(72,78,2.4,48,1),islandSand);
-  islandBeach.scale.set(1.28,1,0.92);
+  islandBeach.scale.set(1.4,1,0.92);
   islandBeach.position.set(-535,-23.0,-220);
   islandBeach.receiveShadow=true;
   scene.add(islandBeach);
-  const islandInterior = new THREE.Mesh(new THREE.CylinderGeometry(58,66,5.5,40,1),islandGrass);
-  islandInterior.scale.set(1.22,1,0.88);
-  islandInterior.position.set(-535,-19.2,-220);
+  const islandInterior = new THREE.Mesh(new THREE.SphereGeometry(1,40,24),islandGrass);
+  islandInterior.scale.set(72,4.2,50);
+  islandInterior.position.set(-535,-22.9,-220);
   islandInterior.receiveShadow=true;
   scene.add(islandInterior);
   const islandPeak = new THREE.Mesh(new THREE.ConeGeometry(34,15,24),islandRock);
-  islandPeak.position.set(-545,-9.0,-232);
+  islandPeak.position.set(-545,groundHeightAt(-545,-232)+7.5,-232);
   islandPeak.castShadow=true;
   scene.add(islandPeak);
   for(let i=0;i<12;i++){
     const a=i*Math.PI*2/12;
     const x=-535+Math.cos(a)*48,z=-220+Math.sin(a)*43;
     const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.32,4.2,7),new THREE.MeshStandardMaterial({color:0x765438}));
-    trunk.position.set(x,-16.1,z); scene.add(trunk);
+    const treeBaseY=groundHeightAt(x,z);
+    trunk.position.set(x,treeBaseY+2.1,z); scene.add(trunk);
     const crown=new THREE.Mesh(new THREE.ConeGeometry(2.8,6.4,7),new THREE.MeshStandardMaterial({color:i%2?0x3e7048:0x527b4b,roughness:1}));
-    crown.position.set(x,-11.1,z); crown.castShadow=true; scene.add(crown);
+    crown.position.set(x,treeBaseY+5.3,z); crown.castShadow=true; scene.add(crown);
   }
   const islandHouseMat=new THREE.MeshStandardMaterial({color:0xd4c8ad,map:textures.colonialBuilding,roughness:0.9});
   for(const [x,z,w,d] of [[-550,-220,16,12],[-510,-238,13,11],[-520,-185,12,10],[-565,-260,14,10]] as Array<[number,number,number,number]>){
     const house=new THREE.Mesh(new THREE.BoxGeometry(w,7,d),islandHouseMat);
-    house.position.set(x,-12.95,z); house.castShadow=true; house.receiveShadow=true; scene.add(house);
+    house.position.set(x,groundHeightAt(x,z)+3.5,z); house.castShadow=true; house.receiveShadow=true; scene.add(house);
   }
   const dockMat=new THREE.MeshStandardMaterial({color:0x766b5c,map:textures.concrete,roughness:0.88});
   const mainlandPier=new THREE.Mesh(new THREE.BoxGeometry(42,1.2,8),dockMat);
   mainlandPier.position.set(-407,-23.5,-220); scene.add(mainlandPier);
-  const islandPier=new THREE.Mesh(new THREE.BoxGeometry(50,1.2,8),dockMat);
-  islandPier.position.set(-468,-23.5,-220); scene.add(islandPier);
-  for(const [cx,length] of [[-407,42],[-468,50]] as Array<[number,number]>){
+  const islandPier=new THREE.Mesh(new THREE.BoxGeometry(14,1.2,8),dockMat);
+  islandPier.position.set(-439,-22.3,-220); scene.add(islandPier);
+  for(const [cx,length] of [[-407,42],[-439,14]] as Array<[number,number]>){
     for(const side of [-1,1]) for(let n=0;n<Math.floor(length/12);n++){
       const post=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.4,3.6,8),dockMat);
       post.position.set(cx-length/2+8+n*12,-25.5,-220+side*3.2); scene.add(post);
@@ -213,7 +214,7 @@ export function buildNuevaLimaWorld(
   windows.position.set(-1,2.5,0); ferryBoat.add(windows);
   const bow=new THREE.Mesh(new THREE.ConeGeometry(3.5,7,4),hullMat);
   bow.rotation.z=-Math.PI/2; bow.rotation.y=Math.PI/4; bow.position.set(9,-0.15,0); ferryBoat.add(bow);
-  ferryBoat.position.set(-407,-22.9,-220);
+  ferryBoat.position.set(-407,-22.3,-220);
   ferryBoat.name='ferry-isla-costa-verde';
   scene.add(ferryBoat);
 
