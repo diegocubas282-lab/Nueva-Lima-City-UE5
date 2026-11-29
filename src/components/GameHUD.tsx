@@ -510,6 +510,7 @@ export function GameHUD({
       {hud.marketMenuOpen && (
         <MarketMenu
           money={hud.money}
+          bankMoney={hud.bankMoney}
           onBuyItem={onBuyMarketItem}
           onClose={onCloseMarket}
         />
