@@ -78,19 +78,12 @@ export function buildNuevaLimaWorld(
     normalScale: new THREE.Vector2(0.28, 0.28),
     roughness: 0.98,
   });
-  const urbanGround = new THREE.Mesh(new THREE.PlaneGeometry(760, 1260, 64, 96), groundMat);
+  // Piso urbano continuo: no se excava la ciudad ni se deja al jugador sin suelo.
+  const urbanGround = new THREE.Mesh(new THREE.PlaneGeometry(760, 1260, 1, 1), groundMat);
   urbanGround.rotation.x = -Math.PI / 2;
   urbanGround.position.set(90, -0.34, -245);
-  const groundVertices = urbanGround.geometry.attributes.position;
-  for (let i = 0; i < groundVertices.count; i++) {
-    const worldZ = groundVertices.getZ(i) - 245;
-    const bank = THREE.MathUtils.smoothstep(Math.abs(worldZ + 380), 25, 42);
-    groundVertices.setY(i, -5.2 * (1 - bank));
-  }
-  groundVertices.needsUpdate = true;
-  urbanGround.geometry.computeVertexNormals();
   urbanGround.receiveShadow = true;
-  urbanGround.name = 'nuevo-suelo-metropolitano';
+  urbanGround.name = 'nuevo-suelo-metropolitano-continuo';
   scene.add(urbanGround);
 
   // Malecón y océano Pacífico: nueva plataforma costera, paseo y bajada a playas.
@@ -139,7 +132,8 @@ export function buildNuevaLimaWorld(
     const mx = (a.x + b.x) * 0.5;
     const mz = (a.z + b.z) * 0.5;
     const angle = Math.atan2(dx, dz);
-    const baseHeight = mx >= 490 ? hillHeightAt(mx, mz) : groundHeightAt(mx, mz);
+    const crossesRiverOnBridge = Math.abs(dx) < 1 && bridgeXs.has(Math.round(mx)) && Math.min(a.z,b.z) <= -380 && Math.max(a.z,b.z) >= -380;
+    const baseHeight = mx >= 490 ? hillHeightAt(mx, mz) : (crossesRiverOnBridge ? 0.62 : groundHeightAt(mx, mz));
     const y = baseHeight + elevated;
     if (shoulder) {
       const pavement = new THREE.Mesh(new THREE.BoxGeometry(width + 7, 0.2, length + 1.5), sidewalkMat);
@@ -162,73 +156,40 @@ export function buildNuevaLimaWorld(
     scene.add(dash);
   };
 
-  // Nueva jerarquía vial: arterias diagonales, avenidas de borde y conexiones radiales.
-  const avenues: Array<{ name: string; points: Array<[number, number]>; width: number }> = [
-    { name: 'Panamericana Norte', width: 25, points: [[-280,-875],[-160,-835],[-30,-795],[110,-755],[250,-715],[410,-665]] },
-    { name: 'Av. Universitaria', width: 21, points: [[-250,-875],[-205,-690],[-155,-500],[-105,-300],[-55,-100],[-5,105],[35,340]] },
-    { name: 'Av. Túpac Amaru', width: 22, points: [[360,-880],[330,-700],[300,-510],[270,-320],[240,-130],[210,70],[180,350]] },
-    { name: 'Av. Habich / José Granda', width: 20, points: [[-180,-625],[-60,-610],[65,-595],[190,-580],[320,-560],[430,-535]] },
-    { name: 'Vía Expresa', width: 24, points: [[-230,320],[-170,225],[-95,125],[-15,20],[70,-85],[155,-190],[245,-300],[360,-405]] },
-    { name: 'Circuito de Playas', width: 22, points: [[-335,-890],[-335,-600],[-335,-300],[-335,0],[-335,430]] },
-    { name: 'Eje Centro - Gamarra', width: 18, points: [[-120,-350],[0,-300],[125,-250],[250,-195],[390,-135]] },
-    { name: 'Corredor Callao - Centro', width: 18, points: [[-280,-780],[-170,-620],[-65,-465],[55,-305],[175,-145],[300,20]] },
-    { name: 'Bypass Lima Norte', width: 19, points: [[-285,-480],[-180,-390],[-65,-315],[70,-245],[210,-175],[380,-105]] },
-    { name: 'Anillo Metropolitano', width: 16, points: [[-265,300],[-5,350],[255,300],[405,120],[420,-180],[360,-490],[160,-850],[-100,-875],[-265,-700],[-265,300]] },
-  ];
-
-  avenues.forEach((avenue) => {
-    const points = avenue.points.map(([x,z]) => new THREE.Vector3(x, 0, z));
-    const curve = new THREE.CatmullRomCurve3(points);
-    const divisions = Math.max(10, Math.ceil(curve.getLength() / 28));
-    let previous = curve.getPointAt(0);
-    for (let i = 1; i <= divisions; i++) {
-      const current = curve.getPointAt(i / divisions);
-      addRoadSegment(previous, current, avenue.width, 0.16, true);
-      previous = current;
-    }
-  });
-
-  // Calles locales curvadas que forman manzanas irregulares en vez de una cuadrícula rígida.
-  const localStreets: Array<[number, number, number, number]> = [
-    [-265,-735,390,-690],[-260,-520,390,-470],[-260,-360,390,-315],
-    [-250,-205,390,-160],[-250,-35,390,5],[-250,145,390,190],
-    [-220,-855,-180,320],[-90,-850,-45,320],[45,-850,85,320],
-    [175,-850,210,320],[300,-850,325,320],
-  ];
-  localStreets.forEach(([ax,az,bx,bz], index) => {
-    const curve = new THREE.QuadraticBezierCurve3(
-      new THREE.Vector3(ax, 0, az),
-      new THREE.Vector3((ax+bx)*0.5 + (index%2 ? 18 : -18), 0, (az+bz)*0.5),
-      new THREE.Vector3(bx, 0, bz)
-    );
-    const steps = Math.ceil(curve.getLength() / 32);
-    let last = curve.getPointAt(0);
-    for (let i = 1; i <= steps; i++) {
-      const next = curve.getPointAt(i / steps);
-      addRoadSegment(last, next, 13, 0.12, true);
-      last = next;
-    }
-  });
-
-  // Red local compatible con el tráfico y el GPS: calles secundarias entre arterias.
+  // NUEVO TRAZADO URBANO: manzanas ortogonales y calles alineadas con el GPS/tráfico.
+  // Las casas quedan en el centro de las manzanas; ninguna avenida diagonal atraviesa sus lotes.
   const trafficX = [-265, -130, 0, 130, 260, 390];
   const trafficZ = [-855, -725, -595, -465, -325, -195, -65, 65, 195, 325];
+  const bridgeXs = new Set([-130, 0, 130, 260]);
+  const verticalWidth = (x:number) => x === 0 ? 26 : (x === -130 || x === 260 ? 19 : 14);
+  const horizontalWidth = (z:number) => z === -855 ? 22 : (z === -595 || z === -195 ? 19 : 14);
+
+  // Avenidas norte-sur y conexiones de barrio.
   trafficX.forEach((x) => {
     for (let i = 0; i < trafficZ.length - 1; i++) {
       const aZ = trafficZ[i], bZ = trafficZ[i + 1];
-      if (aZ === -465 && ![-130, 0, 130, 260].includes(x)) continue;
-      addRoadSegment(new THREE.Vector3(x,0,aZ), new THREE.Vector3(x,0,bZ), x === 0 ? 26 : 13, 0.12, true);
+      // El cauce solo se cruza por los cuatro puentes construidos.
+      if (aZ === -465 && !bridgeXs.has(x)) continue;
+      addRoadSegment(new THREE.Vector3(x,0,aZ), new THREE.Vector3(x,0,bZ), verticalWidth(x), 0.12, true);
     }
   });
+
+  // Avenidas este-oeste y calles transversales que cierran las manzanas.
   trafficZ.forEach((z) => {
     for (let i = 0; i < trafficX.length - 1; i++) {
       addRoadSegment(
         new THREE.Vector3(trafficX[i],0,z),
         new THREE.Vector3(trafficX[i+1],0,z),
-        13, 0.12, true
+        horizontalWidth(z), 0.12, true
       );
     }
   });
+
+  // Vía costera independiente, pegada al acantilado y fuera de los barrios residenciales.
+  const coastRoadZ = [-855,-500,-150,150,325];
+  for(let i=0;i<coastRoadZ.length-1;i++){
+    addRoadSegment(new THREE.Vector3(-335,0,coastRoadZ[i]),new THREE.Vector3(-335,0,coastRoadZ[i+1]),18,0.12,true);
+  }
 
   // Corredor exclusivo del Metropolitano: carril central protegido y estaciones laterales.
   const brtBarrierMat = new THREE.MeshStandardMaterial({color:0x64748b,metalness:0.42,roughness:0.62});
@@ -281,7 +242,7 @@ export function buildNuevaLimaWorld(
   scene.add(riverBed);
   const riverWater = new THREE.Mesh(new THREE.PlaneGeometry(790, 58, 48, 8), legacy.oceanMat);
   riverWater.rotation.x = -Math.PI / 2;
-  riverWater.position.set(58, -2.35, -380);
+  riverWater.position.set(58, -0.10, -380);
   scene.add(riverWater);
   const riverWallMat = new THREE.MeshStandardMaterial({ color: 0x747b80, map: textures.concrete, roughness: 0.88 });
   const riverBankRanges: Array<[number,number]> = [
@@ -291,7 +252,7 @@ export function buildNuevaLimaWorld(
     riverBankRanges.forEach(([from,to]) => {
       const width = to - from;
       const wall = new THREE.Mesh(new THREE.BoxGeometry(width, 5.2, 2.4), riverWallMat);
-      wall.position.set((from+to)/2, -2.94, z);
+      wall.position.set((from+to)/2, -2.45, z);
       wall.receiveShadow = true;
       scene.add(wall);
     });
@@ -406,6 +367,17 @@ export function buildNuevaLimaWorld(
   let seed = 20261129;
   const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const occupied = LIMA_BUILDINGS.map((b) => ({ x:b.x, z:b.z, w:b.w+18, d:b.d+18 }));
+  const isRoadClearance = (x:number,z:number,w:number,d:number) => {
+    for(const roadX of trafficX){
+      const halfRoad = verticalWidth(roadX) * 0.5 + w * 0.5 + 5;
+      if(Math.abs(x-roadX) < halfRoad) return false;
+    }
+    for(const roadZ of trafficZ){
+      const halfRoad = horizontalWidth(roadZ) * 0.5 + d * 0.5 + 5;
+      if(Math.abs(z-roadZ) < halfRoad) return false;
+    }
+    return true;
+  };
   const fillerZones = [
     { minX:-245, maxX:-120, minZ:-250, maxZ:300, count:22, style:'miraflores' },
     { minX:-45, maxX:165, minZ:-330, maxZ:300, count:28, style:'centro' },
@@ -419,6 +391,7 @@ export function buildNuevaLimaWorld(
       const z = zone.minZ + random() * (zone.maxZ-zone.minZ);
       const w = 18 + random() * 16;
       const d = 18 + random() * 18;
+      if (!isRoadClearance(x,z,w,d)) continue;
       if (occupied.some((p) => Math.abs(p.x-x) < (p.w+w)/2 && Math.abs(p.z-z) < (p.d+d)/2)) continue;
       if (Math.abs(z + 380) < 50) continue;
       occupied.push({x,z,w:w+8,d:d+8});
