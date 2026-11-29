@@ -239,6 +239,7 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     lintel.rotation.y = gateYaw;
     lintel.castShadow = true;
     scene.add(lintel);
+    // Cubierta propia del pórtico, independiente del toldo del mercado.
     const gateCanopy = new THREE.Mesh(new THREE.BoxGeometry(22, 0.45, 4.2), gateRoof);
     gateCanopy.position.set(village.gateX, gateGround + 8.05, village.gateZ);
     gateCanopy.rotation.y = gateYaw;
