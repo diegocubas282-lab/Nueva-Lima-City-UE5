@@ -177,11 +177,11 @@ export function buildNuevaLimaWorld(
     house.position.set(x,-12.95,z); house.castShadow=true; house.receiveShadow=true; scene.add(house);
   }
   const dockMat=new THREE.MeshStandardMaterial({color:0x766b5c,map:textures.concrete,roughness:0.88});
-  const mainlandPier=new THREE.Mesh(new THREE.BoxGeometry(94,1.2,8),dockMat);
-  mainlandPier.position.set(-430,-23.5,-220); scene.add(mainlandPier);
-  const islandPier=new THREE.Mesh(new THREE.BoxGeometry(74,1.2,8),dockMat);
-  islandPier.position.set(-490,-23.5,-220); scene.add(islandPier);
-  for(const [cx,length] of [[-430,94],[-490,74]] as Array<[number,number]>){
+  const mainlandPier=new THREE.Mesh(new THREE.BoxGeometry(42,1.2,8),dockMat);
+  mainlandPier.position.set(-407,-23.5,-220); scene.add(mainlandPier);
+  const islandPier=new THREE.Mesh(new THREE.BoxGeometry(50,1.2,8),dockMat);
+  islandPier.position.set(-468,-23.5,-220); scene.add(islandPier);
+  for(const [cx,length] of [[-407,42],[-468,50]] as Array<[number,number]>){
     for(const side of [-1,1]) for(let n=0;n<Math.floor(length/12);n++){
       const post=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.4,3.6,8),dockMat);
       post.position.set(cx-length/2+8+n*12,-25.5,-220+side*3.2); scene.add(post);
@@ -199,11 +199,11 @@ export function buildNuevaLimaWorld(
   windows.position.set(-1,2.5,0); ferryBoat.add(windows);
   const bow=new THREE.Mesh(new THREE.ConeGeometry(3.5,7,4),hullMat);
   bow.rotation.z=-Math.PI/2; bow.rotation.y=Math.PI/4; bow.position.set(9,-0.15,0); ferryBoat.add(bow);
-  ferryBoat.position.set(-430,-22.9,-220);
+  ferryBoat.position.set(-407,-22.9,-220);
   ferryBoat.name='ferry-isla-costa-verde';
   scene.add(ferryBoat);
-  addCollider(-430,-23.5,-220,94,1.2,8,'mainland_ferry_pier');
-  addCollider(-490,-23.5,-220,74,1.2,8,'island_ferry_pier');
+  addCollider(-407,-23.5,-220,42,1.2,8,'mainland_ferry_pier');
+  addCollider(-468,-23.5,-220,50,1.2,8,'island_ferry_pier');
 
   const roadMat = new THREE.MeshStandardMaterial({
     map: textures.road, normalMap: textures.roadNormal, normalScale: new THREE.Vector2(0.52, 0.52),
