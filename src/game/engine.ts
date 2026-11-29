@@ -206,6 +206,13 @@ export class NuevaLimaEngine {
   private activeVehicle: VehicleEntity | null = null;
   private metroRide = false;
   private metroRideLine: 'elevated' | 'underground' = 'elevated';
+  private metroBoardingTimer = 0;
+  private metroBoardingDuration = 0.95;
+  private metroBoardingStart = new THREE.Vector3();
+  private ferryTravelTimer = 0;
+  private ferryTravelDuration = 1.55;
+  private ferryTravelStart = new THREE.Vector3();
+  private ferryTravelTarget = new THREE.Vector3();
 
   // Weapons
   private currentWeaponId: WeaponId = 'pistol';
@@ -1930,14 +1937,26 @@ export class NuevaLimaEngine {
       return;
     }
     if (!this.activeVehicle) {
+      const mainlandDock = Math.hypot(this.px + 430, this.pz + 220) < 18;
+      const islandDock = Math.hypot(this.px + 490, this.pz + 220) < 18;
+      if (mainlandDock || islandDock) {
+        this.ferryTravelStart.set(this.px, this.py, this.pz);
+        this.ferryTravelTarget.set(mainlandDock ? -490 : -430, -23.5, -220);
+        this.ferryTravelTimer = this.ferryTravelDuration;
+        this.pvx = this.pvy = this.pvz = 0;
+        this.showBanner('Subiendo al ferry · Isla Costa Verde', 2.4);
+        this.pushHUD(true);
+        return;
+      }
       const elevatedNear = Math.hypot(this.px - 260, this.pz + 320) < 20;
       const undergroundNear = Math.hypot(this.px - 130, this.pz + 320) < 20;
       if (elevatedNear || undergroundNear) {
         this.metroRideLine = elevatedNear ? 'elevated' : 'underground';
-        this.metroRide = true;
-        this.playerRig.group.visible = false;
+        this.metroBoardingStart.set(this.px, this.py, this.pz);
+        this.metroBoardingTimer = this.metroBoardingDuration;
+        this.playerRig.group.visible = true;
         this.pvx = this.pvy = this.pvz = 0;
-        this.showBanner((elevatedNear ? 'Metro elevado Línea 1' : 'Metro subterráneo Línea 2') + ' · En viaje. Pulsa E para bajar en la próxima estación.', 3.5);
+        this.showBanner((elevatedNear ? 'Metro elevado Línea 1' : 'Metro subterráneo Línea 2') + ' · Embarcando...', 1.4);
         this.pushHUD(true);
         return;
       }
@@ -2739,6 +2758,43 @@ export class NuevaLimaEngine {
     this.textures.ocean.offset.y = elapsed * 0.03;
 
     this.world.lighthouseTop.rotation.y += dt * 1.4;
+    // Ferry animado que conecta el muelle de la Costa Verde con la isla.
+    const ferryPhase = (Math.sin(elapsed * 0.075) + 1) * 0.5;
+    this.world.ferryBoat.position.set(-430 - ferryPhase * 60, -22.9 + Math.sin(elapsed * 1.8) * 0.16, -220);
+    this.world.ferryBoat.rotation.z = Math.sin(elapsed * 1.8) * 0.025;
+    if (this.metroBoardingTimer > 0) {
+      this.metroBoardingTimer = Math.max(0, this.metroBoardingTimer - dt);
+      const t = 1 - this.metroBoardingTimer / this.metroBoardingDuration;
+      const lift = Math.sin(Math.PI * t) * 0.85;
+      this.playerRig.group.position.set(
+        THREE.MathUtils.lerp(this.metroBoardingStart.x, this.metroBoardingStart.x + 1.6, t),
+        groundHeightAt(this.metroBoardingStart.x, this.metroBoardingStart.z) + lift,
+        this.metroBoardingStart.z
+      );
+      this.playerRig.group.rotation.y = this.pAngle;
+      if (this.metroBoardingTimer <= 0) {
+        this.metroRide = true;
+        this.playerRig.group.visible = false;
+      }
+    }
+    if (this.ferryTravelTimer > 0) {
+      this.ferryTravelTimer = Math.max(0, this.ferryTravelTimer - dt);
+      const t = 1 - this.ferryTravelTimer / this.ferryTravelDuration;
+      const smooth = t * t * (3 - 2 * t);
+      this.playerRig.group.position.set(
+        THREE.MathUtils.lerp(this.ferryTravelStart.x, this.ferryTravelTarget.x, smooth),
+        THREE.MathUtils.lerp(this.ferryTravelStart.y, this.ferryTravelTarget.y, smooth) + Math.sin(Math.PI * t) * 1.25,
+        THREE.MathUtils.lerp(this.ferryTravelStart.z, this.ferryTravelTarget.z, smooth)
+      );
+      if (this.ferryTravelTimer <= 0) {
+        this.px = this.ferryTravelTarget.x;
+        this.py = this.ferryTravelTarget.y;
+        this.pz = this.ferryTravelTarget.z;
+        this.playerRig.group.position.set(this.px, this.py, this.pz);
+        this.showBanner(this.px < -460 ? 'Llegaste a Isla Costa Verde' : 'Llegaste al muelle de Costa Verde', 2.5);
+        this.pushHUD(true);
+      }
+    }
     // Tren automático entre las estaciones Oeste y Centro, con desaceleración suave en terminales.
     // Línea elevada: corredor longitudinal sobre el viaducto x=260.
     this.world.metroTrain.position.set(260, 16.15, -100 + Math.sin(elapsed * 0.12) * 330);
@@ -2942,6 +2998,11 @@ export class NuevaLimaEngine {
       this.pz = train.position.z;
       this.pvx = this.pvy = this.pvz = 0;
       this.playerRig.group.visible = false;
+      this.updateCamera(dt);
+      return;
+    }
+    if (this.metroBoardingTimer > 0 || this.ferryTravelTimer > 0) {
+      this.pvx = this.pvy = this.pvz = 0;
       this.updateCamera(dt);
       return;
     }
@@ -4375,6 +4436,10 @@ export class NuevaLimaEngine {
   private computeInteractionPrompt(): string | null {
     if (this.freeCamera || this.cinematicActive) return null;
     if (this.metroRide) return '[E] Bajar en la próxima estación · Metro ' + (this.metroRideLine === 'elevated' ? 'elevado' : 'subterráneo');
+    if (!this.activeVehicle && Math.hypot(this.px + 430, this.pz + 220) < 18) return '[E] Subir al ferry · Isla Costa Verde';
+    if (!this.activeVehicle && Math.hypot(this.px + 490, this.pz + 220) < 18) return '[E] Regresar en ferry · Costa Verde';
+    if (this.metroBoardingTimer > 0) return 'Embarcando al tren...';
+    if (this.ferryTravelTimer > 0) return 'Abordando ferry...';
     if (!this.activeVehicle && Math.hypot(this.px - 260, this.pz + 320) < 20) return '[E] Subir al Metro elevado · Línea 1';
     if (!this.activeVehicle && Math.hypot(this.px - 130, this.pz + 320) < 20) return '[E] Subir al Metro subterráneo · Línea 2';
     if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) < 12) {
