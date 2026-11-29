@@ -1,0 +1,666 @@
+import { useEffect, useState } from 'react';
+import {
+  Camera,
+  ChevronDown,
+  ChevronUp,
+  CloudRain,
+  CloudSun,
+  Crosshair,
+  DoorOpen,
+  Landmark,
+  Map,
+  PackagePlus,
+  RotateCcw,
+  Shield,
+  SlidersHorizontal,
+  Sun,
+  Volume2,
+  VolumeX,
+  Waves,
+} from 'lucide-react';
+import { WEAPONS_BY_ID } from '../game/weapons';
+import type {
+  HUDState,
+  MapWaypoint,
+  RadioStationId,
+  SupplyItemId,
+  WeaponId,
+  WeatherMode,
+} from '../game/types';
+import { Minimap } from './Minimap';
+import { OpeningCinematic } from './OpeningCinematic';
+import { PauseMapMenu } from './PauseMapMenu';
+import { SupplyMenu } from './SupplyMenu';
+import { WeaponWheel } from './WeaponWheel';
+
+interface GameHUDProps {
+  hud: HUDState;
+  onStart: () => void;
+  onRestart: () => void;
+  onSkipCinematic: () => void;
+  onSelectWeapon: (id: WeaponId) => void;
+  onSetWeaponWheelOpen: (open: boolean) => void;
+  onSetSupplyMenuOpen: (open: boolean) => void;
+  onSetPauseMenuOpen: (open: boolean) => void;
+  onSetWaypoint: (wp: MapWaypoint | null) => void;
+  onSetTimeOfDay: (hours: number) => void;
+  onSetAutoTimeCycle: (auto: boolean) => void;
+  onSetRadioStation: (station: RadioStationId) => void;
+  onBuySupplyItem: (itemId: SupplyItemId) => void;
+  onToggleShoulderSide: () => void;
+  onToggleSoftLock: () => void;
+  onWeatherChange: (mode: WeatherMode) => void;
+  onToggleMute: () => void;
+  onToggleFreeCamera: () => void;
+  onResetCamera: () => void;
+  onDepositBank: () => void;
+  onBribePolice: () => void;
+}
+
+function formatClock(hours: number): string {
+  const h = Math.floor(((hours % 24) + 24) % 24);
+  const m = Math.floor((hours - Math.floor(hours)) * 60);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+export function GameHUD({
+  hud,
+  onStart,
+  onRestart,
+  onSkipCinematic,
+  onSelectWeapon,
+  onSetWeaponWheelOpen,
+  onSetSupplyMenuOpen,
+  onSetPauseMenuOpen,
+  onSetWaypoint,
+  onSetTimeOfDay,
+  onSetAutoTimeCycle,
+  onSetRadioStation,
+  onBuySupplyItem,
+  onToggleShoulderSide,
+  onToggleSoftLock,
+  onWeatherChange,
+  onToggleMute,
+  onToggleFreeCamera,
+  onResetCamera,
+  onDepositBank,
+  onBribePolice,
+}: GameHUDProps) {
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [starFlashOn, setStarFlashOn] = useState(true);
+
+  const activeWeaponSpec = WEAPONS_BY_ID[hud.currentWeaponId];
+  const activeWeaponState = hud.weapons.find((w) => w.id === hud.currentWeaponId);
+
+  // Crisp stepped flash on Wanted Stars when player breaks Police Line of Sight
+  useEffect(() => {
+    if (hud.wanted <= 0 || hud.hasPoliceLineOfSight) {
+      setStarFlashOn(true);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setStarFlashOn((s) => !s);
+    }, 360);
+    return () => window.clearInterval(id);
+  }, [hud.wanted, hud.hasPoliceLineOfSight]);
+
+  // Start Screen Overlay over live 3D Lima camera preview
+  if (!hud.started) {
+    return (
+      <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-6">
+        <div className="pointer-events-auto max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto rounded-[1.75rem] border border-white/15 bg-gradient-to-br from-slate-950/95 via-[#111827]/95 to-slate-900/95 p-6 text-slate-100 shadow-[0_28px_90px_rgba(0,0,0,0.55)] backdrop-blur-2xl sm:p-9">
+          <p className="text-xs font-medium text-sky-400">
+            Prototipo Jugable 3D · Lima Real 2026 + Especificación Unreal Engine 5
+          </p>
+          <h1 className="font-display mt-3 text-3xl font-bold tracking-tight text-white [text-wrap:balance] sm:text-5xl">
+            Nueva Lima: Costa Verde City
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-slate-300">
+            Recorre Lima y Callao 2026 —Vía Expresa con Metropolitano, viaducto Línea 1 y estación
+            subterránea Línea 2, Puerto del Callao / Nuevo Jorge Chávez, Gamarra, S.M.P. y Costa
+            Verde— con tráfico mixto de hora punta, desvíos por obras e interiores sin carga.
+          </p>
+
+          <div className="mt-7 grid grid-cols-1 gap-3 border-y border-white/10 py-5 text-xs text-slate-300 sm:grid-cols-3">
+            <div>
+              <span className="font-semibold text-white">Cámara y Apuntado</span>
+              <p className="mt-1 text-slate-400">
+                Clic Der / V Mira · X Cambiar Hombro · G Soft Lock · L Cámara Libre
+              </p>
+            </div>
+            <div>
+              <span className="font-semibold text-white">Rueda de Armas y Combate</span>
+              <p className="mt-1 text-slate-400">
+                Tab Rueda Tiempo Bala · U Suministros · 1–8 Arsenal · R Recargar · Q Cobertura · C Esquivar
+              </p>
+            </div>
+            <div>
+              <span className="font-semibold text-white">Mapa, Radio y Mundo</span>
+              <p className="mt-1 text-slate-400">
+                M Mapa GPS / Pausa · U Suministros · Tab Rueda · E Puertas/Cajas · F Auto
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+            <span className="text-xs text-slate-400">
+              Usa las pestañas superiores para inspeccionar el código C++/UMG/Streaming de UE5.
+            </span>
+            <button
+              type="button"
+              onClick={onStart}
+              className="rounded-lg bg-amber-400 px-6 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
+            >
+              Iniciar Prototipo
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Game Over Overlay
+  if (hud.gameOver) {
+    return (
+      <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-black/60 p-6">
+        <div className="pointer-events-auto max-w-md rounded-xl border border-rose-500/30 bg-[#0b101b]/95 p-7 text-center">
+          <h2 className="font-display text-3xl font-bold text-rose-400">Fuera de Combate</h2>
+          <p className="mt-2 text-sm text-slate-300">
+            Puntaje acumulado: <span className="font-mono-tabular font-bold text-white">{hud.score}</span> ·
+            Misiones: <span className="font-mono-tabular font-bold text-white">{hud.missionsCompleted}</span>
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
+            Tu dinero en cuenta bancaria (S/ {hud.bankMoney}) permanece seguro.
+          </p>
+          <button
+            type="button"
+            onClick={onRestart}
+            className="mt-6 rounded-lg bg-white px-6 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-slate-200"
+          >
+            Reiniciar en Miraflores
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Opening Cinematic Overlay (letterbox + skip)
+  if (hud.cinematicActive) {
+    return <OpeningCinematic caption={hud.cinematicCaption} onSkip={onSkipCinematic} />;
+  }
+
+  const gapSpread = Math.max(3, 6 + hud.crosshairSpread + (hud.isAiming ? -3 : 0));
+  const reticleDotColor = hud.aimTargetEnemy ? 'bg-rose-500' : 'bg-white';
+  const reticleTickColor = hud.aimTargetEnemy ? 'bg-rose-500' : 'bg-white/85';
+  const showCrosshairTicks =
+    hud.inVehicle || hud.isAiming || hud.crosshairSpread > 1.2 || hud.aimTargetEnemy;
+
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+      {/* 1. TOP-LEFT: Discrete Contextual Notifications, Status Badges & Compact Mission */}
+      <div className="absolute left-4 top-16 flex max-w-xs flex-col gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="rounded-md border border-white/12 bg-[#0b101b]/88 px-2.5 py-1 text-xs font-semibold text-white">
+            {hud.insideInteriorName ?? hud.districtName}
+          </div>
+          {hud.insideInteriorName && (
+            <span className="flex items-center gap-1 rounded-md border border-amber-400/35 bg-[#0b101b]/90 px-2 py-1 text-[11px] font-medium text-amber-300">
+              <DoorOpen className="h-3 w-3" />
+              Interior
+            </span>
+          )}
+          {hud.inCover && (
+            <span className="flex items-center gap-1 rounded-md border border-amber-400/35 bg-[#0b101b]/90 px-2 py-1 text-[11px] font-medium text-amber-300">
+              <Shield className="h-3 w-3" />
+              Cobertura
+            </span>
+          )}
+          {hud.isSwimming && (
+            <span className="flex items-center gap-1 rounded-md border border-cyan-400/35 bg-[#0b101b]/90 px-2 py-1 text-[11px] font-medium text-cyan-300">
+              <Waves className="h-3 w-3" />
+              Nado
+            </span>
+          )}
+          {hud.freeCamera && (
+            <span className="flex items-center gap-1 rounded-md border border-sky-400/35 bg-[#0b101b]/90 px-2 py-1 text-[11px] font-medium text-sky-300">
+              <Camera className="h-3 w-3" />
+              Cámara Libre [L]
+            </span>
+          )}
+        </div>
+
+        {/* Lima 2026 Realpolitik faction, 24h clock & dynamic traffic/surface */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border border-white/10 bg-[#0b101b]/82 px-2.5 py-1 text-[10px] text-slate-300">
+          <span className="font-mono-tabular font-semibold text-amber-300">
+            {formatClock(hud.timeOfDayHours)}
+          </span>
+          <span className="text-slate-600">·</span>
+          <span className="font-medium text-sky-300">{hud.factionControl}</span>
+          <span className="text-slate-600">·</span>
+          <span className="text-slate-400">
+            {hud.inVehicle ? hud.surfaceLabel : hud.trafficPhase}
+          </span>
+        </div>
+
+        {/* Contextual notification feed */}
+        {hud.notifications.map((n) => (
+          <div
+            key={n.id}
+            className={`rounded-md border px-2.5 py-1 text-[11px] font-medium bg-[#0b101b]/88 ${
+              n.accent === 'warning'
+                ? 'border-amber-400/40 text-amber-200'
+                : n.accent === 'success'
+                ? 'border-emerald-400/40 text-emerald-200'
+                : 'border-white/10 text-slate-200'
+            }`}
+          >
+            {n.text}
+          </div>
+        ))}
+
+        {/* Compact Active Mission Tracker */}
+        {hud.mission && (
+          <div className={`rounded-xl border ${hud.mission.type === 'home' ? 'border-sky-400/35 shadow-[0_8px_32px_rgba(14,165,233,0.12)]' : 'border-white/10'} bg-[#0b101b]/88 px-3 py-2 text-[11px] shadow-lg backdrop-blur-xl`}>
+            <div className="flex items-center justify-between gap-3">
+              <span className={`font-semibold ${hud.mission.type === 'home' ? 'text-sky-200' : 'text-amber-300'}`}>{hud.mission.title}</span>
+              <span className="font-mono-tabular text-slate-300">{hud.missionDistance} m</span>
+            </div>
+            <p className="mt-1 text-[10px] leading-relaxed text-slate-300">{hud.mission.description}</p>
+            <div className="mt-1 flex items-center gap-2 text-[10px] text-slate-400">
+              <span>S/ {hud.mission.reward}</span>
+              {hud.mission.type === 'home' && <span className="text-sky-300">· Objetivo principal · Punto de guardado</span>}
+              {hud.mission.type === 'courier' && <span className="text-sky-300">· Entrega en vehículo</span>}
+              {hud.mission.type === 'checkpoint' && <span className="text-cyan-300">· Punto de control</span>}
+              {hud.mission.type === 'eliminate' && (
+                <span className="text-rose-400">· Objetivos: {hud.mission.remainingTargets}</span>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 2. TOP-RIGHT: Cash (Soles), Wanted Stars (Flashing when out of LoS), & Reactive Weapon/Ammo */}
+      <div className="absolute right-4 top-16 flex flex-col items-end gap-1.5">
+        <div className="flex items-center gap-3 rounded-md border border-white/12 bg-[#0b101b]/88 px-3 py-1.5 text-xs">
+          <span className="font-mono-tabular font-bold text-emerald-400">S/ {hud.money}</span>
+          <span className="text-slate-600">|</span>
+          <span className="font-mono-tabular text-sky-400">Banca / Digital S/ {hud.bankMoney}</span>
+        </div>
+
+        {hud.wanted > 0 && (
+          <div className="flex flex-col items-end rounded-md border border-amber-500/35 bg-[#0b101b]/90 px-3 py-1.5 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-medium text-slate-300">
+                {hud.hasPoliceLineOfSight ? hud.wantedTierLabel : 'Fuera de visión · Enfriando'}
+              </span>
+              <span
+                className={`font-mono-tabular text-sm tracking-wider transition-opacity duration-150 ${
+                  starFlashOn ? 'opacity-100 text-amber-400' : 'opacity-25 text-amber-300'
+                }`}
+              >
+                {'★'.repeat(hud.wanted)}
+                <span className="text-slate-600">{'★'.repeat(6 - hud.wanted)}</span>
+              </span>
+            </div>
+            {!hud.hasPoliceLineOfSight && (
+              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full bg-emerald-400 transition-[width] duration-100"
+                  style={{ width: `${Math.round(hud.wantedCooldownProgress * 100)}%` }}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Weapon & Ammo Pill — ONLY visible when drawing, aiming, firing, reloading, or wheel open */}
+        {hud.weaponHudVisible && (
+          <div className="flex items-center gap-2.5 rounded-md border border-white/15 bg-[#0b101b]/90 px-3 py-1.5 text-xs">
+            <span className="font-semibold text-white">{activeWeaponSpec.name}</span>
+            <span className="font-mono-tabular text-amber-300">
+              {activeWeaponSpec.magSize === 0
+                ? '∞'
+                : `${activeWeaponState?.ammoInMag ?? 0} / ${activeWeaponState?.reserveAmmo ?? 0}`}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* 3. BOTTOM-LEFT: Rotating Radar Minimap + Police Vision Cones + GPS + Base Health/Armor/Stamina Bars */}
+      <div className="absolute bottom-4 left-4 flex items-end gap-2.5">
+        <Minimap
+          playerX={hud.playerX}
+          playerZ={hud.playerZ}
+          playerYaw={hud.playerYaw}
+          camYaw={hud.camYaw}
+          wanted={hud.wanted}
+          health={hud.health}
+          maxHealth={hud.maxHealth}
+          armor={hud.armor}
+          maxArmor={hud.maxArmor}
+          stamina={hud.stamina}
+          nitro={hud.nitro}
+          inVehicle={hud.inVehicle}
+          mission={hud.mission}
+          waypoint={hud.waypoint}
+          blips={hud.blips}
+        />
+
+        {hud.inVehicle && (
+          <div className="rounded-lg border border-white/15 bg-[#0b101b]/90 px-3 py-2 text-xs">
+            <div className="text-[11px] text-slate-400">{hud.vehicleName}</div>
+            <div className="font-mono-tabular text-lg font-bold leading-tight text-cyan-300">
+              {hud.vehicleSpeedKmh} <span className="text-[11px] font-normal text-slate-400">km/h</span>
+            </div>
+            <div className="mt-0.5 flex items-center gap-2 text-[10px] text-slate-400">
+              <span>Chasis {hud.vehicleHp}%</span>
+              {hud.isDrifting && <span className="font-semibold text-amber-300">· DERRAPE</span>}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 4. CENTER: Minimalist White Dot Reticle (Turns Red on Enemy) + Hitmarker */}
+      {!hud.freeCamera &&
+        !hud.isSwimming &&
+        !hud.weaponWheelOpen &&
+        !hud.supplyMenuOpen &&
+        !hud.pauseMenuOpen &&
+        !hud.cinematicActive && (
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+          <div className="relative h-14 w-14">
+            <span
+              className={`absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full transition-colors duration-75 ${reticleDotColor}`}
+            />
+            {showCrosshairTicks && (
+              <>
+                <span
+                  className={`absolute left-1/2 h-2 w-0.5 -translate-x-1/2 ${reticleTickColor}`}
+                  style={{ top: `calc(50% - ${gapSpread + 8}px)` }}
+                />
+                <span
+                  className={`absolute left-1/2 h-2 w-0.5 -translate-x-1/2 ${reticleTickColor}`}
+                  style={{ top: `calc(50% + ${gapSpread}px)` }}
+                />
+                <span
+                  className={`absolute top-1/2 h-0.5 w-2 -translate-y-1/2 ${reticleTickColor}`}
+                  style={{ left: `calc(50% - ${gapSpread + 8}px)` }}
+                />
+                <span
+                  className={`absolute top-1/2 h-0.5 w-2 -translate-y-1/2 ${reticleTickColor}`}
+                  style={{ left: `calc(50% + ${gapSpread}px)` }}
+                />
+              </>
+            )}
+            {hud.hitMarkerAlpha > 0.05 && (
+              <Crosshair
+                className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rotate-45 text-rose-400"
+                style={{ opacity: hud.hitMarkerAlpha }}
+              />
+            )}
+          </div>
+          {hud.aimTargetLabel && (
+            <div
+              className={`mt-1 text-center text-[10px] font-medium whitespace-nowrap ${
+                hud.aimTargetEnemy ? 'text-rose-400' : 'text-slate-200'
+              }`}
+            >
+              {hud.aimTargetLabel}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Sniper Scope Frame Vignette when aiming M24-Lima */}
+      {hud.isAiming &&
+        hud.currentWeaponId === 'sniper' &&
+        !hud.freeCamera &&
+        !hud.weaponWheelOpen &&
+        !hud.supplyMenuOpen && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div className="h-[70vmin] w-[70vmin] rounded-full border-2 border-white/35 shadow-[0_0_0_9999px_rgba(6,9,16,0.72)]" />
+        </div>
+      )}
+
+      {/* Center Contextual Prompt / Reload Indicator */}
+      {(hud.interactionPrompt || hud.isReloading) && !hud.weaponWheelOpen && !hud.supplyMenuOpen && (
+        <div className="absolute bottom-16 left-1/2 flex -translate-x-1/2 flex-col items-center gap-1.5">
+          {hud.isReloading && (
+            <div className="rounded-md border border-amber-400/35 bg-[#0b101b]/92 px-3 py-1 text-xs text-amber-300">
+              Recargando {activeWeaponSpec.shortName}... {Math.round(hud.reloadProgress * 100)}%
+            </div>
+          )}
+          {hud.interactionPrompt && (
+            <div className="rounded-md border border-white/25 bg-[#0b101b]/92 px-3.5 py-1.5 text-xs font-semibold text-white">
+              {hud.interactionPrompt}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 5. WEAPON WHEEL OVERLAY (Tab Hold / Bullet Time) */}
+      {hud.weaponWheelOpen && !hud.supplyMenuOpen && (
+        <WeaponWheel
+          currentWeaponId={hud.currentWeaponId}
+          weapons={hud.weapons}
+          inVehicle={hud.inVehicle}
+          onSelectWeapon={onSelectWeapon}
+          onOpenSupplyMenu={() => onSetSupplyMenuOpen(true)}
+          onClose={() => onSetWeaponWheelOpen(false)}
+        />
+      )}
+
+      {/* 5B. DEDICATED SUMINISTROS MODAL (z-40) */}
+      {hud.supplyMenuOpen && (
+        <SupplyMenu
+          money={hud.money}
+          bankMoney={hud.bankMoney}
+          health={hud.health}
+          maxHealth={hud.maxHealth}
+          armor={hud.armor}
+          maxArmor={hud.maxArmor}
+          onBuyItem={onBuySupplyItem}
+          onClose={() => onSetSupplyMenuOpen(false)}
+        />
+      )}
+
+      {/* 5C. FULL-SCREEN PAUSE & INTERACTIVE GPS MAP MENU [M] / [P] / [Esc] */}
+      {hud.pauseMenuOpen && !hud.supplyMenuOpen && (
+        <PauseMapMenu
+          hud={hud}
+          onClose={() => onSetPauseMenuOpen(false)}
+          onSetWaypoint={onSetWaypoint}
+          onSetTimeOfDay={onSetTimeOfDay}
+          onSetAutoTimeCycle={onSetAutoTimeCycle}
+          onWeatherChange={onWeatherChange}
+          onToggleShoulderSide={onToggleShoulderSide}
+          onToggleSoftLock={onToggleSoftLock}
+          onSetRadioStation={onSetRadioStation}
+          onToggleMute={onToggleMute}
+          onOpenSupplyMenu={() => {
+            onSetPauseMenuOpen(false);
+            onSetSupplyMenuOpen(true);
+          }}
+        />
+      )}
+
+      {/* 6. BOTTOM-RIGHT: Compact Collapsible Utility Drawer */}
+      <div className="pointer-events-auto absolute bottom-4 right-4 flex flex-col items-end gap-2">
+        {toolsOpen && (
+          <div className="w-80 rounded-xl border border-white/15 bg-[#0b101b]/94 p-3 text-xs shadow-2xl">
+            <div className="mb-2 text-[11px] font-semibold text-slate-400">Clima de Lima</div>
+            <div className="grid grid-cols-3 gap-1 rounded-md bg-white/5 p-0.5">
+              <button
+                type="button"
+                onClick={() => onWeatherChange('panza_de_burro')}
+                className={`flex items-center justify-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                  hud.weather === 'panza_de_burro'
+                    ? 'bg-slate-200 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <CloudSun className="h-3.5 w-3.5" />
+                <span>Panza</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onWeatherChange('garua_nocturna')}
+                className={`flex items-center justify-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                  hud.weather === 'garua_nocturna'
+                    ? 'bg-sky-400 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <CloudRain className="h-3.5 w-3.5" />
+                <span>Garúa</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onWeatherChange('verano_costa_verde')}
+                className={`flex items-center justify-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                  hud.weather === 'verano_costa_verde'
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Sun className="h-3.5 w-3.5" />
+                <span>Verano</span>
+              </button>
+            </div>
+
+            <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => onSetWeaponWheelOpen(true)}
+                className="rounded border border-white/12 bg-white/5 px-2.5 py-1.5 text-[11px] font-medium text-amber-300 hover:bg-white/10"
+              >
+                Rueda Armas [Tab]
+              </button>
+              <button
+                type="button"
+                onClick={onToggleShoulderSide}
+                className="rounded border border-white/12 bg-white/5 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-white/10"
+              >
+                Hombro: {hud.shoulderSide === 'right' ? 'Der.' : 'Izq.'} [X]
+              </button>
+              <button
+                type="button"
+                onClick={onToggleSoftLock}
+                className={`rounded border px-2.5 py-1.5 text-[11px] font-medium ${
+                  hud.softLockEnabled
+                    ? 'border-sky-400/50 bg-sky-400/15 text-sky-200'
+                    : 'border-white/12 bg-white/5 text-slate-300'
+                }`}
+              >
+                Soft Lock: {hud.softLockEnabled ? 'ON' : 'OFF'} [G]
+              </button>
+              <button
+                type="button"
+                onClick={onToggleFreeCamera}
+                className={`flex items-center justify-center gap-1 rounded border px-2.5 py-1.5 text-[11px] font-medium ${
+                  hud.freeCamera
+                    ? 'border-sky-400 bg-sky-400/20 text-sky-200'
+                    : 'border-white/12 bg-white/5 text-slate-200 hover:bg-white/10'
+                }`}
+              >
+                <Camera className="h-3.5 w-3.5" />
+                <span>Cámara Libre [L]</span>
+              </button>
+              <button
+                type="button"
+                onClick={onDepositBank}
+                className="flex items-center justify-center gap-1 rounded border border-white/12 bg-white/5 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-white/10"
+              >
+                <Landmark className="h-3.5 w-3.5 text-sky-400" />
+                <span>Depositar</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setToolsOpen(false);
+                  onSetSupplyMenuOpen(true);
+                }}
+                className="flex items-center justify-center gap-1 rounded border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20"
+              >
+                <PackagePlus className="h-3.5 w-3.5 text-emerald-300" />
+                <span>Suministros [U]</span>
+              </button>
+              <button
+                type="button"
+                onClick={onBribePolice}
+                disabled={hud.wanted === 0}
+                className="col-span-2 rounded border border-white/12 bg-white/5 px-2.5 py-1.5 text-[11px] font-medium text-amber-300 hover:bg-white/10 disabled:opacity-40"
+              >
+                Sobornar Unidad [B]
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setToolsOpen(false);
+              onSetPauseMenuOpen(!hud.pauseMenuOpen);
+            }}
+            disabled={!hud.started || hud.gameOver}
+            aria-pressed={hud.pauseMenuOpen}
+            title="Abrir Mapa GPS y Pausa [M]"
+            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+              hud.pauseMenuOpen
+                ? 'border-sky-400 bg-sky-500/25 text-sky-200'
+                : 'border-sky-400/45 bg-[#0b101b]/92 text-sky-300 hover:bg-sky-500/15 hover:text-sky-200'
+            }`}
+          >
+            <Map className="h-3.5 w-3.5" />
+            <span>Mapa [M]</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setToolsOpen(false);
+              onSetSupplyMenuOpen(!hud.supplyMenuOpen);
+            }}
+            disabled={!hud.started || hud.gameOver}
+            aria-pressed={hud.supplyMenuOpen}
+            title="Abrir menú independiente de Suministros [U]"
+            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
+              hud.supplyMenuOpen
+                ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200'
+                : 'border-emerald-400/45 bg-[#0b101b]/92 text-emerald-300 hover:bg-emerald-500/15 hover:text-emerald-200'
+            }`}
+          >
+            <PackagePlus className="h-3.5 w-3.5" />
+            <span>Suministros [U]</span>
+          </button>
+          <button
+            type="button"
+            onClick={onResetCamera}
+            title="Restablecer cámara"
+            className="rounded-lg border border-white/15 bg-[#0b101b]/90 p-2 text-slate-300 hover:text-white"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleMute}
+            title={hud.muted ? 'Activar audio' : 'Silenciar audio'}
+            className="rounded-lg border border-white/15 bg-[#0b101b]/90 p-2 text-slate-300 hover:text-white"
+          >
+            {hud.muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setToolsOpen((o) => !o)}
+            className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#0b101b]/90 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-amber-400" />
+            <span>Opciones · [Tab] Rueda</span>
+            {toolsOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

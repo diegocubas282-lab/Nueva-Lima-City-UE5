@@ -1,0 +1,6 @@
+{
+  "name": "Nueva Lima: Costa Verde City",
+  "description": "Prototipo jugable 3D y arquitectura técnica en Unreal Engine 5 (C++ / World Partition) para un juego de mundo abierto AAA ambientado en Lima, Perú.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

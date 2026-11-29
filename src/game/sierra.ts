@@ -1,0 +1,338 @@
+import * as THREE from 'three';
+import { hillHeightAt, roadDistanceAt, HILL_LOOP, MOUNTAIN } from './terrain';
+
+type AddCollider = (x: number, y: number, z: number, w: number, h: number, d: number, tag: string) => void;
+
+export const SIERRA_VILLAGES = [
+  { name: 'Pueblo San Pedro de los Cerros', x: 990, z: -390 },
+  { name: 'Villa Santa Rosa', x: 1440, z: -200 },
+  { name: 'Anexo La Huerta', x: 1200, z: -40 },
+];
+
+/** Pueblos, capilla, huaca, mirador, chacras, llamas, rocas, postes y letreros. */
+export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
+  let seed = 7;
+  const rand = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
+  const mat = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.88 });
+  const walls = [0xf1e3c6, 0xd9775f, 0x7fb3c8, 0xe9c46a, 0xc9ada7].map(mat);
+  const roof = mat(0x9b3d2a);
+  const wood = mat(0x5b3a24);
+  const glass = mat(0x1f2a44);
+  const white = mat(0xf4f1ea);
+  const stone = mat(0x8d8579);
+  const adobe = mat(0xb08968);
+
+  const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, ry = 0) => {
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = ry;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    return mesh;
+  };
+  const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) =>
+    add(new THREE.BoxGeometry(w, h, d), m, x, y, z);
+  const free = (x: number, z: number, margin: number) =>
+    roadDistanceAt(x, z) > margin && !(x < MOUNTAIN.x + 10 && Math.abs(z - MOUNTAIN.z) < 32);
+  // Cimientos calculados con la cota del terreno en el centro de cada huella.
+  // El zócalo entra ligeramente en el suelo para que las fachadas no queden suspendidas.
+  const lowest = (x: number, z: number, w: number, d: number) =>
+    Math.min(...[-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => hillHeightAt(x + (i * w) / 2, z + (j * d) / 2))));
+  const foundationY = (x: number, z: number, w: number, d: number) =>
+    hillHeightAt(x, z) - Math.min(0.45, Math.max(0, hillHeightAt(x, z) - lowest(x, z, w, d)) * 0.35);
+
+  const house = (x: number, z: number) => {
+    const w = 7 + rand() * 4;
+    const d = 6 + rand() * 3;
+    const h = 3.6 + rand() * 1.6;
+    const baseY = foundationY(x, z, w, d);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.35, 0.55, d + 0.35), stone);
+    plinth.position.set(x, baseY + 0.275, z);
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    scene.add(plinth);
+    box(w, h, d, walls[Math.floor(rand() * walls.length)], x, baseY + 0.55 + h / 2, z);
+    const gable = new THREE.CylinderGeometry(1, 1, w + 0.8, 3, 1);
+    gable.rotateZ(Math.PI / 2);
+    gable.rotateX(-Math.PI / 2);
+    gable.scale(1, 1.8, d * 0.62);
+    add(gable, roof, x, baseY + h + 1.0, z);
+    box(1.3, 2.4, 0.15, wood, x, baseY + 1.75, z + d / 2 + 0.08);
+    [-1, 1].forEach((side) => box(1.3, 1.1, 0.15, glass, x + side * w * 0.3, baseY + 2.55, z + d / 2 + 0.08));
+    addCollider(x, baseY + (h + 0.55) / 2, z, w, h + 0.55, d, 'sierra_house');
+  };
+
+  for (const village of SIERRA_VILLAGES) {
+    // Plaza mayor inspirada en Cusco: piedra, jardines, fuente y portales bajos.
+    const plazaY = hillHeightAt(village.x, village.z);
+    // Pavimento mallado y ajustado vértice a vértice a la ladera: evita
+    // plataformas planas que atraviesan el cerro o quedan flotando en los bordes.
+    const plazaGeometry = new THREE.PlaneGeometry(54, 48, 18, 16);
+    plazaGeometry.rotateX(-Math.PI / 2);
+    const plazaPositions = plazaGeometry.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < plazaPositions.count; i++) {
+      const wx = village.x + plazaPositions.getX(i);
+      const wz = village.z + plazaPositions.getZ(i);
+      plazaPositions.setY(i, hillHeightAt(wx, wz) + 0.10);
+    }
+    plazaGeometry.computeVertexNormals();
+    const plaza = new THREE.Mesh(
+      plazaGeometry,
+      new THREE.MeshStandardMaterial({ color: 0x8c8172, roughness: 0.94, side: THREE.DoubleSide })
+    );
+    plaza.position.set(village.x, 0, village.z);
+    plaza.receiveShadow = true;
+    plaza.castShadow = false;
+    scene.add(plaza);
+    const paving = new THREE.MeshStandardMaterial({ color: 0xa69b8b, roughness: 0.92 });
+    for (let p = -2; p <= 2; p++) {
+      const seamZ = village.z + p * 8;
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(52, 0.035, 0.12), paving);
+      seam.position.set(village.x, hillHeightAt(village.x, seamZ) + 0.14, seamZ);
+      scene.add(seam);
+      const crossX = village.x + p * 9;
+      const cross = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.035, 46), paving);
+      cross.position.set(crossX, hillHeightAt(crossX, village.z) + 0.14, village.z);
+      scene.add(cross);
+    }
+    // Jardines cuadrados y árboles de copa ancha alrededor de la fuente.
+    const gardenMat = new THREE.MeshStandardMaterial({ color: 0x426b43, roughness: 0.95 });
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x68452d, roughness: 0.95 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x477b4c, roughness: 0.9 });
+    for (const [gx, gz] of [[-18, -14], [18, -14], [-18, 14], [18, 14]] as Array<[number, number]>) {
+      const garden = new THREE.Mesh(new THREE.BoxGeometry(9, 0.3, 8), gardenMat);
+      const gardenX = village.x + gx;
+      const gardenZ = village.z + gz;
+      const gardenGround = hillHeightAt(gardenX, gardenZ);
+      garden.position.set(gardenX, gardenGround + 0.15, gardenZ);
+      garden.receiveShadow = true;
+      scene.add(garden);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 4.2, 7), trunkMat);
+      trunk.position.set(gardenX, gardenGround + 2.25, gardenZ);
+      trunk.castShadow = true;
+      scene.add(trunk);
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(2.5, 9, 7), leafMat);
+      crown.position.set(gardenX, gardenGround + 4.7, gardenZ);
+      crown.castShadow = true;
+      scene.add(crown);
+    }
+    // Fuente central de piedra, visible como hito de la plaza.
+    const fountainMat = new THREE.MeshStandardMaterial({ color: 0xaaa69e, roughness: 0.58 });
+    const basin = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.5, 0.7, 12), fountainMat);
+    const fountainGround = hillHeightAt(village.x, village.z + 1);
+    basin.position.set(village.x, fountainGround + 0.38, village.z + 1);
+    basin.castShadow = true;
+    scene.add(basin);
+    const fountainCore = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.8, 2.1, 8), fountainMat);
+    fountainCore.position.set(village.x, fountainGround + 1.72, village.z + 1);
+    scene.add(fountainCore);
+
+    // Pequeño mercado serrano y bancas: cada elemento toma la altura exacta de su parcela.
+    const stallWood = new THREE.MeshStandardMaterial({ color: 0x70452b, roughness: 0.88 });
+    const stallCanopy = new THREE.MeshStandardMaterial({ color: 0xb4533b, roughness: 0.9, side: THREE.DoubleSide });
+    const stallX = village.x;
+    const stallZ = village.z - 19;
+    const stallGround = hillHeightAt(stallX, stallZ);
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.0, 1.7), stallWood);
+    counter.position.set(stallX, stallGround + 0.5, stallZ);
+    counter.castShadow = true;
+    scene.add(counter);
+    for (const dx of [-1.8, 1.8]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.4, 0.16), wood);
+      post.position.set(stallX + dx, stallGround + 1.2, stallZ - 0.45);
+      scene.add(post);
+    }
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.18, 2.6), stallCanopy);
+    canopy.position.set(stallX, stallGround + 2.45, stallZ);
+    canopy.castShadow = true;
+    scene.add(canopy);
+    const benchMat = new THREE.MeshStandardMaterial({ color: 0x79543a, roughness: 0.86 });
+    for (const [bx, bz, angle] of [[-22, -2, Math.PI / 2], [22, 2, -Math.PI / 2], [0, 21, 0]] as Array<[number, number, number]>) {
+      const benchX = village.x + bx;
+      const benchZ = village.z + bz;
+      const benchGround = hillHeightAt(benchX, benchZ);
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 0.65), benchMat);
+      seat.position.set(benchX, benchGround + 0.62, benchZ);
+      seat.rotation.y = angle;
+      seat.castShadow = true;
+      scene.add(seat);
+      for (const dx of [-1.15, 1.15]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.58, 0.16), stone);
+        leg.position.set(benchX + Math.cos(angle) * dx, benchGround + 0.29, benchZ - Math.sin(angle) * dx);
+        leg.castShadow = true;
+        scene.add(leg);
+      }
+    }
+
+    // Tejido urbano compacto: casonas de dos pisos y techos de teja alrededor del centro.
+    for (let gx = -3; gx <= 3; gx++) {
+      for (let gz = -3; gz <= 3; gz++) {
+        const x = village.x + gx * 15 + rand() * 3;
+        const z = village.z + gz * 14 + rand() * 3;
+        const plazaClear = Math.abs(x - village.x) < 31 && Math.abs(z - village.z) < 27;
+        if (!plazaClear && rand() < 0.9 && free(x, z, 17)) house(x, z);
+      }
+    }
+    // Capilla con torre y cruz en la plaza
+    const { x, z } = village;
+    if (!free(x, z, 22)) continue;
+    const y = foundationY(x, z, 10, 14);
+    const churchPlinth = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.65, 14.8), stone);
+    churchPlinth.position.set(x, y + 0.18, z);
+    churchPlinth.castShadow = true;
+    churchPlinth.receiveShadow = true;
+    scene.add(churchPlinth);
+    box(8, 9, 12, white, x, y + 0.5 + 4.5, z);
+    // Fachada de iglesia serrana con campanarios gemelos y remates de teja.
+    for (const towerX of [x - 5, x + 5]) {
+      box(3.6, 15, 3.6, white, towerX, y + 6.5, z + 4);
+      box(2.7, 2.4, 0.18, wood, towerX, y + 11.0, z + 5.86);
+      add(new THREE.ConeGeometry(3, 3.4, 4), roof, towerX, y + 15.7, z + 4, Math.PI / 4);
+      box(0.25, 2.2, 0.25, wood, towerX, y + 18.2, z + 4);
+      box(1.3, 0.25, 0.25, wood, towerX, y + 18.5, z + 4);
+    }
+    const churchDoor = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.4, 0.22), wood);
+    churchDoor.position.set(x, y + 1.7, z + 6.15);
+    scene.add(churchDoor);
+    const portal = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.22, 8, 16, Math.PI), white);
+    portal.position.set(x, y + 3.35, z + 6.08);
+    scene.add(portal);
+    box(2, 3.4, 0.2, wood, x, y + 1.7, z + 6.05);
+    addCollider(x - 1.5, y, z, 11, 12, 12, 'sierra_chapel');
+    // Portales laterales de la plaza, con arcos sencillos de piedra y teja.
+    for (const side of [-1, 1]) {
+      const arcadeX = x + side * 21;
+      const arcadeMat = walls[0];
+      const arcadeYs: number[] = [];
+      for (let bay = -1; bay <= 1; bay++) {
+        const bayZ = z + 20 + bay * 7;
+        const arcadeBase = hillHeightAt(arcadeX, bayZ);
+        arcadeYs.push(arcadeBase);
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, 4.2, 0.65), arcadeMat);
+        col.position.set(arcadeX, arcadeBase + 2.1, bayZ);
+        col.castShadow = true;
+        scene.add(col);
+      }
+      // Dinteles cortos a distinta cota siguiendo la pendiente de la plaza.
+      for (let bay = 0; bay < 2; bay++) {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 7.8), roof);
+        beam.position.set(arcadeX, (arcadeYs[bay] + arcadeYs[bay + 1]) / 2 + 4.25, z + 20 + (bay - 0.5) * 7);
+        scene.add(beam);
+      }
+    }
+  }
+
+  // Huaca escalonada
+  const hx = 1300;
+  const hz = -520;
+  const hy = lowest(hx, hz, 48, 40);
+  for (let i = 0; i < 5; i++) {
+    box(48 - i * 8, i ? 3.4 : 12, 40 - i * 7, adobe, hx, hy + (i ? 1.7 + i * 3.4 : -2.6), hz);
+  }
+  box(6, 0.6, 30, stone, hx, hy + 2, hz + 20);
+  addCollider(hx, hy, hz, 48, 18, 40, 'huaca');
+
+  // Mirador con cruz en el punto más alto lejos de la carretera
+  let top = { x: 1000, z: 0, y: -Infinity };
+  for (let x = 700; x < 1750; x += 15) {
+    for (let z = -700; z < 300; z += 15) {
+      const y = hillHeightAt(x, z);
+      if (y > top.y && free(x, z, 30)) top = { x, z, y };
+    }
+  }
+  box(14, 4, 14, stone, top.x, top.y - 1, top.z);
+  box(1.2, 18, 1.2, white, top.x, top.y + 10, top.z);
+  box(9, 1.2, 1.2, white, top.x, top.y + 15, top.z);
+
+  // Chacras con surcos
+  const crops = [0x7a9e3b, 0xcaa83d, 0x8a5a3b, 0x4f7d3a].map(mat);
+  for (let n = 0; n < 40; n++) {
+    const x = 720 + rand() * 1050;
+    const z = -720 + rand() * 1050;
+    if (!free(x, z, 30)) continue;
+    const m = crops[n % crops.length];
+    for (let row = 0; row < 7; row++) {
+      for (let seg = 0; seg < 4; seg++) {
+        const px = x + seg * 5;
+        const pz = z + row * 2.6;
+        box(5, 0.9, 1.4, m, px, hillHeightAt(px, pz) + 0.15, pz);
+      }
+    }
+  }
+
+  // Elementos repetidos con instancias (una sola llamada de dibujo por tipo)
+  const scatter = (geo: THREE.BufferGeometry, color: number, count: number, margin: number, lift: number, minS: number, maxS: number) => {
+    const mesh = new THREE.InstancedMesh(geo, mat(color), count);
+    const dummy = new THREE.Object3D();
+    let placed = 0;
+    for (let i = 0; i < count * 3 && placed < count; i++) {
+      const x = 530 + rand() * 1350;
+      const z = -875 + rand() * 1290;
+      if (!free(x, z, margin)) continue;
+      const s = minS + rand() * (maxS - minS);
+      dummy.position.set(x, hillHeightAt(x, z) + lift * s, z);
+      dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+      dummy.scale.setScalar(s);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(placed++, dummy.matrix);
+    }
+    mesh.count = placed;
+    mesh.computeBoundingSphere();
+    scene.add(mesh);
+  };
+  scatter(new THREE.DodecahedronGeometry(1.4), 0x8b8378, 450, 15, 0.4, 0.5, 2.2);
+  scatter(new THREE.IcosahedronGeometry(0.9), 0x567d3c, 1400, 13, 0.5, 0.6, 1.5);
+  scatter(new THREE.OctahedronGeometry(0.35), 0xf2c14e, 900, 12, 0.6, 0.6, 1.3);
+
+  // Llamas
+  const llamaFur = [white, adobe, wood];
+  for (let n = 0; n < 45; n++) {
+    const x = 700 + rand() * 1100;
+    const z = -700 + rand() * 1000;
+    if (!free(x, z, 17)) continue;
+    const y = hillHeightAt(x, z);
+    const m = llamaFur[n % 3];
+    box(0.7, 0.8, 1.6, m, x, y + 1.25, z);
+    box(0.35, 1.2, 0.35, m, x, y + 2, z + 0.75);
+    box(0.4, 0.35, 0.65, m, x, y + 2.65, z + 0.9);
+    [-0.25, 0.25].forEach((dx) => [-0.6, 0.6].forEach((dz) => box(0.18, 0.9, 0.18, m, x + dx, y + 0.45, z + dz)));
+  }
+
+  // Postes de luz y letreros junto a la carretera
+  const beside = (i: number, off: number) => {
+    const [ax, az] = HILL_LOOP[i];
+    const [bx, bz] = HILL_LOOP[(i + 1) % HILL_LOOP.length];
+    const len = Math.hypot(bx - ax, bz - az);
+    return { x: ax - ((bz - az) / len) * off, z: az + ((bx - ax) / len) * off, angle: Math.atan2(bx - ax, bz - az) };
+  };
+  for (let i = 0; i < HILL_LOOP.length; i += 3) {
+    const p = beside(i, 13);
+    if (!free(p.x, p.z, 11)) continue;
+    const y = hillHeightAt(p.x, p.z);
+    add(new THREE.CylinderGeometry(0.16, 0.2, 8, 6), wood, p.x, y + 4, p.z);
+    box(1.8, 0.14, 0.14, wood, p.x, y + 7.6, p.z);
+  }
+
+  const signs = ['SIERRA DE LIMA', 'MIRADOR LA CRUZ', 'HUACA ANTIGUA', 'CUY Y PACHAMANCA', 'CUIDADO: LLAMAS'];
+  signs.forEach((text, n) => {
+    const p = beside(Math.floor(((n + 0.3) * HILL_LOOP.length) / signs.length), -13);
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#14532d';
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 44px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 256, 66, 480);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const y = hillHeightAt(p.x, p.z);
+    // Orientado hacia quien viene por la carretera
+    add(new THREE.PlaneGeometry(8, 2), new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }), p.x, y + 4, p.z, p.angle + Math.PI);
+    box(0.2, 3.2, 0.2, wood, p.x, y + 1.6, p.z);
+  });
+}

@@ -1,0 +1,4463 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { soundEngine } from './audio';
+import {
+  createEnemyModel,
+  createPlayerModel,
+  createVehicleModel,
+  type PlayerRig,
+} from './models';
+import { createProceduralTextures, type ProceduralTextures } from './textures';
+import type {
+  EnemyEntity,
+  HUDState,
+  HudNotification,
+  MapWaypoint,
+  MinimapBlip,
+  MissionState,
+  NpcRole,
+  RadioStationId,
+  SupplyItemId,
+  VehicleEntity,
+  VehicleType,
+  WeaponCategoryId,
+  WeaponId,
+  WeaponState,
+  WeatherMode,
+} from './types';
+import {
+  WEAPONS_BY_ID,
+  WEAPON_LIST,
+  WEAPON_WHEEL_CATEGORIES,
+  createInitialWeapons,
+  createWeaponMesh,
+} from './weapons';
+import {
+  COVER_WALLS,
+  INTERIOR_MARKER_LOCATIONS,
+  INTERIOR_WALLS,
+  LIMA_BUILDINGS,
+  ROADWORK_ZONES,
+  SPEED_BUMPS,
+  WORLD_COLLIDERS,
+  buildLimaWorld,
+  getDistrictName,
+  getFactionControl,
+  groundHeightAt,
+  isOnBridge,
+  waterSurfaceAt,
+  type WorldHandles,
+} from './world';
+import { HILLS_MAX_X } from './terrain';
+import { mergeStaticMeshes } from './optimize';
+import { buildCityDetail, buildRooftopDetail, buildStreetInfrastructure } from './cityDetail';
+import { createAirliner, PROLOGUE_DURATION } from './cinematic';
+import { CARJACK_DURATION, createDoor, disposeDoor, type Carjack } from './carjack';
+import { laneStart, nearestRoute, reverseRoute, steer, type Route } from './traffic';
+
+interface Projectile {
+  mesh: THREE.Mesh;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  damage: number;
+  fromPlayer: boolean;
+  isRocket: boolean;
+  isThrowable?: boolean;
+  fuseTimer?: number;
+  explosiveRadius: number;
+  life: number;
+}
+
+interface Particle {
+  mesh: THREE.Mesh;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+  maxLife: number;
+}
+
+// Reusable math helpers (zero GC inside render loop)
+const _vec3A = new THREE.Vector3();
+const _camTarget = new THREE.Vector3();
+
+function detectSoftwareWebGL(): boolean {
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(param) || '');
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+  } catch {
+    return true;
+  }
+}
+
+function getWantedTierLabel(stars: number): string {
+  switch (stars) {
+    case 1:
+      return 'Nivel 1 · Serenazgo Local';
+    case 2:
+      return 'Nivel 2 · Policía Nacional (PNP)';
+    case 3:
+      return 'Nivel 3 · Bloqueos y Motos PNP';
+    case 4:
+      return 'Nivel 4 · Escuadrón Táctico SUAT';
+    case 5:
+      return 'Nivel 5 · Fuerzas Especiales + Heli';
+    case 6:
+      return 'Nivel 6 · Ejército + Helicópteros';
+    default:
+      return 'Sin Búsqueda';
+  }
+}
+
+export class NuevaLimaEngine {
+  private container: HTMLElement;
+  private onHUDUpdate: (state: HUDState) => void;
+  private isSoftwareGl: boolean;
+
+  private scene!: THREE.Scene;
+  private camera!: THREE.PerspectiveCamera;
+  private renderer!: THREE.WebGLRenderer;
+  private timer = new THREE.Timer();
+  private textures!: ProceduralTextures;
+  private world!: WorldHandles;
+
+  private hemiLight!: THREE.HemisphereLight;
+  private dirLight!: THREE.DirectionalLight;
+
+  private playerRig!: PlayerRig;
+  private weaponMeshes: Partial<Record<WeaponId, THREE.Group>> = {};
+
+  private vehicles: VehicleEntity[] = [];
+  private enemies: EnemyEntity[] = [];
+  private projectiles: Projectile[] = [];
+  private particles: Particle[] = [];
+
+  private missionBeacon!: THREE.Mesh;
+  private missionRing!: THREE.Mesh;
+  private helicopterGroup!: THREE.Group;
+  private helicopterRotor!: THREE.Mesh;
+  private helicopterRotorCross!: THREE.Mesh;
+  private helicopterTailRotor!: THREE.Mesh;
+  private helicopterSpot!: THREE.Mesh;
+  private helicopterNavLights: THREE.Mesh[] = [];
+
+  private frameId = 0;
+  private timeoutId = 0;
+  private disposed = false;
+  private lastHudPush = 0;
+
+  // Game & Player State
+  private started = false;
+  private gameOver = false;
+  private weather: WeatherMode = 'panza_de_burro';
+
+  private px = 65;
+  private py = 0;
+  private pz = 48;
+  private pvx = 0;
+  private pvy = 0;
+  private pvz = 0;
+  private pAngle = Math.PI;
+  private grounded = true;
+  private sunOffset = new THREE.Vector3(-280, 340, 180);
+  private airliner: THREE.Group | null = null;
+  private carjack: Carjack | null = null;
+  /** Vehículos sin conductor: se quedan estacionados. */
+  private emptied = new Set<number>();
+  private frameAvg = 1 / 60;
+  private qualityTimer = 0;
+  private routes = new Map<number, Route>();
+  private walkCycle = 0;
+  private dashTimer = 0;
+  private dashCooldown = 0;
+  private meleeSwingTimer = 0;
+  private muzzleFlashTimer = 0;
+  private recoilOffset = 0;
+  private inCover = false;
+  private isDrifting = false;
+  private isSwimming = false;
+  private swimDiveOffset = 0;
+  private swimSplashCooldown = 0;
+
+  private health = 100;
+  private maxHealth = 100;
+  private armor = 50;
+  private maxArmor = 100;
+  private stamina = 100;
+  private nitro = 100;
+  private money = 450; // Soles en efectivo
+  private bankMoney = 1200; // Cuenta bancaria
+  private wanted = 0;
+  private wantedCooldown = 0;
+  private hasPoliceLoS = false;
+  private score = 0;
+  private kills = 0;
+  private missionsCompleted = 0;
+  private activeVehicle: VehicleEntity | null = null;
+  private metroRide = false;
+
+  // Weapons
+  private currentWeaponId: WeaponId = 'pistol';
+  private weapons: WeaponState[] = createInitialWeapons();
+  private fireCooldown = 0;
+  private isReloading = false;
+  private reloadTimer = 0;
+  private crosshairSpread = 0;
+  private hitMarkerAlpha = 0;
+
+  // Camera, Aiming, Cinematic & Menus
+  private camYaw = Math.PI;
+  private camPitch = 0.18;
+  private camDist = 5.0;
+  private camShake = 0;
+  private currentFov = 68;
+  private shoulderSide: 'right' | 'left' = 'right';
+  private currentShoulderX = 0.56;
+  private softLockEnabled = true;
+  private aimTargetEnemy = false;
+  private aimTargetLabel: string | null = null;
+  private aimTargetEntityId: number | null = null;
+  private weaponHudTimer = 0;
+  private weaponWheelOpen = false;
+  private supplyMenuOpen = false;
+  private pauseMenuOpen = false;
+  private cinematicActive = false;
+  private cinematicElapsed = 0;
+  private cinematicCaption = '';
+  private cinematicBlend = 0;
+  private missionCinematic = false;
+  private completedMissionForCutscene: MissionState | null = null;
+  private timeOfDayHours = 15.5;
+  private autoTimeCycle = true;
+  private radioStation: RadioStationId = 'off';
+  private surfaceLabel = 'Asfalto Urbano';
+  private waypoint: MapWaypoint | null = null;
+  private timeDilation = 1.0;
+  private baseExposure = 1.0;
+  private insideInteriorId: string | null = null;
+  private insideInteriorName: string | null = null;
+  private lastDistrictName = '';
+  private isDraggingCam = false;
+  private isMouseFiring = false;
+  private isAiming = false;
+  private isAimToggle = false;
+  private lastMouseX: number | null = null;
+  private lastMouseY: number | null = null;
+  private edgeTurnDir = 0;
+  private freeCamera = false;
+  private freeCamX = 65;
+  private freeCamY = 14;
+  private freeCamZ = 62;
+  private freeCamFov = 68;
+  private collisionCooldown = 0;
+
+  // Input & Notifications
+  private keys: Record<string, boolean> = {};
+  private bannerMessage: string | null = null;
+  private bannerTimer = 0;
+  private notifications: Array<HudNotification & { ttl: number }> = [];
+  private nextNotifId = 1;
+  private mission: MissionState | null = null;
+  private missionIdCounter = 1;
+  private nextEntityId = 100;
+  private policeSpawnTimer = 0;
+  private trafficPhase = 'Hora Punta · Congestión Media';
+
+  // Shared Geometries for projectiles/particles (metric scale)
+  private bulletGeo = new THREE.SphereGeometry(0.08, 6, 6);
+  private rocketGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.42, 8);
+  private particleGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+
+  constructor(container: HTMLElement, onHUDUpdate: (state: HUDState) => void) {
+    this.container = container;
+    this.onHUDUpdate = onHUDUpdate;
+    this.isSoftwareGl = detectSoftwareWebGL();
+    this.timer.connect(document);
+    this.initScene();
+    this.bindEvents();
+    this.pushHUD(true);
+    this.loop();
+  }
+
+  private initScene() {
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x66758a);
+    this.scene.fog = new THREE.FogExp2(0xb8bdc1, 0.00115);
+
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    this.camera = new THREE.PerspectiveCamera(68, w / h, 0.2, 1650);
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: !this.isSoftwareGl,
+      powerPreference: 'high-performance',
+      failIfMajorPerformanceCaveat: false,
+    });
+    this.renderer.setSize(w, h);
+    // Balanced browser preset: cap DPR to avoid rendering millions of unnecessary pixels.
+    // High-fidelity desktop preset: sharper native resolution and denser shadows.
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isSoftwareGl ? 1 : 1.6));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    this.container.innerHTML = '';
+    this.container.appendChild(this.renderer.domElement);
+
+    // Studio IBL Environment Map for metallic paint, wet asphalt & chrome
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+
+    this.textures = createProceduralTextures(
+      Math.min(this.renderer.capabilities.getMaxAnisotropy(), 16)
+    );
+
+    // 3-Point Outdoor Lighting
+    this.hemiLight = new THREE.HemisphereLight(0xe4e7e8, 0x4a4b4b, 1.08);
+    this.scene.add(this.hemiLight);
+
+    this.dirLight = new THREE.DirectionalLight(0xffe6ca, 0.92);
+    this.dirLight.position.set(-280, 340, 180);
+    this.dirLight.castShadow = !this.isSoftwareGl;
+    this.dirLight.shadow.mapSize.set(2048, 2048);
+    this.dirLight.shadow.camera.near = 20;
+    this.dirLight.shadow.camera.far = 800;
+    const d = 100;
+    this.dirLight.shadow.camera.left = -d;
+    this.dirLight.shadow.camera.right = d;
+    this.dirLight.shadow.camera.top = d;
+    this.dirLight.shadow.camera.bottom = -d;
+    this.scene.add(this.dirLight.target);
+    this.dirLight.shadow.bias = -0.0005;
+    this.dirLight.shadow.normalBias = 0.02;
+    this.scene.add(this.dirLight);
+
+    this.world = buildLimaWorld(this.scene, this.textures, this.isSoftwareGl);
+    buildCityDetail(this.scene);
+    buildStreetInfrastructure(this.scene);
+    buildRooftopDetail(this.scene);
+    mergeStaticMeshes(this.scene, this.world);
+
+    // Player Rig + Weapon Models
+    this.playerRig = createPlayerModel(this.textures.contactShadow);
+    this.playerRig.group.position.set(this.px, this.py, this.pz);
+    this.scene.add(this.playerRig.group);
+
+    WEAPON_LIST.forEach((spec) => {
+      const wm = createWeaponMesh(spec.id);
+      wm.visible = spec.id === this.currentWeaponId;
+      this.playerRig.weaponMount.add(wm);
+      this.weaponMeshes[spec.id] = wm;
+    });
+
+    // Mission Marker
+    this.missionBeacon = new THREE.Mesh(
+      new THREE.OctahedronGeometry(2.4, 0),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, wireframe: true })
+    );
+    this.scene.add(this.missionBeacon);
+
+    this.missionRing = new THREE.Mesh(
+      new THREE.RingGeometry(4.2, 5.4, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0xfacc15,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.72,
+      })
+    );
+    this.missionRing.rotation.x = -Math.PI / 2;
+    this.scene.add(this.missionRing);
+
+    // Police Helicopter (appears at Wanted Level 5)
+    this.createHelicopter();
+
+    this.spawnInitialTraffic();
+    this.spawnInitialGangEnemies();
+    this.spawnInitialAmbientCitizens();
+    this.spawnNextMission();
+    this.applyWeatherVisuals(this.weather);
+
+    if (!this.isSoftwareGl) {
+      this.renderer.compile(this.scene, this.camera);
+    }
+  }
+
+  private createHelicopter() {
+    this.helicopterGroup = new THREE.Group();
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3, metalness: 0.6 });
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.4, 7.6), hullMat);
+    this.helicopterGroup.add(hull);
+
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 6.2), hullMat);
+    tail.position.set(0, 0.3, -6.2);
+    this.helicopterGroup.add(tail);
+
+    this.helicopterRotor = new THREE.Mesh(
+      new THREE.BoxGeometry(12.5, 0.14, 0.65),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8 })
+    );
+    this.helicopterRotor.position.y = 1.65;
+    this.helicopterGroup.add(this.helicopterRotor);
+    this.helicopterRotorCross = new THREE.Mesh(
+      new THREE.BoxGeometry(0.65, 0.14, 12.5),
+      new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.82, roughness: 0.28 })
+    );
+    this.helicopterRotorCross.position.y = 1.66;
+    this.helicopterGroup.add(this.helicopterRotorCross);
+    this.helicopterTailRotor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 3.2, 0.42),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.7, roughness: 0.3 })
+    );
+    this.helicopterTailRotor.position.set(0, 0.45, -9.05);
+    this.helicopterGroup.add(this.helicopterTailRotor);
+    const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x7dd3fc, roughness: 0.16, metalness: 0.22, transparent: true, opacity: 0.72, clearcoat: 0.9, clearcoatRoughness: 0.12 });
+    const cockpit = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.35, 2.15), glassMat);
+    cockpit.position.set(0, 0.38, 2.55);
+    this.helicopterGroup.add(cockpit);
+    const skidMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.72, roughness: 0.38 });
+    for (const side of [-1, 1]) {
+      const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 7.8, 8), skidMat);
+      skid.rotation.x = Math.PI / 2;
+      skid.position.set(side * 1.25, -1.45, 0.1);
+      this.helicopterGroup.add(skid);
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.0, 8), skidMat);
+      strut.position.set(side * 1.25, -0.92, 1.4);
+      this.helicopterGroup.add(strut);
+    }
+    const navRed = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true }));
+    const navGreen = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true }));
+    navRed.position.set(-1.72, 0.2, 0);
+    navGreen.position.set(1.72, 0.2, 0);
+    this.helicopterGroup.add(navRed, navGreen);
+    this.helicopterNavLights = [navRed, navGreen];
+
+    this.helicopterSpot = new THREE.Mesh(
+      new THREE.ConeGeometry(16, 62, 16, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xfef9c3,
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    this.helicopterSpot.position.set(0, -32, 0);
+    this.helicopterGroup.add(this.helicopterSpot);
+
+    this.helicopterGroup.visible = false;
+    this.scene.add(this.helicopterGroup);
+  }
+
+  public setWeather(mode: WeatherMode) {
+    this.weather = mode;
+    if (mode === 'garua_nocturna') {
+      this.timeOfDayHours = 22.0;
+    } else if (mode === 'verano_costa_verde') {
+      this.timeOfDayHours = 11.5;
+    } else {
+      this.timeOfDayHours = 15.0;
+    }
+    this.applyWeatherVisuals(mode);
+    const names: Record<WeatherMode, string> = {
+      panza_de_burro: 'Clima: Panza de Burro (cielo cubierto 6500K y humedad)',
+      garua_nocturna: 'Clima: Garúa Nocturna (asfalto húmedo y sodio/LED)',
+      verano_costa_verde: 'Clima: Verano Costa Verde (sol directo y polvo periférico)',
+    };
+    this.showBanner(names[mode], 2.5);
+    this.pushHUD(true);
+  }
+
+  public setTimeOfDay(hours: number) {
+    this.timeOfDayHours = ((hours % 24) + 24) % 24;
+    this.applyWeatherVisuals(this.weather);
+    this.pushHUD(true);
+  }
+
+  public setAutoTimeCycle(auto: boolean) {
+    this.autoTimeCycle = auto;
+    this.pushHUD(true);
+  }
+
+  private applyWeatherVisuals(mode: WeatherMode) {
+    if (!this.scene || !this.world) return;
+
+    // 24h Lima solar elevation curve (0..24h, dawn ~06:00, zenith ~12:30, sunset ~18:30 over Pacific)
+    const hr = this.timeOfDayHours;
+    const sunAngle = ((hr - 6) / 12) * Math.PI; // 0 at 06:00, PI/2 at 12:00, PI at 18:00
+    const sunElev = Math.sin(sunAngle); // -1..+1
+    const daylight = THREE.MathUtils.clamp((sunElev + 0.18) / 0.85, 0, 1);
+    const goldenHour = Math.exp(-Math.pow((sunElev - 0.12) / 0.24, 2));
+
+    // Sun trajectory from east cerros (morning) to Pacific west (evening)
+    const sunX = -Math.cos(sunAngle) * 760;
+    const sunY = Math.max(-120, sunElev * 420);
+    const sunZ = -180;
+    this.sunOffset.set(sunX, Math.max(85, sunY), sunZ).setLength(400);
+    this.world.sunMesh.position.set(sunX * 1.15, sunY * 1.1 + 40, sunZ);
+    this.world.sunMesh.lookAt(0, 0, 0);
+
+    const nightSky = new THREE.Color(0x0b1220);
+    const nightFog = new THREE.Color(0x0f172a);
+    const dawnTint = new THREE.Color(0xf59e0b);
+
+    let daySkyHex = 0x9aa4b2;
+    let dayFogHex = 0x6b7482;
+    let fogDensity = 0.00165;
+    let sunVisibility = false;
+    let roadRough = 0.28;
+    let roadMetal = 0.36;
+
+    if (mode === 'garua_nocturna') {
+      daySkyHex = 0x5c697d;
+      dayFogHex = 0x3b4659;
+      fogDensity = 0.00185;
+      roadRough = 0.16;
+      roadMetal = 0.52;
+    } else if (mode === 'verano_costa_verde') {
+      daySkyHex = 0xffffff;
+      dayFogHex = 0x9db4c8;
+      fogDensity = 0.00095;
+      sunVisibility = daylight > 0.15;
+      roadRough = 0.68;
+      roadMetal = 0.14;
+    }
+
+    const skyColor = nightSky.clone().lerp(new THREE.Color(daySkyHex), daylight);
+    const fogColor = nightFog.clone().lerp(new THREE.Color(dayFogHex), daylight);
+    if (mode === 'verano_costa_verde') {
+      fogColor.lerp(dawnTint, goldenHour * 0.22);
+    }
+
+    this.scene.background = fogColor.clone();
+    this.scene.fog = new THREE.FogExp2(fogColor.getHex(), THREE.MathUtils.lerp(0.0018, fogDensity, daylight));
+    this.world.skyMat.color.copy(skyColor);
+    this.world.sunMesh.visible = sunVisibility;
+
+    const hemiDaySky = new THREE.Color(mode === 'verano_costa_verde' ? 0xe0f2fe : 0xdbeafe);
+    const hemiNightSky = new THREE.Color(0x475569);
+    this.hemiLight.color.copy(hemiNightSky).lerp(hemiDaySky, daylight);
+    this.hemiLight.groundColor.setHex(daylight < 0.25 ? 0x0f172a : 0x334155);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(0.68, mode === 'verano_costa_verde' ? 1.2 : 1.15, daylight);
+
+    const dirNightCol = new THREE.Color(0xfde68a); // Sodio / LED urbano nocturno
+    const dirDayCol = new THREE.Color(mode === 'verano_costa_verde' ? 0xfff7ed : 0xe2e8f0);
+    if (mode === 'verano_costa_verde') {
+      dirDayCol.lerp(new THREE.Color(0xfdba74), goldenHour * 0.45);
+    }
+    this.dirLight.color.copy(dirNightCol).lerp(dirDayCol, daylight);
+    this.dirLight.intensity = THREE.MathUtils.lerp(0.55, mode === 'verano_costa_verde' ? 1.62 : 0.95, daylight);
+
+    this.baseExposure = THREE.MathUtils.lerp(1.22, 1.06, daylight);
+    this.world.roadMaterials.forEach((m) => {
+      m.roughness = roadRough;
+      m.metalness = roadMetal;
+    });
+  }
+
+  private spawnInitialTraffic() {
+    const spawns: Array<[VehicleType, number, number, number]> = [
+      ['sports', 45, 58, -Math.PI / 2],
+      ['taxi', -22, 20, 0],
+      ['metropolitano', -4.8, -40, 0],
+      ['metropolitano', 4.8, 145, Math.PI],
+      // Carretera de los cerros
+      ['sports', 636, -199, 0],
+      ['combi', 1050, -756, Math.PI / 2],
+      ['taxi', 1646, -200, 0],
+      ['delivery', 1150, 174, -Math.PI / 2],
+      ['combi', -130, -80, Math.PI],
+      ['delivery', 82, 55, Math.PI / 2],
+      ['delivery', 195, -135, 0],
+      ['taxi', 130, -140, 0],
+      ['combi', 260, 40, Math.PI],
+      ['sports', -265, 110, 0],
+      ['police', -130, 140, Math.PI / 2],
+      ['moto', -335, -80, 0],
+      ['taxi', -335, 160, Math.PI],
+      ['combi', 35, -210, Math.PI / 2],
+      ['sports', 195, -65, -Math.PI / 2],
+      // Lima Norte / S.M.P. & Callao Port/Airport mixed traffic
+      ['mototaxi', 0, -490, 0],
+      ['mototaxi', -130, -610, Math.PI / 2],
+      ['mototaxi', 130, -565, Math.PI],
+      ['delivery', 65, -595, -Math.PI / 2],
+      ['combi', 0, -595, -Math.PI / 2],
+      ['taxi', -130, -725, 0],
+      ['sports', -265, -620, 0],
+      ['police', 260, -465, 0],
+      // Additional everyday traffic to keep the main districts active.
+      ['taxi', 130, 250, Math.PI],
+      ['sports', -130, 250, 0],
+      ['combi', 260, -260, Math.PI / 2],
+      ['mototaxi', 65, -735, 0],
+      ['mototaxi', 195, -650, Math.PI],
+      ['delivery', -130, -500, Math.PI / 2],
+      ['taxi', 0, -790, 0],
+      ['combi', 130, -780, Math.PI],
+      ['sports', 260, -595, Math.PI / 2],
+      ['moto', -265, -465, 0],
+      ['taxi', 390, -195, Math.PI],
+      ['combi', 390, 65, Math.PI / 2],
+      ['delivery', -130, 65, 0],
+      ['mototaxi', 0, -325, Math.PI / 2],
+      ['sports', 130, 195, 0],
+      ['taxi', 260, 195, Math.PI / 2],
+      // Sierra viva: taxis, combis, motos y camionetas recorren todo el circuito de montaña.
+      ['taxi', 780, -440, Math.PI / 2],
+      ['combi', 1050, -760, 0],
+      ['taxi', 1450, -800, Math.PI / 2],
+      ['mototaxi', 1780, -560, 0],
+      ['taxi', 1650, -200, Math.PI],
+      ['combi', 1820, 150, Math.PI / 2],
+      ['delivery', 1500, 360, Math.PI],
+      ['mototaxi', 1150, 170, -Math.PI / 2],
+      ['taxi', 880, 360, Math.PI],
+      ['combi', 660, 195, Math.PI / 2],
+      ['sports', 770, 0, 0],
+      ['pickup', 990, -390, Math.PI / 2],
+    ];
+    spawns.forEach(([type, x, z, angle]) => {
+      const y = groundHeightAt(x, z);
+      const [sx, sz] = this.resolveBuildingCollision(x, y, z, 1.4);
+      const v = createVehicleModel(this.nextEntityId++, type, sx, y, sz, angle, this.textures.contactShadow);
+      v.aiMode = type === 'metropolitano' ? 'corridor' : type === 'combi' || type === 'mototaxi' || type === 'delivery' ? 'weave' : 'grid';
+      const route = nearestRoute(v.x, v.z, v.angle, type === 'metropolitano');
+      const lane = laneStart(route, v.x, v.z);
+      v.x = lane.x;
+      v.z = lane.z;
+      v.angle = Math.atan2(lane.fx, lane.fz);
+      v.y = groundHeightAt(v.x, v.z);
+      v.mesh.position.set(v.x, v.y, v.z);
+      v.mesh.rotation.y = v.angle;
+      this.routes.set(v.id, route);
+      this.scene.add(v.mesh);
+      this.vehicles.push(v);
+    });
+  }
+
+  private spawnInitialGangEnemies() {
+    const spots: Array<[number, number]> = [
+      [-130, -65],
+      [195, -195],
+      [260, 130],
+      [-265, -195],
+      [-335, -150],
+      [435, -65],
+      [455, 65],
+      // San Martín de Porres sectors
+      [95, -621],
+      [-130, -680],
+      [195, -560],
+      [-65, -740],
+    ];
+    spots.forEach(([ex, ez]) => this.spawnEnemy('gang', ex, ez));
+  }
+
+  private spawnInitialAmbientCitizens() {
+    const citizens: Array<[NpcRole, number, number]> = [
+      ['citizen', 78, 28],
+      ['citizen', 46, -12],
+      ['merchant', 24, -76], // Pollería Don Lucho exterior
+      ['citizen', -140, 32], // Malecón Miraflores
+      ['citizen', -120, -40],
+      ['merchant', 252, -72], // Galerías Gamarra
+      ['merchant', 274, -148], // Banco / Centro
+      ['citizen', 140, -180], // Metro Línea 2 acceso
+      ['citizen', 62, -522], // Parque Mayta Cápac S.M.P.
+      ['merchant', 12, -590], // Óvalo Habich S.M.P.
+      ['citizen', -245, -630], // Callao Puerto / Aduanas
+      ['citizen', -95, 155],
+      ['citizen', -65, 95],
+      ['citizen', 95, 85],
+      ['citizen', 175, 45],
+      ['merchant', 205, -92],
+      ['citizen', 305, -30],
+      ['citizen', 350, -145],
+      ['citizen', -205, -95],
+      ['citizen', -180, -280],
+      ['merchant', 85, -300],
+      ['citizen', 190, -365],
+      ['citizen', 285, -465],
+      ['citizen', -205, -525],
+      ['merchant', -65, -575],
+      ['citizen', 150, -575],
+      ['citizen', 285, -650],
+      ['citizen', 65, -780],
+      ['citizen', -265, -780],
+      ['citizen', 345, 220],
+      ['merchant', 305, 120],
+      // Vecinos y visitantes en las plazas de los tres pueblos serranos.
+      ['citizen', 972, -390], ['citizen', 1008, -390], ['citizen', 990, -371],
+      ['merchant', 990, -414], ['citizen', 965, -410], ['citizen', 1018, -414],
+      ['citizen', 1422, -200], ['citizen', 1458, -200], ['citizen', 1440, -181],
+      ['merchant', 1440, -224], ['citizen', 1415, -220], ['citizen', 1468, -224],
+      ['citizen', 1182, -40], ['citizen', 1218, -40], ['citizen', 1200, -21],
+      ['merchant', 1200, -64], ['citizen', 1175, -60], ['citizen', 1228, -64],
+      ['citizen', 955, -350], ['citizen', 1025, -350], ['citizen', 1398, -165],
+      ['citizen', 1480, -240], ['citizen', 1160, -5], ['citizen', 1240, -80],
+    ];
+    citizens.forEach(([role, cx, cz]) => this.spawnEnemy(role, cx, cz));
+  }
+
+  private spawnEnemy(kind: NpcRole, x: number, z: number): EnemyEntity {
+    const rawY = groundHeightAt(x, z);
+    const [sx, sz] = this.resolveBuildingCollision(x, rawY, z, 0.65);
+    const y = groundHeightAt(sx, sz);
+    const rig = createEnemyModel(kind, this.textures.contactShadow);
+    rig.mesh.position.set(sx, y, sz);
+    this.scene.add(rig.mesh);
+
+    const hp =
+      kind === 'suat'
+        ? 145
+        : kind === 'police'
+        ? 95
+        : kind === 'gang'
+        ? 80
+        : 55;
+    const isWantedPursuer = (kind === 'police' || kind === 'suat') && this.wanted > 0;
+    const entity: EnemyEntity = {
+      id: this.nextEntityId++,
+      kind,
+      behaviorState: isWantedPursuer ? 'hostile' : 'peaceful',
+      alertScore: isWantedPursuer ? 100 : 0,
+      staggerTimer: 0,
+      mesh: rig.mesh,
+      leftArm: rig.leftArm,
+      rightArm: rig.rightArm,
+      leftLeg: rig.leftLeg,
+      rightLeg: rig.rightLeg,
+      homeX: sx,
+      homeZ: sz,
+      wanderAngle: Math.random() * Math.PI * 2,
+      wanderTimer: 1 + Math.random() * 4,
+      x: sx,
+      y,
+      z: sz,
+      vx: 0,
+      vz: 0,
+      angle: Math.random() * Math.PI * 2,
+      hp,
+      maxHp: hp,
+      fireCooldown: 0.6 + Math.random() * 0.8,
+      walkCycle: Math.random() * 6,
+      hitFlash: 0,
+    };
+    this.enemies.push(entity);
+    return entity;
+  }
+
+  private spawnNextMission() {
+    const templates: Array<Omit<MissionState, 'id'>> = [
+      {
+        title: 'Primera misión · Regresa a tu JATO',
+        description: 'Vuelve a tu JATO en San Martín de Porres (zona Av. Habich / José Granda). Entra al refugio y alcanza el punto de guardado para registrar tu partida.',
+        type: 'home',
+        targetX: 65,
+        targetZ: -621,
+        reward: 0,
+        remainingTargets: 0,
+      },
+      {
+        title: 'Corredor Vía Expresa · Javier Prado',
+        description: 'Entrega el paquete junto a la estación del Metropolitano sin alerta policial.',
+        type: 'courier',
+        targetX: 16,
+        targetZ: -125,
+        reward: 650,
+        remainingTargets: 0,
+      },
+      {
+        title: 'Disputa de Cupos · Galerías Gamarra',
+        description: 'Neutraliza a la banda de extorsionadores bajo el viaducto de la Línea 1.',
+        type: 'eliminate',
+        targetX: 260,
+        targetZ: -65,
+        reward: 1100,
+        remainingTargets: 3,
+      },
+      {
+        title: 'Carga Logística · Puerto del Callao',
+        description: 'Recoge el manifiesto entre los contenedores rumbo al nuevo Jorge Chávez.',
+        type: 'checkpoint',
+        targetX: -265,
+        targetZ: -640,
+        reward: 950,
+        remainingTargets: 0,
+      },
+      {
+        title: 'Ruta Evitamiento · Óvalo Habich (S.M.P.)',
+        description: 'Cruza el puente del Río Rímac evitando los desvíos hacia Av. Perú.',
+        type: 'checkpoint',
+        targetX: 0,
+        targetZ: -575,
+        reward: 850,
+        remainingTargets: 0,
+      },
+      {
+        title: 'Control Panamericana Norte · Plaza Norte',
+        description: 'Despeja la banda vinculada al cobro de rutas en Lima Norte.',
+        type: 'eliminate',
+        targetX: -65,
+        targetZ: -735,
+        reward: 1150,
+        remainingTargets: 3,
+      },
+      {
+        title: 'Escaleras del Cerro · Red Barrial',
+        description: 'Neutraliza a los tiradores en las terrazas de ladrillo del cerro.',
+        type: 'eliminate',
+        targetX: 432,
+        targetZ: -65,
+        reward: 950,
+        remainingTargets: 3,
+      },
+      {
+        title: 'Circuito Costa Verde · Bajada Armendáriz',
+        description: 'Desciende hacia el litoral evitando el tráfico de retorno.',
+        type: 'courier',
+        targetX: -335,
+        targetZ: 245,
+        reward: 750,
+        remainingTargets: 0,
+      },
+    ];
+
+    const tpl = templates[(this.missionIdCounter - 1) % templates.length];
+    this.mission = { ...tpl, id: this.missionIdCounter++ };
+
+    const my = groundHeightAt(this.mission.targetX, this.mission.targetZ);
+    this.missionBeacon.position.set(this.mission.targetX, my + 5, this.mission.targetZ);
+    this.missionRing.position.set(this.mission.targetX, my + 0.35, this.mission.targetZ);
+    const beaconColor = this.mission.type === 'home' ? 0x38bdf8 : 0xfacc15;
+    (this.missionBeacon.material as THREE.MeshBasicMaterial).color.setHex(beaconColor);
+    (this.missionRing.material as THREE.MeshBasicMaterial).color.setHex(beaconColor);
+
+    if (this.mission.type === 'eliminate') {
+      for (let i = 0; i < 3; i++) {
+        const ang = (i * Math.PI * 2) / 3;
+        this.spawnEnemy(
+          'gang',
+          this.mission.targetX + Math.cos(ang) * 14,
+          this.mission.targetZ + Math.sin(ang) * 14
+        );
+      }
+    }
+  }
+
+  // =========================================================
+  // PUBLIC CONTROLS FOR REACT UI
+  // =========================================================
+  public start() {
+    soundEngine.unlock();
+    this.started = true;
+    this.gameOver = false;
+    this.pauseMenuOpen = false;
+    this.cinematicActive = true;
+    this.cinematicElapsed = 0;
+    this.cinematicBlend = 0;
+    this.cinematicCaption = 'Después de escapar a España, Diego vuelve a su país.';
+    this.pushHUD(true);
+  }
+
+  public skipCinematic() {
+    if (!this.cinematicActive) return;
+    if (this.missionCinematic) {
+      this.finishMissionCinematic();
+      return;
+    }
+    this.cinematicActive = false;
+    this.endPrologue();
+    this.cinematicBlend = 1.0;
+    this.cinematicCaption = '';
+    this.showBanner('Bienvenido de vuelta, Diego', 3.0);
+    this.pushHUD(true);
+  }
+
+  private finishMissionCinematic() {
+    if (!this.missionCinematic) return;
+    const completed = this.completedMissionForCutscene;
+    this.missionCinematic = false;
+    this.completedMissionForCutscene = null;
+    this.cinematicActive = false;
+    this.cinematicCaption = '';
+    this.playerRig.group.visible = true;
+    this.playerRig.group.position.set(this.px, this.py, this.pz);
+    this.playerRig.group.rotation.y = this.pAngle;
+    this.cinematicBlend = 1;
+    this.spawnNextMission();
+    this.showBanner(completed ? `La historia continúa · ${completed.title}` : 'La historia continúa', 3.2);
+    this.pushHUD(true);
+  }
+
+  private updateMissionCinematic(dt: number) {
+    this.cinematicElapsed += dt;
+    const t = this.cinematicElapsed;
+    const completed = this.completedMissionForCutscene;
+    if (!completed) { this.finishMissionCinematic(); return; }
+
+    const chapters = [
+      ['CAPÍTULO I · EL REGRESO', 'La gente vuelve a creer. La reconstrucción comienza desde los barrios y sus comunidades.', 'Un futuro compartido no se conquista: se construye.'],
+      ['CAPÍTULO II · LAS RUTAS', 'Los caminos vuelven a conectar mercados, puertos y pueblos olvidados.', 'Cada ruta abierta acerca a la ciudad a su gente.'],
+      ['CAPÍTULO III · LA UNIÓN', 'Los barrios dejan de trabajar aislados y forman una red de apoyo.', 'La fuerza está en cooperar y cuidar lo que es de todos.'],
+      ['CAPÍTULO IV · EL COMERCIO', 'Los emprendedores recuperan sus espacios y las plazas vuelven a llenarse.', 'La prosperidad nace del trabajo y del intercambio.'],
+      ['CAPÍTULO V · TERRITORIO VIVO', 'La sierra, la costa y la ciudad vuelven a estar conectadas.', 'Un país diverso, una historia compartida.'],
+      ['CAPÍTULO VI · LA CONFIANZA', 'La ciudadanía recupera sus espacios públicos y exige instituciones que respondan.', 'La verdadera autoridad se gana sirviendo.'],
+      ['CAPÍTULO VII · MEMORIA Y FUTURO', 'La historia inspira, pero el nuevo imperio será una alianza de pueblos libres.', 'No se trata de volver al pasado: se trata de construir algo mejor.'],
+      ['CAPÍTULO VIII · UN NUEVO AMANECER', 'La recuperación deja de ser un sueño y se convierte en un proyecto colectivo.', 'El legado se mide por las oportunidades que dejamos a quienes vienen.'],
+    ];
+    const chapter = chapters[(Math.max(1, completed.id) - 1) % chapters.length];
+    const phase = Math.min(2, Math.floor(t / 2.8));
+    this.cinematicCaption = `${chapter[0]}\n${chapter[phase === 0 ? 1 : 2]}`;
+
+    // Three calm establishing shots: protagonist, neighborhood and wide city panorama.
+    const targetX = completed.targetX;
+    const targetZ = completed.targetZ;
+    const angle = t * 0.12 + this.pAngle;
+    const radius = t < 2.8 ? 13 : t < 5.6 ? 24 : 38;
+    const height = t < 2.8 ? 6 : t < 5.6 ? 11 : 19;
+    const focusX = THREE.MathUtils.lerp(this.px, targetX, THREE.MathUtils.smoothstep(t, 0, 7.5));
+    const focusZ = THREE.MathUtils.lerp(this.pz, targetZ, THREE.MathUtils.smoothstep(t, 0, 7.5));
+    const focusY = groundHeightAt(focusX, focusZ) + (t < 2.8 ? 2.2 : 3.0);
+    this.playerRig.group.visible = true;
+    this.playerRig.group.position.set(this.px, this.py, this.pz);
+    this.playerRig.group.rotation.y = this.pAngle;
+    this.camera.position.set(focusX + Math.sin(angle) * radius, focusY + height, focusZ + Math.cos(angle) * radius);
+    this.camera.lookAt(focusX, focusY, focusZ);
+    this.scene.getObjectByName('sky')?.position.set(this.camera.position.x, 0, this.camera.position.z);
+    if (t >= 8.4) this.finishMissionCinematic();
+    this.pushHUD(false);
+  }
+
+  public restart() {
+    soundEngine.unlock();
+    this.px = 65;
+    this.pz = 48;
+    this.py = groundHeightAt(this.px, this.pz);
+    this.pvx = 0;
+    this.pvy = 0;
+    this.pvz = 0;
+    this.health = this.maxHealth;
+    this.armor = 50;
+    this.stamina = 100;
+    this.nitro = 100;
+    this.wanted = 0;
+    this.wantedCooldown = 0;
+    this.inCover = false;
+    this.isSwimming = false;
+    this.swimDiveOffset = 0;
+    this.freeCamera = false;
+    this.pauseMenuOpen = false;
+    this.cinematicActive = false;
+    this.endPrologue();
+    this.cancelCarjack();
+    this.activeVehicle = null;
+    this.playerRig.group.visible = true;
+    this.playerRig.bodyPivot.rotation.set(0, 0, 0);
+    this.weapons = createInitialWeapons();
+    this.selectWeapon('pistol');
+    this.gameOver = false;
+    this.started = true;
+    this.showBanner('Reapareciste en Miraflores', 2.5);
+    this.pushHUD(true);
+  }
+
+  public selectWeapon(id: WeaponId) {
+    this.weaponHudTimer = 3.8;
+    if (this.currentWeaponId === id) {
+      this.pushHUD(true);
+      return;
+    }
+    this.currentWeaponId = id;
+    this.isReloading = false;
+    this.reloadTimer = 0;
+    Object.entries(this.weaponMeshes).forEach(([k, mesh]) => {
+      if (mesh) mesh.visible = k === id;
+    });
+    this.pushHUD(true);
+  }
+
+  public cycleCategoryWeapon(categoryId: WeaponCategoryId, dir: 1 | -1) {
+    const cat = WEAPON_WHEEL_CATEGORIES.find((c) => c.id === categoryId);
+    if (!cat || cat.weaponIds.length <= 1) return;
+    const idx = cat.weaponIds.indexOf(this.currentWeaponId);
+    const cur = idx >= 0 ? idx : 0;
+    const next = (cur + dir + cat.weaponIds.length) % cat.weaponIds.length;
+    this.selectWeapon(cat.weaponIds[next]);
+    soundEngine.playWheelTick();
+  }
+
+  public setWeaponWheelOpen(open: boolean) {
+    if (!this.started || this.gameOver || this.freeCamera || this.pauseMenuOpen || this.cinematicActive) open = false;
+    if (this.weaponWheelOpen === open) return;
+    this.weaponWheelOpen = open;
+    if (open) {
+      this.supplyMenuOpen = false;
+      this.weaponHudTimer = 3.8;
+      this.isMouseFiring = false;
+      if (document.pointerLockElement === this.renderer.domElement) {
+        document.exitPointerLock?.();
+      }
+    }
+    this.pushHUD(true);
+  }
+
+  public setSupplyMenuOpen(open: boolean) {
+    if (!this.started || this.gameOver || this.cinematicActive) open = false;
+    if (this.supplyMenuOpen === open) return;
+    this.supplyMenuOpen = open;
+    if (open) {
+      this.weaponWheelOpen = false;
+      this.pauseMenuOpen = false;
+      this.isMouseFiring = false;
+      this.isAiming = false;
+      this.isAimToggle = false;
+      if (document.pointerLockElement === this.renderer.domElement) {
+        document.exitPointerLock?.();
+      }
+    }
+    this.pushHUD(true);
+  }
+
+  public setPauseMenuOpen(open: boolean) {
+    if (!this.started || this.gameOver || this.cinematicActive) open = false;
+    if (this.pauseMenuOpen === open) return;
+    this.pauseMenuOpen = open;
+    if (open) {
+      this.weaponWheelOpen = false;
+      this.supplyMenuOpen = false;
+      this.isMouseFiring = false;
+      this.isAiming = false;
+      this.isAimToggle = false;
+      if (document.pointerLockElement === this.renderer.domElement) {
+        document.exitPointerLock?.();
+      }
+    }
+    this.pushHUD(true);
+  }
+
+  public setWaypoint(wp: MapWaypoint | null) {
+    this.waypoint = wp;
+    soundEngine.playWheelTick();
+    if (wp) {
+      this.pushNotification(`Ruta GPS fijada: ${wp.label}`, 'info');
+    } else {
+      this.pushNotification('Marcador GPS eliminado', 'info');
+    }
+    this.pushHUD(true);
+  }
+
+  public setRadioStation(station: RadioStationId) {
+    soundEngine.unlock();
+    this.radioStation = station;
+    soundEngine.setRadioStation(station);
+    const labels: Record<RadioStationId, string> = {
+      costa_verde_fm: 'Radio: Costa Verde FM (Indie Costero)',
+      onda_centro: 'Radio: Onda Centro (Cumbia & Criolla)',
+      norte_urbano: 'Radio: Norte Urbano (Beats 2026)',
+      off: 'Radio apagada',
+    };
+    this.pushNotification(labels[station], 'info');
+    this.pushHUD(true);
+  }
+
+  public toggleShoulderSide() {
+    this.shoulderSide = this.shoulderSide === 'right' ? 'left' : 'right';
+    this.pushNotification(
+      `Cámara sobre hombro ${this.shoulderSide === 'right' ? 'derecho' : 'izquierdo'}`,
+      'info'
+    );
+    this.pushHUD(true);
+  }
+
+  public toggleSoftLock() {
+    this.softLockEnabled = !this.softLockEnabled;
+    this.pushNotification(
+      `Asistencia de apuntado (Soft Lock): ${this.softLockEnabled ? 'Activada' : 'Desactivada'}`,
+      'info'
+    );
+    this.pushHUD(true);
+  }
+
+  public toggleMute() {
+    soundEngine.setMuted(!soundEngine.muted);
+    this.pushHUD(true);
+  }
+
+  public toggleFreeCamera() {
+    this.freeCamera = !this.freeCamera;
+    if (this.freeCamera) {
+      this.freeCamX = this.camera.position.x;
+      this.freeCamY = Math.max(this.camera.position.y, groundHeightAt(this.camera.position.x, this.camera.position.z) + 1.5);
+      this.freeCamZ = this.camera.position.z;
+      this.freeCamFov = this.currentFov;
+      this.isMouseFiring = false;
+      this.isAiming = false;
+      this.isAimToggle = false;
+      this.supplyMenuOpen = false;
+      this.showBanner('Cámara Libre · WASD Volar · Espacio/C Altura · Shift Turbo · L Salir', 3.2);
+    } else {
+      this.camPitch = THREE.MathUtils.clamp(this.camPitch, -0.52, 1.12);
+      this.showBanner('Cámara de jugador restaurada', 1.6);
+    }
+    this.pushHUD(true);
+  }
+
+  public resetCamera() {
+    this.freeCamera = false;
+    this.camYaw = this.activeVehicle ? this.activeVehicle.angle + Math.PI : this.pAngle + Math.PI;
+    this.camPitch = 0.22;
+    this.camDist = this.activeVehicle ? 7.8 : 5.0;
+    this.pushHUD(true);
+  }
+
+  public depositBank() {
+    if (this.money <= 0) {
+      this.showBanner('No llevas efectivo para depositar', 1.8);
+      return;
+    }
+    this.bankMoney += this.money;
+    this.showBanner(`Depositado S/ ${this.money} en cuenta bancaria`, 2.0);
+    this.money = 0;
+    soundEngine.playPickup();
+    this.pushHUD(true);
+  }
+
+  public bribePolice() {
+    if (this.wanted <= 0) {
+      this.showBanner('No tienes nivel de búsqueda activo', 1.8);
+      return;
+    }
+    const cost = this.wanted * 200;
+    const total = this.money + this.bankMoney;
+    if (total < cost) {
+      this.showBanner(`Necesitas S/ ${cost} para sobornar a la unidad`, 2.0);
+      return;
+    }
+    if (this.money >= cost) {
+      this.money -= cost;
+    } else {
+      const rem = cost - this.money;
+      this.money = 0;
+      this.bankMoney -= rem;
+    }
+    this.wanted = 0;
+    this.wantedCooldown = 0;
+    this.clearPolicePursuit();
+    soundEngine.playPickup();
+    this.showBanner(`Búsqueda anulada (-S/ ${cost})`, 2.4);
+    this.pushHUD(true);
+  }
+
+  private spendFunds(cost: number): boolean {
+    if (this.money + this.bankMoney < cost) return false;
+    if (this.money >= cost) {
+      this.money -= cost;
+    } else {
+      const rem = cost - this.money;
+      this.money = 0;
+      this.bankMoney -= rem;
+    }
+    return true;
+  }
+
+  public buySupplyItem(itemId: SupplyItemId) {
+    if (!this.started || this.gameOver) return;
+
+    if (itemId === 'medkit') {
+      if (this.health >= this.maxHealth) {
+        this.pushNotification('Tu salud ya está al 100%', 'info');
+        return;
+      }
+      if (!this.spendFunds(80)) {
+        this.showBanner('Fondos insuficientes (S/ 80)', 1.8);
+        return;
+      }
+      this.health = Math.min(this.maxHealth, this.health + 50);
+      soundEngine.playPickup();
+      this.pushNotification('Botiquín aplicado: +50 Salud (-S/ 80)', 'success');
+    } else if (itemId === 'vest') {
+      if (this.armor >= this.maxArmor) {
+        this.pushNotification('Tu blindaje ya está al 100%', 'info');
+        return;
+      }
+      if (!this.spendFunds(120)) {
+        this.showBanner('Fondos insuficientes (S/ 120)', 1.8);
+        return;
+      }
+      this.armor = Math.min(this.maxArmor, this.armor + 60);
+      soundEngine.playPickup();
+      this.pushNotification('Chaleco Kevlar equipado: +60 Blindaje (-S/ 120)', 'success');
+    } else if (itemId === 'ammo') {
+      if (!this.spendFunds(100)) {
+        this.showBanner('Fondos insuficientes (S/ 100)', 1.8);
+        return;
+      }
+      this.weapons.forEach((ws) => {
+        const spec = WEAPONS_BY_ID[ws.id];
+        if (spec.magSize > 0) {
+          ws.reserveAmmo = Math.min(spec.maxReserve, ws.reserveAmmo + spec.magSize * 2);
+        }
+      });
+      soundEngine.playReload();
+      this.pushNotification('Munición mixta reabastecida (-S/ 100)', 'success');
+    } else {
+      if (!this.spendFunds(250)) {
+        this.showBanner('Fondos insuficientes (S/ 250)', 1.8);
+        return;
+      }
+      this.armor = Math.min(this.maxArmor, this.armor + 60);
+      this.health = Math.min(this.maxHealth, this.health + 40);
+      this.weapons.forEach((ws) => {
+        const spec = WEAPONS_BY_ID[ws.id];
+        if (spec.magSize > 0) {
+          ws.reserveAmmo = Math.min(spec.maxReserve, ws.reserveAmmo + spec.magSize * 2);
+        }
+      });
+      soundEngine.playPickup();
+      this.pushNotification('Paquete táctico entregado (-S/ 250)', 'success');
+    }
+
+    this.pushHUD(true);
+  }
+
+  public buySupplyPack() {
+    this.buySupplyItem('tactical_pack');
+  }
+
+  private executeCheatCommand(rawCommand: string) {
+    const command = rawCommand.trim().toUpperCase().replace(/\s+/g, '');
+    switch (command) {
+      case 'SALUD':
+        this.health = this.maxHealth;
+        this.gameOver = false;
+        this.showBanner('Comando SALUD: vida restaurada al 100%', 2.5);
+        break;
+      case 'ARMADURA':
+      case 'BLINDAJE':
+        this.armor = this.maxArmor;
+        this.showBanner('Comando ARMADURA: blindaje al 100%', 2.5);
+        break;
+      case 'DINERO':
+      case 'PLATA':
+        this.money += 5000;
+        this.showBanner('Comando DINERO: +S/ 5,000', 2.5);
+        break;
+      case 'REPARAR':
+        this.repairVehicleAtWorkshop();
+        break;
+      case 'GUARDAR':
+        this.saveGameAtJato();
+        break;
+      case 'CARGAR':
+        this.loadGameAtJato();
+        break;
+      default:
+        this.showBanner('Comando no reconocido. Prueba SALUD, ARMADURA, DINERO, REPARAR, GUARDAR o CARGAR.', 3.5);
+        break;
+    }
+    this.pushHUD(true);
+  }
+
+  private repairVehicleAtWorkshop() {
+    if (!this.activeVehicle) {
+      this.showBanner('Taller Lima: primero sube a un vehículo.', 2.2);
+      return;
+    }
+    if (Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) > 12) {
+      this.showBanner('Acércate al marcador del Taller Lima para reparar.', 2.4);
+      return;
+    }
+    this.activeVehicle.hp = this.activeVehicle.maxHp;
+    this.activeVehicle.isDestroyed = false;
+    this.activeVehicle.mesh.visible = true;
+    this.activeVehicle.speed = 0;
+    this.showBanner('Taller Lima: vehículo reparado al 100%', 2.5);
+    soundEngine.playPickup();
+    this.pushHUD(true);
+  }
+
+  private saveGameAtJato() {
+    try {
+      const save = {
+        version: 1,
+        px: this.px,
+        pz: this.pz,
+        health: this.health,
+        armor: this.armor,
+        stamina: this.stamina,
+        nitro: this.nitro,
+        money: this.money,
+        bankMoney: this.bankMoney,
+        score: this.score,
+        kills: this.kills,
+        missionsCompleted: this.missionsCompleted,
+        missionIdCounter: this.missionIdCounter,
+        weather: this.weather,
+        timeOfDayHours: this.timeOfDayHours,
+      };
+      localStorage.setItem('nueva-lima-city-save-v1', JSON.stringify(save));
+      this.showBanner('JATO: partida guardada correctamente.', 2.5);
+      soundEngine.playPickup();
+    } catch {
+      this.showBanner('No se pudo guardar. Revisa el almacenamiento del navegador.', 3);
+    }
+  }
+
+  private loadGameAtJato() {
+    try {
+      const raw = localStorage.getItem('nueva-lima-city-save-v1');
+      if (!raw) {
+        this.showBanner('JATO: todavía no tienes una partida guardada.', 2.5);
+        return;
+      }
+      const save = JSON.parse(raw) as Record<string, unknown>;
+      const numberValue = (key: string, fallback: number) =>
+        typeof save[key] === 'number' && Number.isFinite(save[key]) ? save[key] as number : fallback;
+      this.px = THREE.MathUtils.clamp(numberValue('px', 65), -640, HILLS_MAX_X - 12);
+      this.pz = THREE.MathUtils.clamp(numberValue('pz', 48), -890, 430);
+      this.py = groundHeightAt(this.px, this.pz);
+      this.pvx = this.pvy = this.pvz = 0;
+      this.health = THREE.MathUtils.clamp(numberValue('health', this.maxHealth), 1, this.maxHealth);
+      this.armor = THREE.MathUtils.clamp(numberValue('armor', 50), 0, this.maxArmor);
+      this.stamina = THREE.MathUtils.clamp(numberValue('stamina', 100), 0, 100);
+      this.nitro = THREE.MathUtils.clamp(numberValue('nitro', 100), 0, 100);
+      this.money = Math.max(0, numberValue('money', 450));
+      this.bankMoney = Math.max(0, numberValue('bankMoney', 1200));
+      this.score = Math.max(0, numberValue('score', 0));
+      this.kills = Math.max(0, numberValue('kills', 0));
+      this.missionsCompleted = Math.max(0, numberValue('missionsCompleted', 0));
+      this.missionIdCounter = Math.max(1, Math.floor(numberValue('missionIdCounter', 1)));
+      const savedWeather = save.weather;
+      if (savedWeather === 'panza_de_burro' || savedWeather === 'garua_nocturna' || savedWeather === 'verano_costa_verde') this.weather = savedWeather;
+      this.timeOfDayHours = THREE.MathUtils.clamp(numberValue('timeOfDayHours', 15), 0, 24);
+      this.activeVehicle = null;
+      this.playerRig.group.visible = true;
+      this.playerRig.group.position.set(this.px, this.py, this.pz);
+      this.applyWeatherVisuals(this.weather);
+      this.showBanner('JATO: partida cargada. ¡Bienvenido de vuelta!', 2.8);
+      soundEngine.playPickup();
+      this.pushHUD(true);
+    } catch {
+      this.showBanner('La partida guardada está dañada o no es compatible.', 3);
+    }
+  }
+
+  private pushNotification(text: string, accent: 'info' | 'warning' | 'success' = 'info') {
+    this.notifications.unshift({ id: this.nextNotifId++, text, accent, ttl: 4.0 });
+    if (this.notifications.length > 3) {
+      this.notifications.length = 3;
+    }
+  }
+
+  private showBanner(msg: string, duration = 2.4) {
+    this.bannerMessage = msg;
+    this.bannerTimer = duration;
+    this.pushNotification(msg, 'info');
+  }
+
+  // =========================================================
+  // EVENTS
+  // =========================================================
+  private onKeyDown = (e: KeyboardEvent) => {
+    this.keys[e.code] = true;
+    if (!this.started || this.gameOver) return;
+    soundEngine.unlock();
+
+    if (e.code === 'F10' && !e.repeat) {
+      e.preventDefault();
+      const command = window.prompt('Comandos de Nueva Lima City: SALUD, ARMADURA, DINERO, REPARAR, GUARDAR, CARGAR');
+      if (command) this.executeCheatCommand(command);
+      return;
+    }
+
+    if (this.cinematicActive) {
+      if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') && !e.repeat) {
+        e.preventDefault();
+        this.skipCinematic();
+      }
+      return;
+    }
+
+    if ((e.code === 'KeyM' || e.code === 'KeyP') && !e.repeat) {
+      e.preventDefault();
+      this.setPauseMenuOpen(!this.pauseMenuOpen);
+      return;
+    }
+
+    if (e.code === 'KeyU' && !e.repeat) {
+      e.preventDefault();
+      this.setSupplyMenuOpen(!this.supplyMenuOpen);
+      return;
+    }
+
+    if (e.code === 'Escape' && !e.repeat) {
+      if (this.pauseMenuOpen) {
+        this.setPauseMenuOpen(false);
+        return;
+      }
+      if (this.supplyMenuOpen) {
+        this.setSupplyMenuOpen(false);
+        return;
+      }
+      if (this.weaponWheelOpen) {
+        this.setWeaponWheelOpen(false);
+        return;
+      }
+      this.setPauseMenuOpen(true);
+      return;
+    }
+
+    if (this.supplyMenuOpen || this.pauseMenuOpen || this.carjack) return;
+
+    if (e.code === 'Tab') {
+      e.preventDefault();
+      if (!e.repeat) {
+        this.setWeaponWheelOpen(true);
+      }
+      return;
+    }
+
+    if (e.code === 'KeyL') {
+      this.toggleFreeCamera();
+      return;
+    }
+    if (this.freeCamera) return;
+
+    if (e.code === 'Digit1') {
+      this.selectWeapon(this.currentWeaponId === 'bat' ? 'crowbar' : 'bat');
+    } else if (e.code === 'Digit2') this.selectWeapon('pistol');
+    else if (e.code === 'Digit3') this.selectWeapon('uzi');
+    else if (e.code === 'Digit4') this.selectWeapon('shotgun');
+    else if (e.code === 'Digit5') this.selectWeapon('rifle');
+    else if (e.code === 'Digit6') this.selectWeapon('sniper');
+    else if (e.code === 'Digit7') this.selectWeapon('rpg');
+    else if (e.code === 'Digit8') {
+      this.selectWeapon(this.currentWeaponId === 'grenade' ? 'molotov' : 'grenade');
+    } else if (e.code === 'KeyR') this.startReload();
+    else if (e.code === 'KeyF') this.toggleVehicle();
+    else if (e.code === 'KeyQ') this.toggleCover();
+    else if (e.code === 'KeyX') this.toggleShoulderSide();
+    else if (e.code === 'KeyG') this.toggleSoftLock();
+    else if (e.code === 'KeyE') {
+      if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) >= 12) this.triggerHorn();
+      else this.interactInteriorOrDoor();
+    } else if (e.code === 'KeyC' && !this.isSwimming) this.triggerDodgeRoll();
+    else if (e.code === 'KeyV') {
+      this.isAimToggle = !this.isAimToggle;
+      this.isAiming = this.isAimToggle;
+      if (this.isAiming) {
+        this.weaponHudTimer = 3.8;
+        this.trySoftLockOn();
+      }
+    } else if (e.code === 'KeyB') this.bribePolice();
+    else if (e.code === 'Space' && !this.activeVehicle && !this.isSwimming) this.triggerJumpOrClimb();
+  };
+
+  private onKeyUp = (e: KeyboardEvent) => {
+    this.keys[e.code] = false;
+    if (e.code === 'Tab') {
+      e.preventDefault();
+      this.setWeaponWheelOpen(false);
+    }
+  };
+
+  private onMouseDown = (e: MouseEvent) => {
+    if (!this.started || this.gameOver || this.weaponWheelOpen || this.supplyMenuOpen || this.pauseMenuOpen || this.cinematicActive) return;
+    const target = e.target as HTMLElement;
+    if (target !== this.renderer.domElement) return;
+    soundEngine.unlock();
+
+    // Try Pointer Lock for seamless 360° free aim (falls back cleanly if iframe blocks it)
+    if (document.pointerLockElement !== this.renderer.domElement) {
+      try {
+        const res = this.renderer.domElement.requestPointerLock?.() as unknown as Promise<void> | undefined;
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } catch {
+        // Fallback free-hover mouse look stays active
+      }
+    }
+
+    if (this.freeCamera) {
+      this.isDraggingCam = true;
+      return;
+    }
+
+    if (e.button === 0) {
+      this.isMouseFiring = true;
+      this.isDraggingCam = true;
+      this.tryFireWeapon();
+    } else if (e.button === 2) {
+      this.isAimToggle = false;
+      const wasAiming = this.isAiming;
+      this.isAiming = true;
+      this.isDraggingCam = true;
+      this.weaponHudTimer = 3.8;
+      if (!wasAiming) {
+        this.trySoftLockOn();
+      }
+    }
+  };
+
+  private onMouseUp = (e: MouseEvent) => {
+    if (e.button === 0) this.isMouseFiring = false;
+    if (e.button === 2) {
+      this.isAimToggle = false;
+      this.isAiming = false;
+    }
+    if (!this.isMouseFiring && !this.isAiming) {
+      this.isDraggingCam = false;
+    }
+  };
+
+  private onMouseMove = (e: MouseEvent) => {
+    if (!this.started || this.gameOver || this.weaponWheelOpen || this.supplyMenuOpen || this.pauseMenuOpen || this.cinematicActive) return;
+    const isSniperAim = this.isAiming && this.currentWeaponId === 'sniper';
+    const sensitivity = isSniperAim ? 0.0014 : this.isAiming ? 0.0028 : 0.0048;
+    const minPitch = this.freeCamera ? -1.45 : -0.52;
+    const maxPitch = this.freeCamera ? 1.45 : 1.12;
+
+    if (document.pointerLockElement === this.renderer.domElement) {
+      this.camYaw -= e.movementX * sensitivity;
+      this.camPitch = THREE.MathUtils.clamp(this.camPitch + e.movementY * sensitivity * 0.85, minPitch, maxPitch);
+      this.edgeTurnDir = 0;
+      return;
+    }
+
+    const onCanvas = e.target === this.renderer.domElement || this.isDraggingCam;
+    if (!onCanvas) {
+      this.lastMouseX = null;
+      this.lastMouseY = null;
+      this.edgeTurnDir = 0;
+      return;
+    }
+
+    if (this.lastMouseX !== null && this.lastMouseY !== null) {
+      const dx = e.clientX - this.lastMouseX;
+      const dy = e.clientY - this.lastMouseY;
+      if (Math.abs(dx) < 120 && Math.abs(dy) < 120) {
+        this.camYaw -= dx * sensitivity;
+        this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * sensitivity * 0.85, minPitch, maxPitch);
+      }
+    }
+    this.lastMouseX = e.clientX;
+    this.lastMouseY = e.clientY;
+
+    // Gentle edge-of-screen rotation when pointer lock isn't engaged
+    const w = window.innerWidth || 1;
+    const normX = e.clientX / w;
+    if (normX < 0.08) this.edgeTurnDir = 1 - normX / 0.08;
+    else if (normX > 0.92) this.edgeTurnDir = -((normX - 0.92) / 0.08);
+    else this.edgeTurnDir = 0;
+  };
+
+  private onWheel = (e: WheelEvent) => {
+    if (!this.started || this.weaponWheelOpen || this.supplyMenuOpen || this.pauseMenuOpen || this.cinematicActive) return;
+    const target = e.target as HTMLElement;
+    if (target !== this.renderer.domElement) return;
+    if (this.freeCamera) {
+      this.freeCamFov = THREE.MathUtils.clamp(this.freeCamFov + e.deltaY * 0.025, 28, 92);
+      return;
+    }
+    if (this.keys['ShiftLeft'] || this.keys['ShiftRight']) {
+      this.camDist = THREE.MathUtils.clamp(this.camDist + e.deltaY * 0.01, 3.2, 16);
+    } else {
+      const idx = WEAPON_LIST.findIndex((w) => w.id === this.currentWeaponId);
+      const nextIdx = (idx + (e.deltaY > 0 ? 1 : -1) + WEAPON_LIST.length) % WEAPON_LIST.length;
+      this.selectWeapon(WEAPON_LIST[nextIdx].id);
+    }
+  };
+
+  private onContextMenu = (e: MouseEvent) => {
+    if (e.target === this.renderer.domElement) e.preventDefault();
+  };
+
+  private onResize = () => {
+    if (this.disposed) return;
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  };
+
+  private onContextLost = (e: Event) => {
+    e.preventDefault();
+    cancelAnimationFrame(this.frameId);
+    clearTimeout(this.timeoutId);
+    this.frameId = 0;
+    this.timeoutId = 0;
+    this.showBanner('Gráficos pausados · esperando recuperar WebGL', 3);
+  };
+
+  private onWindowBlur = () => {
+    this.keys = {};
+    this.isMouseFiring = false;
+    this.isDraggingCam = false;
+    this.isAiming = false;
+    this.isAimToggle = false;
+    this.lastMouseX = null;
+    this.lastMouseY = null;
+    this.edgeTurnDir = 0;
+  };
+
+  private onVisibilityChange = () => {
+    if (document.hidden) this.onWindowBlur();
+  };
+
+  private onContextRestored = () => {
+    if (!this.disposed) this.loop();
+  };
+
+  private bindEvents() {
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('mousedown', this.onMouseDown);
+    window.addEventListener('mouseup', this.onMouseUp);
+    window.addEventListener('mousemove', this.onMouseMove);
+    window.addEventListener('wheel', this.onWheel, { passive: true });
+    window.addEventListener('contextmenu', this.onContextMenu);
+    window.addEventListener('resize', this.onResize);
+    window.addEventListener('blur', this.onWindowBlur);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
+    this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLost);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.onContextRestored);
+  }
+
+  public dispose() {
+    this.disposed = true;
+    cancelAnimationFrame(this.frameId);
+    clearTimeout(this.timeoutId);
+    this.frameId = 0;
+    this.timeoutId = 0;
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('mousedown', this.onMouseDown);
+    window.removeEventListener('mouseup', this.onMouseUp);
+    window.removeEventListener('mousemove', this.onMouseMove);
+    window.removeEventListener('wheel', this.onWheel);
+    window.removeEventListener('contextmenu', this.onContextMenu);
+    window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('blur', this.onWindowBlur);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored);
+    this.timer.dispose();
+    this.renderer.dispose();
+  }
+
+  // =========================================================
+  // PLAYER ACTIONS: JUMP/CLIMB, COVER, DODGE, VEHICLE, HORNS
+  // =========================================================
+  private triggerJumpOrClimb() {
+    if (!this.grounded) return;
+    this.inCover = false;
+    const nearWall = COVER_WALLS.some(
+      (cw) => Math.abs(this.px - cw.x) < cw.w / 2 + 1.2 && Math.abs(this.pz - cw.z) < cw.d / 2 + 1.2
+    );
+    this.pvy = nearWall ? 10.6 : 8.4;
+    this.grounded = false;
+    soundEngine.playJump();
+  }
+
+  private toggleCover() {
+    if (this.activeVehicle || this.isSwimming) return;
+    if (this.inCover) {
+      this.inCover = false;
+      this.pushHUD(true);
+      return;
+    }
+    const nearWall = COVER_WALLS.some(
+      (cw) => Math.abs(this.px - cw.x) < cw.w / 2 + 1.6 && Math.abs(this.pz - cw.z) < cw.d / 2 + 1.6
+    );
+    const nearVehicle = this.vehicles.some(
+      (v) => !v.isDestroyed && Math.hypot(v.x - this.px, v.z - this.pz) < 3.8
+    );
+    if (nearWall || nearVehicle) {
+      this.inCover = true;
+      this.showBanner('En cobertura táctica (-75% daño recibido)', 1.5);
+    } else {
+      this.inCover = true;
+      this.showBanner('Posición agachada táctica', 1.2);
+    }
+    this.pushHUD(true);
+  }
+
+  private triggerDodgeRoll() {
+    if (this.activeVehicle || this.isSwimming || this.dashCooldown > 0 || this.stamina < 22) return;
+    this.inCover = false;
+    this.stamina -= 22;
+    this.dashTimer = 0.28;
+    this.dashCooldown = 0.72;
+    soundEngine.playDash();
+    this.spawnParticles(this.px, this.py + 0.3, this.pz, 0xcbd5e1, 6);
+  }
+
+  private triggerHorn() {
+    soundEngine.playHorn();
+    this.vehicles.forEach((v) => {
+      if (v === this.activeVehicle || v.isDestroyed) return;
+      const dist = Math.hypot(v.x - this.px, v.z - this.pz);
+      if (dist < 42) {
+        v.aiTargetAngle += (Math.random() > 0.5 ? 1 : -1) * 0.65;
+        v.speed = Math.min(v.maxSpeed * 0.75, v.speed + 8);
+      }
+    });
+  }
+
+  private toggleVehicle() {
+    if (this.activeVehicle) {
+      const v = this.activeVehicle;
+      const exitX = v.x + Math.cos(v.angle) * (v.halfWidth + 1.15);
+      const exitZ = v.z - Math.sin(v.angle) * (v.halfWidth + 1.15);
+      const [safeX, safeZ] = this.resolveBuildingCollision(exitX, v.y, exitZ, 0.42, true);
+      this.px = safeX;
+      this.pz = safeZ;
+      this.py = groundHeightAt(this.px, this.pz);
+      this.pvx = 0;
+      this.pvz = 0;
+      this.pvy = 0;
+      this.activeVehicle = null;
+      this.playerRig.group.visible = true;
+      this.camDist = 5.0;
+      soundEngine.playEnterVehicle();
+      this.pushHUD(true);
+      return;
+    }
+
+    let nearest: VehicleEntity | null = null;
+    let bestDist = 5.2;
+    for (const v of this.vehicles) {
+      if (v.isDestroyed) continue;
+      const d = Math.hypot(v.x - this.px, v.z - this.pz);
+      if (d < bestDist) {
+        bestDist = d;
+        nearest = v;
+      }
+    }
+
+    if (nearest) {
+      this.inCover = false;
+      this.isSwimming = false;
+      this.isAiming = false;
+      this.isAimToggle = false;
+      this.isMouseFiring = false;
+      this.playerRig.bodyPivot.rotation.set(0, 0, 0);
+      nearest.isPoliceChaser = false;
+      nearest.speed = 0;
+      nearest.vx = 0;
+      nearest.vz = 0;
+      this.carjack = {
+        vehicle: nearest,
+        time: 0,
+        startX: this.px,
+        startZ: this.pz,
+        occupied: !this.emptied.has(nearest.id),
+        ejected: false,
+        door: createDoor(nearest),
+      };
+    }
+  }
+
+  /** Caminar a la puerta, abrirla, sacar al conductor y subir. */
+  private updateCarjack(dt: number) {
+    const job = this.carjack!;
+    const v = job.vehicle;
+    if (v.isDestroyed) {
+      this.cancelCarjack();
+      return;
+    }
+    job.time += dt;
+    v.mesh.position.set(v.x, v.y, v.z);
+    v.mesh.rotation.y = v.angle;
+    const t = job.time;
+    const lerp = THREE.MathUtils.lerp;
+    const part = (from: number, to: number) => THREE.MathUtils.smoothstep(t, from, to);
+    const rig = this.playerRig;
+    // Lado del conductor
+    const sideX = Math.cos(v.angle);
+    const sideZ = -Math.sin(v.angle);
+    const doorX = v.x + sideX * (v.halfWidth + 0.75);
+    const doorZ = v.z + sideZ * (v.halfWidth + 0.75);
+
+    const walk = part(0, 0.4);
+    const climb = part(1.0, CARJACK_DURATION);
+    this.px = lerp(lerp(job.startX, doorX, walk), v.x, climb);
+    this.pz = lerp(lerp(job.startZ, doorZ, walk), v.z, climb);
+    this.py = groundHeightAt(this.px, this.pz);
+    this.pvx = 0;
+    this.pvz = 0;
+    this.pAngle = Math.atan2(-sideX, -sideZ);
+    rig.group.position.set(this.px, this.py, this.pz);
+    rig.group.rotation.y = this.pAngle;
+    rig.bodyPivot.position.y = -0.45 * climb;
+    rig.bodyPivot.rotation.x = 0.35 * climb;
+    const stride = walk < 1 ? Math.sin(t * 22) * 0.7 : 0;
+    rig.leftLegPivot.rotation.x = stride;
+    rig.rightLegPivot.rotation.x = -stride;
+    const pull = part(0.35, 0.55) - part(0.85, 1.05);
+    rig.leftArmPivot.rotation.x = -1.5 * pull;
+    rig.rightArmPivot.rotation.x = -1.5 * pull;
+    if (job.door) job.door.rotation.y = -1.15 * (part(0.4, 0.65) - part(1.3, CARJACK_DURATION));
+
+    if (job.occupied && !job.ejected && t >= 0.65) {
+      job.ejected = true;
+      this.emptied.add(v.id);
+      const driver = this.spawnEnemy('citizen', v.x + sideX * (v.halfWidth + 1.8), v.z + sideZ * (v.halfWidth + 1.8));
+      driver.vx = sideX * 9;
+      driver.vz = sideZ * 9;
+      driver.staggerTimer = 0.9;
+      driver.alertScore = 100;
+      driver.behaviorState = 'fleeing';
+      soundEngine.playCollision(0.35);
+      this.showBanner('¡Oye, mi carro!', 1.6);
+    }
+    if (t >= CARJACK_DURATION) this.enterVehicle(v);
+  }
+
+  private cancelCarjack() {
+    if (!this.carjack) return;
+    disposeDoor(this.carjack.door);
+    this.carjack = null;
+    const rig = this.playerRig;
+    rig.bodyPivot.position.y = 0;
+    rig.bodyPivot.rotation.set(0, 0, 0);
+    for (const limb of [rig.leftArmPivot, rig.rightArmPivot, rig.leftLegPivot, rig.rightLegPivot]) limb.rotation.x = 0;
+  }
+
+  private enterVehicle(v: VehicleEntity) {
+    this.cancelCarjack();
+    this.emptied.add(v.id);
+    this.activeVehicle = v;
+    this.playerRig.group.visible = false;
+    this.camDist = 7.8;
+    soundEngine.playEnterVehicle();
+    this.showBanner(`Conduciendo: ${v.name}`, 2.0);
+    if (v.type === 'police' && this.wanted < 2) {
+      this.raiseWanted(2);
+    }
+    this.pushHUD(true);
+  }
+
+  // =========================================================
+  // WEAPONS & BALLISTICS
+  // =========================================================
+  private startReload() {
+    const spec = WEAPONS_BY_ID[this.currentWeaponId];
+    const ws = this.weapons.find((w) => w.id === this.currentWeaponId);
+    if (!ws || spec.magSize === 0 || this.isReloading) return;
+    if (ws.ammoInMag >= spec.magSize || ws.reserveAmmo <= 0) return;
+    this.isReloading = true;
+    this.reloadTimer = spec.reloadTime;
+    soundEngine.playReload();
+  }
+
+  private interactInteriorOrDoor() {
+    if (this.freeCamera) return;
+    if (this.metroRide) {
+      const east = this.world.metroTrain.position.x >= 262;
+      this.metroRide = false;
+      this.playerRig.group.visible = true;
+      this.px = east ? 374 : 150;
+      this.pz = -308;
+      this.py = groundHeightAt(this.px, this.pz);
+      this.pvx = this.pvy = this.pvz = 0;
+      this.showBanner(east ? 'Estación Este · Has bajado del tren urbano' : 'Estación Oeste · Has bajado del tren urbano', 3.0);
+      this.pushHUD(true);
+      return;
+    }
+    if (!this.activeVehicle && Math.abs(this.pz + 320) < 12 && Math.abs(this.px - this.world.metroTrain.position.x) < 17) {
+      this.metroRide = true;
+      this.playerRig.group.visible = false;
+      this.pvx = this.pvy = this.pvz = 0;
+      this.showBanner('Tren urbano · En viaje. Pulsa E para bajar en la próxima estación.', 3.5);
+      this.pushHUD(true);
+      return;
+    }
+    if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) < 12) {
+      this.repairVehicleAtWorkshop();
+      return;
+    }
+    if (this.activeVehicle) return;
+    for (const spot of this.world.interiorLootSpots) {
+      if (spot.cooldown > 0) continue;
+      if (Math.hypot(spot.x - this.px, spot.z - this.pz) < 2.6) {
+        if (spot.kind === 'stash') {
+          const deposited = this.money;
+          this.bankMoney += deposited;
+          this.money = 0;
+          this.health = this.maxHealth;
+          this.armor = Math.min(this.maxArmor, this.armor + 50);
+          this.saveGameAtJato();
+          spot.cooldown = 8;
+          soundEngine.playPickup();
+          this.pushNotification(
+            deposited > 0
+              ? `JATO: partida guardada, S/ ${deposited} depositados y salud restaurada`
+              : 'JATO: partida guardada, salud y chaleco restaurados',
+            'success'
+          );
+        } else {
+          this.money += spot.rewardCash;
+          this.score += spot.rewardCash;
+          spot.cooldown = spot.kind === 'vault' ? 60 : 40;
+          soundEngine.playCashRegister();
+          this.pushNotification(
+            `${spot.kind === 'vault' ? 'Bóveda asaltada' : 'Caja robada'}: +S/ ${spot.rewardCash}`,
+            'warning'
+          );
+          if (spot.wantedIncrease > 0) {
+            this.raiseWanted(Math.min(6, Math.max(this.wanted, spot.wantedIncrease)));
+          }
+        }
+        this.pushHUD(true);
+        return;
+      }
+    }
+
+    for (const door of this.world.interiorDoors) {
+      const doorCenterX = door.hingeX + Math.cos(door.baseAngle) * (door.width * 0.5);
+      const doorCenterZ = door.hingeZ - Math.sin(door.baseAngle) * (door.width * 0.5);
+      if (Math.hypot(doorCenterX - this.px, doorCenterZ - this.pz) < 3.4) {
+        door.isOpen = !door.isOpen;
+        door.targetAngle = door.isOpen ? 1.48 : 0;
+        soundEngine.playDoorCreak();
+        this.pushHUD(true);
+        return;
+      }
+    }
+  }
+
+  private trySoftLockOn() {
+    if (!this.softLockEnabled || this.activeVehicle || this.freeCamera) return;
+    const lookX = -Math.sin(this.camYaw) * Math.cos(this.camPitch);
+    const lookY = -Math.sin(this.camPitch);
+    const lookZ = -Math.cos(this.camYaw) * Math.cos(this.camPitch);
+
+    let bestEnemy: EnemyEntity | null = null;
+    let bestScore = 0.99;
+
+    for (const e of this.enemies) {
+      const dx = e.x - this.camera.position.x;
+      const dy = e.y + 1.15 - this.camera.position.y;
+      const dz = e.z - this.camera.position.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist > 85 || dist < 1.5) continue;
+      const dot = (dx * lookX + dy * lookY + dz * lookZ) / dist;
+      if (dot > bestScore && this.hasLineOfSight(this.px, this.pz, e.x, e.z)) {
+        bestScore = dot;
+        bestEnemy = e;
+      }
+    }
+
+    if (bestEnemy) {
+      const shoulderOffset = (this.shoulderSide === 'right' ? 1 : -1) * 0.72;
+      const rightX = Math.cos(this.camYaw);
+      const rightZ = -Math.sin(this.camYaw);
+      const originX = this.px + rightX * shoulderOffset;
+      const originZ = this.pz + rightZ * shoulderOffset;
+      const dx = bestEnemy.x - originX;
+      const dz = bestEnemy.z - originZ;
+      const horiz = Math.hypot(dx, dz) || 1;
+      const dy = bestEnemy.y + 1.15 - (this.py + 1.48);
+
+      this.camYaw = Math.atan2(-dx, -dz);
+      this.camPitch = THREE.MathUtils.clamp(-Math.atan2(dy, horiz), -0.48, 0.95);
+      soundEngine.playLockOn();
+    }
+  }
+
+  private tryFireWeapon() {
+    if (this.carjack || this.fireCooldown > 0 || this.isReloading || this.isSwimming || this.freeCamera || this.weaponWheelOpen || this.supplyMenuOpen || this.pauseMenuOpen || this.cinematicActive) return;
+    const spec = WEAPONS_BY_ID[this.currentWeaponId];
+    const ws = this.weapons.find((w) => w.id === this.currentWeaponId)!;
+    this.weaponHudTimer = 3.8;
+
+    if (this.activeVehicle && !spec.driveByAllowed) {
+      const usable = (['uzi', 'pistol'] as WeaponId[]).find((id) => {
+        const w = this.weapons.find((x) => x.id === id);
+        return w && w.ammoInMag + w.reserveAmmo > 0;
+      });
+      if (usable) {
+        this.selectWeapon(usable);
+        this.showBanner(`Desde el vehículo: ${WEAPONS_BY_ID[usable].shortName}`, 1.6);
+      }
+      return;
+    }
+
+    if (spec.fireMode === 'melee') {
+      this.fireCooldown = 1 / spec.fireRate;
+      this.meleeSwingTimer = 0.25;
+      soundEngine.playWeaponFire(spec.id);
+      this.performMeleeStrike(spec.damage, spec.range);
+      return;
+    }
+
+    if (ws.ammoInMag <= 0) {
+      this.startReload();
+      return;
+    }
+
+    ws.ammoInMag--;
+    this.fireCooldown = 1 / spec.fireRate;
+    this.recoilOffset = Math.min(0.42, this.recoilOffset + spec.recoilKick);
+    if (!this.activeVehicle) {
+      this.camPitch = THREE.MathUtils.clamp(this.camPitch - spec.recoilKick * (this.isAiming ? 0.045 : 0.07), -0.52, 1.12);
+    }
+    this.crosshairSpread = Math.min(26, this.crosshairSpread + spec.recoilKick * 95);
+    this.camShake = Math.max(
+      this.camShake,
+      spec.id === 'rpg' ? 0.55 : spec.id === 'sniper' ? 0.36 : spec.id === 'shotgun' ? 0.28 : 0.08
+    );
+    this.muzzleFlashTimer = spec.fireMode === 'throw' ? 0 : 0.055;
+    soundEngine.playWeaponFire(spec.id);
+
+    const aimPoint = this.computeCrosshairAimPoint(spec.range);
+    const aimYaw = this.camYaw + Math.PI;
+    if (!this.activeVehicle) {
+      this.pAngle = aimYaw;
+    }
+
+    const forwardX = Math.sin(aimYaw);
+    const forwardZ = Math.cos(aimYaw);
+    const shoulderSign = this.shoulderSide === 'right' ? 1 : -1;
+    const rightX = Math.cos(this.camYaw) * shoulderSign;
+    const rightZ = -Math.sin(this.camYaw) * shoulderSign;
+    const muzzle = this.activeVehicle ? this.activeVehicle.halfWidth + 0.5 : 0.65;
+    const spawnX = (this.activeVehicle ? this.activeVehicle.x : this.px) + forwardX * muzzle + rightX * (this.activeVehicle ? 0 : 0.22);
+    const spawnY = (this.activeVehicle ? this.activeVehicle.y : this.py) + (this.activeVehicle ? 1.7 : this.inCover ? 0.96 : 1.38);
+    const spawnZ = (this.activeVehicle ? this.activeVehicle.z : this.pz) + forwardZ * muzzle + rightZ * (this.activeVehicle ? 0 : 0.22);
+
+    const baseDir = _vec3A.set(aimPoint.x - spawnX, aimPoint.y - spawnY, aimPoint.z - spawnZ).normalize();
+    const baseYaw = Math.atan2(baseDir.x, baseDir.z);
+    const basePitch = Math.asin(THREE.MathUtils.clamp(baseDir.y, -0.98, 0.98));
+    // La escopeta conserva su abanico; el resto es casi exacto al apuntar
+    const effectiveSpread = spec.spread * (spec.pellets > 1 ? (this.isAiming ? 0.36 : 1) : this.isAiming ? 0.075 : 0.38);
+
+    if (spec.fireMode === 'throw') {
+      const dirX = Math.sin(baseYaw) * Math.cos(basePitch);
+      const dirY = Math.sin(basePitch);
+      const dirZ = Math.cos(baseYaw) * Math.cos(basePitch);
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 10, 8),
+        new THREE.MeshBasicMaterial({ color: spec.tracerColor })
+      );
+      mesh.position.set(spawnX, spawnY, spawnZ);
+      this.scene.add(mesh);
+      this.projectiles.push({
+        mesh,
+        x: spawnX,
+        y: spawnY,
+        z: spawnZ,
+        vx: dirX * spec.projectileSpeed,
+        vy: dirY * spec.projectileSpeed + 7.5,
+        vz: dirZ * spec.projectileSpeed,
+        damage: spec.damage,
+        fromPlayer: true,
+        isRocket: false,
+        isThrowable: true,
+        fuseTimer: 1.45,
+        explosiveRadius: spec.explosiveRadius,
+        life: 1.5,
+      });
+    } else {
+      for (let i = 0; i < spec.pellets; i++) {
+        const spreadYaw = (Math.random() - 0.5) * effectiveSpread;
+        const spreadPitch = (Math.random() - 0.5) * effectiveSpread * 0.75;
+        const yaw = baseYaw + spreadYaw;
+        const pitch = basePitch + spreadPitch;
+        const dirX = Math.sin(yaw) * Math.cos(pitch);
+        const dirY = Math.sin(pitch);
+        const dirZ = Math.cos(yaw) * Math.cos(pitch);
+
+        const isRocket = spec.id === 'rpg';
+        const mesh = new THREE.Mesh(
+          isRocket ? this.rocketGeo : this.bulletGeo,
+          new THREE.MeshBasicMaterial({ color: spec.tracerColor })
+        );
+        if (isRocket) {
+          mesh.rotation.x = Math.PI / 2 - pitch;
+          mesh.rotation.z = -yaw;
+        }
+        mesh.position.set(spawnX, spawnY, spawnZ);
+        this.scene.add(mesh);
+
+        this.projectiles.push({
+          mesh,
+          x: spawnX,
+          y: spawnY,
+          z: spawnZ,
+          vx: dirX * spec.projectileSpeed,
+          vy: dirY * spec.projectileSpeed,
+          vz: dirZ * spec.projectileSpeed,
+          damage: spec.damage,
+          fromPlayer: true,
+          isRocket,
+          explosiveRadius: spec.explosiveRadius,
+          life: spec.range / spec.projectileSpeed,
+        });
+      }
+    }
+
+    if (spec.fireMode !== 'throw') {
+      this.spawnParticles(spawnX, spawnY, spawnZ, spec.tracerColor, spec.id === 'shotgun' ? 6 : 3);
+      // Contextual NPC panic/alert radius from gunfire sound
+      for (const npc of this.enemies) {
+        const dNpc = Math.hypot(npc.x - this.px, npc.z - this.pz);
+        if (dNpc < 46) {
+          if (npc.kind === 'citizen' || npc.kind === 'merchant') {
+            npc.alertScore = Math.min(100, npc.alertScore + 60);
+            npc.behaviorState = 'fleeing';
+          } else if (npc.kind === 'gang' && dNpc < 28) {
+            npc.alertScore = Math.min(100, npc.alertScore + 42);
+            npc.behaviorState = npc.alertScore >= 55 ? 'hostile' : 'defensive';
+          }
+        }
+      }
+    }
+    if (this.wanted === 0 && Math.random() < 0.35) {
+      this.raiseWanted(1);
+    }
+    if (ws.ammoInMag === 0 && ws.reserveAmmo > 0) {
+      this.startReload();
+    }
+  }
+
+  private computeCrosshairAimPoint(maxRange: number): THREE.Vector3 {
+    const camPos = this.camera.position;
+    const camDir = new THREE.Vector3();
+    this.camera.getWorldDirection(camDir);
+
+    let bestT = maxRange;
+    // Empezar a buscar por delante del jugador, nunca entre la cámara y él
+    const minT = this.activeVehicle
+      ? this.camDist + this.activeVehicle.halfWidth + 1
+      : Math.max(1.6, Math.hypot(camPos.x - this.px, camPos.z - this.pz) + 0.6);
+
+    // 1. Ray vs Enemy 1.80 m human hitboxes
+    for (const e of this.enemies) {
+      const ex = e.x - camPos.x;
+      const ey = e.y + 1.05 - camPos.y;
+      const ez = e.z - camPos.z;
+      const proj = ex * camDir.x + ey * camDir.y + ez * camDir.z;
+      if (proj < minT || proj > bestT) continue;
+      const cx = camPos.x + camDir.x * proj;
+      const cy = camPos.y + camDir.y * proj;
+      const cz = camPos.z + camDir.z * proj;
+      if (Math.hypot(cx - e.x, cz - e.z) < 0.72 && Math.abs(cy - (e.y + 1.05)) < 0.95) {
+        bestT = proj;
+      }
+    }
+
+    // 2. Ray vs Destructible Barrels
+    for (const prop of this.world.props) {
+      if (prop.hp <= 0) continue;
+      const px = prop.x - camPos.x;
+      const py = prop.y + 0.55 - camPos.y;
+      const pz = prop.z - camPos.z;
+      const proj = px * camDir.x + py * camDir.y + pz * camDir.z;
+      if (proj < minT || proj > bestT) continue;
+      const cx = camPos.x + camDir.x * proj;
+      const cy = camPos.y + camDir.y * proj;
+      const cz = camPos.z + camDir.z * proj;
+      if (Math.hypot(cx - prop.x, cz - prop.z) < 0.65 && Math.abs(cy - (prop.y + 0.55)) < 0.75) {
+        bestT = proj;
+      }
+    }
+
+    // 3. Ray vs Vehicles
+    for (const v of this.vehicles) {
+      if (v === this.activeVehicle || v.isDestroyed) continue;
+      const vx = v.x - camPos.x;
+      const vy = v.y + 0.9 - camPos.y;
+      const vz = v.z - camPos.z;
+      const proj = vx * camDir.x + vy * camDir.y + vz * camDir.z;
+      if (proj < minT || proj > bestT) continue;
+      const cx = camPos.x + camDir.x * proj;
+      const cy = camPos.y + camDir.y * proj;
+      const cz = camPos.z + camDir.z * proj;
+      if (Math.hypot(cx - v.x, cz - v.z) < v.halfWidth + 0.7 && Math.abs(cy - (v.y + 0.9)) < 1.3) {
+        bestT = proj;
+      }
+    }
+
+    // 4. March against Terrain, Buildings & World Colliders
+    for (let t = minT; t <= bestT; t += 0.4) {
+      const rx = camPos.x + camDir.x * t;
+      const ry = camPos.y + camDir.y * t;
+      const rz = camPos.z + camDir.z * t;
+      if (ry <= groundHeightAt(rx, rz)) {
+        bestT = t;
+        break;
+      }
+      let hitSolid = false;
+      for (const b of LIMA_BUILDINGS) {
+        const baseY = b.baseY ?? 0;
+        const footprintW = b.style === 'modern' ? b.w * 0.9 : b.w;
+        const footprintD = b.style === 'modern' ? b.d * 0.9 : b.d;
+        if (ry >= baseY && ry <= baseY + b.h && Math.abs(rx - b.x) < footprintW / 2 && Math.abs(rz - b.z) < footprintD / 2) {
+          bestT = t;
+          hitSolid = true;
+          break;
+        }
+      }
+      if (!hitSolid) {
+        for (const wc of WORLD_COLLIDERS) {
+          if (ry >= wc.y && ry <= wc.y + wc.h && Math.abs(rx - wc.x) < wc.w / 2 && Math.abs(rz - wc.z) < wc.d / 2) {
+            bestT = t;
+            hitSolid = true;
+            break;
+          }
+        }
+      }
+      if (hitSolid) break;
+    }
+
+    return new THREE.Vector3(
+      camPos.x + camDir.x * bestT,
+      camPos.y + camDir.y * bestT,
+      camPos.z + camDir.z * bestT
+    );
+  }
+
+  private performMeleeStrike(damage: number, range: number) {
+    let hitAny = false;
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      const dist = Math.hypot(e.x - this.px, e.z - this.pz);
+      if (dist <= range + 0.65) {
+        this.damageEnemy(i, damage, Math.sin(this.pAngle) * 10, Math.cos(this.pAngle) * 10);
+        hitAny = true;
+      }
+    }
+    for (const prop of this.world.props) {
+      if (prop.hp <= 0) continue;
+      if (Math.hypot(prop.x - this.px, prop.z - this.pz) <= range + 0.65) {
+        this.damageProp(prop, damage);
+        hitAny = true;
+      }
+    }
+    if (hitAny) {
+      soundEngine.playMeleeImpact();
+      this.hitMarkerAlpha = 1;
+    }
+  }
+
+  private raiseWanted(targetStars: number) {
+    if (targetStars > this.wanted) {
+      this.wanted = Math.min(6, targetStars);
+      this.wantedCooldown = 0;
+      this.showBanner(getWantedTierLabel(this.wanted), 2.2);
+    }
+  }
+
+  private clearPolicePursuit() {
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      if (this.enemies[i].kind === 'police' || this.enemies[i].kind === 'suat') {
+        this.scene.remove(this.enemies[i].mesh);
+        this.enemies.splice(i, 1);
+      }
+    }
+    this.vehicles.forEach((v) => {
+      if (v.type === 'police') v.isPoliceChaser = false;
+    });
+  }
+
+  // =========================================================
+  // COLLISION & LINE OF SIGHT HELPERS
+  // =========================================================
+  private resolveBuildingCollision(x: number, y: number, z: number, radius: number, isPlayerFoot = false): [number, number] {
+    let nx = x;
+    let nz = z;
+    const entityHeight = 1.75;
+
+    for (const b of LIMA_BUILDINGS) {
+      const baseY = b.baseY ?? 0;
+      if (y >= baseY + b.h || y + entityHeight <= baseY) continue;
+      const footprintW = b.style === 'modern' ? b.w * 0.9 : b.w;
+      const footprintD = b.style === 'modern' ? b.d * 0.9 : b.d;
+      const hw = footprintW / 2 + radius;
+      const hd = footprintD / 2 + radius;
+      const dx = nx - b.x;
+      const dz = nz - b.z;
+      if (Math.abs(dx) < hw && Math.abs(dz) < hd) {
+        const ox = hw - Math.abs(dx);
+        const oz = hd - Math.abs(dz);
+        if (ox < oz) nx += dx > 0 ? ox : -ox;
+        else nz += dz > 0 ? oz : -oz;
+      }
+    }
+
+    // Walk-in interior perimeter walls (including transom lintels at y=2.55)
+    for (const iw of INTERIOR_WALLS) {
+      if (y >= iw.y + iw.h || y + entityHeight <= iw.y) continue;
+      const hw = iw.w / 2 + radius;
+      const hd = iw.d / 2 + radius;
+      const dx = nx - iw.x;
+      const dz = nz - iw.z;
+      if (Math.abs(dx) < hw && Math.abs(dz) < hd) {
+        const ox = hw - Math.abs(dx);
+        const oz = hd - Math.abs(dz);
+        if (ox < oz) nx += dx > 0 ? ox : -ox;
+        else nz += dz > 0 ? oz : -oz;
+      }
+    }
+
+    // World static colliders (stations, BRT barriers, Metro piers/entrances, roadworks, monuments, cranes, counters)
+    for (const wc of WORLD_COLLIDERS) {
+      if (y >= wc.y + wc.h - 0.15 || y + entityHeight <= wc.y) continue;
+      const hw = wc.w / 2 + radius;
+      const hd = wc.d / 2 + radius;
+      const dx = nx - wc.x;
+      const dz = nz - wc.z;
+      if (Math.abs(dx) < hw && Math.abs(dz) < hd) {
+        const ox = hw - Math.abs(dx);
+        const oz = hd - Math.abs(dz);
+        if (ox < oz) nx += dx > 0 ? ox : -ox;
+        else nz += dz > 0 ? oz : -oz;
+      }
+    }
+
+    // Physical swinging doors (auto-push open if player on foot bumps into them!)
+    for (const door of this.world.interiorDoors) {
+      if (door.isOpen || Math.abs(door.currentAngle) > 0.65) continue;
+      const cx = door.hingeX + Math.cos(door.baseAngle) * (door.width * 0.5);
+      const cz = door.hingeZ - Math.sin(door.baseAngle) * (door.width * 0.5);
+      const isHorizontal = Math.abs(Math.sin(door.baseAngle)) < 0.5;
+      const w = isHorizontal ? door.width : door.thickness;
+      const d = isHorizontal ? door.thickness : door.width;
+      const hw = w / 2 + radius;
+      const hd = d / 2 + radius;
+      const dx = nx - cx;
+      const dz = nz - cz;
+      if (Math.abs(dx) < hw && Math.abs(dz) < hd && y < door.height) {
+        if (isPlayerFoot) {
+          door.isOpen = true;
+          door.targetAngle = 1.48;
+          soundEngine.playDoorCreak();
+        } else {
+          const ox = hw - Math.abs(dx);
+          const oz = hd - Math.abs(dz);
+          if (ox < oz) nx += dx > 0 ? ox : -ox;
+          else nz += dz > 0 ? oz : -oz;
+        }
+      }
+    }
+
+    // Low cover walls (step over cleanly if jumped higher than cw.y + cw.h)
+    for (const cw of COVER_WALLS) {
+      if (y >= cw.y + cw.h - 0.12) continue;
+      const hw = cw.w / 2 + radius;
+      const hd = cw.d / 2 + radius;
+      const dx = nx - cw.x;
+      const dz = nz - cw.z;
+      if (Math.abs(dx) < hw && Math.abs(dz) < hd) {
+        const ox = hw - Math.abs(dx);
+        const oz = hd - Math.abs(dz);
+        if (ox < oz) nx += dx > 0 ? ox : -ox;
+        else nz += dz > 0 ? oz : -oz;
+      }
+    }
+    return [THREE.MathUtils.clamp(nx, -640, HILLS_MAX_X - 12), THREE.MathUtils.clamp(nz, -890, 430)];
+  }
+
+  private hasLineOfSight(ax: number, az: number, bx: number, bz: number): boolean {
+    const steps = 8;
+    for (let s = 1; s < steps; s++) {
+      const t = s / steps;
+      const sx = ax + (bx - ax) * t;
+      const sz = az + (bz - az) * t;
+      for (const b of LIMA_BUILDINGS) {
+        const footprintW = b.style === 'modern' ? b.w * 0.9 : b.w;
+        const footprintD = b.style === 'modern' ? b.d * 0.9 : b.d;
+        if (Math.abs(sx - b.x) < footprintW * 0.48 && Math.abs(sz - b.z) < footprintD * 0.48) {
+          return false;
+        }
+      }
+      for (const iw of INTERIOR_WALLS) {
+        if (iw.y < 1.8 && Math.abs(sx - iw.x) < iw.w * 0.5 && Math.abs(sz - iw.z) < iw.d * 0.5) {
+          return false;
+        }
+      }
+      for (const wc of WORLD_COLLIDERS) {
+        if (wc.h >= 1.8 && Math.abs(sx - wc.x) < wc.w * 0.48 && Math.abs(sz - wc.z) < wc.d * 0.48) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  private triggerExplosion(x: number, y: number, z: number, radius: number, maxDamage: number) {
+    soundEngine.playExplosion();
+    this.camShake = Math.max(this.camShake, 0.72);
+    this.spawnParticles(x, y + 1, z, 0xff5500, 18);
+    this.spawnParticles(x, y + 1.5, z, 0xfef08a, 12);
+
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      const dist = Math.hypot(e.x - x, e.z - z);
+      if (dist < radius) {
+        const dmg = maxDamage * (1 - dist / radius);
+        const pushX = ((e.x - x) / Math.max(1, dist)) * 28;
+        const pushZ = ((e.z - z) / Math.max(1, dist)) * 28;
+        this.damageEnemy(i, dmg, pushX, pushZ);
+      }
+    }
+
+    for (const v of this.vehicles) {
+      if (v.isDestroyed) continue;
+      const dist = Math.hypot(v.x - x, v.z - z);
+      if (dist < radius) {
+        this.damageVehicle(v, maxDamage * (1 - dist / radius));
+      }
+    }
+
+    for (const prop of this.world.props) {
+      if (prop.hp <= 0) continue;
+      const dist = Math.hypot(prop.x - x, prop.z - z);
+      if (dist < radius) {
+        this.damageProp(prop, maxDamage * 0.8);
+      }
+    }
+  }
+
+  private damageEnemy(index: number, dmg: number, knockX = 0, knockZ = 0, headshot = false) {
+    const e = this.enemies[index];
+    if (!e) return;
+    e.hp -= dmg;
+    e.vx += knockX;
+    e.vz += knockZ;
+    e.hitFlash = 0.14;
+    e.staggerTimer = 0.44;
+    e.alertScore = 100;
+    this.hitMarkerAlpha = 1;
+    soundEngine.playHitMarker(headshot);
+
+    if (e.kind === 'citizen' || e.kind === 'merchant') {
+      e.behaviorState = 'fleeing';
+      if (this.wanted < 1) this.raiseWanted(1);
+    } else if (e.kind === 'gang') {
+      e.behaviorState = 'hostile';
+      // Alert nearby gang members within 18m
+      for (const other of this.enemies) {
+        if (other !== e && other.kind === 'gang' && Math.hypot(other.x - e.x, other.z - e.z) < 18) {
+          other.alertScore = Math.max(other.alertScore, 75);
+          other.behaviorState = 'hostile';
+        }
+      }
+    }
+
+    if (e.hp <= 0) {
+      this.spawnParticles(e.x, e.y + 1.0, e.z, 0xf43f5e, 10);
+      this.scene.remove(e.mesh);
+      this.enemies.splice(index, 1);
+      this.kills++;
+      this.score += e.kind === 'suat' ? 300 : e.kind === 'gang' || e.kind === 'police' ? 150 : 25;
+      this.money += e.kind === 'suat' ? 220 : e.kind === 'gang' || e.kind === 'police' ? 110 : 35;
+      if (this.wanted < 6 && (e.kind === 'police' || e.kind === 'suat')) {
+        this.raiseWanted(Math.min(6, this.wanted + 1));
+      }
+      if (e.kind === 'gang' && this.mission?.type === 'eliminate' && this.mission.remainingTargets > 0) {
+        this.mission.remainingTargets = Math.max(0, this.mission.remainingTargets - 1);
+        if (this.mission.remainingTargets === 0) {
+          this.completeMission();
+        }
+      }
+    }
+  }
+
+  private damageVehicle(v: VehicleEntity, dmg: number) {
+    if (v.isDestroyed) return;
+    v.hp -= dmg;
+    this.hitMarkerAlpha = 1;
+    if (v.hp <= 0) {
+      v.isDestroyed = true;
+      v.speed = 0;
+      v.chassisGroup.traverse((c) => {
+        if ((c as THREE.Mesh).isMesh) {
+          const mat = (c as THREE.Mesh).material;
+          if (mat && 'color' in mat && typeof (mat as THREE.MeshStandardMaterial).color?.setHex === 'function') {
+            (mat as THREE.MeshStandardMaterial).color.setHex(0x1f2937);
+          }
+        }
+      });
+      if (this.activeVehicle === v) {
+        this.toggleVehicle();
+        this.damagePlayer(35);
+      }
+      this.triggerExplosion(v.x, v.y, v.z, 14, 110);
+      this.score += 250;
+      if (this.wanted < 4) this.raiseWanted(this.wanted + 1);
+    }
+  }
+
+  private damageProp(prop: { mesh: THREE.Group; x: number; y: number; z: number; hp: number; explosive: boolean; respawnTimer: number }, dmg: number) {
+    if (prop.hp <= 0) return;
+    prop.hp -= dmg;
+    if (prop.hp <= 0) {
+      prop.mesh.visible = false;
+      prop.respawnTimer = 25;
+      if (prop.explosive) {
+        this.triggerExplosion(prop.x, prop.y, prop.z, 14, 120);
+      } else {
+        this.spawnParticles(prop.x, prop.y + 1, prop.z, 0x38bdf8, 10);
+      }
+    }
+  }
+
+  private damagePlayer(dmg: number) {
+    if (this.gameOver || this.dashTimer > 0) return;
+    // Dynamic cover reduces incoming gunfire by 75%
+    const effectiveDmg = this.inCover ? dmg * 0.25 : dmg;
+    soundEngine.playPlayerHurt();
+    this.camShake = Math.max(this.camShake, 0.22);
+
+    if (this.armor > 0) {
+      const absorbed = Math.min(this.armor, effectiveDmg * 0.7);
+      this.armor -= absorbed;
+      this.health -= effectiveDmg - absorbed;
+    } else {
+      this.health -= effectiveDmg;
+    }
+
+    if (this.health <= 0) {
+      this.health = 0;
+      this.gameOver = true;
+      this.isMouseFiring = false;
+      this.pushHUD(true);
+    }
+  }
+
+  private completeMission() {
+    if (!this.mission || this.missionCinematic) return;
+    const completedMission = { ...this.mission };
+    soundEngine.playMissionComplete();
+    this.money += completedMission.reward;
+    this.score += completedMission.reward * 2;
+    this.missionsCompleted++;
+    if (completedMission.type === 'home') {
+      this.health = this.maxHealth;
+      this.armor = this.maxArmor;
+      this.saveGameAtJato();
+    }
+    // Hold the next mission until the story sequence has played.
+    this.completedMissionForCutscene = completedMission;
+    this.missionCinematic = true;
+    this.cinematicActive = true;
+    this.cinematicElapsed = 0;
+    this.cinematicCaption = 'CAPÍTULO · LA RECUPERACIÓN DEL IMPERIO';
+    this.isMouseFiring = false;
+    this.isAiming = false;
+    this.isAimToggle = false;
+    this.pvx = this.pvy = this.pvz = 0;
+    if (this.activeVehicle) this.activeVehicle.speed = 0;
+    if (document.pointerLockElement === this.renderer.domElement) document.exitPointerLock?.();
+    this.pushHUD(true);
+  }
+
+  private spawnParticles(x: number, y: number, z: number, colorHex: number, count: number) {
+    const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(this.particleGeo, mat);
+      m.position.set(x, y, z);
+      this.scene.add(m);
+      const maxLife = 0.35 + Math.random() * 0.35;
+      this.particles.push({
+        mesh: m,
+        vx: (Math.random() - 0.5) * 16,
+        vy: 3 + Math.random() * 11,
+        vz: (Math.random() - 0.5) * 16,
+        life: maxLife,
+        maxLife,
+      });
+    }
+  }
+
+  // =========================================================
+  // MAIN SIMULATION & RENDER LOOP
+  // =========================================================
+  private loop = () => {
+    if (this.disposed) return;
+    this.timer.update();
+    const dt = Math.min(this.timer.getDelta(), 0.05);
+    const elapsed = this.timer.getElapsed();
+
+    this.updateWorldAnimations(dt, elapsed);
+    if (this.started && !this.gameOver) {
+      this.updateGame(dt, elapsed);
+    } else {
+      this.updatePreviewCamera(dt);
+    }
+    this.updateParticles(dt);
+
+    this.followSun();
+    this.cullDistant();
+    this.adaptQuality(dt);
+    this.renderer.render(this.scene, this.camera);
+    this.pushHUD(false);
+
+    if (this.isSoftwareGl) {
+      this.afterDraw(this.loop);
+    } else {
+      this.frameId = requestAnimationFrame(this.loop);
+    }
+  };
+
+  /** Vehículos y personas lejanos no se dibujan: la neblina ya casi los oculta. */
+  private cullDistant() {
+    const { x, z } = this.camera.position;
+    for (const list of [this.vehicles, this.enemies]) {
+      for (const o of list) o.mesh.visible = Math.abs(o.x - x) < 240 && Math.abs(o.z - z) < 240;
+    }
+  }
+
+  private followSun() {
+    // Redondeado para que las sombras no tiemblen al moverse
+    const focus = this.started && !this.cinematicActive && !this.freeCamera
+      ? _vec3A.set(this.px, this.py, this.pz)
+      : _vec3A.copy(this.camera.position).setY(0);
+    focus.set(Math.round(focus.x / 4) * 4, Math.round(focus.y / 4) * 4, Math.round(focus.z / 4) * 4);
+    this.dirLight.target.position.copy(focus);
+    this.dirLight.position.copy(focus).add(this.sunOffset);
+  }
+
+  /** Baja la resolución si el equipo no da abasto y la recupera cuando puede. */
+  private adaptQuality(dt: number) {
+    if (this.isSoftwareGl || dt <= 0) return;
+    this.frameAvg += (dt - this.frameAvg) * 0.05;
+    this.qualityTimer += dt;
+    if (this.qualityTimer < 3) return;
+    this.qualityTimer = 0;
+    const max = Math.min(window.devicePixelRatio || 1, 1.5);
+    const current = this.renderer.getPixelRatio();
+    let next = current;
+    if (this.frameAvg > 1 / 45) next = Math.max(Math.min(0.75, max), current - 0.15);
+    else if (this.frameAvg < 1 / 57) next = Math.min(max, current + 0.1);
+    if (next !== current) {
+      this.renderer.setPixelRatio(next);
+      this.onResize();
+    }
+  }
+
+  private afterDraw(cb: () => void) {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    const poll = () => {
+      if (this.disposed) return;
+      const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+      if (state === gl.UNSIGNALED) {
+        this.timeoutId = window.setTimeout(poll, 5);
+      } else {
+        if (sync) gl.deleteSync(sync);
+        this.timeoutId = window.setTimeout(cb, 33);
+      }
+    };
+    this.timeoutId = window.setTimeout(poll, 5);
+  }
+
+  private updatePreviewCamera(dt: number) {
+    this.camYaw += dt * 0.16;
+    const cx = 45 + Math.sin(this.camYaw) * 95;
+    const cz = Math.cos(this.camYaw) * 95;
+    this.camera.position.set(cx, 38, cz);
+    this.camera.lookAt(0, 12, 0);
+  }
+
+  private updateWorldAnimations(dt: number, elapsed: number) {
+    this.world.oceanUniforms.uTime.value = elapsed;
+    this.textures.ocean.offset.x = Math.sin(elapsed * 0.7) * 0.04;
+    this.textures.ocean.offset.y = elapsed * 0.03;
+
+    this.world.lighthouseTop.rotation.y += dt * 1.4;
+    // Tren automático entre las estaciones Oeste y Centro, con desaceleración suave en terminales.
+    this.world.metroTrain.position.x = 262 + Math.sin(elapsed * 0.12) * 108;
+    this.world.metroTrain.position.y = 8.0;
+    this.world.metroTrain.position.z = -320;
+    this.world.metroTrain.rotation.y = Math.cos(elapsed * 0.19) >= 0 ? 0 : Math.PI;
+
+    if (this.missionBeacon) {
+      this.missionBeacon.rotation.y += dt * 2.4;
+      const my = groundHeightAt(this.missionBeacon.position.x, this.missionBeacon.position.z);
+      this.missionBeacon.position.y = my + 5 + Math.sin(elapsed * 3.8) * 1.2;
+      this.missionRing.scale.setScalar(1 + Math.sin(elapsed * 4.5) * 0.14);
+    }
+
+    this.world.cats.forEach((cat, idx) => {
+      cat.rotation.y += Math.sin(elapsed * 0.8 + idx) * dt * 0.4;
+    });
+
+    for (const p of this.world.pickups) {
+      if (!p.active) {
+        p.respawnTimer -= dt;
+        if (p.respawnTimer <= 0) {
+          p.active = true;
+          p.mesh.visible = true;
+        }
+      } else {
+        p.mesh.children[1].rotation.y += dt * 2.2;
+        p.mesh.children[1].position.y = 0.85 + Math.sin(elapsed * 3.5 + p.id) * 0.14;
+      }
+    }
+
+    for (const prop of this.world.props) {
+      if (prop.hp <= 0) {
+        prop.respawnTimer -= dt;
+        if (prop.respawnTimer <= 0) {
+          prop.hp = 35;
+          prop.mesh.visible = true;
+        }
+      }
+    }
+  }
+
+  private getSurfaceInfo(x: number, z: number): {
+    label: string;
+    gripMult: number;
+    drag: number;
+    particleColor: number | null;
+    bumpiness: number;
+  } {
+    if (x > 405) {
+      return {
+        label: 'Tierra / Ladera de Cerro',
+        gripMult: 0.58,
+        drag: 1.55,
+        particleColor: 0xb49574,
+        bumpiness: 0.045,
+      };
+    }
+    if (x < -290 && x >= -386 && Math.abs(x + 335) > 15) {
+      return {
+        label: 'Ripio / Playa de Piedras',
+        gripMult: 0.52,
+        drag: 1.85,
+        particleColor: 0xc2a878,
+        bumpiness: 0.055,
+      };
+    }
+    if (isOnBridge(x, z)) {
+      return {
+        label: 'Puente Río Rímac',
+        gripMult: 0.94,
+        drag: 1.0,
+        particleColor: null,
+        bumpiness: 0.01,
+      };
+    }
+    const isWet = this.weather === 'garua_nocturna' || this.weather === 'panza_de_burro';
+    return isWet
+      ? {
+          label: 'Asfalto Húmedo (Garúa)',
+          gripMult: 0.74,
+          drag: 0.92,
+          particleColor: 0x94a3b8,
+          bumpiness: 0.008,
+        }
+      : {
+          label: 'Asfalto Seco',
+          gripMult: 1.08,
+          drag: 1.0,
+          particleColor: null,
+          bumpiness: 0.005,
+        };
+  }
+
+  private updateOpeningCinematic(dt: number) {
+    this.cinematicElapsed += dt;
+    const t = this.cinematicElapsed;
+    const lerp = THREE.MathUtils.lerp;
+    const part = (from: number, to: number) => THREE.MathUtils.clamp((t - from) / (to - from), 0, 1);
+    const cam = this.camera.position;
+    if (!this.airliner) {
+      this.airliner = createAirliner();
+      this.scene.add(this.airliner);
+    }
+    const plane = this.airliner;
+    const rig = this.playerRig.group;
+
+    if (t < 5) {
+      // Vuelo sobre el Pacífico
+      const a = part(0, 5);
+      this.cinematicCaption = 'Después de escapar a España, Diego vuelve a su país.';
+      // Aproximación aérea alta desde el Pacífico hasta el eje de pista; supera los edificios.
+      plane.position.set(lerp(-640, -130, a), 190, lerp(80, -1000, a));
+      plane.rotation.set(0.02, THREE.MathUtils.lerp(2.65, 0, a), Math.sin(t) * 0.025);
+      cam.set(plane.position.x - 42, 207, plane.position.z + 28);
+      this.camera.lookAt(plane.position.x + 8, 184, plane.position.z - 12);
+    } else if (t < 10) {
+      // Aterrizaje en el aeropuerto
+      const a = part(5, 10);
+      this.cinematicCaption = 'Vuelo Madrid – Lima · Aeropuerto Jorge Chávez';
+      const touch = THREE.MathUtils.smoothstep(a, 0, 0.72);
+      // Aproximación alineada con la pista del aeropuerto; el avión no cruza edificios.
+      plane.position.set(-130, lerp(34, 3.2, touch), lerp(-1000, -850, a));
+      plane.rotation.set(lerp(-0.045, 0, touch), 0, 0);
+      cam.set(-188, 17, -860);
+      this.camera.lookAt(plane.position.x, plane.position.y, plane.position.z);
+    } else if (t < 15) {
+      // Diego sale del terminal
+      const a = part(10, 15);
+      this.cinematicCaption = 'Diego: «Pensé que nunca volvería a ver Lima».';
+      plane.position.set(-130, 3.2, -850);
+      const z = lerp(-710, -700, a);
+      rig.visible = true;
+      rig.position.set(-130, groundHeightAt(-130, z), z);
+      rig.rotation.y = 0;
+      this.playerRig.bodyPivot.position.y = Math.abs(Math.sin(t * 6)) * 0.05;
+      cam.set(lerp(-127.5, -128.5, a), 1.9, z + lerp(5.5, 3.2, a));
+      this.camera.lookAt(-130, 1.35, z);
+    } else if (t < PROLOGUE_DURATION - 3) {
+      const a = part(15, 18);
+      this.cinematicCaption = 'Diego: «Esta vez no voy a huir. Vengo a recuperar lo mío».';
+      rig.position.set(this.px, this.py, this.pz);
+      cam.set(lerp(16, 22, a), lerp(26, 15, a), lerp(-185, -40, a));
+      this.camera.lookAt(0, 3.2, -60);
+    } else if (t < PROLOGUE_DURATION) {
+      const a = part(PROLOGUE_DURATION - 3, PROLOGUE_DURATION);
+      const ease = a * a * (3 - 2 * a);
+      this.cinematicCaption = 'Parque Kennedy, Miraflores · Diego está de regreso';
+      rig.position.set(this.px, this.py, this.pz);
+      rig.rotation.y = this.pAngle;
+      cam.set(
+        lerp(96, this.px + Math.sin(this.camYaw) * this.camDist, ease),
+        lerp(18, this.py + 1.48 + Math.sin(this.camPitch) * this.camDist, ease),
+        lerp(88, this.pz + Math.cos(this.camYaw) * this.camDist, ease)
+      );
+      this.camera.lookAt(lerp(65, this.px, ease), lerp(4, this.py + 1.48, ease), lerp(0, this.pz, ease));
+    } else {
+      this.skipCinematic();
+    }
+    this.scene.getObjectByName('sky')?.position.set(cam.x, 0, cam.z);
+    this.pushHUD(false);
+  }
+
+  private endPrologue() {
+    if (this.airliner) {
+      this.scene.remove(this.airliner);
+      this.airliner = null;
+    }
+    this.playerRig.group.visible = true;
+    this.playerRig.group.position.set(this.px, this.py, this.pz);
+    this.playerRig.group.rotation.y = this.pAngle;
+    this.playerRig.bodyPivot.position.y = 0;
+  }
+
+  private updateGame(dt: number, elapsed: number) {
+    // Freeze active simulation when full-screen Pause/Map menu is open
+    if (this.pauseMenuOpen) {
+      this.updateInteriorsAndDoors(dt * 0.15);
+      return;
+    }
+
+    // Continuous 24-hour Lima day-night cycle (1 full 24h cycle ~ 240 real seconds)
+    if (this.autoTimeCycle && !this.weaponWheelOpen) {
+      this.timeOfDayHours = (this.timeOfDayHours + dt * 0.1) % 24;
+      this.applyWeatherVisuals(this.weather);
+    }
+
+    // Story cinematics freeze gameplay but leave the city traffic alive in the background.
+    if (this.cinematicActive) {
+      this.updateTrafficAI(dt, elapsed);
+      if (this.missionCinematic) this.updateMissionCinematic(dt);
+      else this.updateOpeningCinematic(dt);
+      return;
+    }
+
+    if (this.metroRide) {
+      this.px = this.world.metroTrain.position.x;
+      this.py = 9.2;
+      this.pz = -320;
+      this.pvx = this.pvy = this.pvz = 0;
+      this.playerRig.group.visible = false;
+      this.updateCamera(dt);
+      return;
+    }
+
+    // Bullet Time (0.25x dilation) while Weapon Wheel is held open
+    const targetDilation = this.weaponWheelOpen ? 0.25 : 1.0;
+    this.timeDilation = THREE.MathUtils.damp(this.timeDilation, targetDilation, 14, dt);
+    const simDt = dt * this.timeDilation;
+
+    if (this.bannerTimer > 0) {
+      this.bannerTimer -= dt;
+      if (this.bannerTimer <= 0) this.bannerMessage = null;
+    }
+    for (let i = this.notifications.length - 1; i >= 0; i--) {
+      this.notifications[i].ttl -= dt;
+      if (this.notifications[i].ttl <= 0) {
+        this.notifications.splice(i, 1);
+      }
+    }
+
+    if (!this.isAiming && !this.isMouseFiring && !this.isReloading && !this.weaponWheelOpen) {
+      this.weaponHudTimer = Math.max(0, this.weaponHudTimer - dt);
+    } else {
+      this.weaponHudTimer = 3.8;
+    }
+
+    this.fireCooldown = Math.max(0, this.fireCooldown - simDt);
+    this.dashCooldown = Math.max(0, this.dashCooldown - simDt);
+    this.meleeSwingTimer = Math.max(0, this.meleeSwingTimer - simDt);
+    this.muzzleFlashTimer = Math.max(0, this.muzzleFlashTimer - simDt);
+    this.collisionCooldown = Math.max(0, this.collisionCooldown - simDt);
+    this.swimSplashCooldown = Math.max(0, this.swimSplashCooldown - simDt);
+    this.hitMarkerAlpha = Math.max(0, this.hitMarkerAlpha - dt * 4.5);
+    this.recoilOffset = THREE.MathUtils.damp(this.recoilOffset, 0, 14, dt);
+    this.crosshairSpread = THREE.MathUtils.damp(this.crosshairSpread, 0, 10, dt);
+    this.camShake = Math.max(0, this.camShake - dt * 1.8);
+    this.cinematicBlend = Math.max(0, this.cinematicBlend - dt * 0.9);
+
+    this.playerRig.muzzleFlash.visible = this.muzzleFlashTimer > 0;
+
+    if (this.isReloading) {
+      this.reloadTimer -= simDt;
+      if (this.reloadTimer <= 0) {
+        this.isReloading = false;
+        const spec = WEAPONS_BY_ID[this.currentWeaponId];
+        const ws = this.weapons.find((w) => w.id === this.currentWeaponId);
+        if (ws && spec.magSize > 0) {
+          const needed = spec.magSize - ws.ammoInMag;
+          const take = Math.min(needed, ws.reserveAmmo);
+          ws.ammoInMag += take;
+          ws.reserveAmmo -= take;
+        }
+      }
+    }
+
+    if (!this.freeCamera) {
+      if (this.isMouseFiring && WEAPONS_BY_ID[this.currentWeaponId].fireMode === 'auto') {
+        this.tryFireWeapon();
+      }
+      if (this.carjack) {
+        this.updateCarjack(simDt);
+      } else if (!this.activeVehicle) {
+        this.updatePlayerOnFoot(simDt, elapsed);
+      } else {
+        this.updatePlayerDriving(simDt);
+      }
+    }
+
+    this.surfaceLabel = this.getSurfaceInfo(this.px, this.pz).label;
+
+    this.updateInteriorsAndDoors(dt);
+    this.updateTrafficAI(simDt, elapsed);
+    this.resolveAllVehicleCollisions();
+    this.updateEnemiesAndPolice(simDt, elapsed);
+    this.updateHelicopter(simDt, elapsed);
+    this.updateProjectiles(simDt);
+    this.checkPickupsAndMissions();
+
+    const curDistrict = this.freeCamera
+      ? getDistrictName(this.freeCamX, this.freeCamZ)
+      : getDistrictName(this.px, this.pz);
+    if (this.lastDistrictName && curDistrict !== this.lastDistrictName) {
+      this.pushNotification(`Zona: ${curDistrict}`, 'info');
+    }
+    this.lastDistrictName = curDistrict;
+
+    if (this.freeCamera) {
+      this.updateFreeCamera(dt);
+    } else {
+      this.updateCamera(dt);
+      this.checkCrosshairOverEnemy();
+    }
+  }
+
+  private updateInteriorsAndDoors(dt: number) {
+    // Animate swinging doors smoothly & auto-close when player leaves far away
+    for (const door of this.world.interiorDoors) {
+      const cx = door.hingeX + Math.cos(door.baseAngle) * (door.width * 0.5);
+      const cz = door.hingeZ - Math.sin(door.baseAngle) * (door.width * 0.5);
+      if (door.isOpen && Math.hypot(cx - this.px, cz - this.pz) > 15) {
+        door.isOpen = false;
+        door.targetAngle = 0;
+      }
+      door.currentAngle = THREE.MathUtils.damp(door.currentAngle, door.targetAngle, 8, dt);
+      door.pivot.rotation.y = door.baseAngle + door.currentAngle;
+    }
+
+    for (const spot of this.world.interiorLootSpots) {
+      if (spot.cooldown > 0) {
+        spot.cooldown = Math.max(0, spot.cooldown - dt);
+      }
+      spot.markerMesh.visible = spot.cooldown <= 0;
+    }
+
+    // Detect whether player is inside a seamless interior zone
+    const activeZone = this.world.interiorZones.find(
+      (z) => this.px >= z.minX && this.px <= z.maxX && this.pz >= z.minZ && this.pz <= z.maxZ && this.py < z.roofY
+    );
+    const prevId = this.insideInteriorId;
+    this.insideInteriorId = activeZone ? activeZone.id : null;
+    this.insideInteriorName = activeZone ? activeZone.name : null;
+
+    if (activeZone && prevId !== activeZone.id) {
+      this.pushNotification(`Entraste a ${activeZone.name}`, 'success');
+    }
+
+    // Smooth Post-Processing Exposure transition between street and warm interior
+    const targetExp = activeZone ? this.baseExposure + 0.24 : this.baseExposure;
+    this.renderer.toneMappingExposure = THREE.MathUtils.damp(
+      this.renderer.toneMappingExposure,
+      targetExp,
+      6,
+      dt
+    );
+
+    // Web Audio Low-Pass Filter: Bullet Time (480 Hz) > Closed-door Interior Occlusion (950 Hz) > Open (22 kHz)
+    if (this.weaponWheelOpen) {
+      soundEngine.setAudioLowPass(480);
+    } else if (activeZone) {
+      const zoneDoor = this.world.interiorDoors.find((d) => d.interiorId === activeZone.id);
+      const muffled = zoneDoor && !zoneDoor.isOpen;
+      soundEngine.setAudioLowPass(muffled ? 950 : 2800);
+    } else {
+      soundEngine.setAudioLowPass(22000);
+    }
+  }
+
+  private checkCrosshairOverEnemy() {
+    if (this.freeCamera || this.isSwimming || this.weaponWheelOpen || this.supplyMenuOpen || this.pauseMenuOpen || this.cinematicActive) {
+      this.aimTargetEnemy = false;
+      this.aimTargetLabel = null;
+      this.aimTargetEntityId = null;
+      return;
+    }
+    const camPos = this.camera.position;
+    const camDir = _vec3A;
+    this.camera.getWorldDirection(camDir);
+    const minT = this.activeVehicle ? this.camDist + this.activeVehicle.halfWidth + 1 : 1.6;
+    const maxT = WEAPONS_BY_ID[this.currentWeaponId].range;
+    let foundHostile = false;
+    let targetLabel: string | null = null;
+    let targetId: number | null = null;
+
+    for (const e of this.enemies) {
+      const ex = e.x - camPos.x;
+      const ey = e.y + 1.05 - camPos.y;
+      const ez = e.z - camPos.z;
+      const proj = ex * camDir.x + ey * camDir.y + ez * camDir.z;
+      if (proj < minT || proj > maxT) continue;
+      const cx = camPos.x + camDir.x * proj;
+      const cy = camPos.y + camDir.y * proj;
+      const cz = camPos.z + camDir.z * proj;
+      if (Math.hypot(cx - e.x, cz - e.z) < 0.72 && Math.abs(cy - (e.y + 1.05)) < 0.95) {
+        if (this.hasLineOfSight(this.px, this.pz, e.x, e.z)) {
+          targetId = e.id;
+          foundHostile =
+            e.behaviorState === 'hostile' ||
+            e.behaviorState === 'defensive' ||
+            ((e.kind === 'police' || e.kind === 'suat') && this.wanted > 0);
+          if (e.kind === 'citizen') {
+            targetLabel = e.behaviorState === 'fleeing' ? 'Ciudadano · Huyendo' : 'Ciudadano · Pacífico';
+          } else if (e.kind === 'merchant') {
+            targetLabel = e.behaviorState === 'fleeing' ? 'Comerciante · Huyendo' : 'Comerciante · Pacífico';
+          } else if (e.kind === 'gang') {
+            targetLabel =
+              e.behaviorState === 'hostile'
+                ? 'Hostil · Banda'
+                : e.behaviorState === 'defensive'
+                ? 'Alerta · Banda'
+                : 'Civil / Banda · Neutral';
+          } else {
+            targetLabel = this.wanted > 0 ? 'PNP / SUAT · Hostil' : 'Efectivo PNP · Patrulla';
+          }
+          break;
+        }
+      }
+    }
+    this.aimTargetEnemy = foundHostile;
+    this.aimTargetLabel = targetLabel;
+    this.aimTargetEntityId = targetId;
+  }
+
+  private updatePlayerOnFoot(dt: number, elapsed: number) {
+    // Kill-Z & NaN safety net
+    if (!Number.isFinite(this.py) || !Number.isFinite(this.px) || !Number.isFinite(this.pz) || this.py < -36) {
+      this.px = 65;
+      this.pz = 48;
+      this.py = groundHeightAt(this.px, this.pz);
+      this.pvx = 0;
+      this.pvy = 0;
+      this.pvz = 0;
+      this.isSwimming = false;
+      this.pushNotification('Reubicación automática por seguridad (Kill-Z)', 'warning');
+    }
+
+    const moveFwd = (this.keys['KeyW'] || this.keys['ArrowUp'] ? 1 : 0) - (this.keys['KeyS'] || this.keys['ArrowDown'] ? 1 : 0);
+    const moveRight = (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0) - (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0);
+
+    const waterY = waterSurfaceAt(this.px, this.pz);
+    const floorBefore = groundHeightAt(this.px, this.pz);
+    const deepWater = waterY !== null && floorBefore < waterY - 1.1;
+    const wasSwimming = this.isSwimming;
+
+    if (deepWater && (this.isSwimming || this.py <= waterY - 0.85)) {
+      this.isSwimming = true;
+      this.inCover = false;
+      this.grounded = false;
+      if (!wasSwimming) {
+        soundEngine.playSplash();
+        this.spawnParticles(this.px, waterY, this.pz, 0xbae6fd, 12);
+        this.showBanner('Nadando · Shift Nado rápido · Espacio Orilla/Superficie · C Bucear', 2.4);
+      }
+    } else if (this.isSwimming && (waterY === null || floorBefore >= waterY - 0.85)) {
+      this.isSwimming = false;
+      this.swimDiveOffset = 0;
+      this.playerRig.bodyPivot.rotation.set(0, 0, 0);
+      this.playerRig.leftArmPivot.rotation.set(0, 0, 0);
+    }
+
+    const sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight']) && !this.inCover && this.stamina > 5 && (moveFwd !== 0 || moveRight !== 0);
+    if (sprinting) {
+      this.stamina = Math.max(0, this.stamina - (this.isSwimming ? 16 : 22) * dt);
+    } else {
+      this.stamina = Math.min(100, this.stamina + 16 * dt);
+    }
+
+    let wishX = 0;
+    let wishZ = 0;
+    if (moveFwd !== 0 || moveRight !== 0) {
+      const fwdX = -Math.sin(this.camYaw);
+      const fwdZ = -Math.cos(this.camYaw);
+      const rightX = Math.cos(this.camYaw);
+      const rightZ = -Math.sin(this.camYaw);
+      wishX = fwdX * moveFwd + rightX * moveRight;
+      wishZ = fwdZ * moveFwd + rightZ * moveRight;
+      const len = Math.hypot(wishX, wishZ) || 1;
+      wishX /= len;
+      wishZ /= len;
+    }
+
+    if (this.isSwimming && waterY !== null) {
+      const swimSpeed = sprinting ? 7.0 : 4.2;
+      this.pvx = THREE.MathUtils.damp(this.pvx, wishX * swimSpeed, 5.5, dt);
+      this.pvz = THREE.MathUtils.damp(this.pvz, wishZ * swimSpeed, 5.5, dt);
+
+      if (this.keys['KeyC']) {
+        this.swimDiveOffset = Math.min(1.6, this.swimDiveOffset + 1.8 * dt);
+      } else {
+        this.swimDiveOffset = THREE.MathUtils.damp(this.swimDiveOffset, 0, 5, dt);
+      }
+
+      if (this.keys['Space']) {
+        this.swimDiveOffset = 0;
+        if (floorBefore > waterY - 1.55) {
+          this.isSwimming = false;
+          this.pvy = 7.5;
+          soundEngine.playSplash();
+        }
+      }
+
+      this.px += this.pvx * dt;
+      this.pz += this.pvz * dt;
+      [this.px, this.pz] = this.resolveBuildingCollision(this.px, this.py, this.pz, 0.42);
+      const floorY = groundHeightAt(this.px, this.pz);
+      const targetWaterPy = Math.max(
+        floorY + 0.25,
+        waterY - 1.08 - this.swimDiveOffset + Math.sin(elapsed * 2.8) * 0.08
+      );
+      this.py = THREE.MathUtils.damp(this.py, targetWaterPy, 7, dt);
+      this.pvy = 0;
+
+      const horizSpeed = Math.hypot(this.pvx, this.pvz);
+      if (horizSpeed > 0.4) {
+        const targetAng = Math.atan2(this.pvx, this.pvz);
+        let diff = targetAng - this.pAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.pAngle += diff * Math.min(1, dt * 8);
+      }
+
+      // Swimming posture & freestyle crawl strokes
+      this.playerRig.group.position.set(this.px, this.py, this.pz);
+      this.playerRig.group.rotation.y = this.pAngle;
+      this.playerRig.bodyPivot.position.y = THREE.MathUtils.damp(this.playerRig.bodyPivot.position.y, 0, 10, dt);
+      const swimTilt = horizSpeed > 0.6 ? 0.96 : 0.28;
+      this.playerRig.bodyPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.bodyPivot.rotation.x, swimTilt, 8, dt);
+
+      this.walkCycle += dt * (horizSpeed > 0.6 ? (sprinting ? 11.5 : 8) : 3.2);
+      const stroke = Math.sin(this.walkCycle);
+      this.playerRig.leftArmPivot.rotation.x = -Math.PI * 0.55 + stroke * 1.15;
+      this.playerRig.rightArmPivot.rotation.x = -Math.PI * 0.55 - stroke * 1.15;
+      this.playerRig.leftLegPivot.rotation.x = -stroke * 0.55;
+      this.playerRig.rightLegPivot.rotation.x = stroke * 0.55;
+
+      if (horizSpeed > 0.8 && this.swimSplashCooldown <= 0) {
+        this.swimSplashCooldown = sprinting ? 0.14 : 0.28;
+        this.spawnParticles(this.px, waterY + 0.1, this.pz, 0xe0f2fe, 3);
+      }
+    } else {
+      // Realistic metric locomotion speeds: walk 6.2 m/s, sprint 10.2 m/s, cover 3.8 m/s
+      const baseSpeed = this.inCover ? 3.8 : sprinting ? 10.2 : 6.2;
+      if (this.dashTimer > 0) {
+        this.dashTimer -= dt;
+        const dashDirX = wishX !== 0 || wishZ !== 0 ? wishX : Math.sin(this.pAngle);
+        const dashDirZ = wishX !== 0 || wishZ !== 0 ? wishZ : Math.cos(this.pAngle);
+        this.pvx = dashDirX * 17.5;
+        this.pvz = dashDirZ * 17.5;
+      } else {
+        const dampLambda = this.grounded ? 14 : 5;
+        this.pvx = THREE.MathUtils.damp(this.pvx, wishX * baseSpeed, dampLambda, dt);
+        this.pvz = THREE.MathUtils.damp(this.pvz, wishZ * baseSpeed, dampLambda, dt);
+      }
+
+      this.px += this.pvx * dt;
+      this.pz += this.pvz * dt;
+      [this.px, this.pz] = this.resolveBuildingCollision(this.px, this.py, this.pz, 0.42, true);
+
+      const floorY = groundHeightAt(this.px, this.pz);
+      this.pvy -= 22 * dt;
+      this.py += this.pvy * dt;
+
+      if (this.py <= floorY) {
+        this.py = floorY;
+        this.pvy = 0;
+        this.grounded = true;
+      } else {
+        this.grounded = false;
+      }
+
+      // Solid vehicle push-out & hit-and-run collision when on foot
+      for (const v of this.vehicles) {
+        if (v.isDestroyed) continue;
+        const dx = this.px - v.x;
+        const dz = this.pz - v.z;
+        const cosA = Math.cos(-v.angle);
+        const sinA = Math.sin(-v.angle);
+        const localX = dx * cosA - dz * sinA;
+        const localZ = dx * sinA + dz * cosA;
+        const padW = v.halfWidth + 0.42;
+        const padL = v.halfLength + 0.42;
+        if (Math.abs(localX) < padW && Math.abs(localZ) < padL && Math.abs(this.py - v.y) < 2.2) {
+          const ox = padW - Math.abs(localX);
+          const oz = padL - Math.abs(localZ);
+          let pushLX = 0;
+          let pushLZ = 0;
+          if (ox < oz) pushLX = localX >= 0 ? ox : -ox;
+          else pushLZ = localZ >= 0 ? oz : -oz;
+          const invCos = Math.cos(v.angle);
+          const invSin = Math.sin(v.angle);
+          this.px += pushLX * invCos - pushLZ * invSin;
+          this.pz += pushLX * invSin + pushLZ * invCos;
+
+          const carSpd = Math.abs(v.speed);
+          if (carSpd > 8) {
+            const kDist = Math.hypot(dx, dz) || 1;
+            this.pvx = (dx / kDist) * carSpd * 0.7;
+            this.pvz = (dz / kDist) * carSpd * 0.7;
+            this.pvy = 4.5;
+            this.grounded = false;
+            if (this.collisionCooldown <= 0) {
+              this.collisionCooldown = 0.35;
+              soundEngine.playCollision(Math.min(1, carSpd / 28));
+              this.damagePlayer(Math.min(26, Math.round(carSpd * 0.85)));
+            }
+          }
+        }
+      }
+
+      const horizSpeed = Math.hypot(this.pvx, this.pvz);
+      if (this.currentWeaponId !== 'bat' || this.isAiming || this.isMouseFiring) {
+        const targetAng = this.camYaw + Math.PI;
+        let diff = targetAng - this.pAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.pAngle += diff * Math.min(1, dt * (this.isAiming || this.isMouseFiring ? 22 : 12));
+      } else if (horizSpeed > 0.6) {
+        const targetAng = Math.atan2(this.pvx, this.pvz);
+        let diff = targetAng - this.pAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.pAngle += diff * Math.min(1, dt * 12);
+      }
+
+      this.playerRig.group.position.set(this.px, this.py, this.pz);
+      this.playerRig.group.rotation.y = this.pAngle;
+
+      const targetBodyY = this.inCover ? -0.44 : 0;
+      this.playerRig.bodyPivot.position.y = THREE.MathUtils.damp(this.playerRig.bodyPivot.position.y, targetBodyY, 14, dt);
+      if (this.dashTimer > 0) {
+        this.playerRig.bodyPivot.rotation.x += dt * 18;
+      } else {
+        this.playerRig.bodyPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.bodyPivot.rotation.x, this.inCover ? 0.24 : 0, 12, dt);
+      }
+
+      if (horizSpeed > 0.7 && this.grounded) {
+        this.walkCycle += dt * (sprinting ? 14 : 9.5);
+        const swing = Math.sin(this.walkCycle) * 0.72;
+        this.playerRig.leftLegPivot.rotation.x = swing;
+        this.playerRig.rightLegPivot.rotation.x = -swing;
+        this.playerRig.leftArmPivot.rotation.x = -swing * 0.7;
+      } else {
+        this.playerRig.leftLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftLegPivot.rotation.x, 0, 12, dt);
+        this.playerRig.rightLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightLegPivot.rotation.x, 0, 12, dt);
+        this.playerRig.leftArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftArmPivot.rotation.x, 0, 12, dt);
+      }
+
+      if (this.currentWeaponId === 'bat' || this.currentWeaponId === 'crowbar') {
+        const swingAng = this.meleeSwingTimer > 0 ? -Math.PI * 0.65 + Math.sin(this.meleeSwingTimer * 24) * 1.4 : -0.35;
+        this.playerRig.rightArmPivot.rotation.x = swingAng;
+      } else {
+        this.playerRig.rightArmPivot.rotation.x = -Math.PI / 2 + this.camPitch * 0.85 - this.recoilOffset;
+      }
+    }
+
+    if (this.edgeTurnDir !== 0 && document.pointerLockElement !== this.renderer.domElement) {
+      this.camYaw += this.edgeTurnDir * dt * 2.1;
+    }
+  }
+
+  private updatePlayerDriving(dt: number) {
+    const v = this.activeVehicle!;
+    const throttle = (this.keys['KeyW'] || this.keys['ArrowUp'] ? 1 : 0) - (this.keys['KeyS'] || this.keys['ArrowDown'] ? 1 : 0);
+    const steer = (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0) - (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0);
+    const handbrake = !!this.keys['Space'];
+    const boosting = (this.keys['ShiftLeft'] || this.keys['ShiftRight']) && this.nitro > 4 && throttle > 0;
+
+    if (boosting) {
+      this.nitro = Math.max(0, this.nitro - 28 * dt);
+      if (Math.random() < 0.65) {
+        this.spawnParticles(
+          v.x - Math.sin(v.angle) * v.halfLength,
+          v.y + 0.35,
+          v.z - Math.cos(v.angle) * v.halfLength,
+          0x38bdf8,
+          2
+        );
+      }
+    } else {
+      this.nitro = Math.min(100, this.nitro + 12 * dt);
+    }
+
+    const surface = this.getSurfaceInfo(v.x, v.z);
+    const effectiveMax = (boosting ? v.maxSpeed * 1.38 : v.maxSpeed) * (surface.drag > 1.3 ? 0.78 : 1.0);
+    const effectiveAccel = boosting ? v.accel * 1.7 : v.accel;
+
+    if (throttle !== 0) {
+      // S frena primero mientras avanzas; solo entra la marcha atrás al casi detenerse.
+      const brakingAgainstMotion = Math.abs(v.speed) > 1.5 && Math.sign(throttle) !== Math.sign(v.speed);
+      if (brakingAgainstMotion) {
+        v.speed = THREE.MathUtils.damp(v.speed, 0, (handbrake ? 8.5 : 5.8) * surface.gripMult, dt);
+      } else {
+        v.speed += throttle * effectiveAccel * (throttle < 0 ? 0.68 : 1) * dt;
+      }
+    } else {
+      v.speed = THREE.MathUtils.damp(v.speed, 0, 2.7 * surface.drag, dt);
+    }
+    if (handbrake) {
+      v.speed = THREE.MathUtils.damp(v.speed, 0, 1.15, dt);
+    }
+    v.speed = THREE.MathUtils.clamp(v.speed, -v.maxSpeed * 0.42, effectiveMax);
+
+    this.isDrifting =
+      (handbrake && Math.abs(v.speed) > 7 && Math.abs(steer) > 0.12) ||
+      (surface.gripMult < 0.78 && Math.abs(v.speed) > 11 && Math.abs(steer) > 0.12);
+    const turnMult = this.isDrifting ? 1.62 : 1.0;
+    const speedFactor = Math.min(1, Math.abs(v.speed) / 7);
+    if (Math.abs(v.speed) > 0.5) {
+      v.angle += steer * v.handling * turnMult * speedFactor * (v.speed >= 0 ? 1 : -1) * dt;
+    }
+
+    const fwdX = Math.sin(v.angle);
+    const fwdZ = Math.cos(v.angle);
+    // Menos agarre lateral con freno de mano: conserva inercia y permite corregir el derrape.
+    const baseGrip = this.isDrifting ? 2.35 : 9.6;
+    const grip = baseGrip * surface.gripMult * (handbrake ? 0.82 : 1);
+    v.vx = THREE.MathUtils.damp(v.vx, fwdX * v.speed, grip, dt);
+    v.vz = THREE.MathUtils.damp(v.vz, fwdZ * v.speed, grip, dt);
+    v.rollVisual = THREE.MathUtils.damp(v.rollVisual, this.isDrifting ? -steer * 0.16 : -steer * 0.035, 7, dt);
+    if (this.isDrifting && Math.random() < 0.72) {
+      this.spawnParticles(v.x - fwdX * v.halfLength * 0.7, v.y + 0.2, v.z - fwdZ * v.halfLength * 0.7, 0xe2e8f0, 2);
+    }
+
+    if (surface.particleColor !== null && Math.abs(v.speed) > 10 && Math.random() < (surface.drag > 1.2 ? 0.55 : 0.28)) {
+      this.spawnParticles(v.x - fwdX * v.halfLength, v.y + 0.22, v.z - fwdZ * v.halfLength, surface.particleColor, 1);
+    }
+    if (surface.bumpiness > 0.02 && Math.abs(v.speed) > 8) {
+      v.pitchVisual += (Math.random() - 0.5) * surface.bumpiness;
+    }
+
+    const prevX = v.x;
+    const prevZ = v.z;
+    v.x += v.vx * dt;
+    v.z += v.vz * dt;
+    const [rx, rz] = this.resolveBuildingCollision(v.x, v.y, v.z, v.halfWidth + 0.35);
+
+    const pushDist = Math.hypot(rx - v.x, rz - v.z);
+    if (pushDist > 0.04) {
+      const nx = (rx - v.x) / pushDist;
+      const nz = (rz - v.z) / pushDist;
+      const impact = Math.abs(v.vx * nx + v.vz * nz);
+      v.x = rx;
+      v.z = rz;
+      const vn = v.vx * nx + v.vz * nz;
+      if (vn < 0) {
+        v.vx -= 1.38 * vn * nx;
+        v.vz -= 1.38 * vn * nz;
+      }
+      v.speed *= impact > 12 ? -0.28 : 0.42;
+      if (impact > 9 && this.collisionCooldown <= 0) {
+        this.collisionCooldown = 0.25;
+        this.camShake = Math.max(this.camShake, Math.min(0.6, impact / 40));
+        v.pitchVisual = 0.14;
+        soundEngine.playCollision(Math.min(1, impact / 32));
+        this.spawnParticles(v.x - nx * v.halfWidth, v.y + 0.7, v.z - nz * v.halfWidth, 0xfacc15, 7);
+        if (impact > 15) {
+          this.damageVehicle(v, impact * 0.85);
+        }
+      }
+    } else {
+      v.x = rx;
+      v.z = rz;
+    }
+
+    const floorY = groundHeightAt(v.x, v.z);
+    // Pegado al suelo al bajar pendientes
+    const hugging = v.vy <= 0 && v.y - floorY < 0.5;
+    v.vy -= 24 * dt;
+    v.y += v.vy * dt;
+    if (v.y <= floorY || hugging) {
+      v.y = floorY;
+      v.vy = 0;
+    }
+
+    const waterY = waterSurfaceAt(v.x, v.z);
+    if (waterY !== null && floorY < waterY - 1.3) {
+      soundEngine.playSplash();
+      this.spawnParticles(v.x, waterY + 0.3, v.z, 0xbae6fd, 14);
+      v.speed = 0;
+      v.vx = 0;
+      v.vz = 0;
+      this.activeVehicle = null;
+      this.px = prevX;
+      this.pz = prevZ;
+      this.py = waterY - 1.08;
+      this.isSwimming = true;
+      this.playerRig.group.visible = true;
+      this.camDist = 5.0;
+      this.showBanner('Vehículo inundado · Nadando a salvo', 2.4);
+      this.pushHUD(true);
+      return;
+    }
+
+    for (const sb of SPEED_BUMPS) {
+      if (Math.abs(v.x - sb.x) < 12 && Math.abs(v.z - sb.z) < 1.2 && Math.abs(v.speed) > 9) {
+        v.pitchVisual = -0.12;
+        v.vy = Math.max(v.vy, Math.min(2, Math.abs(v.speed) * 0.08));
+      }
+    }
+
+    if (this.isDrifting && Math.random() < 0.7) {
+      this.spawnParticles(v.x - fwdX * v.halfLength, v.y + 0.2, v.z - fwdZ * v.halfLength, 0xcbd5e1, 1);
+    }
+
+    v.steerVisual = THREE.MathUtils.damp(v.steerVisual, steer * 0.45, 14, dt);
+    v.pitchVisual = THREE.MathUtils.damp(v.pitchVisual, -throttle * 0.045, 8, dt);
+    const targetRoll = (steer * Math.abs(v.speed) / v.maxSpeed) * (v.type === 'moto' || v.type === 'mototaxi' ? 0.32 : 0.09);
+    v.rollVisual = THREE.MathUtils.damp(v.rollVisual, targetRoll, 10, dt);
+
+    v.mesh.position.set(v.x, v.y, v.z);
+    v.mesh.rotation.y = v.angle;
+    v.chassisGroup.rotation.x = v.pitchVisual + this.slopePitch(v);
+    v.chassisGroup.rotation.z = v.rollVisual;
+    v.frontWheelPivots.forEach((p) => (p.rotation.y = v.steerVisual));
+    v.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.6));
+
+    this.px = v.x;
+    this.py = v.y;
+    this.pz = v.z;
+    this.pAngle = v.angle;
+
+    if (this.edgeTurnDir !== 0 && document.pointerLockElement !== this.renderer.domElement) {
+      this.camYaw += this.edgeTurnDir * dt * 2.1;
+    }
+  }
+
+  private slopePitch(v: VehicleEntity): number {
+    const dx = Math.sin(v.angle) * v.halfLength;
+    const dz = Math.cos(v.angle) * v.halfLength;
+    const rise = groundHeightAt(v.x + dx, v.z + dz) - groundHeightAt(v.x - dx, v.z - dz);
+    return -THREE.MathUtils.clamp(Math.atan2(rise, v.halfLength * 2), -0.35, 0.35);
+  }
+
+  private updateTrafficAI(dt: number, elapsed: number) {
+    // Dynamic Lima 2026 Traffic Rush-Hour Cycle
+    const cycle = elapsed % 90;
+    let congestionMult = 1.0;
+    if (cycle < 35) {
+      this.trafficPhase = 'Hora Punta · Congestión Javier Prado / Evitamiento';
+      congestionMult = 0.68;
+    } else if (cycle < 68) {
+      this.trafficPhase = 'Flujo Moderado · Corredores Activos';
+      congestionMult = 1.0;
+    } else {
+      this.trafficPhase = 'Tránsito Ligero · Reparto Nocturno';
+      congestionMult = 1.18;
+    }
+
+    for (const v of this.vehicles) {
+      if (v === this.activeVehicle || v === this.carjack?.vehicle || v.isDestroyed) continue;
+
+      if (this.emptied.has(v.id) && !(v.isPoliceChaser && this.wanted > 0)) {
+        v.speed = 0;
+        v.y = groundHeightAt(v.x, v.z);
+        v.mesh.position.set(v.x, v.y, v.z);
+        continue;
+      }
+
+      if (v.isPoliceChaser && this.wanted > 0) {
+        // Persecución por la red vial: la patrulla sigue calles y cruces en vez
+        // de apuntar en línea recta contra fachadas, plazas o manzanas.
+        let chaseRoute = this.routes.get(v.id);
+        if (!chaseRoute) {
+          chaseRoute = nearestRoute(v.x, v.z, v.angle, false);
+          this.routes.set(v.id, chaseRoute);
+        }
+        let chaseGuide = steer(chaseRoute, v.x, v.z);
+        if (chaseGuide.lost) {
+          chaseRoute = nearestRoute(v.x, v.z, v.angle, false);
+          this.routes.set(v.id, chaseRoute);
+          chaseGuide = steer(chaseRoute, v.x, v.z);
+        }
+        const dist = Math.hypot(this.px - v.x, this.pz - v.z);
+        let chaseHeading = chaseGuide.heading;
+        // Solo en proximidad y con línea de visión permite cerrar el último tramo.
+        if (dist < 24 && this.hasLineOfSight(v.x, v.z, this.px, this.pz)) {
+          chaseHeading = Math.atan2(this.px - v.x, this.pz - v.z);
+        }
+        v.aiTargetAngle = chaseHeading;
+        let diff = chaseHeading - v.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const turnRate = chaseGuide.turning ? 1.65 : 2.15;
+        v.angle += THREE.MathUtils.clamp(diff * 2.2, -turnRate, turnRate) * dt;
+        const chaseSpeed = dist > 75 ? v.maxSpeed * 0.9 : dist > 24 ? v.maxSpeed * 0.78 : dist > 10 ? v.maxSpeed * 0.52 : 4;
+        v.speed = THREE.MathUtils.damp(v.speed, chaseSpeed, 2.8, dt);
+
+        if (v.sirenRed && v.sirenBlue && v.sirenLight) {
+          const flash = Math.sin(elapsed * 16 + v.id) > 0;
+          v.sirenRed.visible = flash;
+          v.sirenBlue.visible = !flash;
+          v.sirenLight.color.setHex(flash ? 0xef4444 : 0x3b82f6);
+          v.sirenLight.intensity = 2.6;
+        }
+      } else {
+        if (v.sirenLight) v.sirenLight.intensity = 0;
+
+        const isBus = v.type === 'metropolitano';
+        let route = this.routes.get(v.id);
+        if (!route) {
+          route = nearestRoute(v.x, v.z, v.angle, isBus);
+          this.routes.set(v.id, route);
+        }
+        let guide = steer(route, v.x, v.z);
+        if (guide.lost) {
+          Object.assign(route, nearestRoute(v.x, v.z, v.angle, isBus));
+          guide = steer(route, v.x, v.z);
+        }
+        v.aiTargetAngle = guide.heading;
+
+        const cruise = isBus
+          ? Math.abs(v.z + 125) < 7 || Math.abs(v.z - 115) < 7 ? 5 : 17
+          : (v.type === 'delivery' || v.type === 'moto' ? 18 : v.type === 'mototaxi' ? 12 : 15) * congestionMult;
+        let desiredSpeed = guide.turning ? Math.min(cruise, 7) : cruise;
+
+        // Frenar si hay otro vehículo delante en el mismo carril
+        const fx = Math.sin(v.angle);
+        const fz = Math.cos(v.angle);
+        const blocked = this.vehicles.some((o) => {
+          if (o === v) return false;
+          const ahead = (o.x - v.x) * fx + (o.z - v.z) * fz;
+          const side = Math.abs((o.x - v.x) * fz - (o.z - v.z) * fx);
+          return ahead > 0 && ahead < v.halfLength + o.halfLength + 5 && side < v.halfWidth + o.halfWidth;
+        });
+        // Tras esperar demasiado, avanza despacio para no formar un nudo
+        route.waiting = blocked ? route.waiting + dt : 0;
+        if (blocked) desiredSpeed = route.waiting > 4 ? 3 : 0;
+        v.speed = THREE.MathUtils.damp(v.speed, desiredSpeed, 3.5, dt);
+
+        let diff = v.aiTargetAngle - v.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        v.angle += THREE.MathUtils.clamp(diff * 2.5, -3, 3) * dt;
+      }
+
+      v.vx = Math.sin(v.angle) * v.speed;
+      v.vz = Math.cos(v.angle) * v.speed;
+      const nextX = v.x + v.vx * dt;
+      const nextZ = v.z + v.vz * dt;
+      const [rx, rz] = this.resolveBuildingCollision(nextX, v.y, nextZ, v.halfWidth + 0.35);
+      const aheadWater = waterSurfaceAt(rx, rz);
+      const inWater = aheadWater !== null && groundHeightAt(rx, rz) < aheadWater - 1.2;
+      const pushed = Math.hypot(rx - nextX, rz - nextZ) > 0.05;
+      if (!inWater) {
+        v.x = rx;
+        v.z = rz;
+      }
+      const route = this.routes.get(v.id);
+      if (route) {
+        route.stuck = pushed || inWater ? route.stuck + dt : Math.max(0, route.stuck - dt);
+        if (route.stuck > 2.5) {
+          reverseRoute(route);
+          route.stuck = 0;
+        }
+      }
+      v.y = groundHeightAt(v.x, v.z);
+      v.pitchVisual = THREE.MathUtils.damp(v.pitchVisual, 0, 8, dt);
+      v.mesh.position.set(v.x, v.y, v.z);
+      v.mesh.rotation.y = v.angle;
+      v.chassisGroup.rotation.x = v.pitchVisual + this.slopePitch(v);
+      v.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.6));
+    }
+  }
+
+  private resolveAllVehicleCollisions() {
+    // 1. Vehicle vs Vehicle collisions (using dual-circle hull approximation)
+    for (let i = 0; i < this.vehicles.length; i++) {
+      const a = this.vehicles[i];
+      if (a.isDestroyed) continue;
+      for (let j = i + 1; j < this.vehicles.length; j++) {
+        const b = this.vehicles[j];
+        if (b.isDestroyed) continue;
+        this.resolveVehiclePairCollision(a, b);
+      }
+
+      // 2. Vehicles vs Destructible Barrels & Props
+      if (Math.abs(a.speed) > 8) {
+        for (const prop of this.world.props) {
+          if (prop.hp <= 0) continue;
+          const dist = Math.hypot(a.x - prop.x, a.z - prop.z);
+          if (dist < a.halfWidth + prop.radius + 0.7 && Math.abs(a.y - prop.y) < 3.0) {
+            this.damageProp(prop, 45);
+            a.speed *= 0.85;
+            if (a === this.activeVehicle && this.collisionCooldown <= 0) {
+              this.collisionCooldown = 0.2;
+              soundEngine.playCollision(0.45);
+              this.camShake = Math.max(this.camShake, 0.2);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private resolveVehiclePairCollision(a: VehicleEntity, b: VehicleEntity) {
+    const quickDist = Math.hypot(b.x - a.x, b.z - a.z);
+    if (quickDist > a.halfLength + b.halfLength + 1.5) return;
+
+    const aOff = a.halfLength * 0.45;
+    const bOff = b.halfLength * 0.45;
+    const aRad = a.halfWidth * 1.05;
+    const bRad = b.halfWidth * 1.05;
+    const aSin = Math.sin(a.angle);
+    const aCos = Math.cos(a.angle);
+    const bSin = Math.sin(b.angle);
+    const bCos = Math.cos(b.angle);
+
+    let bestOverlap = 0;
+    let bestNx = 0;
+    let bestNz = 0;
+    let hitX = 0;
+    let hitZ = 0;
+
+    for (const sa of [-1, 1]) {
+      const ax = a.x + aSin * aOff * sa;
+      const az = a.z + aCos * aOff * sa;
+      for (const sb of [-1, 1]) {
+        const bx = b.x + bSin * bOff * sb;
+        const bz = b.z + bCos * bOff * sb;
+        const dx = bx - ax;
+        const dz = bz - az;
+        const d = Math.hypot(dx, dz) || 0.001;
+        const minSum = aRad + bRad;
+        const overlap = minSum - d;
+        if (overlap > bestOverlap) {
+          bestOverlap = overlap;
+          bestNx = dx / d;
+          bestNz = dz / d;
+          hitX = (ax + bx) * 0.5;
+          hitZ = (az + bz) * 0.5;
+        }
+      }
+    }
+
+    if (bestOverlap <= 0) return;
+
+    const massA = a.type === 'combi' ? 2.1 : a.type === 'moto' || a.type === 'mototaxi' ? 0.65 : 1.15;
+    const massB = b.type === 'combi' ? 2.1 : b.type === 'moto' || b.type === 'mototaxi' ? 0.65 : 1.15;
+    const invMassA = 1 / massA;
+    const invMassB = 1 / massB;
+    const invMassSum = invMassA + invMassB;
+
+    a.x -= bestNx * bestOverlap * (invMassA / invMassSum);
+    a.z -= bestNz * bestOverlap * (invMassA / invMassSum);
+    b.x += bestNx * bestOverlap * (invMassB / invMassSum);
+    b.z += bestNz * bestOverlap * (invMassB / invMassSum);
+
+    const avx = a === this.activeVehicle ? a.vx : Math.sin(a.angle) * a.speed;
+    const avz = a === this.activeVehicle ? a.vz : Math.cos(a.angle) * a.speed;
+    const bvx = b === this.activeVehicle ? b.vx : Math.sin(b.angle) * b.speed;
+    const bvz = b === this.activeVehicle ? b.vz : Math.cos(b.angle) * b.speed;
+
+    const rvx = bvx - avx;
+    const rvz = bvz - avz;
+    const relAlongNormal = rvx * bestNx + rvz * bestNz;
+
+    if (relAlongNormal < 0) {
+      const impact = -relAlongNormal;
+      const restitution = 0.42;
+      const jImpulse = (-(1 + restitution) * relAlongNormal) / invMassSum;
+
+      a.vx -= jImpulse * invMassA * bestNx;
+      a.vz -= jImpulse * invMassA * bestNz;
+      b.vx += jImpulse * invMassB * bestNx;
+      b.vz += jImpulse * invMassB * bestNz;
+
+      a.speed *= 0.68;
+      b.speed *= 0.68;
+      b.aiTargetAngle += (Math.random() > 0.5 ? 1 : -1) * Math.min(0.85, impact * 0.015);
+      a.pitchVisual = -0.1;
+      b.pitchVisual = -0.1;
+
+      if (impact > 12) {
+        this.spawnParticles(hitX, Math.max(a.y, b.y) + 1.1, hitZ, 0xfacc15, 7);
+        const involvesPlayer = a === this.activeVehicle || b === this.activeVehicle;
+        if (involvesPlayer && this.collisionCooldown <= 0) {
+          this.collisionCooldown = 0.22;
+          soundEngine.playCollision(Math.min(1, impact / 60));
+          this.camShake = Math.max(this.camShake, Math.min(0.65, impact / 75));
+        }
+        if (impact > 22) {
+          const dmg = impact * 0.48;
+          this.damageVehicle(a, dmg * (invMassA / invMassSum));
+          this.damageVehicle(b, dmg * (invMassB / invMassSum));
+          if (involvesPlayer && this.wanted === 0 && (a.type === 'police' || b.type === 'police' || impact > 42)) {
+            this.raiseWanted(1);
+          }
+        }
+      }
+    }
+
+    a.mesh.position.set(a.x, a.y, a.z);
+    b.mesh.position.set(b.x, b.y, b.z);
+  }
+
+  private updateEnemiesAndPolice(dt: number, elapsed: number) {
+    // Spawn escalating Police / SUAT forces based on Wanted Level (1..5)
+    if (this.wanted > 0) {
+      const targetUnits = this.wanted >= 6 ? 9 : this.wanted >= 4 ? 6 : this.wanted >= 2 ? 3 : 2;
+      const activeCops = this.enemies.filter((e) => e.kind === 'police' || e.kind === 'suat').length;
+      this.policeSpawnTimer -= dt;
+      if (activeCops < targetUnits && this.policeSpawnTimer <= 0) {
+        this.policeSpawnTimer = 3.2;
+        const ang = Math.random() * Math.PI * 2;
+        const sx = THREE.MathUtils.clamp(this.px + Math.cos(ang) * 65, -360, HILLS_MAX_X - 30);
+        const sz = THREE.MathUtils.clamp(this.pz + Math.sin(ang) * 65, -380, 380);
+        const kind = this.wanted >= 4 ? 'suat' : 'police';
+        if (this.wanted >= 6 && activeCops === 0) this.pushNotification('Despliegue militar en la zona', 'warning');
+        this.spawnEnemy(kind, sx, sz);
+
+        // Despliega varias patrullas según el nivel de búsqueda.
+        const desiredPatrols = this.wanted >= 5 ? 3 : this.wanted >= 3 ? 2 : 1;
+        const activePatrols = this.vehicles.filter((v) => v.type === 'police' && v.isPoliceChaser && !v.isDestroyed).length;
+        const availablePatrols = this.vehicles
+          .filter((v) => v.type === 'police' && !v.isDestroyed && v !== this.activeVehicle && !v.isPoliceChaser)
+          .sort((a, b) => Math.hypot(a.x - this.px, a.z - this.pz) - Math.hypot(b.x - this.px, b.z - this.pz));
+        for (let patrol = activePatrols; patrol < desiredPatrols && availablePatrols.length; patrol++) {
+          const car = availablePatrols.shift()!;
+          car.isPoliceChaser = true;
+          this.routes.set(car.id, nearestRoute(car.x, car.z, car.angle, false));
+        }
+        if (activePatrols === 0 && desiredPatrols > 0) {
+          this.pushNotification('Patrullas motorizadas desplegadas: persecución en curso', 'warning');
+        }
+      }
+    }
+
+    let anyPoliceLoS = false;
+
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      const dx = this.px - e.x;
+      const dz = this.pz - e.z;
+      const dist = Math.hypot(dx, dz);
+      const isAimedAt = this.isAiming && this.aimTargetEntityId === e.id && dist < 34;
+
+      // Physical hit stagger recovery (brief knockback tilt before regaining posture)
+      if (e.staggerTimer > 0) {
+        e.staggerTimer = Math.max(0, e.staggerTimer - dt);
+        e.mesh.rotation.x = -Math.sin((e.staggerTimer / 0.44) * Math.PI) * 0.32;
+      } else {
+        e.mesh.rotation.x = THREE.MathUtils.damp(e.mesh.rotation.x, 0, 12, dt);
+      }
+
+      // Contextual NPC State Machine: Peaceful -> Curious -> Fleeing / Defensive -> Hostile
+      if (e.kind === 'police' || e.kind === 'suat') {
+        if (this.wanted > 0) {
+          e.behaviorState = 'hostile';
+          e.alertScore = 100;
+          if (dist < 92 && this.hasLineOfSight(e.x, e.z, this.px, this.pz)) {
+            anyPoliceLoS = true;
+          }
+        } else {
+          e.behaviorState = 'peaceful';
+          e.alertScore = Math.max(0, e.alertScore - 15 * dt);
+        }
+      } else if (e.kind === 'citizen' || e.kind === 'merchant') {
+        if (isAimedAt || (this.wanted >= 2 && dist < 24)) {
+          e.alertScore = Math.min(100, e.alertScore + 75 * dt);
+        } else if (dist > 34) {
+          e.alertScore = Math.max(0, e.alertScore - 14 * dt);
+        } else {
+          e.alertScore = Math.max(0, e.alertScore - 5 * dt);
+        }
+        e.behaviorState =
+          e.alertScore >= 45 ? 'fleeing' : e.alertScore >= 18 ? 'curious' : 'peaceful';
+      } else if (e.kind === 'gang') {
+        const isElimMissionHostile =
+          this.mission?.type === 'eliminate' &&
+          Math.hypot(e.x - this.mission.targetX, e.z - this.mission.targetZ) < 34 &&
+          dist < 32;
+
+        if (isElimMissionHostile || isAimedAt) {
+          e.alertScore = Math.min(100, e.alertScore + 52 * dt);
+        } else if (dist < 7.5 && !this.activeVehicle && this.currentWeaponId !== 'bat' && this.currentWeaponId !== 'crowbar') {
+          // Threatening personal space with firearm drawn
+          e.alertScore = Math.min(100, e.alertScore + 34 * dt);
+        } else if (dist > 38 || (!this.isAiming && !this.isMouseFiring)) {
+          e.alertScore = Math.max(0, e.alertScore - 8 * dt);
+        }
+        e.behaviorState =
+          e.alertScore >= 58 ? 'hostile' : e.alertScore >= 24 ? 'defensive' : 'peaceful';
+      }
+
+      // Movement & Combat Execution per Contextual State
+      if (e.behaviorState === 'hostile' && dist > 1.2 && e.staggerTimer <= 0) {
+        e.angle = Math.atan2(dx, dz);
+        const desiredRange = e.kind === 'suat' ? 16 : 20;
+        if (dist > desiredRange) {
+          const moveSpd = e.kind === 'suat' ? 5.8 : 4.6;
+          e.vx = THREE.MathUtils.damp(e.vx, (dx / dist) * moveSpd, 8, dt);
+          e.vz = THREE.MathUtils.damp(e.vz, (dz / dist) * moveSpd, 8, dt);
+        } else {
+          e.vx = THREE.MathUtils.damp(e.vx, 0, 10, dt);
+          e.vz = THREE.MathUtils.damp(e.vz, 0, 10, dt);
+        }
+        e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, -Math.PI * 0.45, 10, dt);
+
+        e.fireCooldown -= dt;
+        if (e.fireCooldown <= 0 && dist < 64 && this.hasLineOfSight(e.x, e.z, this.px, this.pz)) {
+          e.fireCooldown = e.kind === 'suat' ? 0.45 : 1.15;
+          this.fireEnemyProjectile(e);
+        }
+      } else if (e.behaviorState === 'fleeing' && e.staggerTimer <= 0) {
+        // Run away from player along opposite vector
+        const awayAng = Math.atan2(-dx, -dz);
+        e.angle = awayAng;
+        const fleeSpeed = 5.4;
+        e.vx = THREE.MathUtils.damp(e.vx, Math.sin(awayAng) * fleeSpeed, 8, dt);
+        e.vz = THREE.MathUtils.damp(e.vz, Math.cos(awayAng) * fleeSpeed, 8, dt);
+        e.leftArm.rotation.x = -0.9;
+        e.rightArm.rotation.x = -0.9;
+      } else if ((e.behaviorState === 'defensive' || e.behaviorState === 'curious') && dist > 0.5) {
+        // Turn toward player & hold warning posture without firing yet
+        e.angle = Math.atan2(dx, dz);
+        e.vx = THREE.MathUtils.damp(e.vx, 0, 9, dt);
+        e.vz = THREE.MathUtils.damp(e.vz, 0, 9, dt);
+        e.rightArm.rotation.x = THREE.MathUtils.damp(
+          e.rightArm.rotation.x,
+          e.behaviorState === 'defensive' ? -0.65 : 0,
+          8,
+          dt
+        );
+      } else {
+        // Peaceful ambient wandering around home anchor
+        e.wanderTimer -= dt;
+        if (e.wanderTimer <= 0) {
+          e.wanderTimer = 2.5 + Math.random() * 4.5;
+          const distHome = Math.hypot(e.x - e.homeX, e.z - e.homeZ);
+          if (distHome > 14) {
+            e.wanderAngle = Math.atan2(e.homeX - e.x, e.homeZ - e.z);
+          } else {
+            e.wanderAngle += (Math.random() - 0.5) * 2.2;
+          }
+        }
+        const walkSpd = e.kind === 'merchant' ? 0.4 : 1.45;
+        if (e.kind !== 'merchant' || Math.hypot(e.x - e.homeX, e.z - e.homeZ) > 2) {
+          e.angle = e.wanderAngle;
+          e.vx = THREE.MathUtils.damp(e.vx, Math.sin(e.wanderAngle) * walkSpd, 5, dt);
+          e.vz = THREE.MathUtils.damp(e.vz, Math.cos(e.wanderAngle) * walkSpd, 5, dt);
+        } else {
+          e.vx = THREE.MathUtils.damp(e.vx, 0, 6, dt);
+          e.vz = THREE.MathUtils.damp(e.vz, 0, 6, dt);
+        }
+        e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, 0, 8, dt);
+        e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, 0, 8, dt);
+      }
+
+      e.x += e.vx * dt;
+      e.z += e.vz * dt;
+      [e.x, e.z] = this.resolveBuildingCollision(e.x, e.y, e.z, 0.45);
+      e.y = groundHeightAt(e.x, e.z);
+
+      e.mesh.position.set(e.x, e.y, e.z);
+      e.mesh.rotation.y = e.angle;
+
+      const spd = Math.hypot(e.vx, e.vz);
+      if (spd > 0.5) {
+        e.walkCycle += dt * (spd > 3.5 ? 11 : 6.5);
+        const sw = Math.sin(e.walkCycle) * 0.65;
+        e.leftLeg.rotation.x = sw;
+        e.rightLeg.rotation.x = -sw;
+      } else {
+        e.leftLeg.rotation.x = 0;
+        e.rightLeg.rotation.x = 0;
+      }
+
+      if (e.hitFlash > 0) {
+        e.hitFlash -= dt;
+        e.mesh.position.y += Math.sin(elapsed * 60) * 0.04;
+      }
+
+      // Roadkill check
+      if (this.activeVehicle && Math.abs(this.activeVehicle.speed) > 10 && dist < 1.95) {
+        this.damageEnemy(i, 120, this.activeVehicle.vx * 0.4, this.activeVehicle.vz * 0.4);
+        break;
+      }
+    }
+
+    if (this.wanted >= 5 && this.helicopterGroup.visible) {
+      const hDist = Math.hypot(this.helicopterGroup.position.x - this.px, this.helicopterGroup.position.z - this.pz);
+      if (hDist < 42 && this.hasLineOfSight(this.helicopterGroup.position.x, this.helicopterGroup.position.z, this.px, this.pz)) {
+        anyPoliceLoS = true;
+      }
+    }
+
+    this.hasPoliceLoS = anyPoliceLoS;
+    if (this.wanted > 0) {
+      if (!anyPoliceLoS) {
+        this.wantedCooldown += dt / 12;
+        if (this.wantedCooldown >= 1) {
+          this.wanted = 0;
+          this.wantedCooldown = 0;
+          this.clearPolicePursuit();
+          this.showBanner('Perdiste la línea de visión policial', 2.6);
+        }
+      } else {
+        this.wantedCooldown = Math.max(0, this.wantedCooldown - dt * 0.3);
+      }
+    }
+  }
+
+  private fireEnemyProjectile(e: EnemyEntity) {
+    const dx = this.px - e.x;
+    const dy = this.py + (this.inCover ? 0.92 : 1.32) - (e.y + 1.36);
+    const dz = this.pz - e.z;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    const spd = 95;
+
+    const mesh = new THREE.Mesh(
+      this.bulletGeo,
+      new THREE.MeshBasicMaterial({ color: 0xff3b30 })
+    );
+    mesh.position.set(e.x, e.y + 1.36, e.z);
+    this.scene.add(mesh);
+
+    this.projectiles.push({
+      mesh,
+      x: e.x,
+      y: e.y + 1.36,
+      z: e.z,
+      vx: (dx / len) * spd + (Math.random() - 0.5) * 6,
+      vy: (dy / len) * spd,
+      vz: (dz / len) * spd + (Math.random() - 0.5) * 6,
+      damage: e.kind === 'suat' ? 12 : 7,
+      fromPlayer: false,
+      isRocket: false,
+      explosiveRadius: 0,
+      life: 1.4,
+    });
+  }
+
+  private updateHelicopter(dt: number, elapsed: number) {
+    if (this.wanted >= 5) {
+      this.helicopterGroup.visible = true;
+      const orbitX = this.px + Math.cos(elapsed * 0.55) * 32;
+      const orbitZ = this.pz + Math.sin(elapsed * 0.55) * 32;
+      this.helicopterGroup.position.x = THREE.MathUtils.damp(this.helicopterGroup.position.x, orbitX, 2.5, dt);
+      this.helicopterGroup.position.z = THREE.MathUtils.damp(this.helicopterGroup.position.z, orbitZ, 2.5, dt);
+      this.helicopterGroup.position.y = this.py + 58;
+      this.helicopterGroup.lookAt(this.px, this.py, this.pz);
+      this.helicopterRotor.rotation.y += dt * 30;
+      this.helicopterRotorCross.rotation.y += dt * 30;
+      this.helicopterTailRotor.rotation.z += dt * 42;
+      const navPulse = 0.35 + Math.abs(Math.sin(elapsed * 5.5)) * 0.65;
+      this.helicopterNavLights.forEach((light) => ((light.material as THREE.MeshBasicMaterial).opacity = navPulse));
+      this.helicopterSpot.rotation.y = Math.sin(elapsed * 0.42) * 0.22;
+    } else {
+      this.helicopterGroup.visible = false;
+    }
+  }
+
+  private updateProjectiles(dt: number) {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      if (p.isThrowable) {
+        p.vy -= 32 * dt;
+        p.fuseTimer = (p.fuseTimer ?? 1.4) - dt;
+      }
+
+      if (p.isRocket && Math.random() < 0.85) {
+        this.spawnParticles(p.x, p.y, p.z, 0x94a3b8, 1);
+      } else if (p.isThrowable && Math.random() < 0.45) {
+        this.spawnParticles(p.x, p.y, p.z, 0xf97316, 1);
+      }
+
+      // Avance en tramos cortos para que una bala rápida no atraviese el blanco
+      let hit = false;
+      const steps = Math.max(1, Math.ceil((Math.hypot(p.vx, p.vy, p.vz) * dt) / 0.4));
+      const stepDt = dt / steps;
+      for (let step = 0; step < steps && !hit && p.life > 0; step++) {
+      p.x += p.vx * stepDt;
+      p.y += p.vy * stepDt;
+      p.z += p.vz * stepDt;
+      p.life -= stepDt;
+      const floorY = groundHeightAt(p.x, p.z);
+      if (p.y <= floorY) {
+        if (p.isThrowable) {
+          p.y = floorY + 0.25;
+          p.vy = Math.abs(p.vy) * 0.42;
+          p.vx *= 0.65;
+          p.vz *= 0.65;
+        } else {
+          hit = true;
+        }
+      }
+
+      // Building & interior wall hit
+      if (!hit) {
+        for (const b of LIMA_BUILDINGS) {
+          const baseY = b.baseY ?? 0;
+          if (
+            p.y >= baseY &&
+            p.y <= baseY + b.h &&
+            Math.abs(p.x - b.x) < b.w / 2 &&
+            Math.abs(p.z - b.z) < b.d / 2
+          ) {
+            hit = true;
+            break;
+          }
+        }
+      }
+      if (!hit) {
+        for (const iw of INTERIOR_WALLS) {
+          if (
+            p.y >= iw.y &&
+            p.y <= iw.y + iw.h &&
+            Math.abs(p.x - iw.x) < iw.w / 2 &&
+            Math.abs(p.z - iw.z) < iw.d / 2
+          ) {
+            hit = true;
+            break;
+          }
+        }
+      }
+      if (!hit) {
+        for (const wc of WORLD_COLLIDERS) {
+          if (
+            p.y >= wc.y &&
+            p.y <= wc.y + wc.h &&
+            Math.abs(p.x - wc.x) < wc.w / 2 &&
+            Math.abs(p.z - wc.z) < wc.d / 2
+          ) {
+            hit = true;
+            break;
+          }
+        }
+      }
+
+      if (!hit && p.fromPlayer) {
+        for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
+          const e = this.enemies[ei];
+          if (Math.hypot(p.x - e.x, p.z - e.z) < 0.65 && p.y >= e.y && p.y <= e.y + 1.85) {
+            hit = true;
+            if (!p.isRocket && !p.isThrowable) {
+              const isHeadshot = p.y >= e.y + 1.42;
+              const finalDmg = isHeadshot ? Math.round(p.damage * 1.8) : p.damage;
+              this.damageEnemy(ei, finalDmg, p.vx * 0.04, p.vz * 0.04, isHeadshot);
+            }
+            break;
+          }
+        }
+        if (!hit && !p.isThrowable) {
+          for (const v of this.vehicles) {
+            if (v === this.activeVehicle || v.isDestroyed) continue;
+            if (Math.hypot(p.x - v.x, p.z - v.z) < v.halfWidth + 0.6 && p.y <= v.y + 2.2) {
+              hit = true;
+              if (!p.isRocket) this.damageVehicle(v, p.damage);
+              break;
+            }
+          }
+        }
+        if (!hit && !p.isThrowable) {
+          for (const prop of this.world.props) {
+            if (prop.hp <= 0) continue;
+            if (Math.hypot(p.x - prop.x, p.z - prop.z) < prop.radius + 0.45 && p.y <= prop.y + 1.2) {
+              hit = true;
+              if (!p.isRocket) this.damageProp(prop, p.damage);
+              break;
+            }
+          }
+        }
+      } else if (!hit && !p.fromPlayer) {
+        if (Math.hypot(p.x - this.px, p.z - this.pz) < (this.activeVehicle ? 1.75 : 0.65)) {
+          hit = true;
+          if (this.activeVehicle) {
+            this.damageVehicle(this.activeVehicle, p.damage * 0.7);
+          } else {
+            this.damagePlayer(p.damage);
+          }
+        }
+      }
+
+      }
+      p.mesh.position.set(p.x, p.y, p.z);
+
+      const fuseExpired = p.isThrowable && (p.fuseTimer ?? 0) <= 0;
+      if (hit || fuseExpired || p.life <= 0) {
+        if ((hit && p.isRocket) || p.isThrowable) {
+          this.triggerExplosion(p.x, p.y, p.z, p.explosiveRadius, p.damage);
+        } else if (hit) {
+          this.spawnParticles(p.x, p.y, p.z, 0xfef08a, 3);
+        }
+        this.scene.remove(p.mesh);
+        this.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  private updateParticles(dt: number) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y += p.vy * dt;
+      p.mesh.position.z += p.vz * dt;
+      p.vy -= 22 * dt;
+      p.life -= dt;
+      const ratio = Math.max(0.01, p.life / p.maxLife);
+      p.mesh.scale.setScalar(ratio * 1.1);
+      if (p.life <= 0) {
+        this.scene.remove(p.mesh);
+        this.particles.splice(i, 1);
+      }
+    }
+  }
+
+  private checkPickupsAndMissions() {
+    for (const p of this.world.pickups) {
+      if (!p.active) continue;
+      if (Math.hypot(this.px - p.x, this.pz - p.z) < 2.2) {
+        p.active = false;
+        p.mesh.visible = false;
+        p.respawnTimer = 28;
+        soundEngine.playPickup();
+
+        if (p.kind === 'health') {
+          this.health = Math.min(this.maxHealth, this.health + 50);
+        } else if (p.kind === 'armor') {
+          this.armor = Math.min(this.maxArmor, this.armor + 50);
+        } else if (p.kind === 'cash') {
+          this.money += 500;
+        } else if (p.kind === 'ammo') {
+          this.weapons.forEach((ws) => {
+            const sp = WEAPONS_BY_ID[ws.id];
+            if (sp.magSize > 0) ws.reserveAmmo = Math.min(sp.maxReserve, ws.reserveAmmo + sp.magSize * 2);
+          });
+        } else if (p.kind === 'weapon_shotgun') {
+          const ws = this.weapons.find((w) => w.id === 'shotgun');
+          if (ws) ws.reserveAmmo = Math.min(48, ws.reserveAmmo + 16);
+          this.selectWeapon('shotgun');
+        } else if (p.kind === 'weapon_rpg') {
+          const ws = this.weapons.find((w) => w.id === 'rpg');
+          if (ws) ws.reserveAmmo = Math.min(8, ws.reserveAmmo + 3);
+          this.selectWeapon('rpg');
+        }
+        this.showBanner(`Recogido: ${p.label}`, 2.0);
+      }
+    }
+
+    if (this.mission && this.mission.type !== 'eliminate') {
+      const dist = Math.hypot(this.px - this.mission.targetX, this.pz - this.mission.targetZ);
+      const deliveryReady = this.mission.type !== 'courier' || this.activeVehicle !== null;
+      if (dist < 4.8 && deliveryReady) {
+        this.completeMission();
+      }
+    }
+  }
+
+  private updateFreeCamera(dt: number) {
+    this.currentFov = THREE.MathUtils.damp(this.currentFov, this.freeCamFov, 10, dt);
+    if (Math.abs(this.camera.fov - this.currentFov) > 0.05) {
+      this.camera.fov = this.currentFov;
+      this.camera.updateProjectionMatrix();
+    }
+
+    if (this.edgeTurnDir !== 0 && document.pointerLockElement !== this.renderer.domElement) {
+      this.camYaw += this.edgeTurnDir * dt * 2.1;
+    }
+
+    const fwd = (this.keys['KeyW'] || this.keys['ArrowUp'] ? 1 : 0) - (this.keys['KeyS'] || this.keys['ArrowDown'] ? 1 : 0);
+    const right = (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0) - (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0);
+    const up = (this.keys['Space'] || this.keys['KeyE'] ? 1 : 0) - (this.keys['KeyC'] || this.keys['ControlLeft'] ? 1 : 0);
+    const flySpeed = this.keys['ShiftLeft'] || this.keys['ShiftRight'] ? 92 : 36;
+
+    const lookX = -Math.sin(this.camYaw) * Math.cos(this.camPitch);
+    const lookY = -Math.sin(this.camPitch);
+    const lookZ = -Math.cos(this.camYaw) * Math.cos(this.camPitch);
+    const rightX = Math.cos(this.camYaw);
+    const rightZ = -Math.sin(this.camYaw);
+
+    this.freeCamX = THREE.MathUtils.clamp(this.freeCamX + (lookX * fwd + rightX * right) * flySpeed * dt, -760, 560);
+    this.freeCamZ = THREE.MathUtils.clamp(this.freeCamZ + (lookZ * fwd + rightZ * right) * flySpeed * dt, -980, 500);
+    const floorUnder = groundHeightAt(this.freeCamX, this.freeCamZ);
+    this.freeCamY = THREE.MathUtils.clamp(
+      this.freeCamY + (lookY * fwd + up) * flySpeed * dt,
+      floorUnder + 0.8,
+      260
+    );
+
+    this.camera.position.set(this.freeCamX, this.freeCamY, this.freeCamZ);
+    _camTarget.set(this.freeCamX + lookX * 20, this.freeCamY + lookY * 20, this.freeCamZ + lookZ * 20);
+    this.camera.lookAt(_camTarget);
+  }
+
+  private updateCamera(dt: number) {
+    this.scene.getObjectByName('sky')?.position.set(this.camera.position.x, 0, this.camera.position.z);
+    const activeSpec = WEAPONS_BY_ID[this.currentWeaponId];
+    let targetFov = 68;
+    if (this.activeVehicle) {
+      targetFov = 68 + (Math.abs(this.activeVehicle.speed) / 48) * 14;
+    } else if (this.isAiming) {
+      targetFov = activeSpec.aimFov ?? 48;
+    } else if ((this.keys['ShiftLeft'] || this.keys['ShiftRight']) && Math.hypot(this.pvx, this.pvz) > 7.5) {
+      targetFov = 74;
+    }
+
+    this.currentFov = THREE.MathUtils.damp(this.currentFov, targetFov, 9, dt);
+    if (Math.abs(this.camera.fov - this.currentFov) > 0.05) {
+      this.camera.fov = this.currentFov;
+      this.camera.updateProjectionMatrix();
+    }
+
+    // Metric focus height: 1.48m standing eye/shoulder, 0.96m crouch cover, 1.15m driving, 1.02m swimming
+    const tall = this.activeVehicle?.type === 'metropolitano' || this.activeVehicle?.type === 'combi';
+    // La mira debe pasar por encima del propio vehículo
+    const driveFocus = tall ? 4.2 : 2.5;
+    const focusY = this.py + (this.activeVehicle ? driveFocus : this.isSwimming ? 1.02 : this.inCover ? 0.96 : 1.48);
+    const insideFactor = this.insideInteriorId ? 0.65 : 1.0;
+    const dist = this.isAiming && !this.activeVehicle ? 2.35 : this.camDist * insideFactor;
+
+    const shoulderSign = this.shoulderSide === 'right' ? 1 : -1;
+    const targetShoulder = this.activeVehicle ? 0 : (this.isAiming ? 0.78 : 0.54) * shoulderSign;
+    this.currentShoulderX = THREE.MathUtils.damp(this.currentShoulderX, targetShoulder, 12, dt);
+
+    const rightX = Math.cos(this.camYaw);
+    const rightZ = -Math.sin(this.camYaw);
+    const targetX = this.px + rightX * this.currentShoulderX;
+    const targetZ = this.pz + rightZ * this.currentShoulderX;
+
+    _vec3A.set(
+      targetX + Math.sin(this.camYaw) * Math.cos(this.camPitch) * dist,
+      focusY + Math.sin(this.camPitch) * dist,
+      targetZ + Math.cos(this.camYaw) * Math.cos(this.camPitch) * dist
+    );
+
+    const terrainUnderCam = groundHeightAt(_vec3A.x, _vec3A.z);
+    const waterUnderCam = waterSurfaceAt(_vec3A.x, _vec3A.z);
+    const minCamY = Math.max(terrainUnderCam + 0.55, waterUnderCam !== null ? waterUnderCam + 0.45 : -999);
+    if (_vec3A.y < minCamY) _vec3A.y = minCamY;
+
+    if (this.insideInteriorId) {
+      const zone = this.world.interiorZones.find((z) => z.id === this.insideInteriorId);
+      if (zone) {
+        _vec3A.y = Math.min(_vec3A.y, zone.roofY - 0.35);
+      }
+    }
+
+    if (this.camShake > 0) {
+      _vec3A.x += (Math.random() - 0.5) * this.camShake * 0.6;
+      _vec3A.y += (Math.random() - 0.5) * this.camShake * 0.6;
+    }
+
+    const camLerpRate = this.cinematicBlend > 0.01 ? 6 : 20;
+    this.camera.position.lerp(_vec3A, 1 - Math.exp(-camLerpRate * dt));
+    _camTarget.set(targetX, focusY, targetZ);
+    this.camera.lookAt(_camTarget);
+  }
+
+  private computeInteractionPrompt(): string | null {
+    if (this.freeCamera || this.cinematicActive) return null;
+    if (this.metroRide) return '[E] Bajar en la próxima estación · Tren urbano';
+    if (!this.activeVehicle && Math.abs(this.pz + 320) < 12 && Math.abs(this.px - this.world.metroTrain.position.x) < 17) return '[E] Subir al tren urbano';
+    if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) < 12) {
+      return '[E] Reparar vehículo en Taller Lima';
+    }
+    if (this.activeVehicle) return null;
+    if (Math.hypot(this.px - 130, this.pz + 300) < 10) return '[E] Taller Lima · Acércate con un vehículo';
+
+    for (const spot of this.world.interiorLootSpots) {
+      if (spot.cooldown <= 0 && Math.hypot(spot.x - this.px, spot.z - this.pz) < 2.6) {
+        return spot.label;
+      }
+    }
+
+    for (const door of this.world.interiorDoors) {
+      const doorCenterX = door.hingeX + Math.cos(door.baseAngle) * (door.width * 0.5);
+      const doorCenterZ = door.hingeZ - Math.sin(door.baseAngle) * (door.width * 0.5);
+      if (Math.hypot(doorCenterX - this.px, doorCenterZ - this.pz) < 3.4) {
+        return door.isOpen ? '[E] Cerrar puerta' : '[E] Abrir puerta';
+      }
+    }
+
+    for (const v of this.vehicles) {
+      if (v.isDestroyed) continue;
+      if (Math.hypot(v.x - this.px, v.z - this.pz) < 5.2) {
+        return `[F] Subir a ${v.name}`;
+      }
+    }
+    return null;
+  }
+
+  private pushHUD(force: boolean) {
+    const now = performance.now();
+    if (!force && now - this.lastHudPush < 50) return;
+    this.lastHudPush = now;
+
+    const spec = WEAPONS_BY_ID[this.currentWeaponId];
+    const reloadProgress =
+      this.isReloading && spec.reloadTime > 0
+        ? 1 - Math.max(0, this.reloadTimer) / spec.reloadTime
+        : 0;
+
+    const blips: MinimapBlip[] = [];
+    if (this.mission) {
+      blips.push({ x: this.mission.targetX, z: this.mission.targetZ, kind: 'mission' });
+    }
+    if (this.waypoint) {
+      blips.push({ x: this.waypoint.x, z: this.waypoint.z, kind: 'waypoint' });
+    }
+    for (const loc of INTERIOR_MARKER_LOCATIONS) {
+      blips.push({ x: loc.x, z: loc.z, kind: 'interior' });
+    }
+    for (const e of this.enemies) {
+      const blipKind: MinimapBlip['kind'] =
+        e.kind === 'police' || e.kind === 'suat'
+          ? 'police'
+          : e.behaviorState === 'hostile' || e.behaviorState === 'defensive'
+          ? 'enemy'
+          : 'citizen';
+      blips.push({ x: e.x, z: e.z, yaw: e.angle, kind: blipKind });
+    }
+    for (const v of this.vehicles) {
+      if (v !== this.activeVehicle && !v.isDestroyed) {
+        blips.push({
+          x: v.x,
+          z: v.z,
+          yaw: v.angle,
+          kind: v.isPoliceChaser ? 'police' : 'vehicle',
+        });
+      }
+    }
+    for (const p of this.world.pickups) {
+      if (p.active) blips.push({ x: p.x, z: p.z, kind: 'pickup' });
+    }
+
+    this.onHUDUpdate({
+      started: this.started,
+      gameOver: this.gameOver,
+      weather: this.weather,
+      health: Math.round(this.health),
+      maxHealth: this.maxHealth,
+      armor: Math.round(this.armor),
+      maxArmor: this.maxArmor,
+      stamina: Math.round(this.stamina),
+      nitro: Math.round(this.nitro),
+      money: this.money,
+      bankMoney: this.bankMoney,
+      wanted: this.wanted,
+      wantedTierLabel: getWantedTierLabel(this.wanted),
+      wantedCooldownProgress: this.wantedCooldown,
+      hasPoliceLineOfSight: this.hasPoliceLoS,
+      inCover: this.inCover,
+      isSwimming: this.isSwimming,
+      freeCamera: this.freeCamera,
+      score: this.score,
+      kills: this.kills,
+      missionsCompleted: this.missionsCompleted,
+      inVehicle: !!this.activeVehicle,
+      vehicleName: this.activeVehicle?.name ?? '',
+      vehicleSpeedKmh: this.activeVehicle ? Math.round(Math.abs(this.activeVehicle.speed) * 3.6) : 0,
+      vehicleHp: this.activeVehicle ? Math.max(0, Math.round((this.activeVehicle.hp / this.activeVehicle.maxHp) * 100)) : 100,
+      isDrifting: this.isDrifting,
+      currentWeaponId: this.currentWeaponId,
+      weapons: this.weapons.map((w) => ({ ...w })),
+      isReloading: this.isReloading,
+      reloadProgress,
+      isAiming: this.isAiming,
+      aimTargetEnemy: this.aimTargetEnemy,
+      aimTargetLabel: this.aimTargetLabel,
+      shoulderSide: this.shoulderSide,
+      softLockEnabled: this.softLockEnabled,
+      weaponHudVisible: this.weaponHudTimer > 0 || this.isAiming || this.isReloading || this.weaponWheelOpen,
+      weaponWheelOpen: this.weaponWheelOpen,
+      supplyMenuOpen: this.supplyMenuOpen,
+      pauseMenuOpen: this.pauseMenuOpen,
+      cinematicActive: this.cinematicActive,
+      cinematicCaption: this.cinematicCaption,
+      timeOfDayHours: this.timeOfDayHours,
+      autoTimeCycle: this.autoTimeCycle,
+      radioStation: this.radioStation,
+      surfaceLabel: this.surfaceLabel,
+      waypoint: this.waypoint ? { ...this.waypoint } : null,
+      timeDilation: this.timeDilation,
+      insideInteriorName: this.insideInteriorName,
+      crosshairSpread: this.crosshairSpread,
+      hitMarkerAlpha: this.hitMarkerAlpha,
+      interactionPrompt: this.computeInteractionPrompt(),
+      bannerMessage: this.bannerMessage,
+      notifications: this.notifications.map(({ id, text, accent }) => ({ id, text, accent })),
+      mission: this.mission ? { ...this.mission } : null,
+      missionDistance: this.mission ? Math.round(Math.hypot(this.px - this.mission.targetX, this.pz - this.mission.targetZ)) : 0,
+      muted: soundEngine.muted,
+      playerX: this.px,
+      playerZ: this.pz,
+      playerYaw: this.pAngle,
+      camYaw: this.camYaw,
+      blips,
+      districtName: this.freeCamera
+        ? getDistrictName(this.freeCamX, this.freeCamZ)
+        : getDistrictName(this.px, this.pz),
+      trafficPhase: this.trafficPhase,
+      factionControl: this.freeCamera
+        ? getFactionControl(this.freeCamX, this.freeCamZ)
+        : getFactionControl(this.px, this.pz),
+    });
+  }
+}

@@ -1,26 +1,27 @@
 # Nueva Lima City
 
-Juego de mundo abierto 3D ambientado en Lima, Perú. Proyecto web con React, TypeScript, Three.js y Vite; versión de escritorio para Windows con Electron.
+Proyecto independiente de mundo abierto 3D ambientado en Lima, Perú.
 
-> Este repositorio NO utiliza Unreal Engine. El nombre histórico del repositorio no representa el motor ni la tecnología del juego.
+**Tecnología:** React 19, TypeScript, Three.js, Vite y Electron. Este juego no utiliza Unreal Engine; el nombre histórico del repositorio no describe su tecnología.
 
-## Desarrollo
+## Ejecutar localmente
+```bash
+npm ci
+npm run dev
+```
 
-- Node.js 22+
-- npm install
-- npm run dev
+## Compilar para Windows
+```bash
+npm run build
+npm run package:win
+```
 
-## Compilación
+## Sistemas incluidos en esta base
+- Mundo urbano de Lima, con foco en Lima Norte y San Martín de Porres.
+- Refugio del protagonista en SMP, zona ficticia Av. Habich / José Granda.
+- Conducción, vehículos, tráfico, peatones y persecuciones policiales.
+- Misiones, cinemáticas, economía, inventario y guardado.
+- Interiores, tren, aeropuerto, clima, HUD y minimapa.
+- Detalles urbanos, fachadas, ventanas, rótulos, luminarias, cableado y azoteas.
 
-- npm run build
-- npm run package:win
-
-## Controles principales
-
-WASD para moverse, mouse para cámara, E para interactuar y Escape para pausar. Consulta el menú de controles dentro del juego.
-
-## Dirección del proyecto
-
-Conservar los sistemas funcionales del prototipo anterior y evolucionarlos en una base independiente: mundo de Lima, San Martín de Porres, vehículos, tráfico, peatones, misiones, interiores, transporte, clima, HUD y guardado.
-
-Los recursos visuales y las funciones se validarán progresivamente; no se consideran probados hasta ejecutar el juego y comprobarlos.
+El código procede de la base jugable anterior y se está independizando. La compilación y la jugabilidad se verificarán por separado; no se considera probado algo que no se haya ejecutado.

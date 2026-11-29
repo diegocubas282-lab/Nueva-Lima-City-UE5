@@ -1,0 +1,140 @@
+import { HILL_LINKS, HILL_LOOP } from './terrain';
+
+/** Red vial: cada vehículo avanza por su carril de un nodo al siguiente. */
+interface Node {
+  x: number;
+  z: number;
+  next: number[];
+}
+
+const nodes: Node[] = [];
+const addNode = (x: number, z: number) => nodes.push({ x, z, next: [] }) - 1;
+const link = (a: number, b: number) => {
+  nodes[a].next.push(b);
+  nodes[b].next.push(a);
+};
+
+const XS = [-265, -130, 0, 130, 260, 390];
+const ZS = [-855, -725, -595, -465, -325, -195, -65, 65, 195, 325];
+const BRIDGE_XS = [-130, 0, 130, 260];
+const grid = XS.map((x) => ZS.map((z) => addNode(x, z)));
+XS.forEach((x, i) => {
+  ZS.forEach((z, j) => {
+    if (i + 1 < XS.length) link(grid[i][j], grid[i + 1][j]);
+    const crossesRiver = z === -465;
+    if (j + 1 < ZS.length && (!crossesRiver || BRIDGE_XS.includes(x))) link(grid[i][j], grid[i][j + 1]);
+  });
+});
+
+// Circuito de Playas
+const coast = [-855, -500, -150, 150, 325].map((z) => addNode(-335, z));
+coast.slice(1).forEach((n, i) => link(coast[i], n));
+
+// Carreteras de los cerros
+const loop = HILL_LOOP.map(([x, z]) => addNode(x, z));
+loop.forEach((n, i) => link(n, loop[(i + 1) % loop.length]));
+HILL_LINKS.forEach((l) => {
+  let prev = grid[XS.length - 1][ZS.indexOf(l.cityZ)];
+  l.points.forEach(([x, z]) => {
+    const n = addNode(x, z);
+    link(prev, n);
+    prev = n;
+  });
+  link(prev, loop[l.loopIndex]);
+});
+
+// Corredor del Metropolitano: ida y vuelta por x = 0
+const brt = [-250, -65, 65, 255].map((z) => addNode(0, z));
+brt.slice(1).forEach((n, i) => link(brt[i], n));
+const brtSet = new Set(brt);
+
+export interface Route {
+  from: number;
+  to: number;
+  stuck: number;
+  waiting: number;
+}
+
+function laneOffset(a: number, b: number): number {
+  if (brtSet.has(a)) return 4.8;
+  const A = nodes[a];
+  const B = nodes[b];
+  // En la avenida del Metropolitano los demás van por fuera de las barreras
+  return A.x === 0 && B.x === 0 ? 10 : A.x > 400 || B.x > 400 ? 4.5 : 6.5;
+}
+
+function distanceToSegment(x: number, z: number, a: number, b: number): number {
+  const A = nodes[a];
+  const B = nodes[b];
+  const dx = B.x - A.x;
+  const dz = B.z - A.z;
+  const t = Math.max(0, Math.min(1, ((x - A.x) * dx + (z - A.z) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(x - A.x - dx * t, z - A.z - dz * t);
+}
+
+export function nearestRoute(x: number, z: number, heading: number, bus: boolean): Route {
+  let from = 0;
+  let to = 0;
+  let best = Infinity;
+  nodes.forEach((node, a) => {
+    if (brtSet.has(a) !== bus) return;
+    for (const b of node.next) {
+      if (b < a) continue;
+      const d = distanceToSegment(x, z, a, b);
+      if (d < best) {
+        best = d;
+        from = a;
+        to = b;
+      }
+    }
+  });
+  const along = Math.sin(heading) * (nodes[to].x - nodes[from].x) + Math.cos(heading) * (nodes[to].z - nodes[from].z);
+  return along >= 0 ? { from, to, stuck: 0, waiting: 0 } : { from: to, to: from, stuck: 0, waiting: 0 };
+}
+
+/** Punto del carril derecho a `ahead` metros del nodo `from`. */
+function lanePoint(route: Route, ahead: number) {
+  const A = nodes[route.from];
+  const B = nodes[route.to];
+  const len = Math.hypot(B.x - A.x, B.z - A.z);
+  const fx = (B.x - A.x) / len;
+  const fz = (B.z - A.z) / len;
+  const off = laneOffset(route.from, route.to);
+  const t = Math.max(0, Math.min(len, ahead));
+  return { x: A.x + fx * t - fz * off, z: A.z + fz * t + fx * off, fx, fz, len, off };
+}
+
+export function laneStart(route: Route, x: number, z: number) {
+  const A = nodes[route.from];
+  const p = lanePoint(route, 0);
+  const along = (x - A.x) * p.fx + (z - A.z) * p.fz;
+  return lanePoint(route, along);
+}
+
+/** Devuelve el rumbo para seguir el carril y cuánto falta para doblar. */
+export function steer(route: Route, x: number, z: number): { heading: number; turning: boolean; lost: boolean } {
+  const A = nodes[route.from];
+  let p = lanePoint(route, 0);
+  let along = (x - A.x) * p.fx + (z - A.z) * p.fz;
+  if (p.len - along < p.off + 3) {
+    const choices = nodes[route.to].next.filter((n) => n !== route.from);
+    const next = choices.length ? choices[Math.floor(Math.random() * choices.length)] : route.from;
+    route.from = route.to;
+    route.to = next;
+    const B = nodes[route.from];
+    p = lanePoint(route, 0);
+    along = (x - B.x) * p.fx + (z - B.z) * p.fz;
+  }
+  const target = lanePoint(route, Math.max(0, along) + 9);
+  const here = lanePoint(route, along);
+  const heading = Math.atan2(target.x - x, target.z - z);
+  return {
+    heading,
+    turning: p.len - along < 22 || Math.hypot(here.x - x, here.z - z) > 3,
+    lost: distanceToSegment(x, z, route.from, route.to) > 30,
+  };
+}
+
+export function reverseRoute(route: Route) {
+  [route.from, route.to] = [route.to, route.from];
+}

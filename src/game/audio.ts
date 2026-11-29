@@ -1,0 +1,378 @@
+import type { RadioStationId, WeaponId } from './types';
+
+class SoundEngine {
+  private ctx: AudioContext | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+  private masterFilter: BiquadFilterNode | null = null;
+  private masterGain: GainNode | null = null;
+  private currentCutoff = 22000;
+  private radioStation: RadioStationId = 'off';
+  private radioIntervalId: number | null = null;
+  private radioStep = 0;
+  public muted = false;
+
+  private ensureContext(): AudioContext | null {
+    if (this.muted) return null;
+    if (!this.ctx && typeof window !== 'undefined') {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        this.ctx = new AudioCtx();
+      }
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    if (this.ctx && !this.masterFilter) {
+      this.masterFilter = this.ctx.createBiquadFilter();
+      this.masterFilter.type = 'lowpass';
+      this.masterFilter.frequency.setValueAtTime(this.currentCutoff, this.ctx.currentTime);
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.setValueAtTime(1.0, this.ctx.currentTime);
+      this.masterFilter.connect(this.masterGain);
+      this.masterGain.connect(this.ctx.destination);
+    }
+    if (this.ctx && !this.noiseBuffer) {
+      const sampleRate = this.ctx.sampleRate;
+      const length = sampleRate * 1.0;
+      const buffer = this.ctx.createBuffer(1, length, sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      this.noiseBuffer = buffer;
+    }
+    return this.ctx;
+  }
+
+  public unlock() {
+    this.ensureContext();
+  }
+
+  public setMuted(mute: boolean) {
+    this.muted = mute;
+    if (mute) {
+      this.stopRadioLoop();
+    } else if (this.radioStation !== 'off') {
+      this.startRadioLoop();
+    }
+  }
+
+  public setRadioStation(station: RadioStationId) {
+    this.radioStation = station;
+    this.stopRadioLoop();
+    if (station !== 'off' && !this.muted) {
+      this.startRadioLoop();
+    }
+  }
+
+  private stopRadioLoop() {
+    if (this.radioIntervalId !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.radioIntervalId);
+      this.radioIntervalId = null;
+    }
+  }
+
+  private startRadioLoop() {
+    if (typeof window === 'undefined' || this.radioIntervalId !== null || this.radioStation === 'off') return;
+    this.radioStep = 0;
+    const stepMs =
+      this.radioStation === 'costa_verde_fm'
+        ? 440
+        : this.radioStation === 'onda_centro'
+        ? 380
+        : 340;
+    this.radioIntervalId = window.setInterval(() => {
+      if (this.muted || this.radioStation === 'off') return;
+      this.playRadioBeat();
+    }, stepMs);
+  }
+
+  private playRadioBeat() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const step = this.radioStep % 8;
+    this.radioStep++;
+
+    if (this.radioStation === 'costa_verde_fm') {
+      // Chill coastal indie-synth chords + soft sub pulse
+      const chords = [220, 261.63, 196, 174.61];
+      const root = chords[Math.floor(step / 2) % chords.length];
+      if (step % 2 === 0) {
+        this.playTone(root, root, 'sine', 0.42, 0.028);
+        this.playTone(root * 1.5, root * 1.5, 'triangle', 0.36, 0.014);
+      } else {
+        this.playNoise(0.05, 4200, 'highpass', 0.01);
+      }
+    } else if (this.radioStation === 'onda_centro') {
+      // Cumbia-criolla syncopated bass & electric guitar plucks
+      const bassNotes = [146.83, 174.61, 220, 164.81, 146.83, 196, 220, 130.81];
+      const freq = bassNotes[step];
+      this.playTone(freq, freq * 0.99, 'triangle', 0.24, 0.032);
+      if (step % 2 === 1) {
+        this.playTone(freq * 2, freq * 2, 'sine', 0.14, 0.016);
+        this.playNoise(0.04, 3400, 'bandpass', 0.012);
+      }
+    } else if (this.radioStation === 'norte_urbano') {
+      // Urbano / dembow bass + percussive rimshot
+      if (step === 0 || step === 3 || step === 4 || step === 7) {
+        this.playTone(92, 46, 'sine', 0.18, 0.042);
+      }
+      if (step === 2 || step === 6) {
+        this.playNoise(0.06, 1800, 'bandpass', 0.018, 800);
+      }
+      if (step % 4 === 0) {
+        const lead = step === 0 ? 329.63 : 293.66;
+        this.playTone(lead, lead, 'sawtooth', 0.22, 0.012);
+      }
+    }
+  }
+
+  /**
+   * Controls global low-pass audio filtering for Bullet Time (Weapon Wheel)
+   * and interior acoustic occlusion behind closed doors.
+   */
+  public setAudioLowPass(cutoffHz: number) {
+    if (Math.abs(cutoffHz - this.currentCutoff) < 40) return;
+    this.currentCutoff = cutoffHz;
+    if (this.ctx && this.masterFilter) {
+      const now = this.ctx.currentTime;
+      this.masterFilter.frequency.cancelScheduledValues(now);
+      this.masterFilter.frequency.setTargetAtTime(cutoffHz, now, 0.05);
+    }
+  }
+
+  private getOutputNode(ctx: AudioContext): AudioNode {
+    return this.masterFilter ?? ctx.destination;
+  }
+
+  private playNoise(
+    duration: number,
+    filterFreq: number,
+    filterType: BiquadFilterType,
+    gainVal: number,
+    endFreq?: number
+  ) {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.noiseBuffer) return;
+
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(filterFreq, now);
+    if (endFreq !== undefined) {
+      filter.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+    }
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(gainVal, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.getOutputNode(ctx));
+
+    src.start(now);
+    src.stop(now + duration);
+  }
+
+  private playTone(
+    freq: number,
+    endFreq: number,
+    type: OscillatorType,
+    duration: number,
+    gainVal: number,
+    delay = 0,
+    bypassFilter = false
+  ) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq !== freq) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+    }
+
+    gain.gain.setValueAtTime(gainVal, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(bypassFilter ? ctx.destination : this.getOutputNode(ctx));
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  public playWeaponFire(weaponId: WeaponId) {
+    switch (weaponId) {
+      case 'bat':
+      case 'crowbar':
+        this.playNoise(0.12, 650, 'bandpass', 0.14, 220);
+        this.playTone(210, 90, 'sine', 0.1, 0.09);
+        break;
+      case 'pistol':
+        this.playNoise(0.11, 2200, 'lowpass', 0.22, 420);
+        this.playTone(240, 65, 'triangle', 0.09, 0.2);
+        break;
+      case 'uzi':
+        this.playNoise(0.065, 3200, 'bandpass', 0.15, 700);
+        this.playTone(320, 110, 'sawtooth', 0.055, 0.11);
+        break;
+      case 'shotgun':
+        this.playNoise(0.24, 1500, 'lowpass', 0.34, 180);
+        this.playTone(130, 38, 'sawtooth', 0.18, 0.28);
+        this.playTone(880, 420, 'square', 0.04, 0.05, 0.19);
+        break;
+      case 'rifle':
+        this.playNoise(0.09, 2800, 'lowpass', 0.22, 500);
+        this.playTone(290, 75, 'sawtooth', 0.08, 0.18);
+        break;
+      case 'sniper':
+        this.playNoise(0.28, 3600, 'lowpass', 0.36, 260);
+        this.playTone(360, 48, 'sawtooth', 0.24, 0.3);
+        this.playTone(1120, 520, 'triangle', 0.06, 0.08, 0.25);
+        break;
+      case 'rpg':
+        this.playNoise(0.36, 950, 'bandpass', 0.26, 260);
+        this.playTone(160, 58, 'sawtooth', 0.34, 0.18);
+        break;
+      case 'grenade':
+      case 'molotov':
+        this.playNoise(0.14, 1100, 'bandpass', 0.12, 420);
+        this.playTone(310, 160, 'sine', 0.12, 0.08);
+        break;
+    }
+  }
+
+  public playExplosion() {
+    this.playNoise(0.65, 620, 'lowpass', 0.45, 70);
+    this.playTone(105, 28, 'sine', 0.55, 0.38);
+  }
+
+  public playHitMarker(headshot = false) {
+    if (headshot) {
+      this.playTone(1760, 1280, 'triangle', 0.06, 0.11, 0, true);
+      this.playTone(2200, 1480, 'sine', 0.05, 0.09, 0.03, true);
+    } else {
+      this.playTone(1320, 880, 'sine', 0.045, 0.08, 0, true);
+    }
+  }
+
+  public playLockOn() {
+    this.playTone(760, 980, 'sine', 0.04, 0.055, 0, true);
+  }
+
+  public playWheelTick() {
+    this.playTone(540, 620, 'sine', 0.03, 0.04, 0, true);
+  }
+
+  public playDoorCreak() {
+    this.playNoise(0.16, 480, 'bandpass', 0.12, 220);
+    this.playTone(145, 195, 'triangle', 0.14, 0.07);
+  }
+
+  public playCashRegister() {
+    this.playTone(880, 880, 'triangle', 0.06, 0.1, 0, true);
+    this.playTone(1318.5, 1318.5, 'triangle', 0.14, 0.11, 0.05, true);
+  }
+
+  public playMeleeImpact() {
+    this.playNoise(0.09, 900, 'lowpass', 0.24, 150);
+    this.playTone(150, 52, 'triangle', 0.1, 0.22);
+  }
+
+  public playReload() {
+    this.playTone(540, 720, 'square', 0.045, 0.06);
+    this.playTone(760, 980, 'square', 0.05, 0.06, 0.16);
+  }
+
+  public playJump() {
+    this.playTone(170, 340, 'sine', 0.12, 0.09);
+  }
+
+  public playDash() {
+    this.playNoise(0.14, 1200, 'bandpass', 0.12, 320);
+  }
+
+  /** Original short rock intro: power-chord guitar, bass and a simple drum pulse. */
+  private introRockPlayed = false;
+
+  public playIntroRock() {
+    if (this.introRockPlayed || this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    this.introRockPlayed = true;
+
+    const bpm = 112;
+    const beat = 60 / bpm;
+    const roots = [110, 98, 130.81, 87.31];
+    for (let bar = 0; bar < roots.length; bar++) {
+      const root = roots[bar];
+      for (let step = 0; step < 4; step++) {
+        const delay = (bar * 4 + step) * beat;
+        // Distorted power chords and a low bass line.
+        if (step === 0 || step === 2) {
+          [root, root * 1.5, root * 2].forEach((freq) => {
+            this.playTone(freq, freq * 0.985, 'sawtooth', beat * 0.72, 0.035, delay);
+          });
+        }
+        this.playTone(root / 2, root / 2, 'triangle', 0.18, 0.055, delay);
+        // Kick on beats 1 and 3; snare on beats 2 and 4.
+        if (step === 0 || step === 2) {
+          this.playTone(105, 48, 'sine', 0.16, 0.16, delay);
+        } else {
+          this.playTone(190, 95, 'triangle', 0.11, 0.075, delay);
+        }
+        // A short high-frequency tick keeps the rock groove moving.
+        this.playTone(7200, 4200, 'square', 0.025, 0.008, delay);
+      }
+    }
+  }
+
+  public playPickup() {
+    this.playTone(523, 659, 'triangle', 0.09, 0.12);
+    this.playTone(659, 987, 'triangle', 0.13, 0.12, 0.08);
+  }
+
+  public playEnterVehicle() {
+    this.playTone(180, 260, 'sawtooth', 0.09, 0.09);
+    this.playTone(280, 420, 'triangle', 0.11, 0.08, 0.07);
+  }
+
+  public playHorn() {
+    this.playTone(349, 349, 'sawtooth', 0.22, 0.11);
+    this.playTone(440, 440, 'sawtooth', 0.22, 0.1, 0.01);
+  }
+
+  public playMissionComplete() {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((n, idx) => {
+      this.playTone(n, n, 'triangle', 0.18, 0.13, idx * 0.09);
+    });
+  }
+
+  public playPlayerHurt() {
+    this.playTone(180, 85, 'sawtooth', 0.14, 0.14);
+  }
+
+  public playCollision(intensity = 0.6) {
+    const strength = Math.max(0.15, Math.min(1, intensity));
+    this.playNoise(0.16, 780, 'lowpass', 0.28 * strength, 140);
+    this.playTone(115, 38, 'triangle', 0.15, 0.24 * strength);
+  }
+
+  public playSplash() {
+    this.playNoise(0.28, 1800, 'bandpass', 0.2, 420);
+    this.playTone(260, 110, 'sine', 0.16, 0.08);
+  }
+}
+
+export const soundEngine = new SoundEngine();

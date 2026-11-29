@@ -1,0 +1,333 @@
+import type * as THREE from 'three';
+
+export type WeaponCategoryId =
+  | 'melee'
+  | 'pistol'
+  | 'smg'
+  | 'shotgun'
+  | 'rifle'
+  | 'sniper'
+  | 'heavy'
+  | 'throwable';
+
+export type WeaponId =
+  | 'bat'
+  | 'crowbar'
+  | 'pistol'
+  | 'uzi'
+  | 'shotgun'
+  | 'rifle'
+  | 'sniper'
+  | 'rpg'
+  | 'grenade'
+  | 'molotov';
+
+export type WeatherMode = 'panza_de_burro' | 'garua_nocturna' | 'verano_costa_verde';
+export type NpcRole = 'citizen' | 'merchant' | 'gang' | 'police' | 'suat';
+export type NpcBehaviorState = 'peaceful' | 'curious' | 'fleeing' | 'defensive' | 'hostile';
+export type RadioStationId = 'costa_verde_fm' | 'onda_centro' | 'norte_urbano' | 'off';
+export type PauseMenuTab = 'map' | 'stats' | 'inventory' | 'radio' | 'settings';
+
+export interface MapWaypoint {
+  x: number;
+  z: number;
+  label: string;
+}
+
+export interface WeaponSpec {
+  id: WeaponId;
+  category: WeaponCategoryId;
+  categoryLabel: string;
+  slot: number;
+  name: string;
+  shortName: string;
+  fireMode: 'melee' | 'semi' | 'auto' | 'throw';
+  damage: number;
+  pellets: number;
+  fireRate: number;
+  spread: number;
+  range: number;
+  projectileSpeed: number;
+  magSize: number;
+  maxReserve: number;
+  reloadTime: number;
+  recoilKick: number;
+  explosiveRadius: number;
+  tracerColor: number;
+  accentHex: string;
+  driveByAllowed: boolean;
+  aimFov?: number;
+  // Normalized 0..100 stats for Weapon Wheel readout
+  damageScore: number;
+  rateScore: number;
+  accuracyScore: number;
+}
+
+export interface WeaponState {
+  id: WeaponId;
+  ammoInMag: number;
+  reserveAmmo: number;
+}
+
+export type VehicleType =
+  | 'sports'
+  | 'taxi'
+  | 'combi'
+  | 'metropolitano'
+  | 'police'
+  | 'moto'
+  | 'delivery'
+  | 'mototaxi';
+
+export interface VehicleEntity {
+  id: number;
+  type: VehicleType;
+  name: string;
+  mesh: THREE.Group;
+  chassisGroup: THREE.Group;
+  wheels: THREE.Object3D[];
+  frontWheelPivots: THREE.Object3D[];
+  sirenRed?: THREE.Mesh;
+  sirenBlue?: THREE.Mesh;
+  sirenLight?: THREE.PointLight;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  angle: number;
+  speed: number;
+  maxSpeed: number;
+  accel: number;
+  handling: number;
+  halfWidth: number;
+  halfLength: number;
+  hp: number;
+  maxHp: number;
+  steerVisual: number;
+  pitchVisual: number;
+  rollVisual: number;
+  driftFactor: number;
+  aiTimer: number;
+  aiTargetAngle: number;
+  aiLaneOffset: number;
+  aiMode?: 'corridor' | 'weave' | 'grid' | 'detour';
+  isDestroyed: boolean;
+  isPoliceChaser: boolean;
+}
+
+export interface BuildingDef {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  h: number;
+  color: number;
+  neon: number;
+  style: 'modern' | 'colonial' | 'cerro' | 'smp' | 'gamarra' | 'port' | 'airport';
+  baseY?: number;
+}
+
+export interface InteriorWallDef {
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  h: number;
+  d: number;
+}
+
+export interface InteractiveDoorDef {
+  id: string;
+  interiorId: string;
+  hingeX: number;
+  hingeY: number;
+  hingeZ: number;
+  baseAngle: number;
+  width: number;
+  height: number;
+  thickness: number;
+  color: number;
+  glass?: boolean;
+}
+
+export interface InteractiveDoorState extends InteractiveDoorDef {
+  pivot: THREE.Group;
+  currentAngle: number;
+  targetAngle: number;
+  isOpen: boolean;
+}
+
+export interface InteriorLootSpot {
+  id: string;
+  interiorId: string;
+  kind: 'register' | 'vault' | 'stash';
+  label: string;
+  x: number;
+  y: number;
+  z: number;
+  rewardCash: number;
+  wantedIncrease: number;
+  cooldown: number;
+  markerMesh: THREE.Mesh;
+}
+
+export interface InteriorZoneDef {
+  id: string;
+  name: string;
+  kind: 'bodega' | 'refugio' | 'banco';
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  roofY: number;
+  light: THREE.PointLight;
+}
+
+export interface EnemyEntity {
+  id: number;
+  kind: NpcRole;
+  behaviorState: NpcBehaviorState;
+  alertScore: number; // 0..100 progressive escalation & decay
+  staggerTimer: number;
+  mesh: THREE.Group;
+  leftArm: THREE.Object3D;
+  rightArm: THREE.Object3D;
+  leftLeg: THREE.Object3D;
+  rightLeg: THREE.Object3D;
+  homeX: number;
+  homeZ: number;
+  wanderAngle: number;
+  wanderTimer: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vz: number;
+  angle: number;
+  hp: number;
+  maxHp: number;
+  fireCooldown: number;
+  walkCycle: number;
+  hitFlash: number;
+}
+
+export interface DestructibleProp {
+  id: number;
+  mesh: THREE.Group;
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+  hp: number;
+  explosive: boolean;
+  respawnTimer: number;
+}
+
+export type PickupKind = 'health' | 'armor' | 'ammo' | 'cash' | 'weapon_rpg' | 'weapon_shotgun';
+
+export interface PickupEntity {
+  id: number;
+  kind: PickupKind;
+  label: string;
+  mesh: THREE.Group;
+  x: number;
+  y: number;
+  z: number;
+  active: boolean;
+  respawnTimer: number;
+}
+
+export interface MissionState {
+  id: number;
+  title: string;
+  description: string;
+  type: 'home' | 'courier' | 'eliminate' | 'checkpoint';
+  targetX: number;
+  targetZ: number;
+  reward: number;
+  remainingTargets: number;
+}
+
+export interface MinimapBlip {
+  x: number;
+  z: number;
+  yaw?: number;
+  kind: 'mission' | 'enemy' | 'citizen' | 'police' | 'vehicle' | 'pickup' | 'interior' | 'waypoint';
+}
+
+export interface HudNotification {
+  id: number;
+  text: string;
+  accent?: 'info' | 'warning' | 'success';
+}
+
+export type SupplyItemId = 'medkit' | 'vest' | 'ammo' | 'tactical_pack';
+
+export interface HUDState {
+  started: boolean;
+  gameOver: boolean;
+  weather: WeatherMode;
+  health: number;
+  maxHealth: number;
+  armor: number;
+  maxArmor: number;
+  stamina: number;
+  nitro: number;
+  money: number; // Soles en efectivo
+  bankMoney: number; // Cuenta bancaria
+  wanted: number; // 0..6
+  wantedTierLabel: string;
+  wantedCooldownProgress: number; // 0..1 when out of police LoS
+  hasPoliceLineOfSight: boolean;
+  inCover: boolean;
+  isSwimming: boolean;
+  freeCamera: boolean;
+  score: number;
+  kills: number;
+  missionsCompleted: number;
+  inVehicle: boolean;
+  vehicleName: string;
+  vehicleSpeedKmh: number;
+  vehicleHp: number;
+  isDrifting: boolean;
+  currentWeaponId: WeaponId;
+  weapons: WeaponState[];
+  isReloading: boolean;
+  reloadProgress: number;
+  isAiming: boolean;
+  aimTargetEnemy: boolean;
+  aimTargetLabel: string | null;
+  shoulderSide: 'right' | 'left';
+  softLockEnabled: boolean;
+  weaponHudVisible: boolean;
+  weaponWheelOpen: boolean;
+  supplyMenuOpen: boolean;
+  pauseMenuOpen: boolean;
+  cinematicActive: boolean;
+  cinematicCaption: string;
+  timeOfDayHours: number; // 0..24
+  autoTimeCycle: boolean;
+  radioStation: RadioStationId;
+  surfaceLabel: string;
+  waypoint: MapWaypoint | null;
+  timeDilation: number;
+  insideInteriorName: string | null;
+  crosshairSpread: number;
+  hitMarkerAlpha: number;
+  interactionPrompt: string | null;
+  bannerMessage: string | null;
+  notifications: HudNotification[];
+  mission: MissionState | null;
+  missionDistance: number;
+  muted: boolean;
+  playerX: number;
+  playerZ: number;
+  playerYaw: number;
+  camYaw: number;
+  blips: MinimapBlip[];
+  districtName: string;
+  trafficPhase: string;
+  factionControl: string;
+}
