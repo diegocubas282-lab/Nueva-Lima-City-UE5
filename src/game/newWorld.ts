@@ -81,6 +81,14 @@ export function buildNuevaLimaWorld(
   const urbanGround = new THREE.Mesh(new THREE.PlaneGeometry(820, 1260, 64, 96), groundMat);
   urbanGround.rotation.x = -Math.PI / 2;
   urbanGround.position.set(55, -0.34, -245);
+  const groundVertices = urbanGround.geometry.attributes.position;
+  for (let i = 0; i < groundVertices.count; i++) {
+    const worldZ = groundVertices.getZ(i) - 245;
+    const bank = THREE.MathUtils.smoothstep(Math.abs(worldZ + 380), 25, 42);
+    groundVertices.setY(i, -5.2 * (1 - bank));
+  }
+  groundVertices.needsUpdate = true;
+  urbanGround.geometry.computeVertexNormals();
   urbanGround.receiveShadow = true;
   urbanGround.name = 'nuevo-suelo-metropolitano';
   scene.add(urbanGround);
@@ -275,11 +283,17 @@ export function buildNuevaLimaWorld(
   riverWater.position.set(58, -2.35, -380);
   scene.add(riverWater);
   const riverWallMat = new THREE.MeshStandardMaterial({ color: 0x747b80, map: textures.concrete, roughness: 0.88 });
+  const riverBankRanges: Array<[number,number]> = [
+    [-337,-145],[-115,-15],[15,115],[145,245],[275,453],
+  ];
   for (const z of [-419, -341]) {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(790, 5.5, 2.4), riverWallMat);
-    wall.position.set(58, -2.1, z);
-    wall.receiveShadow = true;
-    scene.add(wall);
+    riverBankRanges.forEach(([from,to]) => {
+      const width = to - from;
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(width, 5.5, 2.4), riverWallMat);
+      wall.position.set((from+to)/2, -2.1, z);
+      wall.receiveShadow = true;
+      scene.add(wall);
+    });
   }
 
   // Urbanizaciones y distritos: arquitectura nueva usando las huellas funcionales conocidas.
