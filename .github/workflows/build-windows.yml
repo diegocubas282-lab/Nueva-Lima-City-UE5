@@ -26,6 +26,8 @@ jobs:
           package-manager-cache: false
       - name: Install dependencies
         run: npm install
+      - name: TypeScript validation
+        run: npm run lint
       - name: Build and package Windows app
         run: npm run package:win
       - name: Upload executable files
