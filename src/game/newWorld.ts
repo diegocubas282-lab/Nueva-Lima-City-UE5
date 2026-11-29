@@ -208,7 +208,7 @@ export function buildNuevaLimaWorld(
     for (let i = 0; i < trafficZ.length - 1; i++) {
       const aZ = trafficZ[i], bZ = trafficZ[i + 1];
       if (aZ === -465 && ![-130, 0, 130, 260].includes(x)) continue;
-      addRoadSegment(new THREE.Vector3(x,0,aZ), new THREE.Vector3(x,0,bZ), 13, 0.12, true);
+      addRoadSegment(new THREE.Vector3(x,0,aZ), new THREE.Vector3(x,0,bZ), x === 0 ? 26 : 13, 0.12, true);
     }
   });
   trafficZ.forEach((z) => {
@@ -220,6 +220,35 @@ export function buildNuevaLimaWorld(
       );
     }
   });
+
+  // Corredor exclusivo del Metropolitano: carril central protegido y estaciones laterales.
+  const brtBarrierMat = new THREE.MeshStandardMaterial({color:0x64748b,metalness:0.42,roughness:0.62});
+  const brtAccentMat = new THREE.MeshStandardMaterial({color:0x0f766e,metalness:0.32,roughness:0.44});
+  const brtPlatformMat = new THREE.MeshStandardMaterial({color:0x9ca3af,map:textures.concrete,roughness:0.84});
+  const brtPostMat = new THREE.MeshStandardMaterial({color:0x475569,metalness:0.7,roughness:0.45});
+  for(const side of [-1,1]){
+    for(let z=-455;z<=255;z+=42){
+      if([-250,-65,65,255].some(stop=>Math.abs(stop-z)<20)) continue;
+      const barrier=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.8,34),brtBarrierMat);
+      barrier.position.set(side*5.6,0.48,z);
+      scene.add(barrier);
+      addCollider(side*5.6,0.45,z,0.5,0.9,34,'brt_barrier');
+    }
+    for(const stop of [-250,-65,65,255]){
+      const platform=new THREE.Mesh(new THREE.BoxGeometry(5.2,0.34,22),brtPlatformMat);
+      platform.position.set(side*16,0.17,stop);
+      platform.receiveShadow=true;
+      scene.add(platform);
+      const shelter=new THREE.Mesh(new THREE.BoxGeometry(5.6,0.28,18),brtAccentMat);
+      shelter.position.set(side*16,3.4,stop);
+      scene.add(shelter);
+      for(const dz of [-7,7]){
+        const post=new THREE.Mesh(new THREE.BoxGeometry(0.18,3.2,0.18),brtPostMat);
+        post.position.set(side*16,1.7,stop+dz);
+        scene.add(post);
+      }
+    }
+  }
 
   // Puentes sobre el Rímac, con tablero y barandas; las bocas permanecen despejadas.
   const bridgeMat = new THREE.MeshStandardMaterial({ color: 0x777e83, map: textures.concrete, roughness: 0.82 });
@@ -490,6 +519,17 @@ export function buildNuevaLimaWorld(
       addRoadSegment(new THREE.Vector3(ax,0,az),new THREE.Vector3(bx,0,bz),12,0.14,true);
     }
   });
+
+  // Faro del Malecón de Miraflores, conservando la baliza animada del juego.
+  const lighthouseBaseMat = new THREE.MeshStandardMaterial({color:0x1e3a8a,map:textures.concrete,roughness:0.55});
+  const lighthouseBody = new THREE.Mesh(new THREE.CylinderGeometry(3.5,4.4,24,18),lighthouseBaseMat);
+  lighthouseBody.position.set(-285,12,-25);
+  lighthouseBody.castShadow=true;
+  scene.add(lighthouseBody);
+  const lighthouseStripe = new THREE.Mesh(new THREE.CylinderGeometry(3.7,3.9,6.5,18),new THREE.MeshStandardMaterial({color:0xf8fafc,roughness:0.48}));
+  lighthouseStripe.position.set(-285,12,-25);
+  scene.add(lighthouseStripe);
+  addCollider(-285,12,-25,8.8,24,8.8,'new_lighthouse');
 
   // Transferidos y funcionales: props rompibles, pickups, puertas, botín, gatos y trenes.
   const lighthouseTop = legacy.lighthouseTop;
