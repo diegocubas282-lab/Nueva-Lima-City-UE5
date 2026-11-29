@@ -238,6 +238,11 @@ export function isOnBridge(x: number, z: number): boolean {
 }
 
 export function waterSurfaceAt(x: number, z: number): number | null {
+  if (x >= -432 && x <= -337) {
+    const t = THREE.MathUtils.clamp((-x - 337) / 95, 0, 1);
+    const halfWidth = THREE.MathUtils.lerp(29, 17, t);
+    if (Math.abs(z + 380) <= halfWidth) return THREE.MathUtils.lerp(-0.1, -24.6, t);
+  }
   if (x < -386) {
     return -24.6;
   }
@@ -258,10 +263,10 @@ export function waterSurfaceAt(x: number, z: number): number | null {
 export function groundHeightAt(x: number, z: number): number {
   // Muelles transitables e isla nueva: alturas coherentes con sus mallas visibles.
   if (x >= -428 && x <= -386 && z >= -225 && z <= -215) return -22.9;
-  if (x >= -446 && x <= -432 && z >= -225 && z <= -215) return -22.9;
-  const islandBeachR = Math.hypot((x + 535) / 100, (z + 220) / 66);
+  if (x >= -662 && x <= -638 && z >= -225 && z <= -215) return -22.9;
+  const islandBeachR = Math.hypot((x + 760) / 100, (z + 220) / 66);
   if (islandBeachR <= 1) {
-    const islandHillR = Math.hypot((x + 535) / 72, (z + 220) / 50);
+    const islandHillR = Math.hypot((x + 760) / 72, (z + 220) / 50);
     return islandHillR < 1 ? -22.9 + 4.2 * Math.sqrt(Math.max(0, 1 - islandHillR * islandHillR)) : -22.9;
   }
   if (x < -386) {
@@ -300,7 +305,7 @@ export function groundHeightAt(x: number, z: number): number {
 }
 
 export function getDistrictName(x: number, z: number): string {
-  if (Math.hypot((x + 535) / 100, (z + 220) / 66) <= 1) return 'Isla Costa Verde';
+  if (Math.hypot((x + 760) / 100, (z + 220) / 66) <= 1) return 'Isla Costa Verde';
   if (x < -386) return 'Océano Pacífico · Costa Verde';
   const village = SIERRA_VILLAGES.find((v) => Math.hypot(v.x - x, v.z - z) < 60);
   if (village) return village.name;
