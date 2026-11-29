@@ -54,6 +54,7 @@ import { buildNuevaLimaWorld } from './newWorld';
 import { createAirliner, PROLOGUE_DURATION } from './cinematic';
 import { CARJACK_DURATION, createDoor, disposeDoor, type Carjack } from './carjack';
 import { laneStart, nearestRoute, reverseRoute, steer, type Route } from './traffic';
+import { getMissionDefinition, type MissionDefinition } from './missions';
 
 interface Projectile {
   mesh: THREE.Mesh;
@@ -277,6 +278,7 @@ export class NuevaLimaEngine {
   private notifications: Array<HudNotification & { ttl: number }> = [];
   private nextNotifId = 1;
   private mission: MissionState | null = null;
+  private activeMissionDefinition: MissionDefinition | null = null;
   private missionIdCounter = 1;
   private nextEntityId = 100;
   private policeSpawnTimer = 0;
@@ -818,6 +820,7 @@ export class NuevaLimaEngine {
   }
 
   private spawnNextMission() {
+    this.activeMissionDefinition = null;
     const templates: Array<Omit<MissionState, 'id'>> = [
       {
         title: 'Primera misión · Regresa a tu JATO',
@@ -896,23 +899,81 @@ export class NuevaLimaEngine {
     const tpl = templates[(this.missionIdCounter - 1) % templates.length];
     this.mission = { ...tpl, id: this.missionIdCounter++ };
 
-    const my = groundHeightAt(this.mission.targetX, this.mission.targetZ);
-    this.missionBeacon.position.set(this.mission.targetX, my + 5, this.mission.targetZ);
-    this.missionRing.position.set(this.mission.targetX, my + 0.35, this.mission.targetZ);
-    const beaconColor = this.mission.type === 'home' ? 0x38bdf8 : 0xfacc15;
-    (this.missionBeacon.material as THREE.MeshBasicMaterial).color.setHex(beaconColor);
-    (this.missionRing.material as THREE.MeshBasicMaterial).color.setHex(beaconColor);
+    this.configureMissionMarker();
 
-    if (this.mission.type === 'eliminate') {
-      for (let i = 0; i < 3; i++) {
-        const ang = (i * Math.PI * 2) / 3;
-        this.spawnEnemy(
-          'gang',
-          this.mission.targetX + Math.cos(ang) * 14,
-          this.mission.targetZ + Math.sin(ang) * 14
-        );
-      }
+    this.spawnMissionStageEnemies();
+  }
+
+  public startMissionFromBoard(missionKey: string) {
+    if (!this.started || this.gameOver || this.cinematicActive) return;
+    const definition = getMissionDefinition(missionKey);
+    if (!definition || definition.stages.length === 0) return;
+    this.activeMissionDefinition = definition;
+    const stage = definition.stages[0];
+    this.mission = {
+      id: this.missionIdCounter++,
+      missionKey: definition.id,
+      title: definition.title,
+      description: definition.description,
+      type: stage.type,
+      targetX: stage.targetX,
+      targetZ: stage.targetZ,
+      reward: stage.reward,
+      remainingTargets: stage.remainingTargets,
+      stageIndex: 0,
+      stageCount: definition.stages.length,
+      stageTitle: stage.title,
+    };
+    this.configureMissionMarker();
+    this.spawnMissionStageEnemies();
+    this.showBanner(`Misión iniciada · ${definition.title}`, 2.8);
+    this.pushHUD(true);
+  }
+
+  private configureMissionMarker() {
+    if (!this.mission) return;
+    const y = groundHeightAt(this.mission.targetX, this.mission.targetZ);
+    this.missionBeacon.position.set(this.mission.targetX, y + 5, this.mission.targetZ);
+    this.missionRing.position.set(this.mission.targetX, y + 0.35, this.mission.targetZ);
+    const color = this.mission.type === 'home' ? 0x38bdf8 : 0xfacc15;
+    (this.missionBeacon.material as THREE.MeshBasicMaterial).color.setHex(color);
+    (this.missionRing.material as THREE.MeshBasicMaterial).color.setHex(color);
+  }
+
+  private spawnMissionStageEnemies() {
+    if (!this.mission || this.mission.type !== 'eliminate') return;
+    for (let i = 0; i < this.mission.remainingTargets; i++) {
+      const angle = (i * Math.PI * 2) / Math.max(1, this.mission.remainingTargets);
+      this.spawnEnemy('gang', this.mission.targetX + Math.cos(angle) * 14, this.mission.targetZ + Math.sin(angle) * 14);
     }
+  }
+
+  private advanceMissionStage() {
+    if (!this.mission || !this.activeMissionDefinition) {
+      this.completeMission();
+      return;
+    }
+    const nextIndex = (this.mission.stageIndex ?? 0) + 1;
+    const nextStage = this.activeMissionDefinition.stages[nextIndex];
+    if (!nextStage) {
+      this.completeMission();
+      return;
+    }
+    this.mission = {
+      ...this.mission,
+      type: nextStage.type,
+      targetX: nextStage.targetX,
+      targetZ: nextStage.targetZ,
+      reward: nextStage.reward,
+      remainingTargets: nextStage.remainingTargets,
+      stageIndex: nextIndex,
+      stageCount: this.activeMissionDefinition.stages.length,
+      stageTitle: nextStage.title,
+    };
+    this.configureMissionMarker();
+    this.spawnMissionStageEnemies();
+    this.showBanner(`Etapa ${nextIndex + 1}/${this.mission.stageCount} · ${nextStage.title}`, 2.6);
+    this.pushHUD(true);
   }
 
   // =========================================================
@@ -2553,7 +2614,7 @@ export class NuevaLimaEngine {
       if (e.kind === 'gang' && this.mission?.type === 'eliminate' && this.mission.remainingTargets > 0) {
         this.mission.remainingTargets = Math.max(0, this.mission.remainingTargets - 1);
         if (this.mission.remainingTargets === 0) {
-          this.completeMission();
+          this.advanceMissionStage();
         }
       }
     }
@@ -4333,7 +4394,7 @@ export class NuevaLimaEngine {
       const dist = Math.hypot(this.px - this.mission.targetX, this.pz - this.mission.targetZ);
       const deliveryReady = this.mission.type !== 'courier' || this.activeVehicle !== null;
       if (dist < 4.8 && deliveryReady) {
-        this.completeMission();
+        this.advanceMissionStage();
       }
     }
   }
