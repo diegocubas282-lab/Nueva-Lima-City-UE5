@@ -253,7 +253,7 @@ export function PauseMapMenu({
     ctx.fillStyle='#b6a47d';ctx.beginPath();ctx.ellipse(island.x,island.y,92*zoom*0.92,66*zoom*0.92,0,0,Math.PI*2);ctx.fill();
     ctx.fillStyle='#58754c';ctx.beginPath();ctx.ellipse(island.x,island.y,65*zoom*0.92,46*zoom*0.92,0,0,Math.PI*2);ctx.fill();
     ctx.strokeStyle='#d0b58a';ctx.lineWidth=Math.max(2,4*zoom);
-    [[-383,-477],[-453,-527]].forEach(([a,b])=>{
+    [[-386,-428],[-443,-493]].forEach(([a,b])=>{
       const p1=toPx(a,-220),p2=toPx(b,-220);
       ctx.beginPath();ctx.moveTo(p1.x,p1.y);ctx.lineTo(p2.x,p2.y);ctx.stroke();
     });
