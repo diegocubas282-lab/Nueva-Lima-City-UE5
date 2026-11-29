@@ -33,6 +33,7 @@ import { PauseMapMenu } from './PauseMapMenu';
 import { SupplyMenu } from './SupplyMenu';
 import { WeaponWheel } from './WeaponWheel';
 import { MissionBoard } from './MissionBoard';
+import { MarketMenu } from './MarketMenu';
 
 interface GameHUDProps {
   hud: HUDState;
@@ -48,6 +49,7 @@ interface GameHUDProps {
   onSetAutoTimeCycle: (auto: boolean) => void;
   onSetRadioStation: (station: RadioStationId) => void;
   onBuySupplyItem: (itemId: SupplyItemId) => void;
+  onBuyMarketItem: (itemId: MarketItemId) => void;
   onToggleShoulderSide: () => void;
   onToggleSoftLock: () => void;
   onWeatherChange: (mode: WeatherMode) => void;
@@ -79,6 +81,7 @@ export function GameHUD({
   onSetAutoTimeCycle,
   onSetRadioStation,
   onBuySupplyItem,
+  onBuyMarketItem,
   onToggleShoulderSide,
   onToggleSoftLock,
   onWeatherChange,
@@ -498,6 +501,16 @@ export function GameHUD({
           maxArmor={hud.maxArmor}
           onBuyItem={onBuySupplyItem}
           onClose={() => onSetSupplyMenuOpen(false)}
+        />
+      )}
+
+      {hud.marketMenuOpen && (
+        <MarketMenu
+          money={hud.money}
+          onBuyItem={onBuyMarketItem}
+          onClose={() => {
+            window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', bubbles: true }));
+          }}
         />
       )}
 
