@@ -164,7 +164,7 @@ export function buildHills(
   groundTexture: THREE.Texture,
   heightAt: (x: number, z: number) => number,
   roadTexture?: THREE.Texture
-) {
+): THREE.MeshStandardMaterial {
   const w = (cols - 1) * CELL;
   const d = (rows - 1) * CELL;
   const geo = new THREE.PlaneGeometry(w, d, cols - 1, rows - 1);
@@ -250,6 +250,7 @@ export function buildHills(
   const lines: Pt[][] = [
     [...HILL_LOOP, HILL_LOOP[0]],
     ...HILL_LINKS.map((l): Pt[] => [[405, l.cityZ], ...l.points, HILL_LOOP[l.loopIndex]]),
+    ...HILL_VILLAGE_LINKS.map((link): Pt[] => link.points),
   ];
   lines.forEach((line) => {
     // Lift the asphalt slightly above the sampled terrain to prevent grass z-fighting
@@ -281,4 +282,5 @@ export function buildHills(
   for (let i = 0; i < placed; i++) trees.setColorAt(i, tint.setHSL(0.24 + (i % 7) * 0.018, 0.35, 0.55 + (i % 5) * 0.08));
   trees.computeBoundingSphere();
   scene.add(trees);
+  return asphalt;
 }
