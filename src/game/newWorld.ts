@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildLimaWorld, LIMA_BUILDINGS, WORLD_COLLIDERS, groundHeightAt, type WorldHandles } from './world';
-import { buildHills, buildSierra, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
+import { buildHills, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
+import { buildSierra } from './sierra';
 import { buildRiverSource } from './river';
 import type { ProceduralTextures } from './textures';
 
