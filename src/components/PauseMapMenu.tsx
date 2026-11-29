@@ -25,7 +25,7 @@ import type {
 import { WEAPONS_BY_ID } from '../game/weapons';
 import { HILL_LINKS, HILL_LOOP, HILL_VILLAGE_GATES, HILL_VILLAGE_LINKS, MOUNTAIN } from '../game/terrain';
 import { buildWaypointRoute } from '../game/mapRouting';
-import { ROADWORK_ZONES, getDistrictName } from '../game/world';
+import { INTERIOR_MARKER_LOCATIONS, ROADWORK_ZONES, getDistrictName } from '../game/world';
 
 interface PauseMapMenuProps {
   hud: HUDState;
@@ -374,10 +374,8 @@ export function PauseMapMenu({
     // Filtered Map Blips
     for (const b of hud.blips) {
       const p = toPx(b.x, b.z);
-      if (b.kind === 'interior' && filters.interior) {
-        ctx.fillStyle = '#fbbf24';
-        ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
-      } else if (b.kind === 'pickup' && filters.pickup) {
+      if (b.kind === 'interior') continue;
+      if (b.kind === 'pickup' && filters.pickup) {
         ctx.fillStyle = '#22c55e';
         ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
       } else if (b.kind === 'vehicle' && filters.vehicle) {
@@ -389,6 +387,37 @@ export function PauseMapMenu({
         ctx.beginPath();
         ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2);
         ctx.fill();
+      }
+    }
+
+    // Marcadores permanentes de negocios y servicios (estilo GTA).
+    if (filters.interior) {
+      for (const poi of INTERIOR_MARKER_LOCATIONS) {
+        const p = toPx(poi.x, poi.z);
+        const radius = Math.max(8, Math.min(15, 9 * zoom));
+        ctx.save();
+        ctx.fillStyle = poi.color;
+        ctx.strokeStyle = '#08111f';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#08111f';
+        ctx.font = 'bold 12px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(poi.symbol, p.x, p.y + 0.5);
+        if (zoom >= 1.45) {
+          ctx.font = 'bold 13px Arial';
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = 'rgba(4, 10, 20, .9)';
+          ctx.textAlign = 'left';
+          ctx.strokeText(poi.name, p.x + radius + 5, p.y - 1);
+          ctx.fillStyle = '#fff';
+          ctx.fillText(poi.name, p.x + radius + 5, p.y - 1);
+        }
+        ctx.restore();
       }
     }
 
@@ -481,7 +510,12 @@ export function PauseMapMenu({
     );
     const clampedX = villageGate ? villageGate.gateX : boundedX;
     const clampedZ = villageGate ? villageGate.gateZ : boundedZ;
-    const label = villageGate?.name ?? getDistrictName(clampedX, clampedZ);
+    const nearbyPoi = INTERIOR_MARKER_LOCATIONS.find((poi) =>
+      Math.hypot(boundedX - poi.x, boundedZ - poi.z) < 24
+    );
+    const clampedX = nearbyPoi?.x ?? (villageGate ? villageGate.gateX : boundedX);
+    const clampedZ = nearbyPoi?.z ?? (villageGate ? villageGate.gateZ : boundedZ);
+    const label = nearbyPoi?.name ?? villageGate?.name ?? getDistrictName(clampedX, clampedZ);
     onSetWaypoint({ x: clampedX, z: clampedZ, label });
   };
 
@@ -617,7 +651,7 @@ export function PauseMapMenu({
                 </div>
 
                 <div className="border-t border-white/10 bg-[#0b101b] px-3 py-2 text-[11px] text-slate-400">
-                  Clic en cualquier avenida o distrito para fijar ruta GPS · Arrastra para explorar Lima y Callao
+                  Selecciona un negocio a la derecha para activar GPS · Clic en el mapa fija una ruta · Arrastra para explorar
                 </div>
               </div>
 
@@ -652,12 +686,39 @@ export function PauseMapMenu({
                   </div>
 
                   <div>
+                    <div className="mb-2 font-semibold text-white">Negocios y servicios</div>
+                    <div className="space-y-1.5">
+                      {INTERIOR_MARKER_LOCATIONS.map((poi) => (
+                        <button
+                          key={poi.name}
+                          type="button"
+                          onClick={() => {
+                            onSetWaypoint({ x: poi.x, z: poi.z, label: poi.name });
+                            setPan({ x: poi.x, z: poi.z });
+                            setZoom(1.9);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-md bg-white/5 px-2.5 py-2 text-left hover:bg-white/10"
+                        >
+                          <span
+                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-black"
+                            style={{ backgroundColor: poi.color, color: '#08111f' }}
+                          >
+                            {poi.symbol}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-slate-100">{poi.name}</span>
+                          <span className="text-[10px] text-cyan-300">GPS</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
                     <div className="mb-2 font-semibold text-white">Filtros de Mapa</div>
                     <div className="space-y-1.5">
                       {(
                         [
                           ['mission', 'Objetivo de Misión', '#facc15'],
-                          ['interior', 'Interiores y Locales', '#fbbf24'],
+                          ['interior', 'Negocios y servicios', '#f59e0b'],
                           ['npc', 'Ciudadanos, Bandas y PNP', '#38bdf8'],
                           ['vehicle', 'Parque Automotor', '#cbd5e1'],
                           ['pickup', 'Suministros en Calle', '#22c55e'],
