@@ -40,7 +40,6 @@ import {
   ROADWORK_ZONES,
   SPEED_BUMPS,
   WORLD_COLLIDERS,
-  buildLimaWorld,
   getDistrictName,
   getFactionControl,
   groundHeightAt,
@@ -50,7 +49,7 @@ import {
 } from './world';
 import { HILLS_MAX_X } from './terrain';
 import { mergeStaticMeshes } from './optimize';
-import { buildCityDetail, buildRooftopDetail, buildStreetInfrastructure } from './cityDetail';
+import { buildRooftopDetail } from './cityDetail';
 import { buildNuevaLimaWorld } from './newWorld';
 import { createAirliner, PROLOGUE_DURATION } from './cinematic';
 import { CARJACK_DURATION, createDoor, disposeDoor, type Carjack } from './carjack';
