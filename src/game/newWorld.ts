@@ -165,7 +165,7 @@ export function buildNuevaLimaWorld(
   const islandRock = new THREE.MeshStandardMaterial({color:0x756d61,map:textures.cerroSoil,roughness:1});
   const islandBeach = new THREE.Mesh(new THREE.CylinderGeometry(72,78,2.4,48,1),islandSand);
   islandBeach.scale.set(1.4,1,0.92);
-  islandBeach.position.set(-535,-23.0,-220);
+  islandBeach.position.set(-535,-24.1,-220);
   islandBeach.receiveShadow=true;
   scene.add(islandBeach);
   const islandInterior = new THREE.Mesh(new THREE.SphereGeometry(1,40,24),islandGrass);
