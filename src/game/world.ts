@@ -256,6 +256,11 @@ export function waterSurfaceAt(x: number, z: number): number | null {
  * - Pacific Ocean seabed, Bajada Armendáriz ramp, Río Rímac channel, and Cerro stairs.
  */
 export function groundHeightAt(x: number, z: number): number {
+  // Muelles transitables e isla nueva: alturas coherentes con sus mallas visibles.
+  if (x >= -478 && x <= -382 && z >= -225 && z <= -215) return -23.5;
+  if (x >= -528 && x <= -452 && z >= -225 && z <= -215) return -23.5;
+  const islandR = Math.hypot((x + 535) / 92, (z + 220) / 66);
+  if (islandR <= 1) return islandR < 0.72 ? -16.45 : -21.8;
   if (x < -386) {
     const seaT = THREE.MathUtils.clamp((-386 - x) / 60, 0, 1);
     return -24 - seaT * 8;
@@ -292,6 +297,7 @@ export function groundHeightAt(x: number, z: number): number {
 }
 
 export function getDistrictName(x: number, z: number): string {
+  if (Math.hypot((x + 535) / 92, (z + 220) / 66) <= 1) return 'Isla Costa Verde';
   if (x < -386) return 'Océano Pacífico · Costa Verde';
   const village = SIERRA_VILLAGES.find((v) => Math.hypot(v.x - x, v.z - z) < 60);
   if (village) return village.name;
