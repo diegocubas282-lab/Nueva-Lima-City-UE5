@@ -1895,7 +1895,7 @@ export class NuevaLimaEngine {
       this.metroRide = false;
       this.playerRig.group.visible = true;
       this.px = this.metroRideLine === 'elevated' ? 260 : 130;
-      this.pz = towardNorth ? 255 : -455;
+      this.pz = towardNorth ? 230 : -430;
       this.py = groundHeightAt(this.px, this.pz);
       this.pvx = this.pvy = this.pvz = 0;
       this.showBanner((this.metroRideLine === 'elevated' ? 'Línea elevada' : 'Línea subterránea') + ' · Estación ' + (towardNorth ? 'Norte' : 'Sur'), 3.0);
