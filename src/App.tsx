@@ -138,13 +138,13 @@ export default function App() {
 
   return (
     <div className="relative h-dvh min-h-[420px] w-full overflow-hidden bg-[#080d16]">
-      <MusicPlayer />
+      {hud.started && <MusicPlayer />}
 
       {/* Persistent Three.js WebGL Viewport */}
       <div ref={mountRef} className="absolute inset-0 h-full w-full" />
 
       {/* Top Navigation Bar (Strict 3-Zone Contract) */}
-      <header className="absolute inset-x-0 top-0 z-50 flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-white/10 bg-slate-950/80 px-3 py-2 shadow-[0_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-xl sm:px-5">
+      <header className={!hud.started ? 'hidden' : 'absolute inset-x-0 top-0 z-50 flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-white/10 bg-slate-950/80 px-3 py-2 shadow-[0_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-xl sm:px-5'}>
         {/* Zone 1: Brand Wordmark */}
         <button
           type="button"
