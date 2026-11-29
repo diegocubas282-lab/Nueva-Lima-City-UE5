@@ -1136,6 +1136,25 @@ export class NuevaLimaEngine {
     this.pushHUD(true);
   }
 
+  public setMarketMenuOpen(open: boolean) {
+    if (!this.started || this.gameOver || this.cinematicActive) open = false;
+    if (open && this.insideInteriorId !== 'bodega_lucho') open = false;
+    if (this.marketMenuOpen === open) return;
+    this.marketMenuOpen = open;
+    if (open) {
+      this.supplyMenuOpen = false;
+      this.weaponWheelOpen = false;
+      this.pauseMenuOpen = false;
+      this.isMouseFiring = false;
+      this.isAiming = false;
+      this.isAimToggle = false;
+      if (document.pointerLockElement === this.renderer.domElement) {
+        document.exitPointerLock?.();
+      }
+    }
+    this.pushHUD(true);
+  }
+
   public setSupplyMenuOpen(open: boolean) {
     if (!this.started || this.gameOver || this.cinematicActive) open = false;
     if (this.supplyMenuOpen === open) return;
@@ -1581,8 +1600,7 @@ export class NuevaLimaEngine {
         return;
       }
       if (this.marketMenuOpen) {
-        this.marketMenuOpen = false;
-        this.pushHUD(true);
+        this.setMarketMenuOpen(false);
         return;
       }
       if (this.weaponWheelOpen) {
@@ -2087,8 +2105,7 @@ export class NuevaLimaEngine {
     }
     if (this.activeVehicle) return;
     if (this.insideInteriorId === 'bodega_lucho') {
-      this.marketMenuOpen = !this.marketMenuOpen;
-      this.pushHUD(true);
+      this.setMarketMenuOpen(!this.marketMenuOpen);
       return;
     }
     for (const spot of this.world.interiorLootSpots) {
