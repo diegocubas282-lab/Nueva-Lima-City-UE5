@@ -606,8 +606,9 @@ export function buildNuevaLimaWorld(
     shelf.position.set(sx, 1.25, -95.2);
     shelf.castShadow = true;
     scene.add(shelf);
+    addCollider(sx, 1.25, -95.2, 1.3, 2.5, 5.9, 'market_shelf');
     for (const level of [0.62, 1.28, 1.94]) {
-      const plank = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.09, 5.9), woodCounterMat);
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.09, 5.9), marketShelfMat);
       plank.position.set(sx, level, -95.2);
       scene.add(plank);
       for (let item = 0; item < 5; item++) {
@@ -626,6 +627,7 @@ export function buildNuevaLimaWorld(
   );
   marketFridge.position.set(19.1, 1.325, -103.3);
   scene.add(marketFridge);
+  addCollider(19.1, 1.32, -103.3, 1.55, 2.65, 1.4, 'market_fridge');
   const fridgeGlass = new THREE.Mesh(
     new THREE.BoxGeometry(1.28, 2.25, 0.035),
     new THREE.MeshStandardMaterial({ color: 0x9dd7e8, transparent: true, opacity: 0.38, roughness: 0.12 })
