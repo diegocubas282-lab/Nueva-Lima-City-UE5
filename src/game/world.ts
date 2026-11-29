@@ -1487,10 +1487,10 @@ export function buildLimaWorld(
   });
 
   const atcTower = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3.4, 48, 12), concreteMat);
-  atcTower.position.set(-238, 24, -805);
+  atcTower.position.set(-225, 24, -850);
   atcTower.castShadow = true;
   scene.add(atcTower);
-  addCollider(-238, 0, -805, 6.8, 48, 6.8, 'atc_tower');
+  addCollider(-225, 0, -850, 6.8, 48, 6.8, 'atc_tower');
 
   const atcCab = new THREE.Mesh(
     new THREE.CylinderGeometry(5.2, 4.0, 5.2, 12),
@@ -1526,8 +1526,8 @@ export function buildLimaWorld(
       scene.add(light);
     }
   }
-  const airportTaxiway = new THREE.Mesh(new THREE.BoxGeometry(48, 0.12, 18), airportAsphalt);
-  airportTaxiway.position.set(-235, 0.09, -790);
+  const airportTaxiway = new THREE.Mesh(new THREE.BoxGeometry(20, 0.12, 18), airportAsphalt);
+  airportTaxiway.position.set(-239, 0.09, -790);
   airportTaxiway.receiveShadow = true;
   scene.add(airportTaxiway);
   const airportApron = new THREE.Mesh(new THREE.PlaneGeometry(112, 92), new THREE.MeshStandardMaterial({ color: 0x777d82, roughness: 0.98, metalness: 0.0 }));
