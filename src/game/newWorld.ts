@@ -174,7 +174,7 @@ export function buildNuevaLimaWorld(
   const islandHouseMat=new THREE.MeshStandardMaterial({color:0xd4c8ad,map:textures.colonialBuilding,roughness:0.9});
   for(const [x,z,w,d] of [[-550,-220,16,12],[-510,-238,13,11],[-520,-185,12,10],[-565,-260,14,10]] as Array<[number,number,number,number]>){
     const house=new THREE.Mesh(new THREE.BoxGeometry(w,7,d),islandHouseMat);
-    house.position.set(x,-15.1,z); house.castShadow=true; house.receiveShadow=true; scene.add(house);
+    house.position.set(x,-12.95,z); house.castShadow=true; house.receiveShadow=true; scene.add(house);
   }
   const dockMat=new THREE.MeshStandardMaterial({color:0x766b5c,map:textures.concrete,roughness:0.88});
   const mainlandPier=new THREE.Mesh(new THREE.BoxGeometry(94,1.2,8),dockMat);
@@ -662,13 +662,15 @@ export function buildNuevaLimaWorld(
       const entranceRoof=new THREE.Mesh(new THREE.BoxGeometry(15,0.45,10),new THREE.MeshStandardMaterial({color:0x0f766e,metalness:0.32,roughness:0.42}));
       entranceRoof.position.set(x,4.2,z); scene.add(entranceRoof);
       // Escalera/plataforma elevada al nivel real del tren, no un andén flotando a cota cero.
+      const isElevated=x===260;
       const platform=new THREE.Mesh(new THREE.BoxGeometry(18,0.5,34),metroConcrete);
-      platform.position.set(x,15.55,z); platform.receiveShadow=true; scene.add(platform);
-      const stairs=new THREE.Mesh(new THREE.BoxGeometry(5.5,7.7,22),metroConcrete);
-      stairs.position.set(x-12,8.0,z); stairs.rotation.x=0; scene.add(stairs);
-      const handrail=new THREE.Mesh(new THREE.BoxGeometry(0.18,8,22),railMat);
-      handrail.position.set(x-15,8.1,z); scene.add(handrail);
-      addCollider(x-12,4,z,5.8,8,22,'metro_station_stairs');
+      platform.position.set(x,isElevated?15.55:-12.45,z); platform.receiveShadow=true; scene.add(platform);
+      const stairHeight=isElevated?15.4:12.6;
+      const stairs=new THREE.Mesh(new THREE.BoxGeometry(5.5,stairHeight,22),metroConcrete);
+      stairs.position.set(x-12,isElevated?7.8:-5.9,z); stairs.rotation.x=0; scene.add(stairs);
+      const handrail=new THREE.Mesh(new THREE.BoxGeometry(0.18,stairHeight,22),railMat);
+      handrail.position.set(x-15,isElevated?7.8:-5.9,z); scene.add(handrail);
+      addCollider(x-12,isElevated?7.8:-5.9,z,5.8,stairHeight,22,'metro_station_stairs');
     }
   }
   legacy.metroTrain.name='metro-l1-tren-nuevo';
