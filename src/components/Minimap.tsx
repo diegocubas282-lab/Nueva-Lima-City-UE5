@@ -60,8 +60,8 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
   [[...HILL_LOOP,HILL_LOOP[0]],...HILL_LINKS.map(l=>l.points),...HILL_VILLAGE_LINKS.map(l=>l.points)].forEach(line=>road(line,7,'#b7a58b'));
   // Isla Costa Verde, muelles y línea del ferry.
   const island=p(-535,-220);
-  ctx.fillStyle='#b6a47d';ctx.beginPath();ctx.ellipse(island.x,island.y,92*scale,66*scale,0,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#58754c';ctx.beginPath();ctx.ellipse(island.x,island.y,65*scale,46*scale,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#b6a47d';ctx.beginPath();ctx.ellipse(island.x,island.y,100*scale,66*scale,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#58754c';ctx.beginPath();ctx.ellipse(island.x,island.y,72*scale,50*scale,0,0,Math.PI*2);ctx.fill();
   road([[-386,-220],[-428,-220]],3,'#d0b58a');
   road([[-432,-220],[-446,-220]],3,'#d0b58a');
   // Parques.
