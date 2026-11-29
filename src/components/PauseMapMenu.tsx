@@ -41,7 +41,7 @@ interface PauseMapMenuProps {
   onOpenSupplyMenu: () => void;
 }
 
-const WORLD_MIN_X = -650;
+const WORLD_MIN_X = -900;
 const WORLD_MAX_X = 1920;
 const WORLD_MIN_Z = -910;
 const WORLD_MAX_Z = 420;
@@ -187,11 +187,14 @@ export function PauseMapMenu({
     ctx.fillStyle = 'rgba(30, 58, 95, 0.55)';
     ctx.fillRect(callaoTL.x, callaoTL.y, callaoBR.x - callaoTL.x, callaoBR.y - callaoTL.y);
 
-    // Río Rímac channel
+    // Río Rímac y su desembocadura hacia el Pacífico.
     const rimacTL = toPx(-386, -402);
     const rimacBR = toPx(405, -358);
     ctx.fillStyle = '#075985';
     ctx.fillRect(rimacTL.x, rimacTL.y, rimacBR.x - rimacTL.x, rimacBR.y - rimacTL.y);
+    const mouthA=toPx(-337,-409),mouthB=toPx(-432,-397);
+    ctx.strokeStyle='#075985';ctx.lineWidth=Math.max(4,58*zoom);
+    ctx.beginPath();ctx.moveTo(mouthA.x,mouthA.y);ctx.lineTo(mouthB.x,mouthB.y);ctx.stroke();
 
     // Green Parks
     ctx.fillStyle = 'rgba(22, 163, 74, 0.45)';
@@ -256,11 +259,11 @@ export function PauseMapMenu({
     ctx.strokeStyle='#e5e7eb';ctx.lineWidth=Math.max(3,8*zoom);
     ctx.beginPath();rampPoints.forEach(([x,z],i)=>{const q=toPx(x,z);if(i)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y);});ctx.stroke();
     const mapUnit=Math.min(w/(WORLD_MAX_X-WORLD_MIN_X),h/(WORLD_MAX_Z-WORLD_MIN_Z))*0.92*zoom;
-    const island=toPx(-535,-220);
+    const island=toPx(-760,-220);
     ctx.fillStyle='#b6a47d';ctx.beginPath();ctx.ellipse(island.x,island.y,100*mapUnit,66*mapUnit,0,0,Math.PI*2);ctx.fill();
     ctx.fillStyle='#58754c';ctx.beginPath();ctx.ellipse(island.x,island.y,72*mapUnit,50*mapUnit,0,0,Math.PI*2);ctx.fill();
     ctx.strokeStyle='#d0b58a';ctx.lineWidth=Math.max(2,4*zoom);
-    [[-386,-428],[-432,-446]].forEach(([a,b])=>{
+    [[-386,-428],[-639,-661],[-407,-650]].forEach(([a,b])=>{
       const p1=toPx(a,-220),p2=toPx(b,-220);
       ctx.beginPath();ctx.moveTo(p1.x,p1.y);ctx.lineTo(p2.x,p2.y);ctx.stroke();
     });
