@@ -656,6 +656,30 @@ export class NuevaLimaEngine {
       this.scene.add(v.mesh);
       this.vehicles.push(v);
     });
+
+    // Vehículo personal del protagonista: queda estacionado junto al JATO de SMP.
+    // No se incorpora a la red de tráfico para que no desaparezca circulando por la ciudad.
+    const jatoCarX = 86;
+    const jatoCarZ = -621;
+    const jatoCarY = groundHeightAt(jatoCarX, jatoCarZ);
+    const jatoCar = createVehicleModel(
+      this.nextEntityId++,
+      'sports',
+      jatoCarX,
+      jatoCarY,
+      jatoCarZ,
+      Math.PI / 2,
+      this.textures.contactShadow
+    );
+    jatoCar.aiMode = 'grid';
+    jatoCar.speed = 0;
+    jatoCar.vx = 0;
+    jatoCar.vz = 0;
+    jatoCar.mesh.position.set(jatoCarX, jatoCarY, jatoCarZ);
+    jatoCar.mesh.rotation.y = Math.PI / 2;
+    this.emptied.add(jatoCar.id);
+    this.scene.add(jatoCar.mesh);
+    this.vehicles.push(jatoCar);
   }
 
   private spawnInitialGangEnemies() {
@@ -4319,10 +4343,13 @@ export class NuevaLimaEngine {
       targetZ + Math.cos(this.camYaw) * Math.cos(this.camPitch) * dist
     );
 
-    const terrainUnderCam = groundHeightAt(_vec3A.x, _vec3A.z);
-    const waterUnderCam = waterSurfaceAt(_vec3A.x, _vec3A.z);
-    const minCamY = Math.max(terrainUnderCam + 0.55, waterUnderCam !== null ? waterUnderCam + 0.45 : -999);
-    if (_vec3A.y < minCamY) _vec3A.y = minCamY;
+    // La cámara debe poder bajar al túnel; el clamp del terreno solo aplica en superficie.
+    if (!(this.metroRide && this.metroRideLine === 'underground')) {
+      const terrainUnderCam = groundHeightAt(_vec3A.x, _vec3A.z);
+      const waterUnderCam = waterSurfaceAt(_vec3A.x, _vec3A.z);
+      const minCamY = Math.max(terrainUnderCam + 0.55, waterUnderCam !== null ? waterUnderCam + 0.45 : -999);
+      if (_vec3A.y < minCamY) _vec3A.y = minCamY;
+    }
 
     if (this.insideInteriorId) {
       const zone = this.world.interiorZones.find((z) => z.id === this.insideInteriorId);
