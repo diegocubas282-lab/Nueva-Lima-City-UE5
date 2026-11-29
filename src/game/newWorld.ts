@@ -194,7 +194,8 @@ export function buildNuevaLimaWorld(
   hull.position.y=-0.2; ferryBoat.add(hull);
   const cabin=new THREE.Mesh(new THREE.BoxGeometry(7.5,3.2,5.1),cabinMat);
   cabin.position.set(-1,2.1,0); ferryBoat.add(cabin);
-  const windows=new THREE.Mesh(new THREE.BoxGeometry(7.7,1.15,5.25),glassMat);
+  const islandWindowMat=new THREE.MeshStandardMaterial({color:0x7dd3fc,metalness:0.48,roughness:0.2,transparent:true,opacity:0.82});
+  const windows=new THREE.Mesh(new THREE.BoxGeometry(7.7,1.15,5.25),islandWindowMat);
   windows.position.set(-1,2.5,0); ferryBoat.add(windows);
   const bow=new THREE.Mesh(new THREE.ConeGeometry(3.5,7,4),hullMat);
   bow.rotation.z=-Math.PI/2; bow.rotation.y=Math.PI/4; bow.position.set(9,-0.15,0); ferryBoat.add(bow);
