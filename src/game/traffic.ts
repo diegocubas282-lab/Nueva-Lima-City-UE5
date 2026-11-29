@@ -43,6 +43,27 @@ HILL_LINKS.forEach((l) => {
   link(prev, loop[l.loopIndex]);
 });
 
+// Ramales transitables que llegan hasta la plaza de cada pueblo.
+const villageCenters: Array<[number, number]> = [[990, -390], [1440, -200], [1200, -40]];
+villageCenters.forEach(([vx, vz]) => {
+  let nearestIndex = 0;
+  let best = Infinity;
+  HILL_LOOP.forEach(([x, z], index) => {
+    const distance = Math.hypot(x - vx, z - vz);
+    if (distance < best) { best = distance; nearestIndex = index; }
+  });
+  let previous = loop[nearestIndex];
+  const segments = Math.max(5, Math.ceil(best / 24));
+  for (let step = 1; step <= segments; step++) {
+    const t = step / segments;
+    const x = HILL_LOOP[nearestIndex][0] + (vx - HILL_LOOP[nearestIndex][0]) * t;
+    const z = HILL_LOOP[nearestIndex][1] + (vz - HILL_LOOP[nearestIndex][1]) * t;
+    const current = addNode(x, z);
+    link(previous, current);
+    previous = current;
+  }
+});
+
 // Corredor del Metropolitano: ida y vuelta por x = 0
 const brt = [-250, -65, 65, 255].map((z) => addNode(0, z));
 brt.slice(1).forEach((n, i) => link(brt[i], n));
