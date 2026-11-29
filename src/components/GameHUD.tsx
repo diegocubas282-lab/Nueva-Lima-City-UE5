@@ -93,6 +93,22 @@ export function GameHUD({
   const [starFlashOn, setStarFlashOn] = useState(true);
   const [missionBoardOpen, setMissionBoardOpen] = useState(false);
 
+  useEffect(() => {
+    if (!hud.started || hud.gameOver || hud.cinematicActive) return;
+    const handleMissionShortcut = (event: KeyboardEvent) => {
+      if (event.code === 'KeyJ' && !event.repeat) {
+        event.preventDefault();
+        setMissionBoardOpen((open) => !open);
+      } else if (event.code === 'Escape' && missionBoardOpen) {
+        event.preventDefault();
+        event.stopPropagation();
+        setMissionBoardOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleMissionShortcut, true);
+    return () => window.removeEventListener('keydown', handleMissionShortcut, true);
+  }, [hud.started, hud.gameOver, hud.cinematicActive, missionBoardOpen]);
+
   const activeWeaponSpec = WEAPONS_BY_ID[hud.currentWeaponId];
   const activeWeaponState = hud.weapons.find((w) => w.id === hud.currentWeaponId);
 
