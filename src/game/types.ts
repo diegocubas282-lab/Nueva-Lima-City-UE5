@@ -268,6 +268,7 @@ export interface HudNotification {
 }
 
 export type SupplyItemId = 'medkit' | 'vest' | 'ammo' | 'tactical_pack';
+export type MarketItemId = 'sandwich' | 'water' | 'menu' | 'hoodie' | 'jacket' | 'shirt';
 
 export interface HUDState {
   started: boolean;
@@ -308,6 +309,7 @@ export interface HUDState {
   weaponHudVisible: boolean;
   weaponWheelOpen: boolean;
   supplyMenuOpen: boolean;
+  marketMenuOpen: boolean;
   pauseMenuOpen: boolean;
   cinematicActive: boolean;
   cinematicCaption: string;
