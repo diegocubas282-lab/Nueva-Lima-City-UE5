@@ -293,7 +293,7 @@ export class NuevaLimaEngine {
   private initScene() {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x66758a);
-    this.scene.fog = new THREE.FogExp2(0xb8bdc1, 0.00115);
+    this.scene.fog = new THREE.FogExp2(0xb8bdc1, 0.00082);
 
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
@@ -333,10 +333,10 @@ export class NuevaLimaEngine {
     this.dirLight = new THREE.DirectionalLight(0xffe6ca, 0.92);
     this.dirLight.position.set(-280, 340, 180);
     this.dirLight.castShadow = !this.isSoftwareGl;
-    this.dirLight.shadow.mapSize.set(2048, 2048);
+    this.dirLight.shadow.mapSize.set(3072, 3072);
     this.dirLight.shadow.camera.near = 20;
     this.dirLight.shadow.camera.far = 800;
-    const d = 100;
+    const d = 180;
     this.dirLight.shadow.camera.left = -d;
     this.dirLight.shadow.camera.right = d;
     this.dirLight.shadow.camera.top = d;
@@ -542,7 +542,7 @@ export class NuevaLimaEngine {
     }
 
     this.scene.background = fogColor.clone();
-    this.scene.fog = new THREE.FogExp2(fogColor.getHex(), THREE.MathUtils.lerp(0.0018, fogDensity, daylight));
+    this.scene.fog = new THREE.FogExp2(fogColor.getHex(), THREE.MathUtils.lerp(0.00125, fogDensity * 0.78, daylight));
     this.world.skyMat.color.copy(skyColor);
     this.world.sunMesh.visible = sunVisibility;
 
