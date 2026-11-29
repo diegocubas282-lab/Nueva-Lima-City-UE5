@@ -41,7 +41,8 @@ export function buildNuevaLimaWorld(
     if (Array.isArray(mesh.material)) mesh.material.forEach((m) => keepMaterials.add(m));
     else if (mesh.material) keepMaterials.add(mesh.material);
   }));
-  keep.push(); // keep the extracted list stable while attaching
+  keepMaterials.add(legacy.skyMat);
+  keepMaterials.add(legacy.oceanMat);
   keep.forEach((object) => scene.attach(object));
 
   // Release the discarded legacy city meshes and their GPU allocations.
@@ -343,21 +344,21 @@ export function buildNuevaLimaWorld(
   // JATO de SMP: patio y fachada residencial en el mismo solar conocido.
   const houseMat = new THREE.MeshStandardMaterial({ color: 0xd6c3a5, map:textures.concrete, roughness:0.9 });
   const house = new THREE.Mesh(new THREE.BoxGeometry(16,7.2,13),houseMat);
-  house.position.set(65,3.6,-595);
+  house.position.set(65,3.6,-609);
   house.castShadow = true;
   house.receiveShadow = true;
   house.name = 'jato-protagonista-smp-nuevo';
   scene.add(house);
   const houseRoof = new THREE.Mesh(new THREE.BoxGeometry(16.8,0.35,13.8),trimMat);
-  houseRoof.position.set(65,7.35,-595);
+  houseRoof.position.set(65,7.35,-609);
   scene.add(houseRoof);
   const houseDoor = new THREE.Mesh(new THREE.BoxGeometry(1.5,2.8,0.18),new THREE.MeshStandardMaterial({color:0x553b2a,roughness:0.75}));
-  houseDoor.position.set(65,1.4,-588.42);
+  houseDoor.position.set(65,1.4,-602.42);
   scene.add(houseDoor);
   const houseGate = new THREE.Mesh(new THREE.BoxGeometry(8,1.5,0.25),new THREE.MeshStandardMaterial({color:0x475569,metalness:0.62,roughness:0.4}));
-  houseGate.position.set(65,0.8,-603);
+  houseGate.position.set(65,0.8,-598.5);
   scene.add(houseGate);
-  addCollider(65,3.6,-595,16,7.2,13,'jato_smp');
+  addCollider(65,3.6,-609,16,7.2,13,'jato_smp');
 
   // Parques nuevos: Kennedy y Mayta Cápac con senderos, césped y arbolado.
   const parkGrass = new THREE.MeshStandardMaterial({color:0x477a4c,map:textures.grass,roughness:0.98});
