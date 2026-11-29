@@ -6296,11 +6296,6 @@ export function buildLimaWorld(
     metroUndergroundTrain,
   };
 }
-, color: '#34d399' },
-  { x: -115, z: 213, name: 'Casa Familiar · Miraflores', type: 'home', symbol: 'H', color: '#38bdf8' },
-  { x: 130, z: 213, name: 'Casa Urbana · Lima Centro', type: 'home', symbol: 'H', color: '#38bdf8' },
-];
-
 export interface SpeedBumpDef {
   x: number;
   z: number;
