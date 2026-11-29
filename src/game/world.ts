@@ -358,7 +358,7 @@ export interface WorldHandles {
   interiorLootSpots: InteriorLootSpot[];
   metroTrain: THREE.Group;
   metroUndergroundTrain: THREE.Group;
-  ferryBoat: THREE.Group;
+  ferryBoat?: THREE.Group;
 }
 
 function createPalmTree(
