@@ -57,7 +57,8 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
   road([[-314,225],[-335,225]],8,'#e2e0d8');
   road([[-335,225],[-335,325]],7);
   // Carreteras serranas y accesos que llegan a los pórticos de los pueblos.
-  [[...HILL_LOOP,HILL_LOOP[0]],...HILL_LINKS.map(l=>l.points),...HILL_VILLAGE_LINKS.map(l=>l.points)].forEach(line=>road(line,7,'#b7a58b'));
+  [[...HILL_LOOP,HILL_LOOP[0]],...HILL_LINKS.map(l=>[[405,l.cityZ] as [number,number],...l.points,HILL_LOOP[l.loopIndex]]),...HILL_VILLAGE_LINKS.map(l=>l.points)].forEach(line=>road(line,7,'#b7a58b'));
+  HILL_LINKS.forEach(l=>road([[390,l.cityZ],[405,l.cityZ]],7,'#b7a58b'));
   // Isla Costa Verde, muelles y línea del ferry.
   const island=p(-535,-220);
   ctx.fillStyle='#b6a47d';ctx.beginPath();ctx.ellipse(island.x,island.y,100*scale,66*scale,0,0,Math.PI*2);ctx.fill();
