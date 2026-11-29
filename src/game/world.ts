@@ -1487,7 +1487,7 @@ export function buildLimaWorld(
   const undergroundEntrance = new THREE.Mesh(new THREE.BoxGeometry(12, 6, 2.2), metroSignMat);
   undergroundEntrance.position.set(130, 3.0, -320);
   scene.add(undergroundEntrance);
-  addCollider(130, 0, -320, 12, 6, 2.4, 'metro_l2_transfer');
+  // El acceso central es una zona de interacción, no un muro físico.
 
   // Tren articulado: circula por encima del tráfico, sin atravesar edificios ni vehículos.
   const metroTrain = new THREE.Group();
@@ -1561,7 +1561,7 @@ export function buildLimaWorld(
     addCollider(130, 0, sz, 12, 7, 2.4, 'metro_l2_entrance');
   });
   const metroUndergroundTrain = metroTrain.clone(true);
-  metroUndergroundTrain.position.set(130, -10.2, -320);
+  metroUndergroundTrain.position.set(130, -11.45, -320);
   metroUndergroundTrain.rotation.y = Math.PI / 2;
   metroUndergroundTrain.name = 'tren-urbano-subterraneo';
   scene.add(metroUndergroundTrain);
