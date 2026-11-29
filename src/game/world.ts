@@ -779,6 +779,7 @@ export function buildLimaWorld(
   // Marcas viales y defensas continuas del Circuito de Playas para definir carriles.
   const costaMarkMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
   const costaCenterMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const costaBarrierMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.62, metalness: 0.58 });
   for (let z = -890; z <= 430; z += 18) {
     const dash = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.035, 7.5), costaCenterMat);
     dash.position.set(-335, -23.76, z);
@@ -791,7 +792,7 @@ export function buildLimaWorld(
     for (let z = -890; z <= 430; z += 24) {
       const barrier = new THREE.Mesh(
         new THREE.BoxGeometry(0.34, 0.72, 18),
-        new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.62, metalness: 0.58 })
+        costaBarrierMat
       );
       barrier.position.set(x, -23.32, z);
       barrier.castShadow = true;
