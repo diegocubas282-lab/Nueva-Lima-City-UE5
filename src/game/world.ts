@@ -69,68 +69,68 @@ function applyWorldBoxUVs(
 
 export const LIMA_BUILDINGS: BuildingDef[] = [
   // Zona 2: Centro Histórico + Gamarra / La Victoria (Casonas Republicanas & Galerías Comerciales)
-  { x: 195, z: -260, w: 58, d: 52, h: 34, color: 0xd97706, neon: 0xf59e0b, style: 'colonial' },
-  { x: 195, z: -130, w: 62, d: 48, h: 38, color: 0xb45309, neon: 0xfef3c7, style: 'colonial' },
-  { x: 325, z: -260, w: 54, d: 54, h: 36, color: 0xca8a04, neon: 0xfacc15, style: 'colonial' },
-  { x: 325, z: -130, w: 56, d: 56, h: 42, color: 0xb45309, neon: 0xf59e0b, style: 'gamarra' },
-  { x: 325, z: 0, w: 54, d: 58, h: 44, color: 0xd97706, neon: 0x0284c7, style: 'gamarra' },
+  { x: 195, z: -260, w: 58, d: 52, h: 16, color: 0xd8bd91, neon: 0xf59e0b, style: 'colonial' },
+  { x: 195, z: -130, w: 62, d: 48, h: 16, color: 0xd8bd91, neon: 0xfef3c7, style: 'colonial' },
+  { x: 325, z: -260, w: 54, d: 54, h: 16, color: 0xd8bd91, neon: 0xfacc15, style: 'colonial' },
+  { x: 325, z: -130, w: 56, d: 56, h: 18, color: 0xb58a5a, neon: 0xf59e0b, style: 'gamarra' },
+  { x: 325, z: 0, w: 54, d: 58, h: 18, color: 0xb58a5a, neon: 0x0284c7, style: 'gamarra' },
 
   // Zona 1: Miraflores / Malecón Cisneros (Edificios residenciales y corporativos)
-  { x: -195, z: -130, w: 52, d: 52, h: 85, color: 0x1e293b, neon: 0x38bdf8, style: 'modern' },
-  { x: -195, z: 0, w: 54, d: 54, h: 98, color: 0x1e293b, neon: 0xe2e8f0, style: 'modern' },
-  { x: -195, z: 130, w: 50, d: 52, h: 74, color: 0x0f172a, neon: 0x94a3b8, style: 'modern' },
-  { x: -195, z: 260, w: 54, d: 50, h: 68, color: 0x1e293b, neon: 0x38bdf8, style: 'modern' },
+  { x: -195, z: -130, w: 52, d: 52, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
+  { x: -195, z: 0, w: 54, d: 54, h: 31, color: 0xc5c0b5, neon: 0xe2e8f0, style: 'modern' },
+  { x: -195, z: 130, w: 50, d: 52, h: 31, color: 0xc5c0b5, neon: 0x94a3b8, style: 'modern' },
+  { x: -195, z: 260, w: 54, d: 50, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
 
   // San Isidro Financiero / Eje Vía Expresa - Javier Prado
-  { x: -65, z: -260, w: 56, d: 56, h: 120, color: 0x0f172a, neon: 0x38bdf8, style: 'modern' },
-  { x: -65, z: -130, w: 58, d: 58, h: 148, color: 0x0f172a, neon: 0xe2e8f0, style: 'modern' },
-  { x: -65, z: 0, w: 54, d: 54, h: 108, color: 0x1e293b, neon: 0xfacc15, style: 'modern' },
-  { x: -65, z: 130, w: 56, d: 56, h: 92, color: 0x0f172a, neon: 0x38bdf8, style: 'modern' },
-  { x: -65, z: 260, w: 58, d: 54, h: 112, color: 0x1e293b, neon: 0xe2e8f0, style: 'modern' },
+  { x: -65, z: -260, w: 56, d: 56, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
+  { x: -65, z: -130, w: 58, d: 58, h: 31, color: 0xc5c0b5, neon: 0xe2e8f0, style: 'modern' },
+  { x: -65, z: 0, w: 54, d: 54, h: 31, color: 0xc5c0b5, neon: 0xfacc15, style: 'modern' },
+  { x: -65, z: 130, w: 56, d: 56, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
+  { x: -65, z: 260, w: 58, d: 54, h: 31, color: 0xc5c0b5, neon: 0xe2e8f0, style: 'modern' },
 
   // Zona Parque Kennedy / Barranco / La Victoria Galerías
-  { x: 65, z: -260, w: 56, d: 52, h: 95, color: 0x111827, neon: 0xe2e8f0, style: 'modern' },
-  { x: 65, z: -130, w: 56, d: 56, h: 114, color: 0x0f172a, neon: 0x38bdf8, style: 'modern' },
-  { x: 65, z: 130, w: 54, d: 54, h: 64, color: 0x1e293b, neon: 0xf59e0b, style: 'modern' },
-  { x: 65, z: 260, w: 58, d: 52, h: 76, color: 0x0f172a, neon: 0xe2e8f0, style: 'modern' },
-  { x: 195, z: 0, w: 56, d: 54, h: 56, color: 0x334155, neon: 0xf59e0b, style: 'gamarra' },
-  { x: 195, z: 130, w: 54, d: 52, h: 46, color: 0xb45309, neon: 0xfacc15, style: 'colonial' },
-  { x: 195, z: 260, w: 58, d: 54, h: 62, color: 0x1e293b, neon: 0x38bdf8, style: 'modern' },
-  { x: 325, z: 130, w: 52, d: 56, h: 48, color: 0xca8a04, neon: 0xf97316, style: 'gamarra' },
-  { x: -195, z: -260, w: 60, d: 60, h: 90, color: 0x0f172a, neon: 0x38bdf8, style: 'modern' },
+  { x: 65, z: -260, w: 56, d: 52, h: 31, color: 0xc5c0b5, neon: 0xe2e8f0, style: 'modern' },
+  { x: 65, z: -130, w: 56, d: 56, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
+  { x: 65, z: 130, w: 54, d: 54, h: 31, color: 0xc5c0b5, neon: 0xf59e0b, style: 'modern' },
+  { x: 65, z: 260, w: 58, d: 52, h: 31, color: 0xc5c0b5, neon: 0xe2e8f0, style: 'modern' },
+  { x: 195, z: 0, w: 56, d: 54, h: 18, color: 0xb58a5a, neon: 0xf59e0b, style: 'gamarra' },
+  { x: 195, z: 130, w: 54, d: 52, h: 16, color: 0xd8bd91, neon: 0xfacc15, style: 'colonial' },
+  { x: 195, z: 260, w: 58, d: 54, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
+  { x: 325, z: 130, w: 52, d: 56, h: 18, color: 0xb58a5a, neon: 0xf97316, style: 'gamarra' },
+  { x: -195, z: -260, w: 60, d: 60, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
 
   // Zona 3b: Cerros y Laderas (Autoconstrucción progresiva de ladrillo y concreto)
-  { x: 432, z: -228, w: 22, d: 24, h: 16, color: 0x9a3412, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
-  { x: 432, z: -120, w: 24, d: 26, h: 18, color: 0x9a3412, neon: 0x38bdf8, style: 'cerro', baseY: 5 },
-  { x: 432, z: 20, w: 24, d: 24, h: 16, color: 0x9a3412, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
-  { x: 432, z: 150, w: 22, d: 26, h: 17, color: 0x9a3412, neon: 0xfacc15, style: 'cerro', baseY: 5 },
-  { x: 472, z: -160, w: 26, d: 28, h: 19, color: 0x9a3412, neon: 0x38bdf8, style: 'cerro', baseY: 12 },
-  { x: 472, z: -40, w: 26, d: 28, h: 21, color: 0x9a3412, neon: 0xf97316, style: 'cerro', baseY: 12 },
-  { x: 472, z: 95, w: 26, d: 28, h: 18, color: 0x9a3412, neon: 0xfacc15, style: 'cerro', baseY: 12 },
-  { x: 432, z: -540, w: 24, d: 24, h: 16, color: 0x9a3412, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
-  { x: 432, z: -690, w: 24, d: 26, h: 18, color: 0x9a3412, neon: 0x38bdf8, style: 'cerro', baseY: 5 },
+  { x: 432, z: -228, w: 22, d: 24, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
+  { x: 432, z: -120, w: 24, d: 26, h: 14, color: 0xa84e32, neon: 0x38bdf8, style: 'cerro', baseY: 5 },
+  { x: 432, z: 20, w: 24, d: 24, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
+  { x: 432, z: 150, w: 22, d: 26, h: 14, color: 0xa84e32, neon: 0xfacc15, style: 'cerro', baseY: 5 },
+  { x: 472, z: -160, w: 26, d: 28, h: 14, color: 0xa84e32, neon: 0x38bdf8, style: 'cerro', baseY: 12 },
+  { x: 472, z: -40, w: 26, d: 28, h: 14, color: 0xa84e32, neon: 0xf97316, style: 'cerro', baseY: 12 },
+  { x: 472, z: 95, w: 26, d: 28, h: 14, color: 0xa84e32, neon: 0xfacc15, style: 'cerro', baseY: 12 },
+  { x: 432, z: -540, w: 24, d: 24, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
+  { x: 432, z: -690, w: 24, d: 26, h: 14, color: 0xa84e32, neon: 0x38bdf8, style: 'cerro', baseY: 5 },
 
   // Zona 4: Callao Puerto & Nuevo Terminal Jorge Chávez (Noroeste)
-  { x: -195, z: -530, w: 54, d: 50, h: 22, color: 0x1e3a5f, neon: 0xf97316, style: 'port' },
-  { x: -195, z: -660, w: 58, d: 52, h: 24, color: 0x1e3a5f, neon: 0x38bdf8, style: 'port' },
-  { x: -195, z: -790, w: 68, d: 58, h: 32, color: 0x1e293b, neon: 0x38bdf8, style: 'airport' },
+  { x: -195, z: -530, w: 54, d: 50, h: 14, color: 0x9ca7ad, neon: 0xf97316, style: 'port' },
+  { x: -195, z: -660, w: 58, d: 52, h: 14, color: 0x9ca7ad, neon: 0x38bdf8, style: 'port' },
+  { x: -195, z: -790, w: 68, d: 58, h: 12, color: 0xb8b8b0, neon: 0x38bdf8, style: 'airport' },
 
   // Zona 3: Lima Norte / S.M.P. / Independencia (Av. Perú, Habich, Tomás Valle y Plaza Norte)
-  { x: -65, z: -530, w: 56, d: 52, h: 28, color: 0x0284c7, neon: 0x38bdf8, style: 'smp' },
-  { x: 195, z: -530, w: 54, d: 50, h: 26, color: 0x0284c7, neon: 0xf59e0b, style: 'smp' },
-  { x: 325, z: -530, w: 52, d: 52, h: 22, color: 0x9a3412, neon: 0xfacc15, style: 'cerro' },
+  { x: -65, z: -530, w: 56, d: 52, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
+  { x: 195, z: -530, w: 54, d: 50, h: 13, color: 0xc7b79b, neon: 0xf59e0b, style: 'smp' },
+  { x: 325, z: -530, w: 52, d: 52, h: 14, color: 0xa84e32, neon: 0xfacc15, style: 'cerro' },
 
   // Corredor Av. José Granda / Habich
-  { x: -65, z: -660, w: 54, d: 52, h: 34, color: 0x0284c7, neon: 0xf97316, style: 'smp' },
-  { x: 65, z: -660, w: 54, d: 50, h: 28, color: 0x0ea5e9, neon: 0xfacc15, style: 'smp' },
-  { x: 195, z: -660, w: 56, d: 54, h: 32, color: 0x0284c7, neon: 0x38bdf8, style: 'smp' },
-  { x: 325, z: -660, w: 54, d: 52, h: 24, color: 0x9a3412, neon: 0xf59e0b, style: 'cerro' },
+  { x: -65, z: -660, w: 54, d: 52, h: 13, color: 0xc7b79b, neon: 0xf97316, style: 'smp' },
+  { x: 65, z: -660, w: 54, d: 50, h: 13, color: 0xc7b79b, neon: 0xfacc15, style: 'smp' },
+  { x: 195, z: -660, w: 56, d: 54, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
+  { x: 325, z: -660, w: 54, d: 52, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro' },
 
   // Hub Comercial Lima Norte (Plaza Norte / Panamericana Norte / Túpac Amaru)
-  { x: -65, z: -790, w: 84, d: 68, h: 42, color: 0x0f172a, neon: 0xfacc15, style: 'modern' },
-  { x: 65, z: -790, w: 56, d: 54, h: 32, color: 0x0ea5e9, neon: 0x38bdf8, style: 'smp' },
-  { x: 195, z: -790, w: 56, d: 54, h: 29, color: 0x0284c7, neon: 0x38bdf8, style: 'smp' },
-  { x: 325, z: -790, w: 54, d: 54, h: 26, color: 0x9a3412, neon: 0xf97316, style: 'cerro' },
+  { x: -65, z: -790, w: 84, d: 68, h: 18, color: 0xc5c0b5, neon: 0xfacc15, style: 'modern' },
+  { x: 65, z: -790, w: 56, d: 54, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
+  { x: 195, z: -790, w: 56, d: 54, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
+  { x: 325, z: -790, w: 54, d: 54, h: 14, color: 0xa84e32, neon: 0xf97316, style: 'cerro' },
 ];
 
 export interface CoverWallDef {
