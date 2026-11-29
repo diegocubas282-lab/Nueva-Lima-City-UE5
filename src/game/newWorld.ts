@@ -286,7 +286,13 @@ export function buildNuevaLimaWorld(
   // Vía costera independiente, pegada al acantilado y fuera de los barrios residenciales.
   const coastRoadZ = [-855,-500,-150,150,325];
   for(let i=0;i<coastRoadZ.length-1;i++){
-    addRoadSegment(new THREE.Vector3(-335,0,coastRoadZ[i]),new THREE.Vector3(-335,0,coastRoadZ[i+1]),18,0.12,true);
+    const from=coastRoadZ[i],to=coastRoadZ[i+1];
+    const pieces=Math.max(1,Math.ceil((to-from)/24));
+    for(let j=0;j<pieces;j++){
+      const z0=THREE.MathUtils.lerp(from,to,j/pieces);
+      const z1=THREE.MathUtils.lerp(from,to,(j+1)/pieces);
+      addRoadSegment(new THREE.Vector3(-335,0,z0),new THREE.Vector3(-335,0,z1),18,0.12,true);
+    }
   }
 
   // Corredor exclusivo del Metropolitano: carril central protegido y estaciones laterales.
@@ -623,7 +629,7 @@ export function buildNuevaLimaWorld(
   const rampTexture=textures.road.clone(); rampTexture.needsUpdate=true; rampTexture.repeat.set(1,7);
   const coastRampMat=new THREE.MeshStandardMaterial({map:rampTexture,normalMap:textures.roadNormal,roughness:0.72});
   roadMaterials.push(coastRampMat);
-  const coastRamp=new THREE.Mesh(new THREE.BoxGeometry(20,1.4,Math.hypot(170,24)),coastRampMat);
+  const coastRamp=new THREE.Mesh(new THREE.BoxGeometry(24,1.4,Math.hypot(170,24)),coastRampMat);
   coastRamp.position.set(-314,-12.0,140);
   coastRamp.rotation.x=Math.atan2(24,170);
   coastRamp.receiveShadow=true; coastRamp.castShadow=true; coastRamp.name='bajada-armendariz-conectada';
