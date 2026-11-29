@@ -215,7 +215,7 @@ export function PauseMapMenu({
     // Carreteras de los cerros
     ctx.strokeStyle = 'rgba(250, 204, 21, 0.7)';
     ctx.lineWidth = Math.max(2, 3.5 * zoom);
-    [[...HILL_LOOP, HILL_LOOP[0]], ...HILL_LINKS.map((l) => [...l.points, HILL_LOOP[l.loopIndex]]), ...HILL_VILLAGE_LINKS.map((l) => l.points)].forEach((line) => {
+    [[...HILL_LOOP, HILL_LOOP[0]], ...HILL_LINKS.map((l) => [[405, l.cityZ] as [number,number], ...l.points, HILL_LOOP[l.loopIndex]]), ...HILL_VILLAGE_LINKS.map((l) => l.points)].forEach((line) => {
       ctx.beginPath();
       line.forEach(([x, z], i) => {
         const p = toPx(x, z);
@@ -223,6 +223,12 @@ export function PauseMapMenu({
         else ctx.moveTo(p.x, p.y);
       });
       ctx.stroke();
+    });
+
+    HILL_LINKS.forEach((l) => {
+      const a=toPx(390,l.cityZ),b=toPx(405,l.cityZ);
+      ctx.strokeStyle='rgba(250,204,21,0.7)';ctx.lineWidth=Math.max(2,3.5*zoom);
+      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
     });
 
     // Street Grid: mismas calles del mapa reconstruido, sin avenidas diagonales heredadas.
