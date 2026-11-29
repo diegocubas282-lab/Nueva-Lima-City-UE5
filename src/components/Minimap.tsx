@@ -45,6 +45,10 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
   zs.forEach(z=>road([[-265,z],[390,z]],7));
   road([[0,-250],[0,260]],2,'#e45b5b');
   road([[260,-470],[260,270]],2,'#56c7e9');
+  for(const z of [-430,-320,230]){
+   const q=p(260,z);ctx.fillStyle='#dff7ff';ctx.strokeStyle='#087eae';ctx.lineWidth=1.5;
+   ctx.beginPath();ctx.arc(q.x,q.y,3.2,0,Math.PI*2);ctx.fill();ctx.stroke();
+  }
   ctx.save();ctx.setLineDash([7,5]);road([[130,-470],[130,270]],2,'#c084fc');ctx.restore();
   road([[-335,-855],[-335,325]],8);
   // Bajada Armendáriz y carretera costera.
