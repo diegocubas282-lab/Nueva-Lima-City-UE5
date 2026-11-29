@@ -56,6 +56,10 @@ import { CARJACK_DURATION, createDoor, disposeDoor, type Carjack } from './carja
 import { laneStart, nearestRoute, reverseRoute, steer, type Route } from './traffic';
 import { typeCheat } from './cheats';
 import { houseAt } from './houses';
+import {
+  clampToPlatform, ELEVATED_STATIONS, ELEVATED_Z, isUnderground, nearestStation, stationExit, stationPlatform,
+  SUBWAY_STATIONS, trainState, UNDER_Z,
+} from './rail';
 
 interface Projectile {
   mesh: THREE.Mesh;
@@ -206,7 +210,8 @@ export class NuevaLimaEngine {
   private kills = 0;
   private missionsCompleted = 0;
   private activeVehicle: VehicleEntity | null = null;
-  private metroRide = false;
+  private ride: 'subway' | 'elevated' | null = null;
+  private railTime = 0;
 
   // Weapons
   private currentWeaponId: WeaponId = 'pistol';
@@ -947,6 +952,8 @@ export class NuevaLimaEngine {
 
   public restart() {
     soundEngine.unlock();
+    this.ride = null;
+    this.playerRig.group.visible = true;
     this.px = 65;
     this.pz = -595;
     this.py = groundHeightAt(this.px, this.pz);
@@ -1871,28 +1878,108 @@ export class NuevaLimaEngine {
     soundEngine.playReload();
   }
 
+  /** Qué se puede hacer ahora mismo con el metro o el tren. */
+  private railAction(): { prompt: string; run: () => void } | null {
+    if (this.activeVehicle) return null;
+    const subway = trainState(SUBWAY_STATIONS, this.railTime);
+    const elevated = trainState(ELEVATED_STATIONS, this.railTime);
+    if (this.ride) {
+      const state = this.ride === 'subway' ? subway : elevated;
+      const stations = this.ride === 'subway' ? SUBWAY_STATIONS : ELEVATED_STATIONS;
+      if (state.stop === null) return { prompt: `Próxima estación: ${stations[state.next].name}`, run: () => {} };
+      const stop = state.stop;
+      return {
+        prompt: `[E] Bajar en ${stations[stop].name}`,
+        run: () => {
+          const spot = this.ride === 'subway' ? stationPlatform(stop) : { x: ELEVATED_STATIONS[stop].x, z: ELEVATED_Z + 12 };
+          this.ride = null;
+          this.movePlayer(spot.x, spot.z);
+          this.showBanner(stations[stop].name, 2.5);
+        },
+      };
+    }
+    if (isUnderground(this.pz)) {
+      const here = nearestStation(this.px);
+      const exit = stationExit(here);
+      if (Math.hypot(this.px - exit.x, this.pz - exit.z) < 3.5) {
+        const door = SUBWAY_STATIONS[here].door;
+        return { prompt: '[E] Subir a la calle', run: () => this.fadeTo(() => this.movePlayer(door.x, door.z + 2.5)) };
+      }
+      if (subway.stop === here && this.pz > UNDER_Z - 2.5) {
+        return {
+          prompt: '[E] Subir al metro',
+          run: () => {
+            this.ride = 'subway';
+            this.playerRig.group.visible = false;
+          },
+        };
+      }
+      return null;
+    }
+    const entrance = SUBWAY_STATIONS.findIndex((s) => Math.hypot(this.px - s.door.x, this.pz - s.door.z) < 3.2);
+    if (entrance >= 0) {
+      const spot = stationExit(entrance);
+      return {
+        prompt: `[E] Bajar al metro · ${SUBWAY_STATIONS[entrance].name}`,
+        run: () => this.fadeTo(() => this.movePlayer(spot.x + 3, spot.z + 3)),
+      };
+    }
+    const stop = elevated.stop;
+    if (stop !== null && Math.abs(this.px - ELEVATED_STATIONS[stop].x) < 12 && Math.abs(this.pz - ELEVATED_Z) < 13) {
+      return {
+        prompt: `[E] Subir al tren en ${ELEVATED_STATIONS[stop].name}`,
+        run: () => {
+          this.ride = 'elevated';
+          this.playerRig.group.visible = false;
+        },
+      };
+    }
+    return null;
+  }
+
+  private useRail(): boolean {
+    const action = this.railAction();
+    if (!action) return this.ride !== null;
+    action.run();
+    this.pushHUD(true);
+    return true;
+  }
+
+  private movePlayer(x: number, z: number) {
+    this.px = x;
+    this.pz = z;
+    this.py = groundHeightAt(x, z);
+    this.pvx = this.pvy = this.pvz = 0;
+    this.inCover = false;
+    this.playerRig.group.visible = true;
+    this.playerRig.group.position.set(this.px, this.py, this.pz);
+    this.camYaw = 0;
+    this.camPitch = 0.22;
+    this.camera.position.set(x, this.py + 3, z + 5);
+  }
+
+  /** Fundido a negro para pasar de la calle al subterráneo y viceversa. */
+  private fadeTo(change: () => void) {
+    const host = this.renderer.domElement.parentElement;
+    if (!host) {
+      change();
+      return;
+    }
+    const veil = document.createElement('div');
+    veil.style.cssText = 'position:absolute;inset:0;background:#000;opacity:0;transition:opacity .35s;pointer-events:none;z-index:30';
+    host.appendChild(veil);
+    requestAnimationFrame(() => (veil.style.opacity = '1'));
+    window.setTimeout(() => {
+      change();
+      this.pushHUD(true);
+      veil.style.opacity = '0';
+      window.setTimeout(() => veil.remove(), 400);
+    }, 380);
+  }
+
   private interactInteriorOrDoor() {
     if (this.freeCamera) return;
-    if (this.metroRide) {
-      const east = this.world.metroTrain.position.x >= 262;
-      this.metroRide = false;
-      this.playerRig.group.visible = true;
-      this.px = east ? 374 : 150;
-      this.pz = -308;
-      this.py = groundHeightAt(this.px, this.pz);
-      this.pvx = this.pvy = this.pvz = 0;
-      this.showBanner(east ? 'Estación Este · Has bajado del tren urbano' : 'Estación Oeste · Has bajado del tren urbano', 3.0);
-      this.pushHUD(true);
-      return;
-    }
-    if (!this.activeVehicle && Math.abs(this.pz + 320) < 12 && Math.abs(this.px - this.world.metroTrain.position.x) < 17) {
-      this.metroRide = true;
-      this.playerRig.group.visible = false;
-      this.pvx = this.pvy = this.pvz = 0;
-      this.showBanner('Tren urbano · En viaje. Pulsa E para bajar en la próxima estación.', 3.5);
-      this.pushHUD(true);
-      return;
-    }
+    if (this.useRail()) return;
     if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) < 12) {
       this.repairVehicleAtWorkshop();
       return;
@@ -1987,6 +2074,7 @@ export class NuevaLimaEngine {
   }
 
   private tryFireWeapon() {
+    if (this.ride) return;
     if (this.carjack || this.fireCooldown > 0 || this.isReloading || this.isSwimming || this.freeCamera || this.weaponWheelOpen || this.supplyMenuOpen || this.pauseMenuOpen || this.cinematicActive) return;
     const spec = WEAPONS_BY_ID[this.currentWeaponId];
     const ws = this.weapons.find((w) => w.id === this.currentWeaponId)!;
@@ -2390,6 +2478,7 @@ export class NuevaLimaEngine {
         else nz += dz > 0 ? oz : -oz;
       }
     }
+    if (isUnderground(nz)) return clampToPlatform(nx, nz);
     return [THREE.MathUtils.clamp(nx, -640, HILLS_MAX_X - 12), THREE.MathUtils.clamp(nz, -890, 430)];
   }
 
@@ -2703,11 +2792,12 @@ export class NuevaLimaEngine {
     this.textures.ocean.offset.y = elapsed * 0.03;
 
     this.world.lighthouseTop.rotation.y += dt * 1.4;
-    // Tren automático entre las estaciones Oeste y Centro, con desaceleración suave en terminales.
-    this.world.metroTrain.position.x = 262 + Math.sin(elapsed * 0.12) * 108;
-    this.world.metroTrain.position.y = 8.0;
-    this.world.metroTrain.position.z = -320;
-    this.world.metroTrain.rotation.y = Math.cos(elapsed * 0.19) >= 0 ? 0 : Math.PI;
+    // Trenes con horario: se detienen en cada estación
+    this.railTime += dt;
+    const elevated = trainState(ELEVATED_STATIONS, this.railTime);
+    this.world.metroTrain.position.set(elevated.x, 8.0, ELEVATED_Z);
+    this.world.metroTrain.rotation.y = elevated.forward ? 0 : Math.PI;
+    this.world.subwayTrain.position.x = trainState(SUBWAY_STATIONS, this.railTime).x;
 
     if (this.missionBeacon) {
       this.missionBeacon.rotation.y += dt * 2.4;
@@ -2897,13 +2987,23 @@ export class NuevaLimaEngine {
       return;
     }
 
-    if (this.metroRide) {
-      this.px = this.world.metroTrain.position.x;
-      this.py = 9.2;
-      this.pz = -320;
+    if (this.ride) {
+      const subway = this.ride === 'subway';
+      const train = subway ? this.world.subwayTrain : this.world.metroTrain;
+      this.px = train.position.x;
+      this.py = subway ? 0 : 9.2;
+      this.pz = subway ? UNDER_Z - 1 : ELEVATED_Z;
       this.pvx = this.pvy = this.pvz = 0;
       this.playerRig.group.visible = false;
-      this.updateCamera(dt);
+      if (subway) {
+        // Vista desde dentro del túnel, siguiendo al tren
+        this.camera.position.set(train.position.x - 17, 3.6, UNDER_Z - 6);
+        this.camera.lookAt(train.position.x + 4, 1.8, UNDER_Z + 4);
+        this.scene.getObjectByName('sky')?.position.set(train.position.x, 0, UNDER_Z);
+      } else {
+        this.updateCamera(dt);
+      }
+      this.pushHUD(false);
       return;
     }
 
@@ -4320,6 +4420,11 @@ export class NuevaLimaEngine {
       }
     }
 
+    if (isUnderground(this.pz)) {
+      _vec3A.y = Math.min(_vec3A.y, 5.8);
+      _vec3A.z = THREE.MathUtils.clamp(_vec3A.z, UNDER_Z - 8.7, UNDER_Z + 7.6);
+    }
+
     if (this.camShake > 0) {
       _vec3A.x += (Math.random() - 0.5) * this.camShake * 0.6;
       _vec3A.y += (Math.random() - 0.5) * this.camShake * 0.6;
@@ -4333,8 +4438,8 @@ export class NuevaLimaEngine {
 
   private computeInteractionPrompt(): string | null {
     if (this.freeCamera || this.cinematicActive) return null;
-    if (this.metroRide) return '[E] Bajar en la próxima estación · Tren urbano';
-    if (!this.activeVehicle && Math.abs(this.pz + 320) < 12 && Math.abs(this.px - this.world.metroTrain.position.x) < 17) return '[E] Subir al tren urbano';
+    const rail = this.railAction();
+    if (rail) return rail.prompt;
     if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) < 12) {
       return '[E] Reparar vehículo en Taller Lima';
     }

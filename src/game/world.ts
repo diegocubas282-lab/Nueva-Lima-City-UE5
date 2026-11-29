@@ -17,6 +17,8 @@ import type {
 import { createBarrelModel, createPickupModel } from './models';
 import { DIAGONAL_AVENUES } from './roads';
 import { buildNeighborhoods } from './houses';
+import { buildRail, SUBWAY_STATIONS, isUnderground } from './rail';
+import { buildScenery, paintFoothill } from './scenery';
 
 export interface WorldColliderDef {
   x: number;
@@ -308,6 +310,7 @@ export function getDistrictName(x: number, z: number): string {
   if (x < -386) return 'Océano Pacífico · Costa Verde';
   const village = SIERRA_VILLAGES.find((v) => Math.hypot(v.x - x, v.z - z) < 60);
   if (village) return village.name;
+  if (isUnderground(z)) return 'Metro de Lima · Subterráneo';
   if (x > 520) return 'Sierra de Lima · Carretera de los Cerros';
   if (x > 405) return 'Cerro San Cristóbal / Laderas · Lima Norte-Este';
   if (x < -295) return 'Circuito de Playas · Costa Verde';
@@ -364,6 +367,7 @@ export interface WorldHandles {
   interiorDoors: InteractiveDoorState[];
   interiorLootSpots: InteriorLootSpot[];
   metroTrain: THREE.Group;
+  subwayTrain: THREE.Group;
 }
 
 function createPalmTree(
@@ -574,17 +578,16 @@ export function buildLimaWorld(
     const t = THREE.MathUtils.clamp((wx - 405) / 85, 0, 1);
     const ridge = (Math.sin(lz * 0.018) * 1.15 + Math.cos(lz * 0.043 + wx * 0.08) * 0.45) * Math.sin(t * Math.PI) * 0.15;
     cPos.setY(i, t * 14 + ridge);
-    cUv.setXY(i, wx / 18, lz / 18);
+    cUv.setXY(i, wx / 18, (lz - 220) / 18);
   }
+  paintFoothill(cerroHillGeo, 447.5);
   cerroHillGeo.computeVertexNormals();
   const cerroHill = new THREE.Mesh(
     cerroHillGeo,
     new THREE.MeshStandardMaterial({
-      map: textures.cerroSoil,
-      normalMap: textures.cerroSoilNormal,
-      normalScale: new THREE.Vector2(1.1, 1.1),
-      roughness: 0.95,
-      metalness: 0.02,
+      map: textures.grass,
+      vertexColors: true,
+      roughness: 0.96,
     })
   );
   cerroHill.position.set(447.5, 0, -220);
@@ -2044,8 +2047,19 @@ export function buildLimaWorld(
       ...interiorLootSpots.map((p): [number, number] => [p.x, p.z]),
       ...INTERIOR_MARKER_LOCATIONS.map((p): [number, number] => [p.x, p.z]),
       [65, 48], [130, -300], [65, -600], [16, -125],
+      ...SUBWAY_STATIONS.map((s): [number, number] => [s.door.x, s.door.z]),
     ],
     new THREE.MeshStandardMaterial({ color: 0x3b414d, roughness: 0.75, side: THREE.DoubleSide })
+  );
+
+  const subwayTrain = buildRail(scene);
+  // Nada de vegetación sobre construcciones, escaleras ni entradas del metro
+  buildScenery(scene, (x, z) =>
+    [...LIMA_BUILDINGS, ...INTERIOR_WALLS, ...WORLD_COLLIDERS].some(
+      (o) => Math.abs(x - o.x) < o.w / 2 + 2.5 && Math.abs(z - o.z) < o.d / 2 + 2.5
+    ) ||
+    (x > 400 && x < 495 && [-590, -70, 55, 200].some((sz) => Math.abs(z - sz) < 9)) ||
+    SUBWAY_STATIONS.some((s) => Math.hypot(x - s.door.x, z - s.door.z) < 6)
   );
 
   return {
@@ -2063,5 +2077,6 @@ export function buildLimaWorld(
     interiorDoors,
     interiorLootSpots,
     metroTrain,
+    subwayTrain,
   };
 }
