@@ -80,7 +80,7 @@ export function buildNuevaLimaWorld(
   };
 
   // Lima Norte y la sierra conservan su continuidad topográfica y los accesos exteriores.
-  buildHills(scene, textures.grass, groundHeightAt, textures.road);
+  const mountainRoadMaterial = buildHills(scene, textures.grass, groundHeightAt, textures.road);
   buildSierra(scene, addCollider);
   buildRiverSource(scene, textures.ocean, groundHeightAt);
 
@@ -227,7 +227,7 @@ export function buildNuevaLimaWorld(
   });
   const curbMat = new THREE.MeshStandardMaterial({ color: 0xb8b7ad, roughness: 0.9 });
   const laneWhite = new THREE.MeshBasicMaterial({ color: 0xe9e6d8 });
-  const roadMaterials = [roadMat, sidewalkMat];
+  const roadMaterials = [roadMat, sidewalkMat, mountainRoadMaterial];
 
   const addRoadSegment = (
     a: THREE.Vector3, b: THREE.Vector3, width = 18, elevated = 0.12,
@@ -707,15 +707,7 @@ export function buildNuevaLimaWorld(
     );
   });
 
-  // Conexiones a los pueblos: carretera serrana llega a los pórticos, nunca a la iglesia.
-  const mountainRoadMat = new THREE.MeshStandardMaterial({color:0x575b5d,map:textures.road,roughness:0.86});
-  roadMaterials.push(mountainRoadMat);
-  HILL_VILLAGE_LINKS.forEach((link) => {
-    for(let i=0;i<link.points.length-1;i++){
-      const [ax,az]=link.points[i], [bx,bz]=link.points[i+1];
-      addRoadSegment(new THREE.Vector3(ax,0,az),new THREE.Vector3(bx,0,bz),12,0.14,true);
-    }
-  });
+  // Las carreteras de los pueblos se dibujan como cintas continuas ajustadas a la topografía y terminan en sus pórticos.
 
   // Faro del Malecón de Miraflores, conservando la baliza animada del juego.
   const lighthouseBaseMat = new THREE.MeshStandardMaterial({color:0x1e3a8a,map:textures.concrete,roughness:0.55});
