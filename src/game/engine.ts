@@ -51,6 +51,7 @@ import {
 import { HILLS_MAX_X } from './terrain';
 import { mergeStaticMeshes } from './optimize';
 import { buildCityDetail, buildRooftopDetail, buildStreetInfrastructure } from './cityDetail';
+import { buildUrbanPresentation } from './urbanPresentation';
 import { createAirliner, PROLOGUE_DURATION } from './cinematic';
 import { CARJACK_DURATION, createDoor, disposeDoor, type Carjack } from './carjack';
 import { laneStart, nearestRoute, reverseRoute, steer, type Route } from './traffic';
@@ -205,6 +206,7 @@ export class NuevaLimaEngine {
   private missionsCompleted = 0;
   private activeVehicle: VehicleEntity | null = null;
   private metroRide = false;
+  private metroRideLine: 'elevated' | 'underground' = 'elevated';
 
   // Weapons
   private currentWeaponId: WeaponId = 'pistol';
@@ -348,6 +350,7 @@ export class NuevaLimaEngine {
     this.world = buildLimaWorld(this.scene, this.textures, this.isSoftwareGl);
     buildCityDetail(this.scene);
     buildStreetInfrastructure(this.scene);
+    buildUrbanPresentation(this.scene);
     buildRooftopDetail(this.scene);
     mergeStaticMeshes(this.scene, this.world);
 
@@ -628,7 +631,15 @@ export class NuevaLimaEngine {
       ['taxi', 880, 360, Math.PI],
       ['combi', 660, 195, Math.PI / 2],
       ['sports', 770, 0, 0],
-      ['pickup', 990, -390, Math.PI / 2],
+      ['taxi', 990, -390, Math.PI / 2],
+      // Refuerzo de tráfico civil en avenidas, SMP y pueblos serranos.
+      ['taxi', 65, -455, Math.PI], ['combi', 195, -455, 0], ['mototaxi', -65, -455, Math.PI / 2],
+      ['delivery', 260, -520, 0], ['moto', 130, -650, Math.PI], ['taxi', 390, -595, 0],
+      ['combi', 0, -195, Math.PI / 2], ['mototaxi', -130, -325, 0], ['sports', 260, 260, Math.PI],
+      ['taxi', 390, -65, Math.PI / 2], ['delivery', 130, 325, 0], ['combi', -265, -325, Math.PI],
+      ['taxi', 780, -440, Math.PI], ['combi', 990, -390, 0], ['taxi', 1440, -200, Math.PI / 2],
+      ['mototaxi', 1200, -40, 0], ['delivery', 1450, -800, Math.PI], ['taxi', 1650, -200, 0],
+      ['taxi', 1150, 170, Math.PI], ['combi', 880, 360, 0], ['mototaxi', 1820, 150, Math.PI / 2],
     ];
     spawns.forEach(([type, x, z, angle]) => {
       const y = groundHeightAt(x, z);
@@ -647,6 +658,30 @@ export class NuevaLimaEngine {
       this.scene.add(v.mesh);
       this.vehicles.push(v);
     });
+
+    // Vehículo personal del protagonista: queda estacionado junto al JATO de SMP.
+    // No se incorpora a la red de tráfico para que no desaparezca circulando por la ciudad.
+    const jatoCarX = 86;
+    const jatoCarZ = -621;
+    const jatoCarY = groundHeightAt(jatoCarX, jatoCarZ);
+    const jatoCar = createVehicleModel(
+      this.nextEntityId++,
+      'sports',
+      jatoCarX,
+      jatoCarY,
+      jatoCarZ,
+      Math.PI / 2,
+      this.textures.contactShadow
+    );
+    jatoCar.aiMode = 'grid';
+    jatoCar.speed = 0;
+    jatoCar.vx = 0;
+    jatoCar.vz = 0;
+    jatoCar.mesh.position.set(jatoCarX, jatoCarY, jatoCarZ);
+    jatoCar.mesh.rotation.y = Math.PI / 2;
+    this.emptied.add(jatoCar.id);
+    this.scene.add(jatoCar.mesh);
+    this.vehicles.push(jatoCar);
   }
 
   private spawnInitialGangEnemies() {
@@ -709,6 +744,23 @@ export class NuevaLimaEngine {
       ['merchant', 1200, -64], ['citizen', 1175, -60], ['citizen', 1228, -64],
       ['citizen', 955, -350], ['citizen', 1025, -350], ['citizen', 1398, -165],
       ['citizen', 1480, -240], ['citizen', 1160, -5], ['citizen', 1240, -80],
+      // Más peatones y comerciantes en ejes comerciales y espacios públicos.
+      ['citizen', 32, -545], ['citizen', 88, -560], ['merchant', 112, -600],
+      ['citizen', -35, -620], ['citizen', 180, -610], ['citizen', 240, -575],
+      ['citizen', -190, -700], ['merchant', -225, -640], ['citizen', -85, -760],
+      ['citizen', 315, -520], ['citizen', 365, -560], ['merchant', 330, -610],
+      ['citizen', 45, -250], ['citizen', 95, -225], ['citizen', 160, -255],
+      ['citizen', 225, -115], ['merchant', 285, -105], ['citizen', 320, -180],
+      ['citizen', -170, 110], ['citizen', -110, 180], ['merchant', 5, 140],
+      ['citizen', 375, 110], ['citizen', 355, 175], ['citizen', 280, 245],
+      ['citizen', 940, -390], ['citizen', 1040, -390], ['merchant', 1015, -365],
+      ['citizen', 1385, -200], ['citizen', 1490, -200], ['merchant', 1460, -175],
+      ['citizen', 1145, -40], ['citizen', 1255, -40], ['merchant', 1225, -15],
+      // Refuerzo de vida cotidiana en aceras y zonas comerciales de Lima.
+      ['citizen', 38, -540], ['citizen', 92, -540], ['merchant', 130, -610],
+      ['citizen', 260, -610], ['citizen', -130, -565], ['citizen', 195, -735],
+      ['merchant', 235, -120], ['citizen', 350, -85], ['citizen', 285, 85],
+      ['merchant', 325, 160], ['citizen', -230, -570], ['citizen', -155, -735],
     ];
     citizens.forEach(([role, cx, cz]) => this.spawnEnemy(role, cx, cz));
   }
@@ -1869,24 +1921,30 @@ export class NuevaLimaEngine {
   private interactInteriorOrDoor() {
     if (this.freeCamera) return;
     if (this.metroRide) {
-      const east = this.world.metroTrain.position.x >= 262;
+      const train = this.metroRideLine === 'elevated' ? this.world.metroTrain : this.world.metroUndergroundTrain;
+      const towardNorth = train.position.z < -100;
       this.metroRide = false;
       this.playerRig.group.visible = true;
-      this.px = east ? 374 : 150;
-      this.pz = -308;
+      this.px = this.metroRideLine === 'elevated' ? 260 : 130;
+      this.pz = towardNorth ? 230 : -430;
       this.py = groundHeightAt(this.px, this.pz);
       this.pvx = this.pvy = this.pvz = 0;
-      this.showBanner(east ? 'Estación Este · Has bajado del tren urbano' : 'Estación Oeste · Has bajado del tren urbano', 3.0);
+      this.showBanner((this.metroRideLine === 'elevated' ? 'Línea elevada' : 'Línea subterránea') + ' · Estación ' + (towardNorth ? 'Norte' : 'Sur'), 3.0);
       this.pushHUD(true);
       return;
     }
-    if (!this.activeVehicle && Math.abs(this.pz + 320) < 12 && Math.abs(this.px - this.world.metroTrain.position.x) < 17) {
-      this.metroRide = true;
-      this.playerRig.group.visible = false;
-      this.pvx = this.pvy = this.pvz = 0;
-      this.showBanner('Tren urbano · En viaje. Pulsa E para bajar en la próxima estación.', 3.5);
-      this.pushHUD(true);
-      return;
+    if (!this.activeVehicle) {
+      const elevatedNear = Math.hypot(this.px - 260, this.pz + 320) < 20;
+      const undergroundNear = Math.hypot(this.px - 130, this.pz + 320) < 20;
+      if (elevatedNear || undergroundNear) {
+        this.metroRideLine = elevatedNear ? 'elevated' : 'underground';
+        this.metroRide = true;
+        this.playerRig.group.visible = false;
+        this.pvx = this.pvy = this.pvz = 0;
+        this.showBanner((elevatedNear ? 'Metro elevado Línea 1' : 'Metro subterráneo Línea 2') + ' · En viaje. Pulsa E para bajar en la próxima estación.', 3.5);
+        this.pushHUD(true);
+        return;
+      }
     }
     if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) < 12) {
       this.repairVehicleAtWorkshop();
@@ -2686,10 +2744,12 @@ export class NuevaLimaEngine {
 
     this.world.lighthouseTop.rotation.y += dt * 1.4;
     // Tren automático entre las estaciones Oeste y Centro, con desaceleración suave en terminales.
-    this.world.metroTrain.position.x = 262 + Math.sin(elapsed * 0.12) * 108;
-    this.world.metroTrain.position.y = 8.0;
-    this.world.metroTrain.position.z = -320;
-    this.world.metroTrain.rotation.y = Math.cos(elapsed * 0.19) >= 0 ? 0 : Math.PI;
+    // Línea elevada: corredor longitudinal sobre el viaducto x=260.
+    this.world.metroTrain.position.set(260, 16.15, -100 + Math.sin(elapsed * 0.12) * 330);
+    this.world.metroTrain.rotation.y = Math.cos(elapsed * 0.12) >= 0 ? Math.PI / 2 : -Math.PI / 2;
+    // Línea subterránea: túnel paralelo, independiente y con estaciones propias.
+    this.world.metroUndergroundTrain.position.set(130, -11.45, -100 + Math.sin(elapsed * 0.095 + 1.2) * 330);
+    this.world.metroUndergroundTrain.rotation.y = Math.cos(elapsed * 0.095 + 1.2) >= 0 ? Math.PI / 2 : -Math.PI / 2;
 
     if (this.missionBeacon) {
       this.missionBeacon.rotation.y += dt * 2.4;
@@ -2880,9 +2940,10 @@ export class NuevaLimaEngine {
     }
 
     if (this.metroRide) {
-      this.px = this.world.metroTrain.position.x;
-      this.py = 9.2;
-      this.pz = -320;
+      const train = this.metroRideLine === 'elevated' ? this.world.metroTrain : this.world.metroUndergroundTrain;
+      this.px = train.position.x;
+      this.py = this.metroRideLine === 'elevated' ? 17.4 : -9.75;
+      this.pz = train.position.z;
       this.pvx = this.pvy = this.pvz = 0;
       this.playerRig.group.visible = false;
       this.updateCamera(dt);
@@ -4289,10 +4350,13 @@ export class NuevaLimaEngine {
       targetZ + Math.cos(this.camYaw) * Math.cos(this.camPitch) * dist
     );
 
-    const terrainUnderCam = groundHeightAt(_vec3A.x, _vec3A.z);
-    const waterUnderCam = waterSurfaceAt(_vec3A.x, _vec3A.z);
-    const minCamY = Math.max(terrainUnderCam + 0.55, waterUnderCam !== null ? waterUnderCam + 0.45 : -999);
-    if (_vec3A.y < minCamY) _vec3A.y = minCamY;
+    // La cámara debe poder bajar al túnel; el clamp del terreno solo aplica en superficie.
+    if (!(this.metroRide && this.metroRideLine === 'underground')) {
+      const terrainUnderCam = groundHeightAt(_vec3A.x, _vec3A.z);
+      const waterUnderCam = waterSurfaceAt(_vec3A.x, _vec3A.z);
+      const minCamY = Math.max(terrainUnderCam + 0.55, waterUnderCam !== null ? waterUnderCam + 0.45 : -999);
+      if (_vec3A.y < minCamY) _vec3A.y = minCamY;
+    }
 
     if (this.insideInteriorId) {
       const zone = this.world.interiorZones.find((z) => z.id === this.insideInteriorId);
@@ -4314,8 +4378,9 @@ export class NuevaLimaEngine {
 
   private computeInteractionPrompt(): string | null {
     if (this.freeCamera || this.cinematicActive) return null;
-    if (this.metroRide) return '[E] Bajar en la próxima estación · Tren urbano';
-    if (!this.activeVehicle && Math.abs(this.pz + 320) < 12 && Math.abs(this.px - this.world.metroTrain.position.x) < 17) return '[E] Subir al tren urbano';
+    if (this.metroRide) return '[E] Bajar en la próxima estación · Metro ' + (this.metroRideLine === 'elevated' ? 'elevado' : 'subterráneo');
+    if (!this.activeVehicle && Math.hypot(this.px - 260, this.pz + 320) < 20) return '[E] Subir al Metro elevado · Línea 1';
+    if (!this.activeVehicle && Math.hypot(this.px - 130, this.pz + 320) < 20) return '[E] Subir al Metro subterráneo · Línea 2';
     if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) < 12) {
       return '[E] Reparar vehículo en Taller Lima';
     }

@@ -173,7 +173,7 @@ export default function App() {
               onClick={handleStart}
               className="rounded-md bg-amber-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-300 whitespace-nowrap shrink-0"
             >
-              Iniciar Prototipo
+              Iniciar partida
             </button>
           ) : (
             <button

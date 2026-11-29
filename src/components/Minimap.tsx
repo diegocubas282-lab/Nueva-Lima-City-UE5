@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { MapWaypoint, MinimapBlip, MissionState } from '../game/types';
+import { buildWaypointRoute } from '../game/mapRouting';
 
 interface MinimapProps {
   playerX:number; playerZ:number; playerYaw:number; camYaw:number; wanted:number;
@@ -42,7 +43,7 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
   // Parks and waterfront.
   [[65,0,52,48],[65,-530,58,52]].forEach(([x,z,bw,bh])=>{const q=p(x,z);ctx.fillStyle='#626b62';ctx.fillRect(q.x-bw*scale/2,q.y-bh*scale/2,bw*scale,bh*scale);});
   const target=waypoint?{x:waypoint.x,z:waypoint.z,color:'#40c9ed'}:mission?{x:mission.targetX,z:mission.targetZ,color:'#f2d34c'}:null;
-  if(target){const sx=XR.reduce((a,b)=>Math.abs(b-playerX)<Math.abs(a-playerX)?b:a),sz=ZR.reduce((a,b)=>Math.abs(b-playerZ)<Math.abs(a-playerZ)?b:a),ex=XR.reduce((a,b)=>Math.abs(b-target.x)<Math.abs(a-target.x)?b:a),ez=ZR.reduce((a,b)=>Math.abs(b-target.z)<Math.abs(a-target.z)?b:a),pts=[[playerX,playerZ],[sx,playerZ],[sx,ez],[ex,ez],[target.x,target.z]] as Array<[number,number]>;ctx.beginPath();pts.forEach(([x,z],i)=>{const q=p(x,z);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y);});ctx.strokeStyle=target.color;ctx.lineWidth=3.5;ctx.lineJoin='round';ctx.stroke();}
+  if(target){const pts=buildWaypointRoute(playerX,playerZ,target.x,target.z);ctx.beginPath();pts.forEach(([x,z],i)=>{const q=p(x,z);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y);});ctx.strokeStyle=target.color;ctx.lineWidth=3.5;ctx.lineJoin='round';ctx.stroke();}
   for(const b of blips){if(b.kind==='mission'||b.kind==='waypoint')continue;const q=p(b.x,b.z);ctx.fillStyle=b.kind==='police'?(flash?'#4abef0':'#ed4b59'):b.kind==='enemy'?'#c74343':b.kind==='interior'?'#f2d15b':b.kind==='pickup'?'#75b96b':'#c5c6c7';ctx.beginPath();ctx.arc(q.x,q.y,b.kind==='police'?4:2.5,0,Math.PI*2);ctx.fill();}
   const marker=(x:number,z:number,color:string,label:string)=>{const q=p(x,z);ctx.fillStyle=color;ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(q.x-10,q.y-10,20,20,4);ctx.fill();ctx.stroke();ctx.fillStyle='#fff';ctx.font='bold 14px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,q.x,q.y+1);};
   if(mission)marker(mission.targetX,mission.targetZ,'#168ed0','A');if(waypoint)marker(waypoint.x,waypoint.z,'#159dbf','◆');

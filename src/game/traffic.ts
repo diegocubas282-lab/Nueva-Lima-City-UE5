@@ -1,4 +1,4 @@
-import { HILL_LINKS, HILL_LOOP } from './terrain';
+import { HILL_LINKS, HILL_LOOP, HILL_VILLAGE_LINKS } from './terrain';
 
 /** Red vial: cada vehículo avanza por su carril de un nodo al siguiente. */
 interface Node {
@@ -41,6 +41,16 @@ HILL_LINKS.forEach((l) => {
     prev = n;
   });
   link(prev, loop[l.loopIndex]);
+});
+
+// Ramales de tráfico hasta los pórticos exteriores; no atraviesan las plazas.
+HILL_VILLAGE_LINKS.forEach((villageLink) => {
+  let previous = loop[villageLink.loopIndex];
+  villageLink.points.slice(1).forEach(([x, z]) => {
+    const current = addNode(x, z);
+    link(previous, current);
+    previous = current;
+  });
 });
 
 // Corredor del Metropolitano: ida y vuelta por x = 0

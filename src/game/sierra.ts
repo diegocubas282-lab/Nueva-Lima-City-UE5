@@ -1,13 +1,9 @@
 import * as THREE from 'three';
-import { hillHeightAt, roadDistanceAt, HILL_LOOP, MOUNTAIN } from './terrain';
+import { hillHeightAt, roadDistanceAt, HILL_LOOP, HILL_VILLAGE_GATES, HILL_VILLAGE_LINKS, MOUNTAIN } from './terrain';
 
 type AddCollider = (x: number, y: number, z: number, w: number, h: number, d: number, tag: string) => void;
 
-export const SIERRA_VILLAGES = [
-  { name: 'Pueblo San Pedro de los Cerros', x: 990, z: -390 },
-  { name: 'Villa Santa Rosa', x: 1440, z: -200 },
-  { name: 'Anexo La Huerta', x: 1200, z: -40 },
-];
+export const SIERRA_VILLAGES = HILL_VILLAGE_GATES;
 
 /** Pueblos, capilla, huaca, mirador, chacras, llamas, rocas, postes y letreros. */
 export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
@@ -63,7 +59,7 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     addCollider(x, baseY + (h + 0.55) / 2, z, w, h + 0.55, d, 'sierra_house');
   };
 
-  for (const village of SIERRA_VILLAGES) {
+  for (const [villageIndex, village] of SIERRA_VILLAGES.entries()) {
     // Plaza mayor inspirada en Cusco: piedra, jardines, fuente y portales bajos.
     const plazaY = hillHeightAt(village.x, village.z);
     // Pavimento mallado y ajustado vértice a vértice a la ladera: evita
@@ -221,6 +217,59 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
         scene.add(beam);
       }
     }
+
+    // Pórtico de bienvenida en el borde del pueblo, con paso libre para vehículos.
+    const villageLink = HILL_VILLAGE_LINKS[villageIndex];
+    const approach = villageLink.points[Math.max(0, villageLink.points.length - 2)];
+    const gateYaw = Math.atan2(village.gateX - approach[0], village.gateZ - approach[1]);
+    const sideX = Math.cos(gateYaw);
+    const sideZ = -Math.sin(gateYaw);
+    const gateGround = hillHeightAt(village.gateX, village.gateZ);
+    const gateStone = new THREE.MeshStandardMaterial({ color: 0xb8aa91, roughness: 0.86 });
+    const gateRoof = new THREE.MeshStandardMaterial({ color: 0x8f3f2e, roughness: 0.9 });
+    for (const side of [-1, 1]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 7.4, 1.5), gateStone);
+      pillar.position.set(village.gateX + sideX * side * 9, gateGround + 3.7, village.gateZ + sideZ * side * 9);
+      pillar.castShadow = true;
+      pillar.receiveShadow = true;
+      scene.add(pillar);
+    }
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(20, 1.5, 1.6), gateStone);
+    lintel.position.set(village.gateX, gateGround + 7.15, village.gateZ);
+    lintel.rotation.y = gateYaw;
+    lintel.castShadow = true;
+    scene.add(lintel);
+    // Cubierta propia del pórtico, independiente del toldo del mercado.
+    const gateCanopy = new THREE.Mesh(new THREE.BoxGeometry(22, 0.45, 4.2), gateRoof);
+    gateCanopy.position.set(village.gateX, gateGround + 8.05, village.gateZ);
+    gateCanopy.rotation.y = gateYaw;
+    gateCanopy.castShadow = true;
+    scene.add(gateCanopy);
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 512;
+    signCanvas.height = 128;
+    const signContext = signCanvas.getContext('2d');
+    if (signContext) {
+      signContext.fillStyle = '#173b32';
+      signContext.fillRect(0, 0, 512, 128);
+      signContext.strokeStyle = '#e8d8b5';
+      signContext.lineWidth = 8;
+      signContext.strokeRect(8, 8, 496, 112);
+      signContext.fillStyle = '#fff8e8';
+      signContext.font = 'bold 34px Arial';
+      signContext.textAlign = 'center';
+      signContext.textBaseline = 'middle';
+      signContext.fillText(village.name.toUpperCase(), 256, 64, 470);
+    }
+    const signTexture = new THREE.CanvasTexture(signCanvas);
+    signTexture.colorSpace = THREE.SRGBColorSpace;
+    const gateSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(13, 2.6),
+      new THREE.MeshBasicMaterial({ map: signTexture, side: THREE.DoubleSide })
+    );
+    gateSign.position.set(village.gateX, gateGround + 5.4, village.gateZ);
+    gateSign.rotation.y = gateYaw;
+    scene.add(gateSign);
   }
 
   // Huaca escalonada
