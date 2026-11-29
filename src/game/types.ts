@@ -248,6 +248,10 @@ export interface MissionState {
   targetZ: number;
   reward: number;
   remainingTargets: number;
+  missionKey?: string;
+  stageIndex?: number;
+  stageCount?: number;
+  stageTitle?: string;
 }
 
 export interface MinimapBlip {
