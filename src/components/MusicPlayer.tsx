@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
-import { ListMusic, Music2, Pause, Play, Repeat, Shuffle, SkipBack, SkipForward, Upload, Volume2 } from 'lucide-react';
+import { ListMusic, Maximize2, Minimize2, Music2, Pause, Play, Repeat, Shuffle, SkipBack, SkipForward, Upload, Volume2 } from 'lucide-react';
 
 interface Track {
   id: string;
@@ -20,6 +20,7 @@ export function MusicPlayer() {
   const [shuffle, setShuffle] = useState(false);
   const [repeatAll, setRepeatAll] = useState(true);
   const [expanded, setExpanded] = useState(false);
+  const [minimized, setMinimized] = useState(false);
   const [error, setError] = useState('');
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -147,6 +148,18 @@ export function MusicPlayer() {
 
   return (
     <section className="pointer-events-auto fixed left-1/2 top-[3.5rem] z-35 w-[min(320px,calc(100vw-1rem))] -translate-x-1/2 rounded-2xl border border-white/15 bg-[#101827]/90 p-2.5 text-slate-100 shadow-[0_18px_50px_rgba(0,0,0,0.38)] backdrop-blur-xl">
+      {minimized ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-400/15 text-amber-300"><Music2 size={16} /></div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[11px] font-medium text-slate-100">{currentTrack?.name ?? 'Radio personal'}</p>
+            <p className="text-[9px] text-slate-400">{playing ? 'Reproduciendo' : 'En pausa'} · {playlist.length} pistas</p>
+          </div>
+          <button type="button" onClick={() => void togglePlayback()} disabled={!currentTrack} aria-label={playing ? 'Pausar música' : 'Reproducir música'} className="rounded-lg bg-amber-400 p-2 text-slate-950 disabled:opacity-40">{playing ? <Pause size={14} /> : <Play size={14} />}</button>
+          <button type="button" onClick={() => setMinimized(false)} aria-label="Restaurar reproductor" title="Restaurar reproductor" className="rounded-lg p-2 text-slate-300 hover:bg-white/10"><Maximize2 size={14} /></button>
+        </div>
+      ) : (
+        <>
       <div className="flex min-w-0 items-center gap-2">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 text-amber-300">
           <Music2 size={18} />
@@ -166,6 +179,7 @@ export function MusicPlayer() {
           <input className="sr-only" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" multiple onChange={addTracks} />
         </label>
         <button type="button" onClick={() => setExpanded((value) => !value)} aria-expanded={expanded} aria-label={expanded ? 'Ocultar lista' : 'Mostrar lista'} className="rounded-lg p-2 text-slate-300 hover:bg-white/10"><ListMusic size={16} /></button>
+        <button type="button" onClick={() => { setExpanded(false); setMinimized(true); }} aria-label="Minimizar reproductor" title="Minimizar reproductor" className="rounded-lg p-2 text-slate-300 hover:bg-white/10"><Minimize2 size={15} /></button>
       </div>
 
       {currentTrack && (
@@ -203,6 +217,8 @@ export function MusicPlayer() {
         </div>
       )}
       {error && <p role="alert" className="mt-2 text-[10px] text-rose-300">{error}</p>}
+        </>
+      )}
       <audio ref={audioRef} onEnded={handleEnded} onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)} onLoadedMetadata={(event) => setDuration(event.currentTarget.duration || 0)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
     </section>
   );
