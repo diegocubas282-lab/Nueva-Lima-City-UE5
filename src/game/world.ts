@@ -214,7 +214,10 @@ export const INTERIOR_MARKER_LOCATIONS: Array<{
   { x: 24, z: -86, name: 'Mercado Don Lucho', type: 'market', symbol: 'M', color: '#f59e0b' },
   { x: 65, z: -609, name: 'JATO · San Martín de Porres', type: 'home', symbol: 'H', color: '#38bdf8' },
   { x: 130, z: -300, name: 'Taller Lima · Reparación', type: 'workshop', symbol: 'T', color: '#a78bfa' },
-  { x: 274, z: -163, name: 'Banco Metropolitano', type: 'bank', symbol: '
+  { x: 274, z: -163, name: 'Banco Metropolitano', type: 'bank', symbol: '$', color: '#34d399' },
+  { x: -115, z: 213, name: 'Casa Familiar · Miraflores', type: 'home', symbol: 'H', color: '#38bdf8' },
+  { x: 130, z: 213, name: 'Casa Urbana · Lima Centro', type: 'home', symbol: 'H', color: '#38bdf8' },
+];
 export interface SpeedBumpDef {
   x: number;
   z: number;
