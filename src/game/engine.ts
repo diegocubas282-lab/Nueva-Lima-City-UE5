@@ -2761,8 +2761,8 @@ export class NuevaLimaEngine {
     this.world.lighthouseTop.rotation.y += dt * 1.4;
     // Ferry animado que conecta el muelle de la Costa Verde con la isla.
     const ferryPhase = (Math.sin(elapsed * 0.075) + 1) * 0.5;
-    this.world.ferryBoat.position.set(-407 - ferryPhase * 61, -22.9 + Math.sin(elapsed * 1.8) * 0.16, -220);
-    this.world.ferryBoat.rotation.z = Math.sin(elapsed * 1.8) * 0.025;
+    this.world.ferryBoat?.position.set(-407 - ferryPhase * 61, -22.9 + Math.sin(elapsed * 1.8) * 0.16, -220);
+    if (this.world.ferryBoat) this.world.ferryBoat.rotation.z = Math.sin(elapsed * 1.8) * 0.025;
     if (this.metroBoardingTimer > 0) {
       this.metroBoardingTimer = Math.max(0, this.metroBoardingTimer - dt);
       const t = 1 - this.metroBoardingTimer / this.metroBoardingDuration;
