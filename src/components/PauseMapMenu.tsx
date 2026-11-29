@@ -251,8 +251,8 @@ export function PauseMapMenu({
     ctx.beginPath();rampPoints.forEach(([x,z],i)=>{const q=toPx(x,z);if(i)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y);});ctx.stroke();
     const mapUnit=Math.min(w/(WORLD_MAX_X-WORLD_MIN_X),h/(WORLD_MAX_Z-WORLD_MIN_Z))*0.92*zoom;
     const island=toPx(-535,-220);
-    ctx.fillStyle='#b6a47d';ctx.beginPath();ctx.ellipse(island.x,island.y,92*mapUnit,66*mapUnit,0,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#58754c';ctx.beginPath();ctx.ellipse(island.x,island.y,65*mapUnit,46*mapUnit,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#b6a47d';ctx.beginPath();ctx.ellipse(island.x,island.y,100*mapUnit,66*mapUnit,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#58754c';ctx.beginPath();ctx.ellipse(island.x,island.y,72*mapUnit,50*mapUnit,0,0,Math.PI*2);ctx.fill();
     ctx.strokeStyle='#d0b58a';ctx.lineWidth=Math.max(2,4*zoom);
     [[-386,-428],[-432,-446]].forEach(([a,b])=>{
       const p1=toPx(a,-220),p2=toPx(b,-220);
