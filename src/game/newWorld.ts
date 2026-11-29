@@ -202,8 +202,6 @@ export function buildNuevaLimaWorld(
   ferryBoat.position.set(-407,-22.9,-220);
   ferryBoat.name='ferry-isla-costa-verde';
   scene.add(ferryBoat);
-  addCollider(-407,-23.5,-220,42,1.2,8,'mainland_ferry_pier');
-  addCollider(-468,-23.5,-220,50,1.2,8,'island_ferry_pier');
 
   const roadMat = new THREE.MeshStandardMaterial({
     map: textures.road, normalMap: textures.roadNormal, normalScale: new THREE.Vector2(0.52, 0.52),
@@ -232,13 +230,17 @@ export function buildNuevaLimaWorld(
     const baseHeight = mx >= 490 ? hillHeightAt(mx, mz) : (crossesRiverOnBridge ? 0.08 : groundHeightAt(mx, mz));
     const y = baseHeight + elevated;
     if (shoulder) {
-      const pavement = new THREE.Mesh(new THREE.BoxGeometry(width + 7, 0.2, length + 1.5), sidewalkMat);
+      const pavementGeometry = new THREE.BoxGeometry(width + 7, 0.2, length + 1.5);
+      applyBuildingUVs(pavementGeometry, width + 7, 0.2, length + 1.5, 12);
+      const pavement = new THREE.Mesh(pavementGeometry, sidewalkMat);
       pavement.position.set(mx, y - 0.035, mz);
       pavement.rotation.y = angle;
       pavement.receiveShadow = true;
       scene.add(pavement);
     }
-    const asphalt = new THREE.Mesh(new THREE.BoxGeometry(width, 0.16, length), roadMat);
+    const asphaltGeometry = new THREE.BoxGeometry(width, 0.16, length);
+    applyBuildingUVs(asphaltGeometry, width, 0.16, length, 10);
+    const asphalt = new THREE.Mesh(asphaltGeometry, roadMat);
     asphalt.position.set(mx, y + 0.06, mz);
     asphalt.rotation.y = angle;
     asphalt.receiveShadow = true;
