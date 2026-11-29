@@ -201,7 +201,7 @@ export function GameHUD({
 
   return (
     <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
-      <button type="button" onClick={() => setMissionBoardOpen(true)} className="pointer-events-auto absolute right-4 top-16 rounded-lg border border-amber-300/35 bg-[#0b101b]/90 px-3 py-2 text-xs font-bold text-amber-200 shadow-lg backdrop-blur hover:bg-amber-300/15">Misiones [J]</button>
+      <button type="button" onClick={() => setMissionBoardOpen(true)} className="pointer-events-auto absolute right-4 top-28 rounded-lg border border-amber-300/35 bg-[#0b101b]/90 px-3 py-2 text-xs font-bold text-amber-200 shadow-lg backdrop-blur hover:bg-amber-300/15">Misiones [J]</button>
       {missionBoardOpen && <MissionBoard onClose={() => setMissionBoardOpen(false)} onSelect={(id) => { onSelectMission(id); setMissionBoardOpen(false); }} activeMissionId={hud.mission?.missionKey ?? null} />}
       {/* 1. TOP-LEFT: Discrete Contextual Notifications, Status Badges & Compact Mission */}
       <div className="absolute left-4 top-16 flex max-w-xs flex-col gap-1.5">
@@ -272,6 +272,7 @@ export function GameHUD({
               <span className="font-mono-tabular text-slate-300">{hud.missionDistance} m</span>
             </div>
             <p className="mt-1 text-[10px] leading-relaxed text-slate-300">{hud.mission.description}</p>
+            {hud.mission.stageCount && hud.mission.stageCount > 1 && <div className="mt-2"><div className="mb-1 flex items-center justify-between text-[10px] text-amber-200"><span>Etapa {((hud.mission.stageIndex ?? 0) + 1)} de {hud.mission.stageCount}</span><span>{hud.mission.stageTitle}</span></div><div className="h-1 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-amber-300 transition-all" style={{ width: `${(((hud.mission.stageIndex ?? 0) + 1) / hud.mission.stageCount) * 100}%` }} /></div></div>}
             <div className="mt-1 flex items-center gap-2 text-[10px] text-slate-400">
               <span>S/ {hud.mission.reward}</span>
               {hud.mission.type === 'home' && <span className="text-sky-300">· Objetivo principal · Punto de guardado</span>}
