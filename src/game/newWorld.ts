@@ -165,21 +165,21 @@ export function buildNuevaLimaWorld(
   const islandRock = new THREE.MeshStandardMaterial({color:0x756d61,map:textures.cerroSoil,roughness:1});
   const islandBeach = new THREE.Mesh(new THREE.CylinderGeometry(72,78,2.4,48,1),islandSand);
   islandBeach.scale.set(1.4,1,0.92);
-  islandBeach.position.set(-535,-24.1,-220);
+  islandBeach.position.set(-760,-24.1,-220);
   islandBeach.receiveShadow=true;
   scene.add(islandBeach);
   const islandInterior = new THREE.Mesh(new THREE.SphereGeometry(1,40,24),islandGrass);
   islandInterior.scale.set(72,4.2,50);
-  islandInterior.position.set(-535,-22.9,-220);
+  islandInterior.position.set(-760,-22.9,-220);
   islandInterior.receiveShadow=true;
   scene.add(islandInterior);
   const islandPeak = new THREE.Mesh(new THREE.ConeGeometry(34,15,24),islandRock);
-  islandPeak.position.set(-545,groundHeightAt(-545,-232)+7.5,-232);
+  islandPeak.position.set(-770,groundHeightAt(-770,-232)+7.5,-232);
   islandPeak.castShadow=true;
   scene.add(islandPeak);
   for(let i=0;i<12;i++){
     const a=i*Math.PI*2/12;
-    const x=-535+Math.cos(a)*48,z=-220+Math.sin(a)*43;
+    const x=-760+Math.cos(a)*48,z=-220+Math.sin(a)*43;
     const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.32,4.2,7),new THREE.MeshStandardMaterial({color:0x765438}));
     const treeBaseY=groundHeightAt(x,z);
     trunk.position.set(x,treeBaseY+2.1,z); scene.add(trunk);
@@ -187,16 +187,16 @@ export function buildNuevaLimaWorld(
     crown.position.set(x,treeBaseY+5.3,z); crown.castShadow=true; scene.add(crown);
   }
   const islandHouseMat=new THREE.MeshStandardMaterial({color:0xd4c8ad,map:textures.colonialBuilding,roughness:0.9});
-  for(const [x,z,w,d] of [[-550,-220,16,12],[-510,-238,13,11],[-520,-185,12,10],[-565,-260,14,10]] as Array<[number,number,number,number]>){
+  for(const [x,z,w,d] of [[-775,-220,16,12],[-735,-238,13,11],[-745,-185,12,10],[-790,-260,14,10]] as Array<[number,number,number,number]>){
     const house=new THREE.Mesh(new THREE.BoxGeometry(w,7,d),islandHouseMat);
     house.position.set(x,groundHeightAt(x,z)+3.5,z); house.castShadow=true; house.receiveShadow=true; scene.add(house);
   }
   const dockMat=new THREE.MeshStandardMaterial({color:0x766b5c,map:textures.concrete,roughness:0.88});
   const mainlandPier=new THREE.Mesh(new THREE.BoxGeometry(42,1.2,8),dockMat);
   mainlandPier.position.set(-407,-23.5,-220); scene.add(mainlandPier);
-  const islandPier=new THREE.Mesh(new THREE.BoxGeometry(14,1.2,8),dockMat);
-  islandPier.position.set(-439,-23.5,-220); scene.add(islandPier);
-  for(const [cx,length] of [[-407,42],[-439,14]] as Array<[number,number]>){
+  const islandPier=new THREE.Mesh(new THREE.BoxGeometry(22,1.2,8),dockMat);
+  islandPier.position.set(-650,-23.5,-220); scene.add(islandPier);
+  for(const [cx,length] of [[-407,42],[-650,22]] as Array<[number,number]>){
     for(const side of [-1,1]) for(let n=0;n<Math.floor(length/12);n++){
       const post=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.4,3.6,8),dockMat);
       post.position.set(cx-length/2+8+n*12,-25.5,-220+side*3.2); scene.add(post);
@@ -311,18 +311,11 @@ export function buildNuevaLimaWorld(
   }
 
   // Corredor exclusivo del Metropolitano: carril central protegido y estaciones laterales.
-  const brtBarrierMat = new THREE.MeshStandardMaterial({color:0x64748b,metalness:0.42,roughness:0.62});
   const brtAccentMat = new THREE.MeshStandardMaterial({color:0x0f766e,metalness:0.32,roughness:0.44});
   const brtPlatformMat = new THREE.MeshStandardMaterial({color:0x9ca3af,map:textures.concrete,roughness:0.84});
   const brtPostMat = new THREE.MeshStandardMaterial({color:0x475569,metalness:0.7,roughness:0.45});
+  // Corredor BRT abierto, sin barreras físicas entre los carriles.
   for(const side of [-1,1]){
-    for(let z=-455;z<=255;z+=42){
-      if([-250,-65,65,255].some(stop=>Math.abs(stop-z)<20)) continue;
-      const barrier=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.8,34),brtBarrierMat);
-      barrier.position.set(side*5.6,0.48,z);
-      scene.add(barrier);
-      addCollider(side*5.6,0.45,z,0.5,0.9,34,'brt_barrier');
-    }
     for(const stop of [-250,-65,65,255]){
       const platform=new THREE.Mesh(new THREE.BoxGeometry(5.2,0.34,22),brtPlatformMat);
       platform.position.set(side*16,0.17,stop);
@@ -363,6 +356,36 @@ export function buildNuevaLimaWorld(
   riverWater.rotation.x = -Math.PI / 2;
   riverWater.position.set(58, -0.10, -380);
   scene.add(riverWater);
+
+  // Desembocadura del Rímac: prolongación continua desde el cauce urbano hasta el Pacífico.
+  const buildEstuaryGeometry = (depth: number) => {
+    const positions: number[] = [];
+    const indices: number[] = [];
+    const steps = 24;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const x = THREE.MathUtils.lerp(-337, -432, t);
+      const halfWidth = THREE.MathUtils.lerp(29, 17, t);
+      const y = THREE.MathUtils.lerp(-0.1, -24.6, t) - depth;
+      positions.push(x, y, -380 - halfWidth, x, y, -380 + halfWidth);
+      if (i < steps) {
+        const a = i * 2, b = a + 2;
+        indices.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    return geometry;
+  };
+  const estuaryBed = new THREE.Mesh(buildEstuaryGeometry(3.6), sidewalkMat);
+  estuaryBed.name = 'lecho-desembocadura-rimac';
+  estuaryBed.receiveShadow = true;
+  scene.add(estuaryBed);
+  const estuaryWater = new THREE.Mesh(buildEstuaryGeometry(0), legacy.oceanMat);
+  estuaryWater.name = 'desembocadura-rimac-pacifico';
+  scene.add(estuaryWater);
   const riverWallMat = new THREE.MeshStandardMaterial({ color: 0x747b80, map: textures.concrete, roughness: 0.88 });
   const riverBankRanges: Array<[number,number]> = [
     [-337,-145],[-115,-15],[15,115],[145,245],[275,453],
