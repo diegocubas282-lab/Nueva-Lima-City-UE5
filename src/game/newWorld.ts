@@ -133,7 +133,7 @@ export function buildNuevaLimaWorld(
     const mz = (a.z + b.z) * 0.5;
     const angle = Math.atan2(dx, dz);
     const crossesRiverOnBridge = Math.abs(dx) < 1 && bridgeXs.has(Math.round(mx)) && Math.min(a.z,b.z) <= -380 && Math.max(a.z,b.z) >= -380;
-    const baseHeight = mx >= 490 ? hillHeightAt(mx, mz) : (crossesRiverOnBridge ? 0.62 : groundHeightAt(mx, mz));
+    const baseHeight = mx >= 490 ? hillHeightAt(mx, mz) : (crossesRiverOnBridge ? 0.08 : groundHeightAt(mx, mz));
     const y = baseHeight + elevated;
     if (shoulder) {
       const pavement = new THREE.Mesh(new THREE.BoxGeometry(width + 7, 0.2, length + 1.5), sidewalkMat);
@@ -223,16 +223,16 @@ export function buildNuevaLimaWorld(
   // Puentes sobre el Rímac, con tablero y barandas; las bocas permanecen despejadas.
   const bridgeMat = new THREE.MeshStandardMaterial({ color: 0x777e83, map: textures.concrete, roughness: 0.82 });
   for (const x of [-130, 0, 130, 260]) {
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(25, 1.25, 82), bridgeMat);
-    deck.position.set(x, -0.15, -380);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(34, 0.6, 82), bridgeMat);
+    deck.position.set(x, -0.25, -380);
     deck.receiveShadow = true;
     deck.castShadow = true;
     scene.add(deck);
     for (const side of [-1, 1]) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.15, 78), curbMat);
-      rail.position.set(x + side * 12.3, 0.78, -380);
+      rail.position.set(x + side * 16.8, 0.78, -380);
       scene.add(rail);
-      addCollider(x + side * 12.3, 0.6, -380, 0.7, 1.2, 78, 'new_bridge_rail');
+      addCollider(x + side * 16.8, 0.6, -380, 0.7, 1.2, 78, 'new_bridge_rail');
     }
   }
 
