@@ -717,22 +717,22 @@ export class NuevaLimaEngine {
       ['merchant', 274, -148], // Banco / Centro
       ['citizen', 140, -180], // Metro Línea 2 acceso
       ['citizen', 62, -522], // Parque Mayta Cápac S.M.P.
-      ['merchant', 12, -590], // Óvalo Habich S.M.P.
+      ['merchant', -18, -610], // Vereda comercial del Óvalo Habich S.M.P.
       ['citizen', -245, -630], // Callao Puerto / Aduanas
       ['citizen', -95, 155],
       ['citizen', -65, 95],
       ['citizen', 95, 85],
       ['citizen', 175, 45],
-      ['merchant', 205, -92],
+      ['merchant', 205, -112],
       ['citizen', 305, -30],
       ['citizen', 350, -145],
       ['citizen', -205, -95],
       ['citizen', -180, -280],
-      ['merchant', 85, -300],
+      ['merchant', 85, -280],
       ['citizen', 190, -365],
       ['citizen', 285, -465],
       ['citizen', -205, -525],
-      ['merchant', -65, -575],
+      ['merchant', -65, -615],
       ['citizen', 150, -575],
       ['citizen', 285, -650],
       ['citizen', 65, -780],
@@ -749,22 +749,22 @@ export class NuevaLimaEngine {
       ['citizen', 955, -350], ['citizen', 1025, -350], ['citizen', 1398, -165],
       ['citizen', 1480, -240], ['citizen', 1160, -5], ['citizen', 1240, -80],
       // Más peatones y comerciantes en ejes comerciales y espacios públicos.
-      ['citizen', 32, -545], ['citizen', 88, -560], ['merchant', 112, -600],
+      ['citizen', 32, -545], ['citizen', 88, -560], ['merchant', 108, -620],
       ['citizen', -35, -620], ['citizen', 180, -610], ['citizen', 240, -575],
-      ['citizen', -190, -700], ['merchant', -225, -640], ['citizen', -85, -760],
-      ['citizen', 315, -520], ['citizen', 365, -560], ['merchant', 330, -610],
+      ['citizen', -190, -700], ['merchant', -225, -660], ['citizen', -85, -760],
+      ['citizen', 315, -520], ['citizen', 365, -560], ['merchant', 350, -625],
       ['citizen', 45, -250], ['citizen', 95, -225], ['citizen', 160, -255],
-      ['citizen', 225, -115], ['merchant', 285, -105], ['citizen', 320, -180],
-      ['citizen', -170, 110], ['citizen', -110, 180], ['merchant', 5, 140],
+      ['citizen', 225, -115], ['merchant', 285, -125], ['citizen', 320, -180],
+      ['citizen', -170, 110], ['citizen', -110, 180], ['merchant', 20, 140],
       ['citizen', 375, 110], ['citizen', 355, 175], ['citizen', 280, 245],
       ['citizen', 940, -390], ['citizen', 1040, -390], ['merchant', 1015, -365],
       ['citizen', 1385, -200], ['citizen', 1490, -200], ['merchant', 1460, -175],
       ['citizen', 1145, -40], ['citizen', 1255, -40], ['merchant', 1225, -15],
       // Refuerzo de vida cotidiana en aceras y zonas comerciales de Lima.
-      ['citizen', 38, -540], ['citizen', 92, -540], ['merchant', 130, -610],
+      ['citizen', 38, -540], ['citizen', 92, -540], ['merchant', 150, -610],
       ['citizen', 260, -610], ['citizen', -130, -565], ['citizen', 195, -735],
-      ['merchant', 235, -120], ['citizen', 350, -85], ['citizen', 285, 85],
-      ['merchant', 325, 160], ['citizen', -230, -570], ['citizen', -155, -735],
+      ['merchant', 220, -120], ['citizen', 350, -85], ['citizen', 285, 85],
+      ['merchant', 325, 180], ['citizen', -230, -570], ['citizen', -155, -735],
     ];
     citizens.forEach(([role, cx, cz]) => this.spawnEnemy(role, cx, cz));
   }
