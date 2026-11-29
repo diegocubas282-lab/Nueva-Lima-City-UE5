@@ -254,7 +254,7 @@ export function PauseMapMenu({
     ctx.fillStyle='#b6a47d';ctx.beginPath();ctx.ellipse(island.x,island.y,92*mapUnit,66*mapUnit,0,0,Math.PI*2);ctx.fill();
     ctx.fillStyle='#58754c';ctx.beginPath();ctx.ellipse(island.x,island.y,65*mapUnit,46*mapUnit,0,0,Math.PI*2);ctx.fill();
     ctx.strokeStyle='#d0b58a';ctx.lineWidth=Math.max(2,4*zoom);
-    [[-386,-428],[-443,-493]].forEach(([a,b])=>{
+    [[-386,-428],[-432,-446]].forEach(([a,b])=>{
       const p1=toPx(a,-220),p2=toPx(b,-220);
       ctx.beginPath();ctx.moveTo(p1.x,p1.y);ctx.lineTo(p2.x,p2.y);ctx.stroke();
     });
