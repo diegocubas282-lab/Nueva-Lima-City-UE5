@@ -147,7 +147,7 @@ export function MusicPlayer() {
   };
 
   return (
-    <section className="pointer-events-auto fixed left-1/2 top-[3.5rem] z-35 w-[min(320px,calc(100vw-1rem))] -translate-x-1/2 rounded-2xl border border-white/15 bg-[#101827]/90 p-2.5 text-slate-100 shadow-[0_18px_50px_rgba(0,0,0,0.38)] backdrop-blur-xl">
+    <section className={`pointer-events-auto fixed left-1/2 top-[3.5rem] z-35 ${minimized ? "w-[min(250px,calc(100vw-1rem))]" : "w-[min(320px,calc(100vw-1rem))]"} -translate-x-1/2 rounded-2xl border border-white/15 bg-[#101827]/90 p-2.5 text-slate-100 shadow-[0_18px_50px_rgba(0,0,0,0.38)] backdrop-blur-xl`}>
       {minimized ? (
         <div className="flex min-w-0 items-center gap-2">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-400/15 text-amber-300"><Music2 size={16} /></div>
