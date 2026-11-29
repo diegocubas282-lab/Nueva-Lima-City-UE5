@@ -5,6 +5,24 @@ import { buildSierra } from './sierra';
 import { buildRiverSource } from './river';
 import type { ProceduralTextures } from './textures';
 
+/** Repite las fachadas por metros para evitar estirar una sola imagen sobre todo el edificio. */
+function applyBuildingUVs(geometry: THREE.BoxGeometry, width: number, height: number, depth: number, tile = 14) {
+  const uv = geometry.attributes.uv as THREE.BufferAttribute;
+  const faces: Array<[number, number]> = [
+    [depth / tile, height / tile], [depth / tile, height / tile],
+    [width / tile, depth / tile], [width / tile, depth / tile],
+    [width / tile, height / tile], [width / tile, height / tile],
+  ];
+  for (let face = 0; face < 6; face++) {
+    const [uScale, vScale] = faces[face];
+    for (let vertex = 0; vertex < 4; vertex++) {
+      const index = face * 4 + vertex;
+      uv.setXY(index, uv.getX(index) * uScale, uv.getY(index) * vScale);
+    }
+  }
+  uv.needsUpdate = true;
+}
+
 /**
  * NUEVO MAPA: Lima metropolitana reconstruida.
  *
@@ -85,6 +103,24 @@ export function buildNuevaLimaWorld(
   urbanGround.receiveShadow = true;
   urbanGround.name = 'nuevo-suelo-metropolitano-continuo';
   scene.add(urbanGround);
+
+  // Franja topográfica de transición: une el piso de Lima con el primer vértice de la sierra.
+  // Antes quedaban 20 m sin malla entre el borde del suelo urbano (x=470) y los cerros (x=490),
+  // mientras la altura lógica del jugador ya subía de 0 a 14 m.
+  const transitionGeometry = new THREE.PlaneGeometry(85, 1320, 17, 264);
+  transitionGeometry.rotateX(-Math.PI / 2);
+  transitionGeometry.translate(447.5, 0, -230);
+  const transitionPositions = transitionGeometry.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < transitionPositions.count; i++) {
+    const x = transitionPositions.getX(i);
+    const z = transitionPositions.getZ(i);
+    transitionPositions.setY(i, groundHeightAt(x, z) + 0.015);
+  }
+  transitionGeometry.computeVertexNormals();
+  const sierraTransition = new THREE.Mesh(transitionGeometry, groundMat);
+  sierraTransition.name = 'transicion-continua-lima-sierra';
+  sierraTransition.receiveShadow = true;
+  scene.add(sierraTransition);
 
   // Malecón y océano Pacífico: nueva plataforma costera, paseo y bajada a playas.
   const coastRock = new THREE.MeshStandardMaterial({
@@ -259,7 +295,7 @@ export function buildNuevaLimaWorld(
   }
 
   // Urbanizaciones y distritos: arquitectura nueva usando las huellas funcionales conocidas.
-  const facadeMaterials = new Map<number, THREE.MeshStandardMaterial>();
+  const facadeMaterials = new Map<string, THREE.MeshStandardMaterial>();
   const windowMat = new THREE.MeshStandardMaterial({
     color: 0x8bb7c8, emissive: 0x243d4a, emissiveIntensity: 0.16,
     metalness: 0.38, roughness: 0.3,
@@ -277,16 +313,26 @@ export function buildNuevaLimaWorld(
 
   for (const b of LIMA_BUILDINGS) {
     const baseY = b.baseY ?? 0;
-    let material = facadeMaterials.get(b.color);
+    const materialKey = b.style + ':' + b.color;
+    let material = facadeMaterials.get(materialKey);
     if (!material) {
+      const facadeTexture = b.style === 'modern' ? textures.modernBuilding
+        : b.style === 'colonial' ? textures.colonialBuilding
+        : b.style === 'gamarra' ? textures.gamarraBuilding
+        : b.style === 'smp' ? textures.smpBuilding
+        : b.style === 'cerro' ? textures.cerroBrick
+        : b.style === 'port' ? textures.portContainer
+        : textures.concrete;
       material = new THREE.MeshStandardMaterial({
-        color: b.color, map: textures.concrete, normalMap: textures.concreteNormal,
-        roughness: b.style === 'modern' ? 0.62 : 0.88,
-        metalness: b.style === 'modern' ? 0.18 : 0.035,
+        color: 0xffffff, map: facadeTexture,
+        roughness: b.style === 'modern' ? 0.58 : 0.86,
+        metalness: b.style === 'modern' ? 0.16 : 0.035,
       });
-      facadeMaterials.set(b.color, material);
+      facadeMaterials.set(materialKey, material);
     }
-    const body = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), material);
+    const bodyGeometry = new THREE.BoxGeometry(b.w, b.h, b.d);
+    applyBuildingUVs(bodyGeometry, b.w, b.h, b.d, 14);
+    const body = new THREE.Mesh(bodyGeometry, material);
     body.position.set(b.x, baseY + b.h / 2, b.z);
     body.castShadow = true;
     body.receiveShadow = true;
@@ -398,7 +444,11 @@ export function buildNuevaLimaWorld(
       const floors = zone.style === 'miraflores' ? 4 + Math.floor(random()*4) : 2 + Math.floor(random()*3);
       const h = floors * 3.1;
       const color = zone.style === 'smp' ? 0xc7b79b : zone.style === 'callao' ? 0x9ca7ad : 0xc5c0b5;
-      const mat = new THREE.MeshStandardMaterial({ color, map:textures.concrete, roughness:0.86 });
+      const fillerTexture = zone.style === 'miraflores' ? textures.modernBuilding
+        : zone.style === 'centro' ? textures.colonialBuilding
+        : zone.style === 'smp' ? textures.smpBuilding
+        : textures.portContainer;
+      const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, map:fillerTexture, roughness:0.86 });
       const block = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
       block.position.set(x,h/2,z);
       block.castShadow = true;
