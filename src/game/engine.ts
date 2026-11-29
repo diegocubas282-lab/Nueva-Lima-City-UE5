@@ -4417,7 +4417,7 @@ export class NuevaLimaEngine {
       }
     }
     for (const p of this.world.pickups) {
-      if (p.active) blips.push({ x: p.x, z: p.z, kind: 'taxi' });
+      if (p.active) blips.push({ x: p.x, z: p.z, kind: 'pickup' });
     }
 
     this.onHUDUpdate({
