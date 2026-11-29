@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - mejoras/ejecutable-windows
+      - mejoras/colisiones-aeropuerto-vehiculo-smp
   workflow_dispatch:
 
 permissions:
