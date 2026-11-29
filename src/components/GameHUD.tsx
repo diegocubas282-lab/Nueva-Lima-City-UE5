@@ -110,10 +110,10 @@ export function GameHUD({
       <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-6">
         <div className="pointer-events-auto max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto rounded-[1.75rem] border border-white/15 bg-gradient-to-br from-slate-950/95 via-[#111827]/95 to-slate-900/95 p-6 text-slate-100 shadow-[0_28px_90px_rgba(0,0,0,0.55)] backdrop-blur-2xl sm:p-9">
           <p className="text-xs font-medium text-sky-400">
-            Prototipo Jugable 3D · Lima Real 2026 + Especificación Unreal Engine 5
+            MUNDO ABIERTO 3D · LIMA Y CALLAO
           </p>
           <h1 className="font-display mt-3 text-3xl font-bold tracking-tight text-white [text-wrap:balance] sm:text-5xl">
-            Nueva Lima: Costa Verde City
+            Nueva Lima City
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-slate-300">
             Recorre Lima y Callao 2026 —Vía Expresa con Metropolitano, viaducto Línea 1 y estación
@@ -144,14 +144,14 @@ export function GameHUD({
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
             <span className="text-xs text-slate-400">
-              Usa las pestañas superiores para inspeccionar el código C++/UMG/Streaming de UE5.
+              Explora la ciudad a pie o al volante. Abre el mapa para elegir tu próximo destino.
             </span>
             <button
               type="button"
               onClick={onStart}
               className="rounded-lg bg-amber-400 px-6 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
             >
-              Iniciar Prototipo
+              Iniciar partida
             </button>
           </div>
         </div>
@@ -177,7 +177,7 @@ export function GameHUD({
             onClick={onRestart}
             className="mt-6 rounded-lg bg-white px-6 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-slate-200"
           >
-            Reiniciar en Miraflores
+            Volver a jugar
           </button>
         </div>
       </div>
