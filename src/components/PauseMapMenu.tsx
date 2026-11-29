@@ -508,8 +508,6 @@ export function PauseMapMenu({
     const villageGate = HILL_VILLAGE_GATES.find((village) =>
       Math.hypot(boundedX - village.x, boundedZ - village.z) < 85
     );
-    const clampedX = villageGate ? villageGate.gateX : boundedX;
-    const clampedZ = villageGate ? villageGate.gateZ : boundedZ;
     const nearbyPoi = INTERIOR_MARKER_LOCATIONS.find((poi) =>
       Math.hypot(boundedX - poi.x, boundedZ - poi.z) < 24
     );
