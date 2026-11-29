@@ -13,8 +13,6 @@ export function buildUrbanPresentation(scene: THREE.Scene): void {
   });
   const verticalStripe = new THREE.BoxGeometry(13, 0.045, 0.62);
   const horizontalStripe = new THREE.BoxGeometry(0.62, 0.045, 13);
-  const vertical = new THREE.InstancedMesh(verticalStripe, paint, 0);
-  const horizontal = new THREE.InstancedMesh(horizontalStripe, paint, 0);
 
   const xs = [-265, -130, 0, 130, 260, 390];
   const zs = [-855, -725, -595, -325, -195, -65, 65, 195, 325];
