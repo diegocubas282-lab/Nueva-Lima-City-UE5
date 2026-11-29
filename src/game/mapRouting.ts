@@ -72,12 +72,12 @@ function urbanRoute(startX: number, startZ: number, targetX: number, targetZ: nu
     return [...toMainlandDock,[-439,-220],[targetX,targetZ]];
   }
   if (startsOnIsland) {
-    const toCity = [
-      [startX,startZ],[-439,-220],[-407,-220],[-335,-220],[-335,225],
-      [-314,225],[-314,55],[-265,55],
+    const ferryExit: Point[] = [[startX,startZ],[-439,-220],[-407,-220],[-335,-220]];
+    if (targetX < -290) return [...ferryExit,[-335,targetZ],[targetX,targetZ]];
+    return [
+      ...ferryExit,[-335,225],[-314,225],[-314,55],[-265,55],
       ...gridRoute(-265,55,targetX,targetZ).slice(1),
-    ] as Point[];
-    return toCity;
+    ];
   }
   if (startsOnCoast && endsOnCoast) {
     return [[startX,startZ],[-335,startZ],[-335,targetZ],[targetX,targetZ]];
