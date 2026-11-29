@@ -2,6 +2,7 @@ import type { MarketItemId } from '../game/types';
 
 interface MarketMenuProps {
   money: number;
+  bankMoney: number;
   onBuyItem: (item: MarketItemId) => void;
   onClose: () => void;
 }
@@ -25,7 +26,7 @@ const sections = [
   },
 ];
 
-export function MarketMenu({ money, onBuyItem, onClose }: MarketMenuProps) {
+export function MarketMenu({ money, bankMoney, onBuyItem, onClose }: MarketMenuProps) {
   return (
     <div className="absolute inset-0 z-[90] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm">
       <section
@@ -42,7 +43,8 @@ export function MarketMenu({ money, onBuyItem, onClose }: MarketMenuProps) {
           </div>
           <div className="text-right">
             <p className="text-[10px] uppercase tracking-widest text-white/45">Efectivo</p>
-            <p className="text-lg font-bold text-emerald-300">S/ {money.toLocaleString('es-PE')}</p>
+            <p className="text-lg font-bold text-emerald-300">S/ {(money + bankMoney).toLocaleString('es-PE')}</p>
+            <p className="text-[9px] text-white/45">Efectivo + banco</p>
             <button type="button" onClick={onClose} className="mt-2 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white/75 hover:bg-white/10">Cerrar · Esc</button>
           </div>
         </header>
@@ -61,7 +63,7 @@ export function MarketMenu({ money, onBuyItem, onClose }: MarketMenuProps) {
                     </div>
                     <button
                       type="button"
-                      disabled={money < item.price}
+                      disabled={money + bankMoney < item.price}
                       onClick={() => onBuyItem(item.id)}
                       className="shrink-0 rounded-lg bg-amber-300 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-slate-950 transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-35"
                     >
