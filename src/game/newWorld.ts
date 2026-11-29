@@ -648,6 +648,9 @@ export function buildNuevaLimaWorld(
   coastRamp.rotation.x=Math.atan2(24,170);
   coastRamp.receiveShadow=true; coastRamp.castShadow=true; coastRamp.name='bajada-armendariz-conectada';
   scene.add(coastRamp);
+  // Conexiones físicas desde la cuadrícula urbana hasta la rampa y desde la playa al circuito costero.
+  addRoadSegment(new THREE.Vector3(-265,0,55),new THREE.Vector3(-314,0,55),16,0.12,true);
+  addRoadSegment(new THREE.Vector3(-314,0,225),new THREE.Vector3(-335,0,225),16,0.12,true);
   const rampEdgeMat=new THREE.MeshStandardMaterial({color:0x9ca3a3,metalness:0.42,roughness:0.72});
   for(const side of [-1,1]){
     const barrier=new THREE.Mesh(new THREE.BoxGeometry(0.55,1.0,Math.hypot(170,24)),rampEdgeMat);
