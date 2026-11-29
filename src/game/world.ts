@@ -202,7 +202,7 @@ export const INTERIOR_WALLS: InteriorWallDef[] = [
 ];
 
 export const INTERIOR_MARKER_LOCATIONS: Array<{ x: number; z: number; name: string }> = [
-  { x: 24, z: -86, name: 'Pollería Don Lucho' },
+  { x: 24, z: -86, name: 'Mercado Don Lucho' },
   { x: 65, z: -609, name: 'JATO · San Martín de Porres' },
   { x: 130, z: -300, name: 'Taller Lima · Reparación' },
   { x: 274, z: -163, name: 'Banco Metropolitano' },
