@@ -257,8 +257,8 @@ export function waterSurfaceAt(x: number, z: number): number | null {
  */
 export function groundHeightAt(x: number, z: number): number {
   // Muelles transitables e isla nueva: alturas coherentes con sus mallas visibles.
-  if (x >= -478 && x <= -382 && z >= -225 && z <= -215) return -23.5;
-  if (x >= -528 && x <= -452 && z >= -225 && z <= -215) return -23.5;
+  if (x >= -428 && x <= -386 && z >= -225 && z <= -215) return -23.5;
+  if (x >= -493 && x <= -443 && z >= -225 && z <= -215) return -23.5;
   const islandR = Math.hypot((x + 535) / 92, (z + 220) / 66);
   if (islandR <= 1) return islandR < 0.72 ? -16.45 : -21.8;
   if (x < -386) {
