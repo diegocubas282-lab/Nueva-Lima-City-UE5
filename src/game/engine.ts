@@ -756,6 +756,11 @@ export class NuevaLimaEngine {
       ['citizen', 940, -390], ['citizen', 1040, -390], ['merchant', 1015, -365],
       ['citizen', 1385, -200], ['citizen', 1490, -200], ['merchant', 1460, -175],
       ['citizen', 1145, -40], ['citizen', 1255, -40], ['merchant', 1225, -15],
+      // Refuerzo de vida cotidiana en aceras y zonas comerciales de Lima.
+      ['citizen', 38, -540], ['citizen', 92, -540], ['merchant', 130, -610],
+      ['citizen', 260, -610], ['citizen', -130, -565], ['citizen', 195, -735],
+      ['merchant', 235, -120], ['citizen', 350, -85], ['citizen', 285, 85],
+      ['merchant', 325, 160], ['citizen', -230, -570], ['citizen', -155, -735],
     ];
     citizens.forEach(([role, cx, cz]) => this.spawnEnemy(role, cx, cz));
   }
