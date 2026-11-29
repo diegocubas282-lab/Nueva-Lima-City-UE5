@@ -249,9 +249,10 @@ export function PauseMapMenu({
     const rampA=toPx(-314,55),rampB=toPx(-314,225);
     ctx.strokeStyle='#e5e7eb';ctx.lineWidth=Math.max(3,8*zoom);
     ctx.beginPath();ctx.moveTo(rampA.x,rampA.y);ctx.lineTo(rampB.x,rampB.y);ctx.stroke();
+    const mapUnit=Math.min(w/(WORLD_MAX_X-WORLD_MIN_X),h/(WORLD_MAX_Z-WORLD_MIN_Z))*0.92*zoom;
     const island=toPx(-535,-220);
-    ctx.fillStyle='#b6a47d';ctx.beginPath();ctx.ellipse(island.x,island.y,92*zoom*0.92,66*zoom*0.92,0,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#58754c';ctx.beginPath();ctx.ellipse(island.x,island.y,65*zoom*0.92,46*zoom*0.92,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#b6a47d';ctx.beginPath();ctx.ellipse(island.x,island.y,92*mapUnit,66*mapUnit,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#58754c';ctx.beginPath();ctx.ellipse(island.x,island.y,65*mapUnit,46*mapUnit,0,0,Math.PI*2);ctx.fill();
     ctx.strokeStyle='#d0b58a';ctx.lineWidth=Math.max(2,4*zoom);
     [[-386,-428],[-443,-493]].forEach(([a,b])=>{
       const p1=toPx(a,-220),p2=toPx(b,-220);
@@ -283,7 +284,7 @@ export function PauseMapMenu({
     ctx.restore();
 
     // Línea 2 underground: dashed violet route with station dots.
-    const line2 = [[130, -470], [130, 270]] as Array<[number, number]>;
+    const line2 = [[130, -430], [130, -320], [130, 230]] as Array<[number, number]>;
     ctx.save();
     ctx.strokeStyle = 'rgba(192, 132, 252, 0.95)';
     ctx.lineWidth = Math.max(2, 3.2 * zoom);
