@@ -494,12 +494,11 @@ export function buildLimaWorld(
   applyWorldBoxUVs(groundPlateauGeo1, 720, 26, 825, 22, 22);
   const groundMat = new THREE.MeshStandardMaterial({
     color: 0x3b4252,
-    map: textures.concrete,
-    normalMap: textures.concreteNormal,
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    roughnessMap: textures.concreteRoughness,
-    roughness: 0.9,
-    metalness: 0.04,
+    map: textures.ground,
+    normalMap: textures.cerroSoilNormal,
+    normalScale: new THREE.Vector2(0.12, 0.12),
+    roughness: 1.0,
+    metalness: 0.0,
   });
   const southPlateau = new THREE.Mesh(groundPlateauGeo1, groundMat);
   southPlateau.position.set(60, -13, 66.5);
@@ -1488,10 +1487,10 @@ export function buildLimaWorld(
   });
 
   const atcTower = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3.4, 48, 12), concreteMat);
-  atcTower.position.set(-238, 24, -805);
+  atcTower.position.set(-225, 24, -850);
   atcTower.castShadow = true;
   scene.add(atcTower);
-  addCollider(-238, 0, -805, 6.8, 48, 6.8, 'atc_tower');
+  addCollider(-225, 0, -850, 6.8, 48, 6.8, 'atc_tower');
 
   const atcCab = new THREE.Mesh(
     new THREE.CylinderGeometry(5.2, 4.0, 5.2, 12),
@@ -1500,54 +1499,51 @@ export function buildLimaWorld(
   atcCab.position.set(-238, 49, -805);
   scene.add(atcCab);
 
-  // Aeropuerto Jorge Chávez: pista despejada en el corredor libre entre manzanas del Callao.
-  const runwayMat = new THREE.MeshStandardMaterial({ color: 0x343a40, roughness: 0.92, metalness: 0.02 });
-  const runway = new THREE.Mesh(new THREE.PlaneGeometry(34, 270), runwayMat);
-  runway.rotation.x = -Math.PI / 2;
-  runway.position.set(-130, 0.12, -850);
-  runway.receiveShadow = true;
-  scene.add(runway);
-  const runwayEdgeMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.8 });
-  for (const x of [-146, -114]) {
-    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.035, 264), runwayEdgeMat);
-    edge.position.set(x, 0.16, -850);
-    scene.add(edge);
+  // Aeropuerto Internacional Jorge Chávez reubicado en el gran vacío del sector oeste.
+  // La pista queda fuera del eje vial x=-130 y conectada al terminal de Callao.
+  const airportAsphalt = new THREE.MeshStandardMaterial({ color: 0x343a40, roughness: 0.98, metalness: 0.0 });
+  const airportWhite = new THREE.MeshBasicMaterial({ color: 0xe5e7eb });
+  const airportYellow = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+  const airportRunway = new THREE.Mesh(new THREE.PlaneGeometry(42, 270), airportAsphalt);
+  airportRunway.rotation.x = -Math.PI / 2;
+  airportRunway.position.set(-270, 0.075, -790);
+  airportRunway.receiveShadow = true;
+  scene.add(airportRunway);
+  for (const z of [-918, -662]) {
+    for (let i = 0; i < 8; i++) {
+      const threshold = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.025, 8), airportWhite);
+      threshold.position.set(-287 + i * 4.85, 0.095, z);
+      scene.add(threshold);
+    }
   }
-  const runwayDashMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.8 });
-  for (let z = -972; z <= -728; z += 18) {
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 8), runwayDashMat);
-    dash.position.set(-130, 0.17, z);
-    scene.add(dash);
-  }
-  const apron = new THREE.Mesh(new THREE.PlaneGeometry(74, 36), concreteMat);
-  apron.rotation.x = -Math.PI / 2;
-  apron.position.set(-130, 0.1, -704);
-  apron.receiveShadow = true;
-  scene.add(apron);
-  const terminalMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.72, metalness: 0.12 });
-  const terminal = new THREE.Mesh(new THREE.BoxGeometry(42, 10, 18), terminalMat);
-  terminal.position.set(-130, 5, -675);
-  terminal.castShadow = true;
-  terminal.receiveShadow = true;
-  scene.add(terminal);
-  const terminalGlass = new THREE.Mesh(new THREE.BoxGeometry(42.2, 3.2, 0.22), metroGlassMat);
-  terminalGlass.position.set(-130, 5.8, -665.85);
-  scene.add(terminalGlass);
-  const terminalRoof = new THREE.Mesh(new THREE.BoxGeometry(44, 0.65, 20), concreteMat);
-  terminalRoof.position.set(-130, 10.3, -675);
-  scene.add(terminalRoof);
-  const terminalSign = new THREE.Mesh(new THREE.BoxGeometry(16, 1.7, 0.35), metroSignMat);
-  terminalSign.position.set(-130, 8.5, -665.6);
-  scene.add(terminalSign);
-  // Luces de borde y aproximación de pista, fuera del área de rodaje.
-  const runwayLightMat = new THREE.MeshBasicMaterial({ color: 0xbfdbfe });
-  for (let z = -970; z <= -730; z += 24) {
-    for (const x of [-149, -111]) {
-      const light = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), runwayLightMat);
-      light.position.set(x, 0.42, z);
+  for (let z = -900; z <= -680; z += 22) {
+    const centerMark = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.025, 10), airportWhite);
+    centerMark.position.set(-270, 0.096, z);
+    scene.add(centerMark);
+    for (const side of [-1, 1]) {
+      const light = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfef3c7 }));
+      light.position.set(-270 + side * 20.2, 0.2, z);
       scene.add(light);
     }
   }
+  const airportTaxiway = new THREE.Mesh(new THREE.BoxGeometry(20, 0.12, 18), airportAsphalt);
+  airportTaxiway.position.set(-239, 0.09, -790);
+  airportTaxiway.receiveShadow = true;
+  scene.add(airportTaxiway);
+  const airportApron = new THREE.Mesh(new THREE.PlaneGeometry(112, 92), new THREE.MeshStandardMaterial({ color: 0x777d82, roughness: 0.98, metalness: 0.0 }));
+  airportApron.rotation.x = -Math.PI / 2;
+  airportApron.position.set(-185, 0.085, -790);
+  airportApron.receiveShadow = true;
+  scene.add(airportApron);
+  for (let gate = 0; gate < 4; gate++) {
+    const gateLine = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.025, 24), airportYellow);
+    gateLine.position.set(-225 + gate * 18, 0.11, -790);
+    scene.add(gateLine);
+  }
+  const terminalCanopy = new THREE.Mesh(new THREE.BoxGeometry(76, 0.7, 5), new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.45, roughness: 0.55 }));
+  terminalCanopy.position.set(-195, 5.1, -759);
+  terminalCanopy.castShadow = true;
+  scene.add(terminalCanopy);
 
   // E) Se eliminan barreras transversales y rejas con colisión para mantener libres las calzadas.
 
@@ -1568,9 +1564,12 @@ export function buildLimaWorld(
   for (let z = -820; z <= 340; z += 45) {
     if (z > -410 && z < -350) continue;
     scene.add(createPalmTree(-288, 0, z, trunkMat, leafMat));
+    addCollider(-288, 0, z, 1.5, 10, 1.5, 'palm_tree');
     if (Math.abs(z) < 35) {
       scene.add(createPalmTree(42, 0, z, trunkMat, leafMat));
+      addCollider(42, 0, z, 1.5, 10, 1.5, 'palm_tree');
       scene.add(createPalmTree(88, 0, z, trunkMat, leafMat));
+      addCollider(88, 0, z, 1.5, 10, 1.5, 'palm_tree');
     }
     if (Math.abs(z + 530) < 35) {
       scene.add(createPalmTree(30, 0, z, trunkMat, leafMat));

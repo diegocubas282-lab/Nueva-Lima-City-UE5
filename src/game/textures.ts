@@ -51,6 +51,7 @@ export interface ProceduralTextures {
   roadRoughness: THREE.CanvasTexture;
   roadNormal: THREE.DataTexture;
   concrete: THREE.CanvasTexture;
+  ground: THREE.CanvasTexture;
   concreteNormal: THREE.DataTexture;
   concreteRoughness: THREE.CanvasTexture;
   cerroSoil: THREE.CanvasTexture;
@@ -268,6 +269,38 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   concreteRoughness.anisotropy = aniso;
 
   const concreteNormal = buildNormalMapFromHeight(concHeights, 256, 1.4, aniso);
+
+  // Continuous urban aggregate for the large terrain slab: no repeating concrete-panel grid.
+  const groundCanvas = document.createElement('canvas');
+  groundCanvas.width = 512;
+  groundCanvas.height = 512;
+  const groundCtx = groundCanvas.getContext('2d')!;
+  groundCtx.fillStyle = '#55575a';
+  groundCtx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 26000; i++) {
+    const shade = 58 + Math.floor(Math.random() * 42);
+    const alpha = 0.12 + Math.random() * 0.22;
+    groundCtx.fillStyle = `rgba(${shade},${shade + 1},${shade + 2},${alpha})`;
+    const size = 0.35 + Math.random() * 1.6;
+    groundCtx.fillRect(Math.random() * 512, Math.random() * 512, size, size);
+  }
+  for (let i = 0; i < 42; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const radius = 5 + Math.random() * 24;
+    const stain = groundCtx.createRadialGradient(x, y, 1, x, y, radius);
+    stain.addColorStop(0, 'rgba(28,30,32,0.16)');
+    stain.addColorStop(1, 'rgba(28,30,32,0)');
+    groundCtx.fillStyle = stain;
+    groundCtx.beginPath();
+    groundCtx.ellipse(x, y, radius * 1.4, radius * 0.6, Math.random() * Math.PI, 0, Math.PI * 2);
+    groundCtx.fill();
+  }
+  const ground = new THREE.CanvasTexture(groundCanvas);
+  ground.colorSpace = THREE.SRGBColorSpace;
+  ground.wrapS = THREE.RepeatWrapping;
+  ground.wrapT = THREE.RepeatWrapping;
+  ground.anisotropy = aniso;
 
   // 1c. Cerro Dry Soil & Coastal Cliff Rock (World-Aligned Anti-Stretching)
   const soilCanvas = document.createElement('canvas');
@@ -616,6 +649,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   // overly-clean surfaces without adding extra draw calls or external assets.
   applySurfaceFinish(road, 0.34, 101);
   applySurfaceFinish(concrete, 0.28, 203);
+  applySurfaceFinish(ground, 0.14, 207);
   applySurfaceFinish(cerroSoil, 0.36, 307);
   applySurfaceFinish(modernBuilding, 0.18, 409);
   applySurfaceFinish(colonialBuilding, 0.24, 503);
@@ -630,6 +664,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     roadRoughness,
     roadNormal,
     concrete,
+    ground,
     concreteNormal,
     concreteRoughness,
     cerroSoil,
