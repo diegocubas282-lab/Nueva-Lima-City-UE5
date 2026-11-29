@@ -55,7 +55,7 @@ function gridRoute(startX: number, startZ: number, targetX: number, targetZ: num
 }
 
 function urbanRoute(startX: number, startZ: number, targetX: number, targetZ: number): Point[] {
-  const onIsland = (x:number,z:number) => Math.hypot((x + 535) / 100, (z + 220) / 66) <= 1;
+  const onIsland = (x:number,z:number) => Math.hypot((x + 760) / 100, (z + 220) / 66) <= 1;
   const startsOnIsland = onIsland(startX,startZ);
   const endsOnIsland = onIsland(targetX,targetZ);
   const startsOnCoast = startX < -290;
@@ -69,10 +69,10 @@ function urbanRoute(startX: number, startZ: number, targetX: number, targetZ: nu
           ...gridRoute(startX,startZ,-265,55),
           [-314,55],[-314,225],[-335,225],[-335,-220],[-407,-220],
         ] as Point[];
-    return [...toMainlandDock,[-439,-220],[targetX,targetZ]];
+    return [...toMainlandDock,[-650,-220],[targetX,targetZ]];
   }
   if (startsOnIsland) {
-    const ferryExit: Point[] = [[startX,startZ],[-439,-220],[-407,-220],[-335,-220]];
+    const ferryExit: Point[] = [[startX,startZ],[-650,-220],[-407,-220],[-335,-220]];
     if (targetX < -290) return [...ferryExit,[-335,targetZ],[targetX,targetZ]];
     return [
       ...ferryExit,[-335,225],[-314,225],[-314,55],[-265,55],
