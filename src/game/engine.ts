@@ -54,6 +54,8 @@ import { buildCityDetail, buildRooftopDetail, buildStreetInfrastructure } from '
 import { createAirliner, PROLOGUE_DURATION } from './cinematic';
 import { CARJACK_DURATION, createDoor, disposeDoor, type Carjack } from './carjack';
 import { laneStart, nearestRoute, reverseRoute, steer, type Route } from './traffic';
+import { typeCheat } from './cheats';
+import { houseAt } from './houses';
 
 interface Projectile {
   mesh: THREE.Mesh;
@@ -628,7 +630,7 @@ export class NuevaLimaEngine {
       ['taxi', 880, 360, Math.PI],
       ['combi', 660, 195, Math.PI / 2],
       ['sports', 770, 0, 0],
-      ['pickup', 990, -390, Math.PI / 2],
+      ['delivery', 990, -390, Math.PI / 2],
     ];
     spawns.forEach(([type, x, z, angle]) => {
       const y = groundHeightAt(x, z);
@@ -1378,19 +1380,22 @@ export class NuevaLimaEngine {
     if (!this.started || this.gameOver) return;
     soundEngine.unlock();
 
-    if (e.code === 'F10' && !e.repeat) {
-      e.preventDefault();
-      const command = window.prompt('Comandos de Nueva Lima City: SALUD, ARMADURA, DINERO, REPARAR, GUARDAR, CARGAR');
-      if (command) this.executeCheatCommand(command);
-      return;
-    }
-
     if (this.cinematicActive) {
       if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') && !e.repeat) {
         e.preventDefault();
         this.skipCinematic();
       }
       return;
+    }
+
+    // Trucos escritos directamente, como en GTA
+    if (!this.pauseMenuOpen && !this.supplyMenuOpen && !this.weaponWheelOpen && !e.repeat) {
+      const typed = typeCheat(e.code);
+      if (typed.cheat) this.executeCheatCommand(typed.cheat);
+      if (typed.swallow) {
+        e.preventDefault();
+        return;
+      }
     }
 
     if ((e.code === 'KeyM' || e.code === 'KeyP') && !e.repeat) {
@@ -2205,6 +2210,10 @@ export class NuevaLimaEngine {
         break;
       }
       let hitSolid = false;
+      if (houseAt(rx, ry, rz)) {
+        bestT = t;
+        break;
+      }
       for (const b of LIMA_BUILDINGS) {
         const baseY = b.baseY ?? 0;
         const footprintW = b.style === 'modern' ? b.w * 0.9 : b.w;
@@ -2300,6 +2309,15 @@ export class NuevaLimaEngine {
         if (ox < oz) nx += dx > 0 ? ox : -ox;
         else nz += dz > 0 ? oz : -oz;
       }
+    }
+
+    const house = houseAt(nx, y, nz, radius);
+    if (house) {
+      const reach = house.half + radius;
+      const dx = nx - house.x;
+      const dz = nz - house.z;
+      if (reach - Math.abs(dx) < reach - Math.abs(dz)) nx = house.x + (dx > 0 ? reach : -reach);
+      else nz = house.z + (dz > 0 ? reach : -reach);
     }
 
     // Walk-in interior perimeter walls (including transom lintels at y=2.55)
@@ -4052,6 +4070,7 @@ export class NuevaLimaEngine {
       }
 
       // Building & interior wall hit
+      if (!hit && houseAt(p.x, p.y, p.z)) hit = true;
       if (!hit) {
         for (const b of LIMA_BUILDINGS) {
           const baseY = b.baseY ?? 0;

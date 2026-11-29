@@ -16,6 +16,7 @@ import type {
 } from './types';
 import { createBarrelModel, createPickupModel } from './models';
 import { DIAGONAL_AVENUES } from './roads';
+import { buildNeighborhoods } from './houses';
 
 export interface WorldColliderDef {
   x: number;
@@ -159,6 +160,13 @@ export const COVER_WALLS: CoverWallDef[] = [
  * - Ceiling height: 3.8 m (380 cm) / Bank 4.2 m (420 cm)
  * - Double-door openings: 2.20 m wide x 2.55–2.65 m clear height with transom lintels
  */
+// Se conservan las torres de San Isidro, el puerto, el aeropuerto y los cerros;
+// el resto de bloques grandes da paso a manzanas de casas.
+for (let i = LIMA_BUILDINGS.length - 1; i >= 0; i--) {
+  const b = LIMA_BUILDINGS[i];
+  if (!['port', 'airport', 'cerro'].includes(b.style) && b.x !== -65) LIMA_BUILDINGS.splice(i, 1);
+}
+
 export const INTERIOR_WALLS: InteriorWallDef[] = [
   // 1. Bodega & Pollería Don Lucho (h = 3.8 m, south door gap x: 22.9..25.1)
   { x: 24, y: 0, z: -106, w: 20, h: 3.8, d: 0.45 },
@@ -2026,6 +2034,19 @@ export function buildLimaWorld(
   iconBarB.position.copy(iconBarA.position);
   garageIcon.add(iconBarA, iconBarB);
   scene.add(garageIcon);
+
+  buildNeighborhoods(
+    scene,
+    [...LIMA_BUILDINGS, ...INTERIOR_WALLS, ...WORLD_COLLIDERS],
+    [
+      ...props.map((p): [number, number] => [p.x, p.z]),
+      ...pickups.map((p): [number, number] => [p.x, p.z]),
+      ...interiorLootSpots.map((p): [number, number] => [p.x, p.z]),
+      ...INTERIOR_MARKER_LOCATIONS.map((p): [number, number] => [p.x, p.z]),
+      [65, 48], [130, -300], [65, -600], [16, -125],
+    ],
+    new THREE.MeshStandardMaterial({ color: 0x3b414d, roughness: 0.75, side: THREE.DoubleSide })
+  );
 
   return {
     oceanMesh,
