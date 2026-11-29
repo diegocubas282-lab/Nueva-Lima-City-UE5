@@ -1902,6 +1902,42 @@ export function buildLimaWorld(
   );
   bodegaSign.position.set(24, 3.25, -85.6);
   scene.add(bodegaSign);
+  // Estanterías, productos y refrigerador para dar vida al mercado interior.
+  const marketShelfMat = new THREE.MeshStandardMaterial({ color: 0x8b5a35, roughness: 0.78 });
+  const marketProductMats = [0xdc6b38, 0xeabf42, 0x4f9b67, 0x477ca8].map(
+    (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.62 })
+  );
+  for (const sx of [16.8, 31.2]) {
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.25, 2.5, 5.8), marketShelfMat);
+    shelf.position.set(sx, 1.25, -95.2);
+    shelf.castShadow = true;
+    scene.add(shelf);
+    for (const level of [0.62, 1.28, 1.94]) {
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.09, 5.9), woodCounterMat);
+      plank.position.set(sx, level, -95.2);
+      scene.add(plank);
+      for (let n = 0; n < 5; n++) {
+        const product = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.38, 0.34),
+          marketProductMats[(n + Math.round(level * 3)) % marketProductMats.length]
+        );
+        product.position.set(sx + (n % 2 ? 0.18 : -0.18), level + 0.23, -97.2 + n * 0.9);
+        scene.add(product);
+      }
+    }
+  }
+  const marketFridge = new THREE.Mesh(
+    new THREE.BoxGeometry(1.5, 2.65, 1.35),
+    new THREE.MeshStandardMaterial({ color: 0xdbe4e8, metalness: 0.22, roughness: 0.3 })
+  );
+  marketFridge.position.set(19.1, 1.325, -103.3);
+  scene.add(marketFridge);
+  const fridgeGlass = new THREE.Mesh(
+    new THREE.BoxGeometry(1.28, 2.25, 0.035),
+    new THREE.MeshStandardMaterial({ color: 0x9dd7e8, transparent: true, opacity: 0.38, roughness: 0.12 })
+  );
+  fridgeGlass.position.set(19.1, 1.4, -102.61);
+  scene.add(fridgeGlass);
 
   // B) JATO de San Martín de Porres, zona Av. Habich / José Granda (h = 3.8 m)
   const refugioLight = buildInteriorShell(65, -621, 20, 20, 3.8, 0xe0f2fe, woodCounterMat);
@@ -1956,7 +1992,7 @@ export function buildLimaWorld(
   const interiorZones: InteriorZoneDef[] = [
     {
       id: 'bodega_lucho',
-      name: 'Bodega y Pollería Don Lucho',
+      name: 'Mercado Don Lucho · Bodega y Comidas',
       kind: 'bodega',
       minX: 14,
       maxX: 34,
