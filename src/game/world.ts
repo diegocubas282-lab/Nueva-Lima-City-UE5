@@ -272,13 +272,8 @@ export function groundHeightAt(x: number, z: number): number {
     const t = THREE.MathUtils.clamp((x - 405) / 85, 0, 1);
     return t * 14;
   }
-  if (z >= -414 && z <= -346 && !isOnBridge(x, z)) {
-    const distFromCenter = Math.abs(z + 380);
-    if (distFromCenter <= 20) return -7.2;
-    const bankT = THREE.MathUtils.clamp((34 - distFromCenter) / 14, 0, 1);
-    return -7.2 * bankT;
-  }
-
+  // La ciudad mantiene una cota peatonal continua; el cauce del Rímac es visual,
+  // no un corte que haga caer al jugador o deje sectores sin piso.
   // Metropolitano Station Platforms (x in [-2.6, 2.6], z around -125 and 115)
   if (Math.abs(x) <= 2.6) {
     for (const sz of [-125, 115]) {
