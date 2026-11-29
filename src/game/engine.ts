@@ -2714,10 +2714,10 @@ export class NuevaLimaEngine {
     this.world.lighthouseTop.rotation.y += dt * 1.4;
     // Tren automático entre las estaciones Oeste y Centro, con desaceleración suave en terminales.
     // Línea elevada: corredor longitudinal sobre el viaducto x=260.
-    this.world.metroTrain.position.set(260, 8.0, -100 + Math.sin(elapsed * 0.12) * 330);
+    this.world.metroTrain.position.set(260, 16.15, -100 + Math.sin(elapsed * 0.12) * 330);
     this.world.metroTrain.rotation.y = Math.cos(elapsed * 0.12) >= 0 ? Math.PI / 2 : -Math.PI / 2;
     // Línea subterránea: túnel paralelo, independiente y con estaciones propias.
-    this.world.metroUndergroundTrain.position.set(130, -10.2, -100 + Math.sin(elapsed * 0.095 + 1.2) * 330);
+    this.world.metroUndergroundTrain.position.set(130, -11.45, -100 + Math.sin(elapsed * 0.095 + 1.2) * 330);
     this.world.metroUndergroundTrain.rotation.y = Math.cos(elapsed * 0.095 + 1.2) >= 0 ? Math.PI / 2 : -Math.PI / 2;
 
     if (this.missionBeacon) {
@@ -2911,7 +2911,7 @@ export class NuevaLimaEngine {
     if (this.metroRide) {
       const train = this.metroRideLine === 'elevated' ? this.world.metroTrain : this.world.metroUndergroundTrain;
       this.px = train.position.x;
-      this.py = this.metroRideLine === 'elevated' ? 9.2 : -8.5;
+      this.py = this.metroRideLine === 'elevated' ? 17.4 : -9.75;
       this.pz = train.position.z;
       this.pvx = this.pvy = this.pvz = 0;
       this.playerRig.group.visible = false;
