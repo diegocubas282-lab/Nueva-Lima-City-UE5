@@ -186,9 +186,14 @@ export function buildHills(
     tone.copy(grass).lerp(stone, THREE.MathUtils.smoothstep(pos.getY(i), 52, 72)).toArray(colors, i * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const hillGrassTexture = groundTexture.clone();
+  hillGrassTexture.wrapS = THREE.RepeatWrapping;
+  hillGrassTexture.wrapT = THREE.RepeatWrapping;
+  hillGrassTexture.repeat.set(1, 1);
+  hillGrassTexture.needsUpdate = true;
   const ground = new THREE.Mesh(
     geo,
-    new THREE.MeshStandardMaterial({ map: groundTexture, vertexColors: true, roughness: 0.96 })
+    new THREE.MeshStandardMaterial({ map: hillGrassTexture, vertexColors: true, roughness: 0.96 })
   );
   ground.receiveShadow = true;
   scene.add(ground);
