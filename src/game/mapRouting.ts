@@ -1,7 +1,7 @@
 import { HILL_LINKS, HILL_LOOP, HILL_VILLAGE_GATES, HILL_VILLAGE_LINKS } from './terrain';
 
 type Point = [number, number];
-const X_ROADS = [-335, -265, -130, 0, 130, 260, 390];
+const X_ROADS = [-265, -130, 0, 130, 260, 390];
 const Z_ROADS = [-855, -725, -595, -465, -325, -195, -65, 65, 195, 325];
 const BRIDGES = [-130, 0, 130, 260];
 
@@ -37,7 +37,7 @@ function shortestLoopPath(from: number, to: number): Point[] {
   return pathLength([HILL_LOOP[from], ...forward]) <= pathLength([HILL_LOOP[from], ...backward]) ? forward : backward;
 }
 
-function urbanRoute(startX: number, startZ: number, targetX: number, targetZ: number): Point[] {
+function gridRoute(startX: number, startZ: number, targetX: number, targetZ: number): Point[] {
   const startRoadX = nearestValue(startX, X_ROADS);
   const startRoadZ = nearestValue(startZ, Z_ROADS);
   const endRoadX = nearestValue(targetX, X_ROADS);
@@ -52,6 +52,27 @@ function urbanRoute(startX: number, startZ: number, targetX: number, targetZ: nu
   }
   points.push([targetX, targetZ]);
   return points;
+}
+
+function urbanRoute(startX: number, startZ: number, targetX: number, targetZ: number): Point[] {
+  const startsOnCoast = startX < -290;
+  const endsOnCoast = targetX < -290;
+  if (startsOnCoast && endsOnCoast) {
+    return [[startX,startZ],[-335,startZ],[-335,targetZ],[targetX,targetZ]];
+  }
+  if (endsOnCoast) {
+    return [
+      ...gridRoute(startX,startZ,-265,55),
+      [-314,55],[-314,225],[-335,225],[-335,targetZ],[targetX,targetZ],
+    ];
+  }
+  if (startsOnCoast) {
+    return [
+      [startX,startZ],[-335,startZ],[-335,225],[-314,225],[-314,55],[-265,55],
+      ...gridRoute(-265,55,targetX,targetZ).slice(1),
+    ];
+  }
+  return gridRoute(startX,startZ,targetX,targetZ);
 }
 
 export function buildWaypointRoute(startX: number, startZ: number, targetX: number, targetZ: number): Point[] {
