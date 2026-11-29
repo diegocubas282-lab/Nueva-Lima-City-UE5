@@ -151,7 +151,7 @@ export default function App() {
           onClick={() => setActiveView('prototype')}
           className="font-display shrink-0 whitespace-nowrap text-sm font-bold tracking-wide text-white sm:text-base"
         >
-          Nueva Lima: Costa Verde City
+          Nueva Lima City
         </button>
 
         {/* Zone 2: Concise Single-Line Navigation Links */}
