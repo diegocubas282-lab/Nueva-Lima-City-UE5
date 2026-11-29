@@ -643,7 +643,7 @@ export function buildNuevaLimaWorld(
   const rampTexture=textures.road.clone(); rampTexture.needsUpdate=true; rampTexture.repeat.set(1,7);
   const coastRampMat=new THREE.MeshStandardMaterial({map:rampTexture,normalMap:textures.roadNormal,roughness:0.72});
   roadMaterials.push(coastRampMat);
-  const coastRamp=new THREE.Mesh(new THREE.BoxGeometry(24,1.4,Math.hypot(170,24)),coastRampMat);
+  const coastRamp=new THREE.Mesh(new THREE.BoxGeometry(24,0.4,Math.hypot(170,24)),coastRampMat);
   coastRamp.position.set(-314,-12.0,140);
   coastRamp.rotation.x=Math.atan2(24,170);
   coastRamp.receiveShadow=true; coastRamp.castShadow=true; coastRamp.name='bajada-armendariz-conectada';
