@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, WORLD_COLLIDERS, groundHeightAt, type WorldHandles } from './world';
-import { buildHills, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
+import { buildHills, HILL_LINKS, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
 import { buildSierra } from './sierra';
 import { buildRiverSource } from './river';
 import type { ProceduralTextures } from './textures';
@@ -509,6 +509,15 @@ export function buildNuevaLimaWorld(
   }
   legacy.metroTrain.name='metro-l1-tren-nuevo';
   legacy.metroUndergroundTrain.name='metro-l2-tren-nuevo';
+
+  // Empalmes urbanos que enlazan la última avenida de Lima con las dos subidas serranas.
+  HILL_LINKS.forEach((link) => {
+    addRoadSegment(
+      new THREE.Vector3(390,0,link.cityZ),
+      new THREE.Vector3(414,0,link.cityZ),
+      16, 0.14, true
+    );
+  });
 
   // Conexiones a los pueblos: carretera serrana llega a los pórticos, nunca a la iglesia.
   const mountainRoadMat = new THREE.MeshStandardMaterial({color:0x575b5d,map:textures.road,roughness:0.86});
