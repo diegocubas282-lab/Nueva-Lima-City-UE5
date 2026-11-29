@@ -1941,7 +1941,7 @@ export class NuevaLimaEngine {
       const islandDock = Math.hypot(this.px + 468, this.pz + 220) < 16;
       if (mainlandDock || islandDock) {
         this.ferryTravelStart.set(this.px, this.py, this.pz);
-        this.ferryTravelTarget.set(mainlandDock ? -468 : -407, -23.5, -220);
+        this.ferryTravelTarget.set(mainlandDock ? -468 : -407, -22.9, -220);
         this.ferryTravelTimer = this.ferryTravelDuration;
         this.pvx = this.pvy = this.pvz = 0;
         this.showBanner('Subiendo al ferry · Isla Costa Verde', 2.4);
