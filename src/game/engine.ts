@@ -1948,8 +1948,9 @@ export class NuevaLimaEngine {
         this.pushHUD(true);
         return;
       }
-      const elevatedNear = Math.hypot(this.px - 260, this.pz + 320) < 20;
-      const undergroundNear = Math.hypot(this.px - 130, this.pz + 320) < 20;
+      const stationZs = [-430, -320, 230];
+      const elevatedNear = stationZs.some((z) => Math.hypot(this.px - 260, this.pz - z) < 22);
+      const undergroundNear = stationZs.some((z) => Math.hypot(this.px - 130, this.pz - z) < 22);
       if (elevatedNear || undergroundNear) {
         this.metroRideLine = elevatedNear ? 'elevated' : 'underground';
         this.metroBoardingStart.set(this.px, this.py, this.pz);
@@ -4440,8 +4441,9 @@ export class NuevaLimaEngine {
     if (!this.activeVehicle && Math.hypot(this.px + 490, this.pz + 220) < 18) return '[E] Regresar en ferry · Costa Verde';
     if (this.metroBoardingTimer > 0) return 'Embarcando al tren...';
     if (this.ferryTravelTimer > 0) return 'Abordando ferry...';
-    if (!this.activeVehicle && Math.hypot(this.px - 260, this.pz + 320) < 20) return '[E] Subir al Metro elevado · Línea 1';
-    if (!this.activeVehicle && Math.hypot(this.px - 130, this.pz + 320) < 20) return '[E] Subir al Metro subterráneo · Línea 2';
+    const stationZs = [-430, -320, 230];
+    if (!this.activeVehicle && stationZs.some((z) => Math.hypot(this.px - 260, this.pz - z) < 22)) return '[E] Subir al Metro elevado · Línea 1';
+    if (!this.activeVehicle && stationZs.some((z) => Math.hypot(this.px - 130, this.pz - z) < 22)) return '[E] Subir al Metro subterráneo · Línea 2';
     if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) < 12) {
       return '[E] Reparar vehículo en Taller Lima';
     }
