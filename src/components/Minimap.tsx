@@ -63,7 +63,7 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
   ctx.fillStyle='#b6a47d';ctx.beginPath();ctx.ellipse(island.x,island.y,92*scale,66*scale,0,0,Math.PI*2);ctx.fill();
   ctx.fillStyle='#58754c';ctx.beginPath();ctx.ellipse(island.x,island.y,65*scale,46*scale,0,0,Math.PI*2);ctx.fill();
   road([[-386,-220],[-428,-220]],3,'#d0b58a');
-  road([[-443,-220],[-493,-220]],3,'#d0b58a');
+  road([[-432,-220],[-446,-220]],3,'#d0b58a');
   // Parques.
   [[65,0,92,82],[65,-530,96,76]].forEach(([x,z,bw,bh])=>{const q=p(x,z);ctx.fillStyle='#526f51';ctx.fillRect(q.x-bw*scale/2,q.y-bh*scale/2,bw*scale,bh*scale);});
   const target=waypoint?{x:waypoint.x,z:waypoint.z,color:'#40c9ed'}:mission?{x:mission.targetX,z:mission.targetZ,color:'#f2d34c'}:null;
