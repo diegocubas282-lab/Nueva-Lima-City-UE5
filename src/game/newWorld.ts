@@ -139,7 +139,8 @@ export function buildNuevaLimaWorld(
     const mx = (a.x + b.x) * 0.5;
     const mz = (a.z + b.z) * 0.5;
     const angle = Math.atan2(dx, dz);
-    const y = Math.max(groundHeightAt(mx, mz), hillHeightAt(mx, mz)) + elevated;
+    const baseHeight = mx >= 490 ? hillHeightAt(mx, mz) : groundHeightAt(mx, mz);
+    const y = baseHeight + elevated;
     if (shoulder) {
       const pavement = new THREE.Mesh(new THREE.BoxGeometry(width + 7, 0.2, length + 1.5), sidewalkMat);
       pavement.position.set(mx, y - 0.035, mz);
