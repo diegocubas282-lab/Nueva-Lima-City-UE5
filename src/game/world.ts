@@ -1415,9 +1415,11 @@ export function buildLimaWorld(
   viaductDeck.castShadow = true;
   scene.add(viaductDeck);
 
-  const viaductRail = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.9, 760), metro1GreenMat);
-  viaductRail.position.set(260, 15.2, -100);
-  scene.add(viaductRail);
+  [-1, 1].forEach((side) => {
+    const viaductRail = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.9, 760), metro1GreenMat);
+    viaductRail.position.set(260 + side * 4.55, 15.2, -100);
+    scene.add(viaductRail);
+  });
 
   for (let vz = -460; vz <= 260; vz += 45) {
     if (vz > -410 && vz < -350) continue;
@@ -1436,18 +1438,18 @@ export function buildLimaWorld(
   const metroYellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.55 });
   const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.82, roughness: 0.3 });
   const railDeck = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.8, 760), concreteMat);
-  railDeck.position.set(260, 6.7, -100);
+  railDeck.position.set(260, 15.5, -100);
   railDeck.receiveShadow = true;
   railDeck.castShadow = true;
   scene.add(railDeck);
   [-1.35, 1.35].forEach((offset) => {
     const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 746), railMat);
-    rail.position.set(260 + offset, 7.2, -100);
+    rail.position.set(260 + offset, 16.0, -100);
     scene.add(rail);
   });
   for (let z = -470; z <= 270; z += 3.2) {
     const sleeper = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.16, 0.34), concreteMat);
-    sleeper.position.set(260, 7.08, z);
+    sleeper.position.set(260, 15.93, z);
     scene.add(sleeper);
   }
   // Pórticos laterales: dejan libre el gálibo de la calzada y no añaden colisionadores.
@@ -1478,6 +1480,15 @@ export function buildLimaWorld(
     label.position.set(260 + (idx ? 6 : -6), 0.9, sz + 5.2);
     scene.add(label);
   });
+  // Andén central de intercambio para facilitar el acceso a ambas líneas.
+  const transferPlatform = new THREE.Mesh(new THREE.BoxGeometry(18, 0.28, 10), concreteMat);
+  transferPlatform.position.set(260, 0.14, -320);
+  scene.add(transferPlatform);
+  const undergroundEntrance = new THREE.Mesh(new THREE.BoxGeometry(12, 6, 2.2), metroSignMat);
+  undergroundEntrance.position.set(130, 3.0, -320);
+  scene.add(undergroundEntrance);
+  addCollider(130, 0, -320, 12, 6, 2.4, 'metro_l2_transfer');
+
   // Tren articulado: circula por encima del tráfico, sin atravesar edificios ni vehículos.
   const metroTrain = new THREE.Group();
   const trainBodyMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, metalness: 0.42, roughness: 0.32 });
