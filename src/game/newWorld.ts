@@ -301,7 +301,7 @@ export function buildNuevaLimaWorld(
   const coastRoadZ = [-855,-500,-150,150,325];
   for(let i=0;i<coastRoadZ.length-1;i++){
     const from=coastRoadZ[i],to=coastRoadZ[i+1];
-    const pieces=Math.max(1,Math.ceil((to-from)/24));
+    const pieces=Math.max(1,Math.ceil((to-from)/8));
     for(let j=0;j<pieces;j++){
       const z0=THREE.MathUtils.lerp(from,to,j/pieces);
       const z1=THREE.MathUtils.lerp(from,to,(j+1)/pieces);
