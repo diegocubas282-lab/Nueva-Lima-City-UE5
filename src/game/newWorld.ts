@@ -195,7 +195,7 @@ export function buildNuevaLimaWorld(
   const mainlandPier=new THREE.Mesh(new THREE.BoxGeometry(42,1.2,8),dockMat);
   mainlandPier.position.set(-407,-23.5,-220); scene.add(mainlandPier);
   const islandPier=new THREE.Mesh(new THREE.BoxGeometry(14,1.2,8),dockMat);
-  islandPier.position.set(-439,-22.3,-220); scene.add(islandPier);
+  islandPier.position.set(-439,-23.5,-220); scene.add(islandPier);
   for(const [cx,length] of [[-407,42],[-439,14]] as Array<[number,number]>){
     for(const side of [-1,1]) for(let n=0;n<Math.floor(length/12);n++){
       const post=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.4,3.6,8),dockMat);
@@ -214,7 +214,7 @@ export function buildNuevaLimaWorld(
   windows.position.set(-1,2.5,0); ferryBoat.add(windows);
   const bow=new THREE.Mesh(new THREE.ConeGeometry(3.5,7,4),hullMat);
   bow.rotation.z=-Math.PI/2; bow.rotation.y=Math.PI/4; bow.position.set(9,-0.15,0); ferryBoat.add(bow);
-  ferryBoat.position.set(-407,-22.3,-220);
+  ferryBoat.position.set(-407,-22.9,-220);
   ferryBoat.name='ferry-isla-costa-verde';
   scene.add(ferryBoat);
 
