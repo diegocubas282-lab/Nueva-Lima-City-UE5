@@ -52,7 +52,9 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
   ctx.save();ctx.setLineDash([7,5]);road([[130,-470],[130,270]],2,'#c084fc');ctx.restore();
   road([[-335,-855],[-335,325]],8);
   // Bajada Armendáriz y carretera costera.
+  road([[-265,55],[-314,55]],8,'#e2e0d8');
   road([[-314,55],[-314,225]],8,'#e2e0d8');
+  road([[-314,225],[-335,225]],8,'#e2e0d8');
   road([[-335,225],[-335,325]],7);
   // Carreteras serranas y accesos que llegan a los pórticos de los pueblos.
   [[...HILL_LOOP,HILL_LOOP[0]],...HILL_LINKS.map(l=>l.points),...HILL_VILLAGE_LINKS.map(l=>l.points)].forEach(line=>road(line,7,'#b7a58b'));
