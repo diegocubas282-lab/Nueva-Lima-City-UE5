@@ -289,8 +289,8 @@ export function buildNuevaLimaWorld(
   for (const z of [-419, -341]) {
     riverBankRanges.forEach(([from,to]) => {
       const width = to - from;
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(width, 5.5, 2.4), riverWallMat);
-      wall.position.set((from+to)/2, -2.1, z);
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(width, 5.2, 2.4), riverWallMat);
+      wall.position.set((from+to)/2, -2.94, z);
       wall.receiveShadow = true;
       scene.add(wall);
     });
