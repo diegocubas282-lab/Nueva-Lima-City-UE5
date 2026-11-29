@@ -239,11 +239,11 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     lintel.rotation.y = gateYaw;
     lintel.castShadow = true;
     scene.add(lintel);
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(22, 0.45, 4.2), gateRoof);
-    canopy.position.set(village.gateX, gateGround + 8.05, village.gateZ);
-    canopy.rotation.y = gateYaw;
-    canopy.castShadow = true;
-    scene.add(canopy);
+    const gateCanopy = new THREE.Mesh(new THREE.BoxGeometry(22, 0.45, 4.2), gateRoof);
+    gateCanopy.position.set(village.gateX, gateGround + 8.05, village.gateZ);
+    gateCanopy.rotation.y = gateYaw;
+    gateCanopy.castShadow = true;
+    scene.add(gateCanopy);
     const signCanvas = document.createElement('canvas');
     signCanvas.width = 512;
     signCanvas.height = 128;
