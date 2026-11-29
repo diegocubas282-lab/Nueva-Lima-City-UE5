@@ -18,6 +18,7 @@ import type {
   NpcRole,
   RadioStationId,
   SupplyItemId,
+  MarketItemId,
   VehicleEntity,
   VehicleType,
   WeaponCategoryId,
@@ -240,6 +241,8 @@ export class NuevaLimaEngine {
   private weaponHudTimer = 0;
   private weaponWheelOpen = false;
   private supplyMenuOpen = false;
+  private marketMenuOpen = false;
+  private ownedOutfits = new Set<string>();
   private pauseMenuOpen = false;
   private cinematicActive = false;
   private cinematicElapsed = 0;
@@ -1352,6 +1355,51 @@ export class NuevaLimaEngine {
     this.pushHUD(true);
   }
 
+  public buyMarketItem(itemId: MarketItemId) {
+    if (!this.started || this.gameOver || !this.marketMenuOpen || this.insideInteriorId !== 'bodega_lucho') return;
+    const catalog: Record<MarketItemId, { price: number; label: string; color?: number }> = {
+      sandwich: { price: 18, label: 'Sánguche de pollo' },
+      water: { price: 5, label: 'Agua embotellada' },
+      menu: { price: 16, label: 'Menú del día' },
+      hoodie: { price: 95, label: 'Polera urbana', color: 0x2563eb },
+      jacket: { price: 140, label: 'Casaca deportiva', color: 0x15803d },
+      shirt: { price: 55, label: 'Polo clásico', color: 0xb45309 },
+    };
+    const item = catalog[itemId];
+    if (itemId === 'hoodie' || itemId === 'jacket' || itemId === 'shirt') {
+      if (this.ownedOutfits.has(itemId)) {
+        if (this.playerRig.torso.material instanceof THREE.MeshStandardMaterial && item.color !== undefined) {
+          this.playerRig.torso.material.color.setHex(item.color);
+        }
+        this.pushNotification(`${item.label} equipado`, 'success');
+        this.pushHUD(true);
+        return;
+      }
+    }
+    if (!this.spendFunds(item.price)) {
+      this.showBanner(`Dinero insuficiente · S/ ${item.price}`, 2);
+      this.pushHUD(true);
+      return;
+    }
+    if (itemId === 'sandwich') {
+      this.health = Math.min(this.maxHealth, this.health + 18);
+      this.stamina = Math.min(100, this.stamina + 24);
+    } else if (itemId === 'water') {
+      this.stamina = Math.min(100, this.stamina + 35);
+    } else if (itemId === 'menu') {
+      this.health = Math.min(this.maxHealth, this.health + 32);
+      this.stamina = Math.min(100, this.stamina + 40);
+    } else {
+      this.ownedOutfits.add(itemId);
+      if (this.playerRig.torso.material instanceof THREE.MeshStandardMaterial && item.color !== undefined) {
+        this.playerRig.torso.material.color.setHex(item.color);
+      }
+    }
+    soundEngine.playCashRegister();
+    this.pushNotification(`${item.label} ${itemId === 'sandwich' || itemId === 'water' || itemId === 'menu' ? 'comprado' : 'comprada y equipada'} · -S/ ${item.price}`, 'success');
+    this.pushHUD(true);
+  }
+
   public buySupplyPack() {
     this.buySupplyItem('tactical_pack');
   }
@@ -1531,6 +1579,11 @@ export class NuevaLimaEngine {
         this.setSupplyMenuOpen(false);
         return;
       }
+      if (this.marketMenuOpen) {
+        this.marketMenuOpen = false;
+        this.pushHUD(true);
+        return;
+      }
       if (this.weaponWheelOpen) {
         this.setWeaponWheelOpen(false);
         return;
@@ -1539,7 +1592,7 @@ export class NuevaLimaEngine {
       return;
     }
 
-    if (this.supplyMenuOpen || this.pauseMenuOpen || this.carjack) return;
+    if (this.supplyMenuOpen || this.marketMenuOpen || this.pauseMenuOpen || this.carjack) return;
 
     if (e.code === 'Tab') {
       e.preventDefault();
@@ -2032,6 +2085,11 @@ export class NuevaLimaEngine {
       return;
     }
     if (this.activeVehicle) return;
+    if (this.insideInteriorId === 'bodega_lucho') {
+      this.marketMenuOpen = !this.marketMenuOpen;
+      this.pushHUD(true);
+      return;
+    }
     for (const spot of this.world.interiorLootSpots) {
       if (spot.cooldown > 0) continue;
       if (Math.hypot(spot.x - this.px, spot.z - this.pz) < 2.6) {
@@ -4504,6 +4562,7 @@ export class NuevaLimaEngine {
 
   private computeInteractionPrompt(): string | null {
     if (this.freeCamera || this.cinematicActive) return null;
+    if (this.marketMenuOpen) return null;
     if (this.metroRide) return '[E] Bajar en la próxima estación · Metro ' + (this.metroRideLine === 'elevated' ? 'elevado' : 'subterráneo');
     if (!this.activeVehicle && Math.hypot(this.px + 407, this.pz + 220) < 18) return '[E] Subir al ferry · Isla Costa Verde';
     if (!this.activeVehicle && Math.hypot(this.px + 650, this.pz + 220) < 18) return '[E] Regresar en ferry · Costa Verde';
@@ -4624,6 +4683,7 @@ export class NuevaLimaEngine {
       weaponHudVisible: this.weaponHudTimer > 0 || this.isAiming || this.isReloading || this.weaponWheelOpen,
       weaponWheelOpen: this.weaponWheelOpen,
       supplyMenuOpen: this.supplyMenuOpen,
+      marketMenuOpen: this.marketMenuOpen,
       pauseMenuOpen: this.pauseMenuOpen,
       cinematicActive: this.cinematicActive,
       cinematicCaption: this.cinematicCaption,
