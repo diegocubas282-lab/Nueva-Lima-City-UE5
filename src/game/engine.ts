@@ -630,6 +630,19 @@ export class NuevaLimaEngine {
       ['sports', 770, 0, 0],
       ['pickup', 990, -390, Math.PI / 2],
     ];
+    // Vehículo personal del protagonista: estacionado en el retiro junto al jato de SMP.
+    // Se marca como vacío para que permanezca en su plaza, pero se puede abordar con F.
+    const personalY = groundHeightAt(99, -621);
+    const personalCar = createVehicleModel(this.nextEntityId++, 'sports', 99, personalY, -621, 0, this.textures.contactShadow);
+    personalCar.name = 'Auto personal · SMP';
+    personalCar.aiMode = 'grid';
+    personalCar.speed = 0;
+    personalCar.vx = 0;
+    personalCar.vz = 0;
+    this.emptied.add(personalCar.id);
+    this.scene.add(personalCar.mesh);
+    this.vehicles.push(personalCar);
+
     spawns.forEach(([type, x, z, angle]) => {
       const y = groundHeightAt(x, z);
       const [sx, sz] = this.resolveBuildingCollision(x, y, z, 1.4);
@@ -972,7 +985,7 @@ export class NuevaLimaEngine {
     this.selectWeapon('pistol');
     this.gameOver = false;
     this.started = true;
-    this.showBanner('Reapareciste en Miraflores', 2.5);
+    this.showBanner('Reapareciste en tu jato · San Martín de Porres', 2.5);
     this.pushHUD(true);
   }
 
