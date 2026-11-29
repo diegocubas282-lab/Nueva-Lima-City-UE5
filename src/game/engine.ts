@@ -1541,6 +1541,7 @@ export class NuevaLimaEngine {
   private onKeyDown = (e: KeyboardEvent) => {
     this.keys[e.code] = true;
     if (!this.started || this.gameOver) return;
+    if (this.marketMenuOpen && e.code !== 'Escape') { e.preventDefault(); return; }
     soundEngine.unlock();
 
     if (e.code === 'F10' && !e.repeat) {
@@ -1647,7 +1648,7 @@ export class NuevaLimaEngine {
   };
 
   private onMouseDown = (e: MouseEvent) => {
-    if (!this.started || this.gameOver || this.weaponWheelOpen || this.supplyMenuOpen || this.pauseMenuOpen || this.cinematicActive) return;
+    if (!this.started || this.gameOver || this.weaponWheelOpen || this.supplyMenuOpen || this.marketMenuOpen || this.pauseMenuOpen || this.cinematicActive) return;
     const target = e.target as HTMLElement;
     if (target !== this.renderer.domElement) return;
     soundEngine.unlock();
@@ -1695,7 +1696,7 @@ export class NuevaLimaEngine {
   };
 
   private onMouseMove = (e: MouseEvent) => {
-    if (!this.started || this.gameOver || this.weaponWheelOpen || this.supplyMenuOpen || this.pauseMenuOpen || this.cinematicActive) return;
+    if (!this.started || this.gameOver || this.weaponWheelOpen || this.supplyMenuOpen || this.marketMenuOpen || this.pauseMenuOpen || this.cinematicActive) return;
     const isSniperAim = this.isAiming && this.currentWeaponId === 'sniper';
     const sensitivity = isSniperAim ? 0.0014 : this.isAiming ? 0.0028 : 0.0048;
     const minPitch = this.freeCamera ? -1.45 : -0.52;
