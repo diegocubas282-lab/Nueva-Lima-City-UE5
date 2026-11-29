@@ -776,6 +776,29 @@ export function buildLimaWorld(
   costaRoad.receiveShadow = true;
   scene.add(costaRoad);
 
+  // Marcas viales y defensas continuas del Circuito de Playas para definir carriles.
+  const costaMarkMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  const costaCenterMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  for (let z = -890; z <= 430; z += 18) {
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.035, 7.5), costaCenterMat);
+    dash.position.set(-335, -23.76, z);
+    scene.add(dash);
+  }
+  for (const x of [-348.5, -321.5]) {
+    const edgeLine = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.035, 1360), costaMarkMat);
+    edgeLine.position.set(x, -23.76, -220);
+    scene.add(edgeLine);
+    for (let z = -890; z <= 430; z += 24) {
+      const barrier = new THREE.Mesh(
+        new THREE.BoxGeometry(0.34, 0.72, 18),
+        new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.62, metalness: 0.58 })
+      );
+      barrier.position.set(x, -23.32, z);
+      barrier.castShadow = true;
+      scene.add(barrier);
+    }
+  }
+
   // 7. Upper Lima & San Martín de Porres Avenue Grid
   const roadXCoords = [-265, -130, 0, 130, 260, 390];
   const roadZCoords = [-855, -725, -595, -465, -325, -195, -65, 65, 195, 325];
@@ -1484,10 +1507,25 @@ export function buildLimaWorld(
   const transferPlatform = new THREE.Mesh(new THREE.BoxGeometry(18, 0.28, 10), concreteMat);
   transferPlatform.position.set(260, 0.14, -320);
   scene.add(transferPlatform);
-  const undergroundEntrance = new THREE.Mesh(new THREE.BoxGeometry(12, 6, 2.2), metroSignMat);
-  undergroundEntrance.position.set(130, 3.0, -320);
-  scene.add(undergroundEntrance);
-  // El acceso central es una zona de interacción, no un muro físico.
+  // Acceso central abierto: dos pilares y dintel, sin una pared sólida delante del jugador.
+  const undergroundPillarGeometry = new THREE.BoxGeometry(1.1, 6.2, 1.1);
+  [-5.4, 5.4].forEach((offset) => {
+    const pillar = new THREE.Mesh(undergroundPillarGeometry, metroSignMat);
+    pillar.position.set(130 + offset, 3.1, -320);
+    pillar.castShadow = true;
+    scene.add(pillar);
+  });
+  const undergroundHeader = new THREE.Mesh(new THREE.BoxGeometry(12, 1.0, 1.2), metroSignMat);
+  undergroundHeader.position.set(130, 6.0, -320);
+  undergroundHeader.castShadow = true;
+  scene.add(undergroundHeader);
+  const undergroundBeacon = new THREE.Mesh(
+    new THREE.BoxGeometry(7.2, 0.32, 0.16),
+    new THREE.MeshBasicMaterial({ color: 0x5eead4 })
+  );
+  undergroundBeacon.position.set(130, 4.85, -319.35);
+  scene.add(undergroundBeacon);
+  // La interacción E activa el viaje; el marco permanece abierto y no bloquea el acceso.
 
   // Tren articulado: circula por encima del tráfico, sin atravesar edificios ni vehículos.
   const metroTrain = new THREE.Group();
@@ -1551,14 +1589,20 @@ export function buildLimaWorld(
   }
   // Bocas de estación y escaleras de acceso desde la superficie.
   [-460, 260].forEach((sz) => {
-    const portal = new THREE.Mesh(new THREE.BoxGeometry(12, 7, 2.2), metroSignMat);
-    portal.position.set(130, 3.4, sz);
-    scene.add(portal);
+    // Portales abiertos para que las entradas de estación se lean como accesos y no como muros.
+    [-5.4, 5.4].forEach((offset) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(1.1, 7, 1.1), metroSignMat);
+      post.position.set(130 + offset, 3.5, sz);
+      post.castShadow = true;
+      scene.add(post);
+    });
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(12, 1.0, 1.2), metroSignMat);
+    lintel.position.set(130, 6.7, sz);
+    scene.add(lintel);
     const stair = new THREE.Mesh(new THREE.BoxGeometry(5, 0.22, 18), concreteMat);
     stair.position.set(130, -2.0, sz + (sz < 0 ? 10 : -10));
     stair.rotation.x = sz < 0 ? -0.42 : 0.42;
     scene.add(stair);
-    // Acceso transitable: la geometría del portal es decorativa.
   });
   const metroUndergroundTrain = metroTrain.clone(true);
   metroUndergroundTrain.position.set(130, -11.45, -320);
@@ -1645,6 +1689,53 @@ export function buildLimaWorld(
       scene.add(light);
     }
   }
+
+  // Aeronave estacionada, plataforma de embarque y zona de servicio del terminal.
+  const airportPlane = new THREE.Group();
+  const aircraftBodyMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.34, metalness: 0.32 });
+  const aircraftAccentMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.42, metalness: 0.28 });
+  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 28, 14), aircraftBodyMat);
+  fuselage.rotation.x = Math.PI / 2;
+  fuselage.position.y = 2.15;
+  airportPlane.add(fuselage);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(1.14, 4.2, 14), aircraftBodyMat);
+  nose.rotation.x = -Math.PI / 2;
+  nose.position.set(0, 2.15, 16.0);
+  airportPlane.add(nose);
+  const wings = new THREE.Mesh(new THREE.BoxGeometry(34, 0.42, 5.2), aircraftBodyMat);
+  wings.position.set(0, 1.95, -1.5);
+  airportPlane.add(wings);
+  const tailWing = new THREE.Mesh(new THREE.BoxGeometry(12, 0.34, 3.2), aircraftAccentMat);
+  tailWing.position.set(0, 3.0, -11.8);
+  airportPlane.add(tailWing);
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.42, 4.0, 4.2), aircraftAccentMat);
+  fin.position.set(0, 3.6, -11.5);
+  airportPlane.add(fin);
+  const engineMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.72, roughness: 0.32 });
+  for (const side of [-1, 1]) {
+    const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 3.2, 12), engineMat);
+    engine.rotation.x = Math.PI / 2;
+    engine.position.set(side * 8.5, 1.35, -1.5);
+    airportPlane.add(engine);
+  }
+  airportPlane.position.set(-112, 0.2, -704);
+  airportPlane.rotation.y = Math.PI;
+  airportPlane.name = 'avion-estacionado-aeropuerto-jorge-chavez';
+  airportPlane.traverse((object) => {
+    if (object instanceof THREE.Mesh) {
+      object.castShadow = true;
+      object.receiveShadow = true;
+    }
+  });
+  scene.add(airportPlane);
+
+  const jetBridge = new THREE.Mesh(
+    new THREE.BoxGeometry(24, 2.4, 2.8),
+    new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.48, metalness: 0.52 })
+  );
+  jetBridge.position.set(-121, 3.0, -680);
+  jetBridge.rotation.y = -0.18;
+  scene.add(jetBridge);
 
   // E) Se eliminan barreras transversales y rejas con colisión para mantener libres las calzadas.
 
