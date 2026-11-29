@@ -241,6 +241,18 @@ export function buildNuevaLimaWorld(
     const mx = (a.x + b.x) * 0.5;
     const mz = (a.z + b.z) * 0.5;
     const angle = Math.atan2(dx, dz);
+    // No permitir que una avenida diagonal o calle secundaria atraviese la huella de un edificio.
+    const dirX = dx / length, dirZ = dz / length;
+    const halfRoadWidth = width * 0.5 + 1.2;
+    const crossesBuilding = LIMA_BUILDINGS.some((building) => {
+      const relX = building.x - mx, relZ = building.z - mz;
+      const along = Math.abs(relX * dirX + relZ * dirZ);
+      const across = Math.abs(-relX * dirZ + relZ * dirX);
+      const buildingAlong = Math.abs(dirX) * building.w * 0.5 + Math.abs(dirZ) * building.d * 0.5;
+      const buildingAcross = Math.abs(dirZ) * building.w * 0.5 + Math.abs(dirX) * building.d * 0.5;
+      return along < length * 0.5 + buildingAlong && across < halfRoadWidth + buildingAcross;
+    });
+    if (crossesBuilding) return;
     const crossesRiverOnBridge = Math.abs(dx) < 1 && bridgeXs.has(Math.round(mx)) && Math.min(a.z,b.z) <= -380 && Math.max(a.z,b.z) >= -380;
     const baseHeight = mx >= 490 ? hillHeightAt(mx, mz) : (crossesRiverOnBridge ? 0.08 : groundHeightAt(mx, mz));
     const y = baseHeight + elevated;
@@ -591,14 +603,10 @@ export function buildNuevaLimaWorld(
   );
   jatoYard.position.set(65,0.04,-619);
   scene.add(jatoYard);
-  const yardWallMat = new THREE.MeshStandardMaterial({color:0xb9b4a8,roughness:0.9});
-  for(const side of [-1,1]){
-    const fence=new THREE.Mesh(new THREE.BoxGeometry(0.35,1.45,11),yardWallMat);
-    fence.position.set(65+side*11.2,0.72,-600.5);
-    scene.add(fence);
-  }
-  const jatoSign = new THREE.Mesh(new THREE.BoxGeometry(5.2,0.8,0.16),new THREE.MeshStandardMaterial({color:0x2563eb,metalness:0.22,roughness:0.5}));
-  jatoSign.position.set(65,3.35,-610.65);
+  // Frente del JATO despejado: se quitan las vallas que estrechaban la salida.
+  // El letrero queda sobre el paño izquierdo y no tapa la puerta ni el paso inicial.
+  const jatoSign = new THREE.Mesh(new THREE.BoxGeometry(4.6,0.8,0.16),new THREE.MeshStandardMaterial({color:0x2563eb,metalness:0.22,roughness:0.5}));
+  jatoSign.position.set(59.45,3.35,-610.65);
   scene.add(jatoSign);
 
   // Parques nuevos: Kennedy y Mayta Cápac con senderos, césped y arbolado.
@@ -667,20 +675,37 @@ export function buildNuevaLimaWorld(
   const rampTexture=textures.road.clone(); rampTexture.needsUpdate=true; rampTexture.repeat.set(1,7);
   const coastRampMat=new THREE.MeshStandardMaterial({map:rampTexture,normalMap:textures.roadNormal,roughness:0.72});
   roadMaterials.push(coastRampMat);
-  const coastRamp=new THREE.Mesh(new THREE.BoxGeometry(24,0.4,Math.hypot(170,24)),coastRampMat);
+  const rampLength = Math.hypot(170,24);
+  const rampAngle = Math.atan2(24,170);
+  // Calzada ancha y con hombros desde la cota urbana hasta el circuito de playas.
+  const rampShoulder = new THREE.Mesh(new THREE.BoxGeometry(40,0.55,rampLength+2),sidewalkMat);
+  rampShoulder.position.set(-314,-12.08,140);
+  rampShoulder.rotation.x = rampAngle;
+  rampShoulder.receiveShadow = true;
+  scene.add(rampShoulder);
+  const coastRamp=new THREE.Mesh(new THREE.BoxGeometry(30,0.42,rampLength),coastRampMat);
   coastRamp.position.set(-314,-12.0,140);
-  coastRamp.rotation.x=Math.atan2(24,170);
+  coastRamp.rotation.x=rampAngle;
   coastRamp.receiveShadow=true; coastRamp.castShadow=true; coastRamp.name='bajada-armendariz-conectada';
   scene.add(coastRamp);
-  // Conexiones físicas desde la cuadrícula urbana hasta la rampa y desde la playa al circuito costero.
-  addRoadSegment(new THREE.Vector3(-265,0,55),new THREE.Vector3(-314,0,55),16,0.12,true);
-  addRoadSegment(new THREE.Vector3(-314,0,225),new THREE.Vector3(-335,0,225),16,0.12,true);
+  // Empalmes de asfalto en la parte alta y en la salida a la vía costera.
+  addRoadSegment(new THREE.Vector3(-265,0,55),new THREE.Vector3(-314,0,55),22,0.12,true);
+  addRoadSegment(new THREE.Vector3(-314,0,225),new THREE.Vector3(-335,0,225),22,0.12,true);
+  // Marcas discontinuas visibles sobre la pendiente.
+  for(let i=0;i<10;i++){
+    const z=64+i*17.2;
+    const y=-0.1-((z-55)/170)*24;
+    const dash=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.045,6),laneWhite);
+    dash.position.set(-314,y+0.25,z);
+    dash.rotation.x=rampAngle;
+    scene.add(dash);
+  }
   const rampEdgeMat=new THREE.MeshStandardMaterial({color:0x9ca3a3,metalness:0.42,roughness:0.72});
   for(const side of [-1,1]){
-    const barrier=new THREE.Mesh(new THREE.BoxGeometry(0.55,1.0,Math.hypot(170,24)),rampEdgeMat);
-    barrier.position.set(-314+side*10.6,-11.4,140);
-    barrier.rotation.x=Math.atan2(24,170); scene.add(barrier);
-    addCollider(-314+side*10.6,-12,140,0.65,1.2,Math.hypot(170,24),'costa_ramp_barrier');
+    const barrier=new THREE.Mesh(new THREE.BoxGeometry(0.35,0.72,rampLength),rampEdgeMat);
+    barrier.position.set(-314+side*15.2,-11.65,140);
+    barrier.rotation.x=rampAngle; scene.add(barrier);
+    addCollider(-314+side*15.2,-12,140,0.45,0.9,rampLength,'costa_ramp_barrier');
   }
   // Metro: se reutilizan trenes y sistemas de embarque, con nuevos viaductos y estaciones.
   const metroConcrete = new THREE.MeshStandardMaterial({color:0x8a8d8b,map:textures.concrete,roughness:0.86});
