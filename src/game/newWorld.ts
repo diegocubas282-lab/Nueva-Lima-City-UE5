@@ -89,17 +89,28 @@ export function buildNuevaLimaWorld(
   sky.name = 'nuevo-cielo-lima';
   scene.add(sky);
 
+  const urbanGrassTexture = textures.grass.clone();
+  urbanGrassTexture.wrapS = THREE.RepeatWrapping;
+  urbanGrassTexture.wrapT = THREE.RepeatWrapping;
+  urbanGrassTexture.repeat.set(1, 1);
+  urbanGrassTexture.needsUpdate = true;
   const groundMat = new THREE.MeshStandardMaterial({
     color: 0x77786f,
-    map: textures.grass,
+    map: urbanGrassTexture,
     normalMap: textures.cerroSoilNormal,
     normalScale: new THREE.Vector2(0.28, 0.28),
     roughness: 0.98,
   });
-  // Piso urbano continuo: no se excava la ciudad ni se deja al jugador sin suelo.
+  // Piso urbano continuo con la misma escala de textura que las laderas serranas.
   const urbanGround = new THREE.Mesh(new THREE.PlaneGeometry(760, 1260, 1, 1), groundMat);
   urbanGround.rotation.x = -Math.PI / 2;
   urbanGround.position.set(90, -0.34, -245);
+  const urbanGroundUv = urbanGround.geometry.attributes.uv as THREE.BufferAttribute;
+  const urbanGroundPos = urbanGround.geometry.attributes.position as THREE.BufferAttribute;
+  for(let i=0;i<urbanGroundUv.count;i++){
+    urbanGroundUv.setXY(i,(urbanGroundPos.getX(i)+90)/18,(urbanGroundPos.getZ(i)-245)/18);
+  }
+  urbanGroundUv.needsUpdate = true;
   urbanGround.receiveShadow = true;
   urbanGround.name = 'nuevo-suelo-metropolitano-continuo';
   scene.add(urbanGround);
@@ -111,11 +122,14 @@ export function buildNuevaLimaWorld(
   transitionGeometry.rotateX(-Math.PI / 2);
   transitionGeometry.translate(447.5, 0, -230);
   const transitionPositions = transitionGeometry.attributes.position as THREE.BufferAttribute;
+  const transitionUv = transitionGeometry.attributes.uv as THREE.BufferAttribute;
   for (let i = 0; i < transitionPositions.count; i++) {
     const x = transitionPositions.getX(i);
     const z = transitionPositions.getZ(i);
     transitionPositions.setY(i, groundHeightAt(x, z) + 0.015);
+    transitionUv.setXY(i,x/18,z/18);
   }
+  transitionUv.needsUpdate = true;
   transitionGeometry.computeVertexNormals();
   const sierraTransition = new THREE.Mesh(transitionGeometry, groundMat);
   sierraTransition.name = 'transicion-continua-lima-sierra';
