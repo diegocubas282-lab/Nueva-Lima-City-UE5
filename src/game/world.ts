@@ -496,10 +496,10 @@ export function buildLimaWorld(
     color: 0x3b4252,
     map: textures.concrete,
     normalMap: textures.concreteNormal,
-    normalScale: new THREE.Vector2(0.55, 0.55),
+    normalScale: new THREE.Vector2(0.2, 0.2),
     roughnessMap: textures.concreteRoughness,
-    roughness: 0.9,
-    metalness: 0.04,
+    roughness: 1.0,
+    metalness: 0.0,
   });
   const southPlateau = new THREE.Mesh(groundPlateauGeo1, groundMat);
   southPlateau.position.set(60, -13, 66.5);
@@ -1143,6 +1143,54 @@ export function buildLimaWorld(
   lighthouseGroup.position.set(-285, 0, -25);
   scene.add(lighthouseGroup);
   addCollider(-285, 0, -25, 8.6, 26, 8.6, 'faro_miraflores');
+
+  // 10b. Aeropuerto Internacional Jorge Chávez: pista, calles de rodaje y plataforma
+  // Se reserva el corredor occidental de Callao (x=-300..-120), separado de las avenidas de SMP.
+  const runwayMat = new THREE.MeshStandardMaterial({ color: 0x343a40, roughness: 0.96, metalness: 0.01 });
+  const runwayMarkMat = new THREE.MeshBasicMaterial({ color: 0xe5e7eb });
+  const runwayLightMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfbbf24, emissiveIntensity: 0.8, roughness: 0.35 });
+  const runway = new THREE.Mesh(new THREE.PlaneGeometry(42, 270), runwayMat);
+  runway.rotation.x = -Math.PI / 2;
+  runway.position.set(-270, 0.075, -790);
+  runway.receiveShadow = true;
+  scene.add(runway);
+  // Marcas de umbral y eje central, sin invadir las calzadas urbanas.
+  for (const z of [-918, -662]) {
+    for (let i = 0; i < 8; i++) {
+      const mark = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.025, 8), runwayMarkMat);
+      mark.position.set(-287 + i * 4.85, 0.095, z);
+      scene.add(mark);
+    }
+  }
+  for (let z = -900; z <= -680; z += 22) {
+    const centerMark = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.025, 10), runwayMarkMat);
+    centerMark.position.set(-270, 0.096, z);
+    scene.add(centerMark);
+    for (const side of [-1, 1]) {
+      const edgeLight = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), runwayLightMat);
+      edgeLight.position.set(-270 + side * 20.2, 0.2, z);
+      scene.add(edgeLight);
+    }
+  }
+  const taxiway = new THREE.Mesh(new THREE.BoxGeometry(48, 0.12, 18), runwayMat);
+  taxiway.position.set(-235, 0.09, -790);
+  taxiway.receiveShadow = true;
+  scene.add(taxiway);
+  const apron = new THREE.Mesh(new THREE.PlaneGeometry(112, 92), new THREE.MeshStandardMaterial({ color: 0x777d82, roughness: 0.94, metalness: 0.01 }));
+  apron.rotation.x = -Math.PI / 2;
+  apron.position.set(-185, 0.085, -790);
+  apron.receiveShadow = true;
+  scene.add(apron);
+  const apronLineMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+  for (let gate = 0; gate < 4; gate++) {
+    const line = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.025, 24), apronLineMat);
+    line.position.set(-225 + gate * 18, 0.11, -790);
+    scene.add(line);
+  }
+  const terminalCanopy = new THREE.Mesh(new THREE.BoxGeometry(76, 0.7, 5), new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.68, roughness: 0.32 }));
+  terminalCanopy.position.set(-195, 5.1, -759);
+  terminalCanopy.castShadow = true;
+  scene.add(terminalCanopy);
 
   // 11. Buildings (2026 Modern + Colonial + Gamarra + Callao Port/Airport + Cerro Brick + SMP)
   // Per-face world-metric UVs + dedicated roof concrete material (zero UV stretching on rooftops)
