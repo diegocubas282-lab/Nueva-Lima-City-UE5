@@ -162,7 +162,8 @@ export function hillHeightAt(x: number, z: number): number {
 export function buildHills(
   scene: THREE.Scene,
   groundTexture: THREE.Texture,
-  heightAt: (x: number, z: number) => number
+  heightAt: (x: number, z: number) => number,
+  roadTexture?: THREE.Texture
 ) {
   const w = (cols - 1) * CELL;
   const d = (rows - 1) * CELL;
@@ -192,10 +193,21 @@ export function buildHills(
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const asphalt = new THREE.MeshStandardMaterial({ color: 0x2b303a, roughness: 0.8, side: THREE.DoubleSide });
+  const mountainRoadTexture = roadTexture?.clone();
+  if (mountainRoadTexture) {
+    mountainRoadTexture.wrapS = THREE.RepeatWrapping;
+    mountainRoadTexture.wrapT = THREE.RepeatWrapping;
+    mountainRoadTexture.repeat.set(1, 1);
+    mountainRoadTexture.needsUpdate = true;
+  }
+  const asphalt = new THREE.MeshStandardMaterial({
+    color: 0xffffff, map: mountainRoadTexture,
+    roughness: 0.82, side: THREE.DoubleSide
+  });
   const paint = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6, side: THREE.DoubleSide });
   const ribbon = (line: Pt[], width: number, lift: number, mat: THREE.Material) => {
     const verts: number[] = [];
+    const uvs: number[] = [];
     const index: number[] = [];
     const fine: Pt[] = [];
     for (let i = 0; i + 1 < line.length; i++) {
@@ -214,10 +226,13 @@ export function buildHills(
       const nx = (-(bz - az) / len) * (width / 2);
       const nz = ((bx - ax) / len) * (width / 2);
       verts.push(x + nx, heightAt(x + nx, z + nz) + lift, z + nz, x - nx, heightAt(x - nx, z - nz) + lift, z - nz);
+      const along = i === 0 ? 0 : fine.slice(0, i).reduce((sum, point, j) => j === 0 ? sum : sum + Math.hypot(point[0] - fine[j-1][0], point[1] - fine[j-1][1]), 0);
+      uvs.push(0, along / 8, 1, along / 8);
       if (i > 0) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2);
     });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     g.setIndex(index);
     g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, mat);
