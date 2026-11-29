@@ -43,6 +43,9 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
    else {road([[x,-920],[x,-402]],7);road([[x,-358],[x,420]],7);}
   });
   zs.forEach(z=>road([[-265,z],[390,z]],7));
+  road([[0,-250],[0,260]],2,'#e45b5b');
+  road([[260,-470],[260,270]],2,'#56c7e9');
+  ctx.save();ctx.setLineDash([7,5]);road([[130,-470],[130,270]],2,'#c084fc');ctx.restore();
   road([[-335,-855],[-335,325]],8);
   // Bajada Armendáriz y carretera costera.
   road([[-314,55],[-314,225]],8,'#e2e0d8');
@@ -53,8 +56,8 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
   const island=p(-535,-220);
   ctx.fillStyle='#b6a47d';ctx.beginPath();ctx.ellipse(island.x,island.y,92*scale,66*scale,0,0,Math.PI*2);ctx.fill();
   ctx.fillStyle='#58754c';ctx.beginPath();ctx.ellipse(island.x,island.y,65*scale,46*scale,0,0,Math.PI*2);ctx.fill();
-  road([[-386,-428],[-386,-428]],3,'#d0b58a');
-  road([[-443,-493],[-443,-493]],3,'#d0b58a');
+  road([[-386,-220],[-428,-220]],3,'#d0b58a');
+  road([[-443,-220],[-493,-220]],3,'#d0b58a');
   // Parques.
   [[65,0,92,82],[65,-530,96,76]].forEach(([x,z,bw,bh])=>{const q=p(x,z);ctx.fillStyle='#526f51';ctx.fillRect(q.x-bw*scale/2,q.y-bh*scale/2,bw*scale,bh*scale);});
   const target=waypoint?{x:waypoint.x,z:waypoint.z,color:'#40c9ed'}:mission?{x:mission.targetX,z:mission.targetZ,color:'#f2d34c'}:null;
