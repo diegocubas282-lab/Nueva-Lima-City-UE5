@@ -50,6 +50,7 @@ interface GameHUDProps {
   onSetRadioStation: (station: RadioStationId) => void;
   onBuySupplyItem: (itemId: SupplyItemId) => void;
   onBuyMarketItem: (itemId: MarketItemId) => void;
+  onCloseMarket: () => void;
   onToggleShoulderSide: () => void;
   onToggleSoftLock: () => void;
   onWeatherChange: (mode: WeatherMode) => void;
@@ -82,6 +83,7 @@ export function GameHUD({
   onSetRadioStation,
   onBuySupplyItem,
   onBuyMarketItem,
+  onCloseMarket,
   onToggleShoulderSide,
   onToggleSoftLock,
   onWeatherChange,
@@ -508,9 +510,7 @@ export function GameHUD({
         <MarketMenu
           money={hud.money}
           onBuyItem={onBuyMarketItem}
-          onClose={() => {
-            window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', bubbles: true }));
-          }}
+          onClose={onCloseMarket}
         />
       )}
 
