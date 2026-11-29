@@ -21,6 +21,7 @@ import {
 import { WEAPONS_BY_ID } from '../game/weapons';
 import type {
   HUDState,
+  MarketItemId,
   MapWaypoint,
   RadioStationId,
   SupplyItemId,
