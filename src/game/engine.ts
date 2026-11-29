@@ -1384,7 +1384,7 @@ export class NuevaLimaEngine {
       const save = JSON.parse(raw) as Record<string, unknown>;
       const numberValue = (key: string, fallback: number) =>
         typeof save[key] === 'number' && Number.isFinite(save[key]) ? save[key] as number : fallback;
-      this.px = THREE.MathUtils.clamp(numberValue('px', 65), -640, HILLS_MAX_X - 12);
+      this.px = THREE.MathUtils.clamp(numberValue('px', 65), -900, HILLS_MAX_X - 12);
       this.pz = THREE.MathUtils.clamp(numberValue('pz', -595), -890, 430);
       this.py = groundHeightAt(this.px, this.pz);
       this.pvx = this.pvy = this.pvz = 0;
@@ -1939,10 +1939,10 @@ export class NuevaLimaEngine {
     }
     if (!this.activeVehicle) {
       const mainlandDock = Math.hypot(this.px + 407, this.pz + 220) < 14;
-      const islandDock = Math.hypot(this.px + 439, this.pz + 220) < 10;
+      const islandDock = Math.hypot(this.px + 650, this.pz + 220) < 14;
       if (mainlandDock || islandDock) {
         this.ferryTravelStart.set(this.px, this.py, this.pz);
-        this.ferryTravelTarget.set(mainlandDock ? -439 : -407, -22.9, -220);
+        this.ferryTravelTarget.set(mainlandDock ? -650 : -407, -22.9, -220);
         this.ferryTravelTimer = this.ferryTravelDuration;
         this.pvx = this.pvy = this.pvz = 0;
         this.showBanner('Subiendo al ferry · Isla Costa Verde', 2.4);
@@ -2450,7 +2450,7 @@ export class NuevaLimaEngine {
         else nz += dz > 0 ? oz : -oz;
       }
     }
-    return [THREE.MathUtils.clamp(nx, -640, HILLS_MAX_X - 12), THREE.MathUtils.clamp(nz, -890, 430)];
+    return [THREE.MathUtils.clamp(nx, -900, HILLS_MAX_X - 12), THREE.MathUtils.clamp(nz, -890, 430)];
   }
 
   private hasLineOfSight(ax: number, az: number, bx: number, bz: number): boolean {
@@ -2765,7 +2765,7 @@ export class NuevaLimaEngine {
     this.world.lighthouseTop.rotation.y += dt * 1.4;
     // Ferry animado que conecta el muelle de la Costa Verde con la isla.
     const ferryPhase = (Math.sin(elapsed * 0.075) + 1) * 0.5;
-    this.world.ferryBoat?.position.set(-407 - ferryPhase * 32, -22.9 + Math.sin(elapsed * 1.8) * 0.16, -220);
+    this.world.ferryBoat?.position.set(-407 - ferryPhase * 243, -22.9 + Math.sin(elapsed * 1.8) * 0.16, -220);
     if (this.world.ferryBoat) this.world.ferryBoat.rotation.z = Math.sin(elapsed * 1.8) * 0.025;
     if (this.metroBoardingTimer > 0) {
       this.metroBoardingTimer = Math.max(0, this.metroBoardingTimer - dt);
@@ -2799,7 +2799,7 @@ export class NuevaLimaEngine {
         this.py = this.ferryTravelTarget.y;
         this.pz = this.ferryTravelTarget.z;
         this.playerRig.group.position.set(this.px, this.py, this.pz);
-        this.showBanner(this.px < -460 ? 'Llegaste a Isla Costa Verde' : 'Llegaste al muelle de Costa Verde', 2.5);
+        this.showBanner(this.px < -600 ? 'Llegaste a Isla Costa Verde' : 'Llegaste al muelle de Costa Verde', 2.5);
         this.pushHUD(true);
       }
     }
@@ -4444,8 +4444,8 @@ export class NuevaLimaEngine {
   private computeInteractionPrompt(): string | null {
     if (this.freeCamera || this.cinematicActive) return null;
     if (this.metroRide) return '[E] Bajar en la próxima estación · Metro ' + (this.metroRideLine === 'elevated' ? 'elevado' : 'subterráneo');
-    if (!this.activeVehicle && Math.hypot(this.px + 430, this.pz + 220) < 18) return '[E] Subir al ferry · Isla Costa Verde';
-    if (!this.activeVehicle && Math.hypot(this.px + 490, this.pz + 220) < 18) return '[E] Regresar en ferry · Costa Verde';
+    if (!this.activeVehicle && Math.hypot(this.px + 407, this.pz + 220) < 18) return '[E] Subir al ferry · Isla Costa Verde';
+    if (!this.activeVehicle && Math.hypot(this.px + 650, this.pz + 220) < 18) return '[E] Regresar en ferry · Costa Verde';
     if (this.metroBoardingTimer > 0) return 'Embarcando al tren...';
     if (this.ferryTravelTimer > 0) return 'Abordando ferry...';
     const stationZs = [-430, -320, 230];
