@@ -78,9 +78,9 @@ export function buildNuevaLimaWorld(
     normalScale: new THREE.Vector2(0.28, 0.28),
     roughness: 0.98,
   });
-  const urbanGround = new THREE.Mesh(new THREE.PlaneGeometry(820, 1260, 64, 96), groundMat);
+  const urbanGround = new THREE.Mesh(new THREE.PlaneGeometry(760, 1260, 64, 96), groundMat);
   urbanGround.rotation.x = -Math.PI / 2;
-  urbanGround.position.set(55, -0.34, -245);
+  urbanGround.position.set(90, -0.34, -245);
   const groundVertices = urbanGround.geometry.attributes.position;
   for (let i = 0; i < groundVertices.count; i++) {
     const worldZ = groundVertices.getZ(i) - 245;
