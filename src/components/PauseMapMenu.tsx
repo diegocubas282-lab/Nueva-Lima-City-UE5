@@ -26,7 +26,6 @@ import { WEAPONS_BY_ID } from '../game/weapons';
 import { HILL_LINKS, HILL_LOOP, HILL_VILLAGE_GATES, HILL_VILLAGE_LINKS, MOUNTAIN } from '../game/terrain';
 import { buildWaypointRoute } from '../game/mapRouting';
 import { ROADWORK_ZONES, getDistrictName } from '../game/world';
-import { DIAGONAL_AVENUES } from '../game/roads';
 
 interface PauseMapMenuProps {
   hud: HUDState;
@@ -42,11 +41,11 @@ interface PauseMapMenuProps {
   onOpenSupplyMenu: () => void;
 }
 
-const WORLD_MIN_X = -460;
+const WORLD_MIN_X = -650;
 const WORLD_MAX_X = 1920;
 const WORLD_MIN_Z = -910;
 const WORLD_MAX_Z = 420;
-const X_ROADS = [-335, -265, -130, 0, 130, 260, 390];
+const X_ROADS = [-265, -130, 0, 130, 260, 390];
 const Z_ROADS = [-855, -725, -595, -465, -325, -195, -65, 65, 195, 325];
 
 export function worldToMap(
@@ -226,26 +225,40 @@ export function PauseMapMenu({
       ctx.stroke();
     });
 
-    // Street Grid
+    // Street Grid: mismas calles del mapa reconstruido, sin avenidas diagonales heredadas.
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
     ctx.lineWidth = Math.max(2, 4.5 * zoom);
     X_ROADS.forEach((rx) => {
-      const a = toPx(rx, -885);
-      const b = toPx(rx, 385);
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
+      const segments = [-130, 0, 130, 260].includes(rx)
+        ? [[WORLD_MIN_Z, WORLD_MAX_Z] as [number,number]]
+        : [[WORLD_MIN_Z, -402] as [number,number], [-358, WORLD_MAX_Z] as [number,number]];
+      segments.forEach(([z0,z1]) => {
+        const a = toPx(rx,z0), b = toPx(rx,z1);
+        ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+      });
     });
     Z_ROADS.forEach((rz) => {
-      const a = toPx(-285, rz);
-      const b = toPx(405, rz);
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
+      const a = toPx(-265, rz);
+      const b = toPx(390, rz);
+      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
     });
-
+    // Vía costera, bajada Armendáriz, muelles y nueva isla con su ferry.
+    const coastA=toPx(-335,WORLD_MIN_Z),coastB=toPx(-335,WORLD_MAX_Z);
+    ctx.strokeStyle='rgba(220,220,214,0.8)';ctx.lineWidth=Math.max(3,7*zoom);
+    ctx.beginPath();ctx.moveTo(coastA.x,coastA.y);ctx.lineTo(coastB.x,coastB.y);ctx.stroke();
+    const rampA=toPx(-314,55),rampB=toPx(-314,225);
+    ctx.strokeStyle='#e5e7eb';ctx.lineWidth=Math.max(3,8*zoom);
+    ctx.beginPath();ctx.moveTo(rampA.x,rampA.y);ctx.lineTo(rampB.x,rampB.y);ctx.stroke();
+    const island=toPx(-535,-220);
+    ctx.fillStyle='#b6a47d';ctx.beginPath();ctx.ellipse(island.x,island.y,92*zoom*0.92,66*zoom*0.92,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#58754c';ctx.beginPath();ctx.ellipse(island.x,island.y,65*zoom*0.92,46*zoom*0.92,0,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#d0b58a';ctx.lineWidth=Math.max(2,4*zoom);
+    [[-383,-477],[-453,-527]].forEach(([a,b])=>{
+      const p1=toPx(a,-220),p2=toPx(b,-220);
+      ctx.beginPath();ctx.moveTo(p1.x,p1.y);ctx.lineTo(p2.x,p2.y);ctx.stroke();
+    });
+    ctx.fillStyle='#f4d27a';ctx.font='600 10px sans-serif';ctx.textAlign='center';
+    ctx.fillText('ISLA COSTA VERDE',island.x,island.y-10);
     // Vía Expresa Metropolitano BRT (red line)
     const brtA = toPx(0, -250);
     const brtB = toPx(0, 260);
@@ -268,24 +281,6 @@ export function PauseMapMenu({
     ctx.lineTo(l1B.x, l1B.y);
     ctx.stroke();
     ctx.restore();
-
-    // Real diagonal avenue centerlines: dark road casing plus light concrete
-    // border, matching the streets physically created in the 3D world.
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    DIAGONAL_AVENUES.forEach((line) => {
-      ctx.beginPath();
-      line.forEach(([x, z], i) => {
-        const p = toPx(x, z);
-        if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y);
-      });
-      ctx.strokeStyle = 'rgba(18, 20, 22, 0.95)';
-      ctx.lineWidth = Math.max(4, 10 * zoom);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(218, 220, 220, 0.98)';
-      ctx.lineWidth = Math.max(2.5, 7 * zoom);
-      ctx.stroke();
-    });
 
     // Línea 2 underground: dashed violet route with station dots.
     const line2 = [[-250, -690], [-145, -620], [-35, -550], [75, -480], [185, -410], [295, -340]] as Array<[number, number]>;
