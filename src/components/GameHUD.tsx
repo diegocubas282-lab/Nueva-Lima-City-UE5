@@ -92,6 +92,7 @@ export function GameHUD({
   const [toolsOpen, setToolsOpen] = useState(false);
   const [starFlashOn, setStarFlashOn] = useState(true);
   const [missionBoardOpen, setMissionBoardOpen] = useState(false);
+  const [menuScreen, setMenuScreen] = useState<'main' | 'start' | 'load' | 'options'>('main');
 
   useEffect(() => {
     if (!hud.started || hud.gameOver || hud.cinematicActive) return;
@@ -124,56 +125,69 @@ export function GameHUD({
     return () => window.clearInterval(id);
   }, [hud.wanted, hud.hasPoliceLineOfSight]);
 
-  // Start Screen Overlay over live 3D Lima camera preview
+  // Main menu layered over the live 3D preview of Lima.
   if (!hud.started) {
+    const menuButton = 'group flex w-full items-center gap-4 border-l-2 border-transparent px-5 py-3 text-left text-base font-semibold uppercase tracking-[0.16em] text-white/85 transition-all duration-200 hover:border-amber-300 hover:bg-white/10 hover:pl-7 hover:text-white focus-visible:border-amber-300 focus-visible:bg-white/10';
+    const backButton = 'rounded-md border border-white/20 bg-white/5 px-5 py-2.5 text-xs font-bold uppercase tracking-widest text-white/80 transition hover:bg-white/10 hover:text-white';
+
     return (
-      <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-6">
-        <div className="pointer-events-auto max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto rounded-[1.75rem] border border-white/15 bg-gradient-to-br from-slate-950/95 via-[#111827]/95 to-slate-900/95 p-6 text-slate-100 shadow-[0_28px_90px_rgba(0,0,0,0.55)] backdrop-blur-2xl sm:p-9">
-          <p className="text-xs font-medium text-sky-400">
-            MUNDO ABIERTO 3D · LIMA Y CALLAO
-          </p>
-          <h1 className="font-display mt-3 text-3xl font-bold tracking-tight text-white [text-wrap:balance] sm:text-5xl">
-            Nueva Lima City
-          </h1>
-          <p className="mt-3 text-sm leading-relaxed text-slate-300">
-            Recorre Lima y Callao 2026 —Vía Expresa con Metropolitano, viaducto Línea 1 y estación
-            subterránea Línea 2, Puerto del Callao / Nuevo Jorge Chávez, Gamarra, S.M.P. y Costa
-            Verde— con tráfico mixto de hora punta, desvíos por obras e interiores sin carga.
-          </p>
+      <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden text-white">
+        <div className="absolute inset-0 bg-gradient-to-r from-[#05070c]/95 via-[#080b12]/75 to-[#080b12]/15" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/25" />
+        <div className="absolute -left-24 top-1/4 h-[32rem] w-[32rem] rounded-full bg-amber-500/10 blur-[110px]" />
+        <div className="relative flex h-full min-h-[420px] flex-col justify-between p-6 sm:p-10 lg:p-14">
+          <header className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.42em] text-amber-300 sm:text-xs">Un mundo abierto inspirado en Lima, Perú</p>
+              <h1 className="font-display mt-2 text-4xl font-bold uppercase leading-none tracking-tight text-white drop-shadow-[0_4px_18px_rgba(0,0,0,0.7)] sm:text-6xl lg:text-7xl">NUEVA LIMA <span className="text-amber-300">CITY</span></h1>
+              <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.3em] text-white/55 sm:text-xs">Lima Metropolitana · Callao · 2026</p>
+            </div>
+            <div className="hidden border border-white/15 bg-black/25 px-3 py-2 text-right backdrop-blur sm:block">
+              <p className="text-[9px] uppercase tracking-[0.25em] text-white/45">Edición</p>
+              <p className="font-display text-sm font-bold tracking-widest text-white">NLC · OPEN WORLD</p>
+            </div>
+          </header>
 
-          <div className="mt-7 grid grid-cols-1 gap-3 border-y border-white/10 py-5 text-xs text-slate-300 sm:grid-cols-3">
-            <div>
-              <span className="font-semibold text-white">Cámara y Apuntado</span>
-              <p className="mt-1 text-slate-400">
-                Clic Der / V Mira · X Cambiar Hombro · G Soft Lock · L Cámara Libre
-              </p>
-            </div>
-            <div>
-              <span className="font-semibold text-white">Rueda de Armas y Combate</span>
-              <p className="mt-1 text-slate-400">
-                Tab Rueda Tiempo Bala · U Suministros · 1–8 Arsenal · R Recargar · Q Cobertura · C Esquivar
-              </p>
-            </div>
-            <div>
-              <span className="font-semibold text-white">Mapa, Radio y Mundo</span>
-              <p className="mt-1 text-slate-400">
-                M Mapa GPS / Pausa · U Suministros · Tab Rueda · E Puertas/Cajas · F Auto
-              </p>
-            </div>
+          <div className="pointer-events-auto w-full max-w-sm pb-3">
+            {menuScreen === 'main' && <>
+              <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.35em] text-amber-300/90">Menú principal</p>
+              <nav aria-label="Menú principal" className="space-y-1">
+                <button type="button" onClick={() => setMenuScreen('start')} className={menuButton}><span className="text-amber-300">01</span><span>Iniciar</span><span className="ml-auto text-xs text-white/35">›</span></button>
+                <button type="button" onClick={() => setMenuScreen('options')} className={menuButton}><span className="text-amber-300">02</span><span>Opciones</span><span className="ml-auto text-xs text-white/35">›</span></button>
+              </nav>
+            </>}
+
+            {menuScreen === 'start' && <section aria-labelledby="start-menu-title">
+              <p id="start-menu-title" className="mb-4 text-[10px] font-bold uppercase tracking-[0.35em] text-amber-300/90">Iniciar partida</p>
+              <div className="space-y-1">
+                <button type="button" onClick={onStart} className={menuButton}><span className="text-amber-300">01</span><span>Nueva partida</span><span className="ml-auto text-xs text-white/35">›</span></button>
+                <button type="button" onClick={() => setMenuScreen('load')} className={menuButton}><span className="text-amber-300">02</span><span>Cargar partida</span><span className="ml-auto text-xs text-white/35">›</span></button>
+              </div>
+              <button type="button" onClick={() => setMenuScreen('main')} className={backButton + ' mt-6'}>← Volver</button>
+            </section>}
+
+            {menuScreen === 'load' && <section aria-labelledby="load-menu-title" className="border border-white/15 bg-black/35 p-5 backdrop-blur-md">
+              <p id="load-menu-title" className="text-[10px] font-bold uppercase tracking-[0.35em] text-amber-300">Cargar partida</p>
+              <p className="mt-4 text-sm font-semibold text-white">No hay partidas guardadas</p>
+              <p className="mt-2 text-xs leading-6 text-white/60">El sistema de guardado y carga todavía no está habilitado en esta versión.</p>
+              <button type="button" onClick={() => setMenuScreen('start')} className={backButton + ' mt-5'}>← Volver</button>
+            </section>}
+
+            {menuScreen === 'options' && <section aria-labelledby="options-menu-title" className="border border-white/15 bg-black/35 p-5 backdrop-blur-md">
+              <p id="options-menu-title" className="text-[10px] font-bold uppercase tracking-[0.35em] text-amber-300">Opciones</p>
+              <div className="mt-4 space-y-3 text-xs">
+                <div className="flex items-center justify-between border-b border-white/10 pb-2"><span className="text-white/65">Gráficos</span><span className="font-semibold text-white">Automático</span></div>
+                <div className="flex items-center justify-between border-b border-white/10 pb-2"><span className="text-white/65">Pantalla</span><span className="font-semibold text-white">Ventana adaptable</span></div>
+                <div className="border-b border-white/10 pb-3"><p className="mb-2 font-semibold text-white">Controles</p><p className="leading-5 text-white/60">WASD: mover · Espacio: saltar · F: vehículo · M: mapa · Tab: rueda · Esc: pausa</p></div>
+              </div>
+              <p className="mt-3 text-[10px] leading-5 text-white/40">Los ajustes avanzados de audio, vídeo y controles estarán disponibles en una próxima actualización.</p>
+              <button type="button" onClick={() => setMenuScreen('main')} className={backButton + ' mt-5'}>← Volver</button>
+            </section>}
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-            <span className="text-xs text-slate-400">
-              Explora la ciudad a pie o al volante. Abre el mapa para elegir tu próximo destino.
-            </span>
-            <button
-              type="button"
-              onClick={onStart}
-              className="rounded-lg bg-amber-400 px-6 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
-            >
-              Iniciar partida
-            </button>
-          </div>
+          <footer className="flex flex-wrap items-end justify-between gap-3 border-t border-white/15 pt-4 text-[9px] font-semibold uppercase tracking-[0.22em] text-white/45 sm:text-[10px]">
+            <span>Explora · Conduce · Descubre Lima</span><span>Proyecto en desarrollo · Nueva Lima Studio</span>
+          </footer>
         </div>
       </div>
     );
