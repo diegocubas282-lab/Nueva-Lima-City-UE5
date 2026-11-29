@@ -80,7 +80,7 @@ export function buildNuevaLimaWorld(
   };
 
   // Lima Norte y la sierra conservan su continuidad topográfica y los accesos exteriores.
-  buildHills(scene, textures.grass, groundHeightAt);
+  buildHills(scene, textures.grass, groundHeightAt, textures.road);
   buildSierra(scene, addCollider);
   buildRiverSource(scene, textures.ocean, groundHeightAt);
 
