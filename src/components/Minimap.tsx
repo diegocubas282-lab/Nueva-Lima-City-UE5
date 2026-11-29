@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import type { MapWaypoint, MinimapBlip, MissionState } from '../game/types';
 import { buildWaypointRoute } from '../game/mapRouting';
+import { HILL_LOOP, HILL_LINKS, HILL_VILLAGE_LINKS } from '../game/terrain';
+import { LIMA_BUILDINGS, RIMAC_BRIDGE_XS } from '../game/world';
 
 interface MinimapProps {
   playerX:number; playerZ:number; playerYaw:number; camYaw:number; wanted:number;
@@ -8,7 +10,7 @@ interface MinimapProps {
   nitro:number; inVehicle:boolean; mission:MissionState|null;
   waypoint:MapWaypoint|null; blips:MinimapBlip[];
 }
-const XR=[-335,-265,-130,0,130,260,390], ZR=[-855,-725,-595,-465,-325,-195,-65,65,195,325];
+const XR=[-265,-130,0,130,260,390], ZR=[-855,-725,-595,-465,-325,-195,-65,65,195,325];
 
 export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealth,armor,maxArmor,stamina,nitro,inVehicle,mission,waypoint,blips}:MinimapProps) {
  const canvasRef=useRef<HTMLCanvasElement|null>(null);
@@ -18,30 +20,44 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
   ctx.clearRect(0,0,w,h);ctx.fillStyle='#383838';ctx.fillRect(0,0,w,h);
   ctx.save();ctx.translate(cx,cy);ctx.rotate(camYaw);
   const p=(x:number,z:number)=>({x:(x-playerX)*scale,y:(z-playerZ)*scale});
-  // Urban blocks and individual building footprints.
-  for(let i=0;i<XR.length-1;i++)for(let j=0;j<ZR.length-1;j++){
-   const a=p(XR[i]+10,ZR[j]+10),b=p(XR[i+1]-10,ZR[j+1]-10);
-   if(b.x< -250||a.x>250||b.y< -150||a.y>150)continue;
-   const seed=(i*17+j*31)%5;ctx.fillStyle=seed===0?'#56585a':'#484a4c';ctx.fillRect(a.x,a.y,b.x-a.x,b.y-a.y);
-   const cols=seed%2?2:3,rows=seed%3===0?3:2;
-   for(let x=0;x<cols;x++)for(let z=0;z<rows;z++){
-    const padX=5+(i+x*3)%4,padZ=5+(j+z*2)%4,bw=(b.x-a.x-padX*2)/cols-3,bh=(b.y-a.y-padZ*2)/rows-3;
-    if(bw>2&&bh>2){ctx.fillStyle=(x+z+seed)%4===0?'#a1a1a1':'#858789';ctx.fillRect(a.x+padX+x*(bw+3),a.y+padZ+z*(bh+3),bw,bh);}
-   }
-  }
-  const road=(pts:Array<[number,number]>,width:number)=>{
+  const road=(pts:Array<[number,number]>,width:number,color='#c9cacc')=>{
    ctx.beginPath();pts.forEach(([x,z],i)=>{const q=p(x,z);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y);});
    ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#242526';ctx.lineWidth=width+5;ctx.stroke();
-   ctx.strokeStyle='#c9cacc';ctx.lineWidth=width;ctx.stroke();
+   ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
   };
-  XR.forEach(x=>road([[x,-920],[x,-402],[x,-358],[x,400]],8));
-  ZR.forEach(z=>road([[-430,z],[430,z]],8));
-  road([[-410,-25],[-300,-18],[-190,-8],[-95,-20],[0,-62],[105,-120],[220,-170],[410,-178]],16);
-  road([[-410,245],[-280,245],[-150,250],[-40,230],[60,185],[160,130],[280,85],[420,95]],13);
-  road([[-365,-500],[-250,-460],[-145,-400],[-60,-310],[20,-220],[105,-140]],11);
-  road([[-30,390],[-25,230],[10,90],[55,-40],[130,-160],[200,-280],[265,-410]],10);
-  // Parks and waterfront.
-  [[65,0,52,48],[65,-530,58,52]].forEach(([x,z,bw,bh])=>{const q=p(x,z);ctx.fillStyle='#626b62';ctx.fillRect(q.x-bw*scale/2,q.y-bh*scale/2,bw*scale,bh*scale);});
+  // Costa Verde, playa y canal del Rímac: mismas coordenadas del escenario 3D.
+  const coastTop=p(-386,-920),coastBottom=p(-386,420);
+  ctx.fillStyle='#17445b';ctx.fillRect(coastTop.x-220,coastTop.y,220,coastBottom.y-coastTop.y);
+  const cliffTop=p(-386,-920),cliffBottom=p(-290,420);
+  ctx.fillStyle='#71675a';ctx.fillRect(cliffTop.x,cliffTop.y,cliffBottom.x-cliffTop.x,cliffBottom.y-cliffTop.y);
+  const riverA=p(-290,-402),riverB=p(405,-358);
+  ctx.fillStyle='#176b8b';ctx.fillRect(riverA.x,riverA.y,riverB.x-riverA.x,riverB.y-riverA.y);
+  // Huellas reales de edificios y manzanas, sin bloques inventados ni calles diagonales antiguas.
+  for(const b of LIMA_BUILDINGS){
+   const a=p(b.x-b.w/2,b.z-b.d/2),q=p(b.x+b.w/2,b.z+b.d/2);
+   ctx.fillStyle=b.style==='modern'?'#858e91':b.style==='colonial'?'#a99a7f':b.style==='smp'?'#a58c70':'#777b7c';
+   ctx.fillRect(a.x,a.y,q.x-a.x,q.y-a.y);
+  }
+  const xs=[-265,-130,0,130,260,390],zs=[-855,-725,-595,-465,-325,-195,-65,65,195,325];
+  xs.forEach(x=>{
+   if(RIMAC_BRIDGE_XS.includes(x))road([[x,-920],[x,420]],7);
+   else {road([[x,-920],[x,-402]],7);road([[x,-358],[x,420]],7);}
+  });
+  zs.forEach(z=>road([[-265,z],[390,z]],7));
+  road([[-335,-855],[-335,325]],8);
+  // Bajada Armendáriz y carretera costera.
+  road([[-314,55],[-314,225]],8,'#e2e0d8');
+  road([[-335,225],[-335,325]],7);
+  // Carreteras serranas y accesos que llegan a los pórticos de los pueblos.
+  [[...HILL_LOOP,HILL_LOOP[0]],...HILL_LINKS.map(l=>l.points),...HILL_VILLAGE_LINKS.map(l=>l.points)].forEach(line=>road(line,7,'#b7a58b'));
+  // Isla Costa Verde, muelles y línea del ferry.
+  const island=p(-535,-220);
+  ctx.fillStyle='#b6a47d';ctx.beginPath();ctx.ellipse(island.x,island.y,92*scale,66*scale,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#58754c';ctx.beginPath();ctx.ellipse(island.x,island.y,65*scale,46*scale,0,0,Math.PI*2);ctx.fill();
+  road([[-383,-220],[-477,-220]],3,'#d0b58a');
+  road([[-453,-220],[-527,-220]],3,'#d0b58a');
+  // Parques.
+  [[65,0,92,82],[65,-530,96,76]].forEach(([x,z,bw,bh])=>{const q=p(x,z);ctx.fillStyle='#526f51';ctx.fillRect(q.x-bw*scale/2,q.y-bh*scale/2,bw*scale,bh*scale);});
   const target=waypoint?{x:waypoint.x,z:waypoint.z,color:'#40c9ed'}:mission?{x:mission.targetX,z:mission.targetZ,color:'#f2d34c'}:null;
   if(target){const pts=buildWaypointRoute(playerX,playerZ,target.x,target.z);ctx.beginPath();pts.forEach(([x,z],i)=>{const q=p(x,z);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y);});ctx.strokeStyle=target.color;ctx.lineWidth=3.5;ctx.lineJoin='round';ctx.stroke();}
   for(const b of blips){if(b.kind==='mission'||b.kind==='waypoint')continue;const q=p(b.x,b.z);ctx.fillStyle=b.kind==='police'?(flash?'#4abef0':'#ed4b59'):b.kind==='enemy'?'#c74343':b.kind==='interior'?'#f2d15b':b.kind==='pickup'?'#75b96b':'#c5c6c7';ctx.beginPath();ctx.arc(q.x,q.y,b.kind==='police'?4:2.5,0,Math.PI*2);ctx.fill();}
