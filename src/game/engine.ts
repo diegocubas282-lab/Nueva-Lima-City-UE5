@@ -207,8 +207,9 @@ export class NuevaLimaEngine {
   private metroRide = false;
   private metroRideLine: 'elevated' | 'underground' = 'elevated';
   private metroBoardingTimer = 0;
-  private metroBoardingDuration = 0.95;
+  private metroBoardingDuration = 1.25;
   private metroBoardingStart = new THREE.Vector3();
+  private metroBoardingTarget = new THREE.Vector3();
   private ferryTravelTimer = 0;
   private ferryTravelDuration = 1.55;
   private ferryTravelStart = new THREE.Vector3();
@@ -1953,7 +1954,10 @@ export class NuevaLimaEngine {
       const undergroundNear = stationZs.some((z) => Math.hypot(this.px - 130, this.pz - z) < 22);
       if (elevatedNear || undergroundNear) {
         this.metroRideLine = elevatedNear ? 'elevated' : 'underground';
+        const stationZ = stationZs.reduce((best,z) =>
+          Math.abs(z-this.pz) < Math.abs(best-this.pz) ? z : best, stationZs[0]);
         this.metroBoardingStart.set(this.px, this.py, this.pz);
+        this.metroBoardingTarget.set(elevatedNear ? 260 : 130, elevatedNear ? 15.8 : -12.2, stationZ);
         this.metroBoardingTimer = this.metroBoardingDuration;
         this.playerRig.group.visible = true;
         this.pvx = this.pvy = this.pvz = 0;
@@ -2766,12 +2770,12 @@ export class NuevaLimaEngine {
     if (this.metroBoardingTimer > 0) {
       this.metroBoardingTimer = Math.max(0, this.metroBoardingTimer - dt);
       const t = 1 - this.metroBoardingTimer / this.metroBoardingDuration;
-      const lift = Math.sin(Math.PI * t) * 0.85;
-      this.playerRig.group.position.set(
-        THREE.MathUtils.lerp(this.metroBoardingStart.x, this.metroBoardingStart.x + 1.6, t),
-        groundHeightAt(this.metroBoardingStart.x, this.metroBoardingStart.z) + lift,
-        this.metroBoardingStart.z
-      );
+      const smooth = t * t * (3 - 2 * t);
+      this.px = THREE.MathUtils.lerp(this.metroBoardingStart.x, this.metroBoardingTarget.x, smooth);
+      this.py = THREE.MathUtils.lerp(this.metroBoardingStart.y, this.metroBoardingTarget.y, smooth);
+      this.pz = THREE.MathUtils.lerp(this.metroBoardingStart.z, this.metroBoardingTarget.z, smooth);
+      const stepMotion = Math.sin(Math.PI * t) * 0.28;
+      this.playerRig.group.position.set(this.px, this.py + stepMotion, this.pz);
       this.playerRig.group.rotation.y = this.pAngle;
       if (this.metroBoardingTimer <= 0) {
         this.metroRide = true;
