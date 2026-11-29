@@ -246,9 +246,9 @@ export function PauseMapMenu({
     const coastA=toPx(-335,WORLD_MIN_Z),coastB=toPx(-335,WORLD_MAX_Z);
     ctx.strokeStyle='rgba(220,220,214,0.8)';ctx.lineWidth=Math.max(3,7*zoom);
     ctx.beginPath();ctx.moveTo(coastA.x,coastA.y);ctx.lineTo(coastB.x,coastB.y);ctx.stroke();
-    const rampA=toPx(-314,55),rampB=toPx(-314,225);
+    const rampPoints=[[-265,55],[-314,55],[-314,225],[-335,225]] as Array<[number,number]>;
     ctx.strokeStyle='#e5e7eb';ctx.lineWidth=Math.max(3,8*zoom);
-    ctx.beginPath();ctx.moveTo(rampA.x,rampA.y);ctx.lineTo(rampB.x,rampB.y);ctx.stroke();
+    ctx.beginPath();rampPoints.forEach(([x,z],i)=>{const q=toPx(x,z);if(i)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y);});ctx.stroke();
     const mapUnit=Math.min(w/(WORLD_MAX_X-WORLD_MIN_X),h/(WORLD_MAX_Z-WORLD_MIN_Z))*0.92*zoom;
     const island=toPx(-535,-220);
     ctx.fillStyle='#b6a47d';ctx.beginPath();ctx.ellipse(island.x,island.y,92*mapUnit,66*mapUnit,0,0,Math.PI*2);ctx.fill();
