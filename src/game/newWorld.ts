@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildLimaWorld, LIMA_BUILDINGS, WORLD_COLLIDERS, groundHeightAt, type WorldHandles } from './world';
-import { buildHills, buildSierra, HILL_LOOP, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
+import { buildHills, buildSierra, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
 import { buildRiverSource } from './river';
 import type { ProceduralTextures } from './textures';
 
@@ -32,7 +32,6 @@ export function buildNuevaLimaWorld(
     ...legacy.interiorLootSpots.map((spot) => spot.markerMesh),
     ...legacy.interiorZones.map((zone) => zone.light),
   ];
-  const keepSet = new Set(keep);
   const keepGeometries = new Set<THREE.BufferGeometry>();
   const keepMaterials = new Set<THREE.Material>();
   keep.forEach((root) => root.traverse((object) => {
@@ -118,7 +117,6 @@ export function buildNuevaLimaWorld(
   });
   const curbMat = new THREE.MeshStandardMaterial({ color: 0xb8b7ad, roughness: 0.9 });
   const laneWhite = new THREE.MeshBasicMaterial({ color: 0xe9e6d8 });
-  const laneYellow = new THREE.MeshBasicMaterial({ color: 0xe5b84b });
   const roadMaterials = [roadMat, sidewalkMat];
 
   const addRoadSegment = (
@@ -199,6 +197,26 @@ export function buildNuevaLimaWorld(
       const next = curve.getPointAt(i / steps);
       addRoadSegment(last, next, 13, 0.12, true);
       last = next;
+    }
+  });
+
+  // Red local compatible con el tráfico y el GPS: calles secundarias entre arterias.
+  const trafficX = [-265, -130, 0, 130, 260, 390];
+  const trafficZ = [-855, -725, -595, -465, -325, -195, -65, 65, 195, 325];
+  trafficX.forEach((x) => {
+    for (let i = 0; i < trafficZ.length - 1; i++) {
+      const aZ = trafficZ[i], bZ = trafficZ[i + 1];
+      if (aZ === -465 && ![-130, 0, 130, 260].includes(x)) continue;
+      addRoadSegment(new THREE.Vector3(x,0,aZ), new THREE.Vector3(x,0,bZ), 13, 0.12, true);
+    }
+  });
+  trafficZ.forEach((z) => {
+    for (let i = 0; i < trafficX.length - 1; i++) {
+      addRoadSegment(
+        new THREE.Vector3(trafficX[i],0,z),
+        new THREE.Vector3(trafficX[i+1],0,z),
+        13, 0.12, true
+      );
     }
   });
 
