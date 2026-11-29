@@ -1465,7 +1465,7 @@ export function buildLimaWorld(
     scene.add(crossBeam);
   }
   // Estaciones de superficie compactas en los extremos del viaducto.
-  [-460, 260].forEach((sz, idx) => {
+  [-430, 230].forEach((sz, idx) => {
     const platform = new THREE.Mesh(new THREE.BoxGeometry(18, 0.28, 8), concreteMat);
     platform.position.set(260, 0.14, sz);
     platform.receiveShadow = true;
@@ -1558,7 +1558,7 @@ export function buildLimaWorld(
     stair.position.set(130, -2.0, sz + (sz < 0 ? 10 : -10));
     stair.rotation.x = sz < 0 ? -0.42 : 0.42;
     scene.add(stair);
-    addCollider(130, 0, sz, 12, 7, 2.4, 'metro_l2_entrance');
+    // Acceso transitable: la geometría del portal es decorativa.
   });
   const metroUndergroundTrain = metroTrain.clone(true);
   metroUndergroundTrain.position.set(130, -11.45, -320);
