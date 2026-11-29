@@ -221,6 +221,7 @@ export default function App() {
           onResetCamera={() => engineRef.current?.resetCamera()}
           onDepositBank={() => engineRef.current?.depositBank()}
           onBribePolice={() => engineRef.current?.bribePolice()}
+          onSelectMission={(id) => engineRef.current?.startMissionFromBoard(id)}
         />
       )}
     </div>
