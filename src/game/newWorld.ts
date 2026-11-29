@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildLimaWorld, LIMA_BUILDINGS, WORLD_COLLIDERS, groundHeightAt, type WorldHandles } from './world';
+import { buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, WORLD_COLLIDERS, groundHeightAt, type WorldHandles } from './world';
 import { buildHills, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
 import { buildSierra } from './sierra';
 import { buildRiverSource } from './river';
@@ -362,24 +362,38 @@ export function buildNuevaLimaWorld(
     }
   }
 
-  // JATO de SMP: patio y fachada residencial en el mismo solar conocido.
-  const houseMat = new THREE.MeshStandardMaterial({ color: 0xd6c3a5, map:textures.concrete, roughness:0.9 });
-  const house = new THREE.Mesh(new THREE.BoxGeometry(20,7.2,20),houseMat);
-  house.position.set(65,3.6,-621);
-  house.castShadow = true;
-  house.receiveShadow = true;
-  house.name = 'jato-protagonista-smp-nuevo';
-  scene.add(house);
-  const houseRoof = new THREE.Mesh(new THREE.BoxGeometry(20.8,0.35,20.8),trimMat);
-  houseRoof.position.set(65,7.35,-621);
-  scene.add(houseRoof);
-  const houseDoor = new THREE.Mesh(new THREE.BoxGeometry(1.5,2.8,0.18),new THREE.MeshStandardMaterial({color:0x553b2a,roughness:0.75}));
-  houseDoor.position.set(65,1.4,-610.85);
-  scene.add(houseDoor);
-  const houseGate = new THREE.Mesh(new THREE.BoxGeometry(8,1.5,0.25),new THREE.MeshStandardMaterial({color:0x475569,metalness:0.62,roughness:0.4}));
-  houseGate.position.set(65,0.8,-602.8);
-  scene.add(houseGate);
-  addCollider(65,3.6,-621,20,7.2,20,'jato_smp');
+  // Interiores reconstruidos con los mismos vanos y puertas interactivas del juego.
+  const interiorWallMat = new THREE.MeshStandardMaterial({
+    color: 0xd7cbb8, map: textures.concrete, normalMap: textures.concreteNormal,
+    roughness: 0.88,
+  });
+  INTERIOR_WALLS.forEach((wall) => {
+    const segment = new THREE.Mesh(
+      new THREE.BoxGeometry(wall.w, wall.h, wall.d),
+      interiorWallMat
+    );
+    segment.position.set(wall.x, wall.y + wall.h/2, wall.z);
+    segment.castShadow = true;
+    segment.receiveShadow = true;
+    segment.name = 'nuevo-muro-interior';
+    scene.add(segment);
+  });
+  // El JATO conserva su parcela original dentro de la manzana de SMP.
+  const jatoYard = new THREE.Mesh(
+    new THREE.BoxGeometry(23,0.12,25),
+    new THREE.MeshStandardMaterial({color:0x8d927f,roughness:0.95})
+  );
+  jatoYard.position.set(65,0.04,-619);
+  scene.add(jatoYard);
+  const yardWallMat = new THREE.MeshStandardMaterial({color:0xb9b4a8,roughness:0.9});
+  for(const side of [-1,1]){
+    const fence=new THREE.Mesh(new THREE.BoxGeometry(0.35,1.45,11),yardWallMat);
+    fence.position.set(65+side*11.2,0.72,-600.5);
+    scene.add(fence);
+  }
+  const jatoSign = new THREE.Mesh(new THREE.BoxGeometry(5.2,0.8,0.16),new THREE.MeshStandardMaterial({color:0x2563eb,metalness:0.22,roughness:0.5}));
+  jatoSign.position.set(65,3.35,-610.65);
+  scene.add(jatoSign);
 
   // Parques nuevos: Kennedy y Mayta Cápac con senderos, césped y arbolado.
   const parkGrass = new THREE.MeshStandardMaterial({color:0x477a4c,map:textures.grass,roughness:0.98});
