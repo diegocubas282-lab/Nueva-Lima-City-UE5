@@ -3411,7 +3411,7 @@ export class NuevaLimaEngine {
     const prevZ = v.z;
     v.x += v.vx * dt;
     v.z += v.vz * dt;
-    const [rx, rz] = this.resolveBuildingCollision(v.x, v.y, v.z, v.halfWidth + 0.35);
+    const [rx, rz] = this.resolveBuildingCollision(v.x, v.y, v.z, Math.max(v.halfWidth, v.halfLength * 0.82) + 0.25);
 
     const pushDist = Math.hypot(rx - v.x, rz - v.z);
     if (pushDist > 0.04) {
@@ -3616,7 +3616,7 @@ export class NuevaLimaEngine {
       v.vz = Math.cos(v.angle) * v.speed;
       const nextX = v.x + v.vx * dt;
       const nextZ = v.z + v.vz * dt;
-      const [rx, rz] = this.resolveBuildingCollision(nextX, v.y, nextZ, v.halfWidth + 0.35);
+      const [rx, rz] = this.resolveBuildingCollision(nextX, v.y, nextZ, Math.max(v.halfWidth, v.halfLength * 0.82) + 0.25);
       const aheadWater = waterSurfaceAt(rx, rz);
       const inWater = aheadWater !== null && groundHeightAt(rx, rz) < aheadWater - 1.2;
       const pushed = Math.hypot(rx - nextX, rz - nextZ) > 0.05;
