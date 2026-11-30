@@ -3,7 +3,7 @@ import { GameHUD } from './components/GameHUD';
 import { MusicPlayer } from './components/MusicPlayer';
 import { soundEngine } from './game/audio';
 import { NuevaLimaEngine } from './game/engine';
-import type { HUDState, MarketItemId, WeaponId, WeatherMode } from './game/types';
+import type { HUDState, MarketItemId, PlayerAppearance, WeaponId, WeatherMode } from './game/types';
 
 type ActiveView = 'prototype';
 
@@ -217,6 +217,7 @@ export default function App() {
           onBuySupplyItem={(itemId) => engineRef.current?.buySupplyItem(itemId)}
           onBuyMarketItem={(itemId: MarketItemId, payment) => engineRef.current?.buyMarketItem(itemId, payment)}
           onCloseMarket={() => engineRef.current?.setMarketMenuOpen(false)}
+          onCustomizePlayer={(appearance: PlayerAppearance) => engineRef.current?.customizePlayer(appearance)}
           onToggleShoulderSide={() => engineRef.current?.toggleShoulderSide()}
           onToggleSoftLock={() => engineRef.current?.toggleSoftLock()}
           onWeatherChange={handleWeatherChange}
