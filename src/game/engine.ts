@@ -1304,14 +1304,23 @@ export class NuevaLimaEngine {
     this.pushHUD(true);
   }
 
-  private spendFunds(cost: number, payment: PaymentMethod = 'cash'): boolean {
+  private spendFunds(cost: number, payment: PaymentMethod = 'auto'): boolean {
     if (payment === 'cash') {
       if (this.money < cost) return false;
       this.money -= cost;
       return true;
     }
-    if (this.bankMoney < cost) return false;
-    this.bankMoney -= cost;
+    if (payment === 'bank') {
+      if (this.bankMoney < cost) return false;
+      this.bankMoney -= cost;
+      return true;
+    }
+    if (this.money + this.bankMoney < cost) return false;
+    if (this.money >= cost) this.money -= cost;
+    else {
+      this.bankMoney -= cost - this.money;
+      this.money = 0;
+    }
     return true;
   }
 
