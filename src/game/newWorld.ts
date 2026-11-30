@@ -1045,8 +1045,10 @@ export function buildNuevaLimaWorld(
   const rampHorizontalLength = Math.hypot(rampDx, rampDz);
   const rampRightX = rampDz / rampHorizontalLength;
   const rampRightZ = -rampDx / rampHorizontalLength;
-  const rampHalfWidth = 14;
-  const rampSteps = 48;
+  // 40 m de calzada para empalmar con holgura en el paseo costero;
+  // el corredor lógico y la abertura del acantilado dejan margen lateral.
+  const rampHalfWidth = 20;
+  const rampSteps = 64;
   const rampPositions: number[] = [];
   const rampUvs: number[] = [];
   const rampIndices: number[] = [];
@@ -1054,7 +1056,8 @@ export function buildNuevaLimaWorld(
     const t = i / rampSteps;
     const x = THREE.MathUtils.lerp(rampStartX, rampEndX, t);
     const z = THREE.MathUtils.lerp(rampStartZ, rampEndZ, t);
-    const y = THREE.MathUtils.lerp(0.28, -23.72, t);
+    // Misma cota que las superficies de las calles en ambos extremos.
+    const y = THREE.MathUtils.lerp(0.12, -23.68, t);
     rampPositions.push(
       x - rampRightX * rampHalfWidth, y, z - rampRightZ * rampHalfWidth,
       x + rampRightX * rampHalfWidth, y, z + rampRightZ * rampHalfWidth,
