@@ -349,16 +349,19 @@ export class NuevaLimaEngine {
     this.dirLight.position.set(-280, 340, 180);
     this.dirLight.castShadow = !this.isSoftwareGl;
     this.dirLight.shadow.mapSize.set(3072, 3072);
-    this.dirLight.shadow.camera.near = 20;
-    this.dirLight.shadow.camera.far = 800;
-    const d = 180;
+    // Frustum más ajustado alrededor del jugador: más texeles útiles y menos sombras lavadas.
+    this.dirLight.shadow.camera.near = 10;
+    this.dirLight.shadow.camera.far = 680;
+    const d = 150;
     this.dirLight.shadow.camera.left = -d;
     this.dirLight.shadow.camera.right = d;
     this.dirLight.shadow.camera.top = d;
     this.dirLight.shadow.camera.bottom = -d;
+    this.dirLight.shadow.camera.updateProjectionMatrix();
+    this.dirLight.shadow.radius = 2;
     this.scene.add(this.dirLight.target);
-    this.dirLight.shadow.bias = -0.0005;
-    this.dirLight.shadow.normalBias = 0.02;
+    this.dirLight.shadow.bias = -0.00025;
+    this.dirLight.shadow.normalBias = 0.015;
     this.scene.add(this.dirLight);
 
     this.world = buildNuevaLimaWorld(this.scene, this.textures, this.isSoftwareGl);
