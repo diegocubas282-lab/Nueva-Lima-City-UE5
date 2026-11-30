@@ -1,9 +1,10 @@
-import type { MarketItemId } from '../game/types';
+import { useState } from 'react';
+import type { MarketItemId, PaymentMethod } from '../game/types';
 
 interface MarketMenuProps {
   money: number;
   bankMoney: number;
-  onBuyItem: (item: MarketItemId) => void;
+  onBuyItem: (item: MarketItemId, payment: PaymentMethod) => void;
   onClose: () => void;
 }
 
@@ -27,6 +28,8 @@ const sections = [
 ];
 
 export function MarketMenu({ money, bankMoney, onBuyItem, onClose }: MarketMenuProps) {
+  const [payment, setPayment] = useState<PaymentMethod>('cash');
+  const available = payment === 'cash' ? money : bankMoney;
   return (
     <div className="absolute inset-0 z-[90] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm">
       <section
@@ -42,9 +45,12 @@ export function MarketMenu({ money, bankMoney, onBuyItem, onClose }: MarketMenuP
             <p className="mt-1 text-xs text-white/55">Comida, bebidas y ropa · Paga con tus soles</p>
           </div>
           <div className="text-right">
-            <p className="text-[10px] uppercase tracking-widest text-white/45">Efectivo</p>
-            <p className="text-lg font-bold text-emerald-300">S/ {(money + bankMoney).toLocaleString('es-PE')}</p>
-            <p className="text-[9px] text-white/45">Efectivo + banco</p>
+            <p className="text-[10px] uppercase tracking-widest text-white/45">Fondos disponibles</p>
+            <p className="text-lg font-bold text-emerald-300">S/ {available.toLocaleString('es-PE')}</p>
+            <div className="mt-2 flex gap-1">
+              <button type="button" onClick={() => setPayment('cash')} aria-pressed={payment === 'cash'} className={payment === 'cash' ? 'rounded-md bg-emerald-300 px-2 py-1 text-[10px] font-bold text-slate-950' : 'rounded-md border border-white/15 px-2 py-1 text-[10px] text-white/65'}>Efectivo · S/ {money}</button>
+              <button type="button" onClick={() => setPayment('bank')} aria-pressed={payment === 'bank'} className={payment === 'bank' ? 'rounded-md bg-emerald-300 px-2 py-1 text-[10px] font-bold text-slate-950' : 'rounded-md border border-white/15 px-2 py-1 text-[10px] text-white/65'}>Banco · S/ {bankMoney}</button>
+            </div>
             <button type="button" onClick={onClose} className="mt-2 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white/75 hover:bg-white/10">Cerrar · Esc</button>
           </div>
         </header>
@@ -63,8 +69,8 @@ export function MarketMenu({ money, bankMoney, onBuyItem, onClose }: MarketMenuP
                     </div>
                     <button
                       type="button"
-                      disabled={money + bankMoney < item.price}
-                      onClick={() => onBuyItem(item.id)}
+                      disabled={available < item.price}
+                      onClick={() => onBuyItem(item.id, payment)}
                       className="shrink-0 rounded-lg bg-amber-300 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-slate-950 transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-35"
                     >
                       Comprar
@@ -76,7 +82,7 @@ export function MarketMenu({ money, bankMoney, onBuyItem, onClose }: MarketMenuP
           ))}
         </div>
         <footer className="border-t border-white/10 px-5 py-3 text-[10px] leading-5 text-white/40">
-          Acércate al mostrador dentro del mercado y pulsa E para abrir la tienda. Las prendas compradas se equipan automáticamente.
+          Acércate al mostrador y pulsa E. Elige si pagarás con efectivo o desde el banco; las prendas compradas se equipan automáticamente.
         </footer>
       </section>
     </div>
