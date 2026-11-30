@@ -1387,19 +1387,19 @@ export class NuevaLimaEngine {
 
   public buyMarketItem(itemId: MarketItemId, payment: PaymentMethod = 'cash') {
     if (!this.started || this.gameOver || !this.marketMenuOpen || this.insideInteriorId !== 'bodega_lucho') return;
-    const catalog: Record<MarketItemId, { price: number; label: string; color?: number }> = {
+    const catalog: Record<MarketItemId, { price: number; label: string; color?: number; pantsColor?: number; shoeColor?: number }> = {
       sandwich: { price: 18, label: 'Sánguche de pollo' },
       water: { price: 5, label: 'Agua embotellada' },
       menu: { price: 16, label: 'Menú del día' },
-      hoodie: { price: 95, label: 'Polera urbana', color: 0x2563eb },
-      jacket: { price: 140, label: 'Casaca deportiva', color: 0x15803d },
-      shirt: { price: 55, label: 'Polo clásico', color: 0xb45309 },
+      hoodie: { price: 95, label: 'Polera urbana', color: 0x2563eb, pantsColor: 0x1e293b, shoeColor: 0xe2e8f0 },
+      jacket: { price: 140, label: 'Casaca deportiva', color: 0x15803d, pantsColor: 0x475569, shoeColor: 0x334155 },
+      shirt: { price: 55, label: 'Polo clásico', color: 0xb45309, pantsColor: 0x334155, shoeColor: 0xf1f5f9 },
     };
     const item = catalog[itemId];
     if (itemId === 'hoodie' || itemId === 'jacket' || itemId === 'shirt') {
       if (this.ownedOutfits.has(itemId)) {
         if (this.playerRig.torso.material instanceof THREE.MeshStandardMaterial && item.color !== undefined) {
-          this.playerRig.torso.material.color.setHex(item.color);
+          this.playerRig.outfitMaterials.jacket.color.setHex(item.color ?? 0x647078); this.playerRig.outfitMaterials.pants.color.setHex(item.pantsColor ?? 0x34495e); this.playerRig.outfitMaterials.shoes.color.setHex(item.shoeColor ?? 0xd6d4cc);
         }
         this.pushNotification(`${item.label} equipado`, 'success');
         this.pushHUD(true);
@@ -1422,7 +1422,7 @@ export class NuevaLimaEngine {
     } else {
       this.ownedOutfits.add(itemId);
       if (this.playerRig.torso.material instanceof THREE.MeshStandardMaterial && item.color !== undefined) {
-        this.playerRig.torso.material.color.setHex(item.color);
+        this.playerRig.outfitMaterials.jacket.color.setHex(item.color ?? 0x647078); this.playerRig.outfitMaterials.pants.color.setHex(item.pantsColor ?? 0x34495e); this.playerRig.outfitMaterials.shoes.color.setHex(item.shoeColor ?? 0xd6d4cc);
       }
     }
     soundEngine.playCashRegister();
