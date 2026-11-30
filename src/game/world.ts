@@ -257,8 +257,10 @@ export function waterSurfaceAt(x: number, z: number): number | null {
   if (x < -386) {
     return -24.6;
   }
-  if (x >= -290 && x <= 405 && z >= -402 && z <= -358 && !isOnBridge(x, z)) {
-    return -3.2;
+  // Superficie real del cauce urbano: coincide con la malla del río (-0.10 m).
+  // La zona de desembocadura al oeste conserva su caída escalonada anterior.
+  if (x >= -337 && x <= 453 && z >= -409 && z <= -351 && !isOnBridge(x, z)) {
+    return -0.1;
   }
   return null;
 }
@@ -297,8 +299,10 @@ export function groundHeightAt(x: number, z: number): number {
     const t = THREE.MathUtils.clamp((x - 405) / 85, 0, 1);
     return t * 14;
   }
-  // La ciudad mantiene una cota peatonal continua; el cauce del Rímac es visual,
-  // no un corte que haga caer al jugador o deje sectores sin piso.
+  // Lecho sumergido del Rímac. La altura queda por debajo de la lámina
+  // de agua para activar natación, salvo en los puentes transitables.
+  if (x >= -337 && x <= 453 && z >= -409 && z <= -351 && !isOnBridge(x, z)) return -5.2;
+
   // Metropolitano Station Platforms (x in [-2.6, 2.6], z around -125 and 115)
   if (Math.abs(x) <= 2.6) {
     for (const sz of [-125, 115]) {
