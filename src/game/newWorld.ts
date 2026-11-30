@@ -141,10 +141,42 @@ export function buildNuevaLimaWorld(
     color: 0x9d8b78, map: textures.cerroSoil, normalMap: textures.cerroSoilNormal,
     normalScale: new THREE.Vector2(1.15, 1.15), roughness: 0.96,
   });
-  const cliff = new THREE.Mesh(new THREE.BoxGeometry(34, 24, 1320), coastRock);
-  cliff.position.set(-310, -11.8, -220);
-  cliff.receiveShadow = true;
-  scene.add(cliff);
+  // Acantilado físico y visual por tramos. Se deja una abertura únicamente
+  // donde cruza la Bajada Armendáriz; el resto de la Costa Verde queda cerrado.
+  const cliffMinX = -327;
+  const cliffMaxX = -293;
+  const cliffTopY = 0.2;
+  const cliffBottomY = -23.8;
+  const cliffSpan = 1320;
+  const cliffStartZ = -880;
+  const cliffEndZ = 440;
+  for (let z0 = cliffStartZ; z0 < cliffEndZ; z0 += 20) {
+    const segmentDepth = Math.min(20, cliffEndZ - z0);
+    const zc = z0 + segmentDepth * 0.5;
+    const t = THREE.MathUtils.clamp((zc - 55) / 170, 0, 1);
+    const rampCenterX = -265 - 70 * t;
+    const rampHalfWidth = 22;
+    const gapMinX = rampCenterX - rampHalfWidth;
+    const gapMaxX = rampCenterX + rampHalfWidth;
+    const sections: Array<[number, number]> = [];
+    if (gapMaxX <= cliffMinX || gapMinX >= cliffMaxX) {
+      sections.push([cliffMinX, cliffMaxX]);
+    } else {
+      if (gapMinX > cliffMinX) sections.push([cliffMinX, Math.min(gapMinX, cliffMaxX)]);
+      if (gapMaxX < cliffMaxX) sections.push([Math.max(gapMaxX, cliffMinX), cliffMaxX]);
+    }
+    for (const [minX, maxX] of sections) {
+      const sectionWidth = maxX - minX;
+      if (sectionWidth < 0.25) continue;
+      const section = new THREE.Mesh(new THREE.BoxGeometry(sectionWidth, 24, segmentDepth), coastRock);
+      section.position.set((minX + maxX) * 0.5, -11.8, zc);
+      section.receiveShadow = true;
+      section.castShadow = true;
+      section.name = 'acantilado-costa-verde-colisionable';
+      scene.add(section);
+      addCollider((minX + maxX) * 0.5, -11.8, zc, sectionWidth, 24, segmentDepth, 'costa_verde_cliff');
+    }
+  }
   const beach = new THREE.Mesh(
     new THREE.PlaneGeometry(88, 1320),
     new THREE.MeshStandardMaterial({ color: 0xc4ad83, map: textures.cerroSoil, roughness: 0.94 })
@@ -915,41 +947,71 @@ export function buildNuevaLimaWorld(
     addCollider(container.position.x,2.75,container.position.z,18,5.5,7.5,'port_container');
   }
 
-  // Bajada Armendáriz restaurada: rampa continua desde el acantilado hasta la playa.
-  const rampTexture=textures.road.clone(); rampTexture.needsUpdate=true; rampTexture.repeat.set(1,7);
-  const coastRampMat=new THREE.MeshStandardMaterial({map:rampTexture,normalMap:textures.roadNormal,roughness:0.72});
+  // Bajada Armendáriz: eje real desde la ciudad (-265, 0, 55)
+  // hasta el circuito de playas (-335, -24, 225). La geometría y el piso lógico
+  // comparten la misma pendiente, evitando la antigua rampa recta mal alineada.
+  const rampTexture = textures.road.clone();
+  rampTexture.wrapS = THREE.RepeatWrapping;
+  rampTexture.wrapT = THREE.RepeatWrapping;
+  rampTexture.repeat.set(2, 12);
+  rampTexture.needsUpdate = true;
+  const coastRampMat = new THREE.MeshStandardMaterial({
+    map: rampTexture,
+    normalMap: textures.roadNormal,
+    normalScale: new THREE.Vector2(0.6, 0.6),
+    roughness: 0.72,
+  });
   roadMaterials.push(coastRampMat);
-  const rampLength = Math.hypot(170,24);
-  const rampAngle = Math.atan2(24,170);
-  // Calzada ancha y con hombros desde la cota urbana hasta el circuito de playas.
-  const rampShoulder = new THREE.Mesh(new THREE.BoxGeometry(40,0.55,rampLength+2),sidewalkMat);
-  rampShoulder.position.set(-314,-12.08,140);
-  rampShoulder.rotation.x = rampAngle;
+  const rampStartPoint = new THREE.Vector3(-265, 0.12, 55);
+  const rampEndPoint = new THREE.Vector3(-335, -23.88, 225);
+  const rampDirection = rampEndPoint.clone().sub(rampStartPoint).normalize();
+  const rampRight = new THREE.Vector3(0, 1, 0).cross(rampDirection).normalize();
+  const rampNormal = rampDirection.clone().cross(rampRight).normalize();
+  const rampLength = rampStartPoint.distanceTo(rampEndPoint);
+  const rampCenter = rampStartPoint.clone().add(rampEndPoint).multiplyScalar(0.5);
+  const rampFrame = new THREE.Matrix4().makeBasis(rampRight, rampNormal, rampDirection);
+  const rampGroup = new THREE.Group();
+  rampGroup.position.copy(rampCenter);
+  rampGroup.quaternion.setFromRotationMatrix(rampFrame);
+  rampGroup.name = 'bajada-armendariz-conectada';
+  const rampShoulder = new THREE.Mesh(new THREE.BoxGeometry(40, 0.55, rampLength + 2), sidewalkMat);
+  rampShoulder.position.y = -0.12;
   rampShoulder.receiveShadow = true;
-  scene.add(rampShoulder);
-  const coastRamp=new THREE.Mesh(new THREE.BoxGeometry(30,0.42,rampLength),coastRampMat);
-  coastRamp.position.set(-314,-12.0,140);
-  coastRamp.rotation.x=rampAngle;
-  coastRamp.receiveShadow=true; coastRamp.castShadow=true; coastRamp.name='bajada-armendariz-conectada';
-  scene.add(coastRamp);
-  // Empalmes de asfalto en la parte alta y en la salida a la vía costera.
-  addRoadSegment(new THREE.Vector3(-265,0,55),new THREE.Vector3(-314,0,55),22,0.12,true);
-  addRoadSegment(new THREE.Vector3(-314,0,225),new THREE.Vector3(-335,0,225),22,0.12,true);
-  // Marcas discontinuas visibles sobre la pendiente.
-  for(let i=0;i<10;i++){
-    const z=64+i*17.2;
-    const y=-0.1-((z-55)/170)*24;
-    const dash=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.045,6),laneWhite);
-    dash.position.set(-314,y+0.25,z);
-    dash.rotation.x=rampAngle;
-    scene.add(dash);
+  rampGroup.add(rampShoulder);
+  const coastRamp = new THREE.Mesh(new THREE.BoxGeometry(30, 0.42, rampLength), coastRampMat);
+  coastRamp.position.y = 0.18;
+  coastRamp.receiveShadow = true;
+  coastRamp.castShadow = true;
+  rampGroup.add(coastRamp);
+  const rampEdgeMat = new THREE.MeshStandardMaterial({ color: 0x9ca3a3, metalness: 0.42, roughness: 0.72 });
+  for (const side of [-1, 1]) {
+    const barrier = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.9, rampLength), rampEdgeMat);
+    barrier.position.set(side * 15.2, 0.52, 0);
+    rampGroup.add(barrier);
   }
-  const rampEdgeMat=new THREE.MeshStandardMaterial({color:0x9ca3a3,metalness:0.42,roughness:0.72});
-  for(const side of [-1,1]){
-    const barrier=new THREE.Mesh(new THREE.BoxGeometry(0.35,0.72,rampLength),rampEdgeMat);
-    barrier.position.set(-314+side*15.2,-11.65,140);
-    barrier.rotation.x=rampAngle; scene.add(barrier);
-    addCollider(-314+side*15.2,-12,140,0.45,0.9,rampLength,'costa_ramp_barrier');
+  for (let i = 0; i < 20; i++) {
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.045, 5.2), laneWhite);
+    dash.position.set(0, 0.43, -rampLength * 0.46 + i * (rampLength * 0.92 / 19));
+    rampGroup.add(dash);
+  }
+  scene.add(rampGroup);
+
+  // Barreras laterales en segmentos cortos: el resolvedor usa cajas alineadas a ejes.
+  // Se aproximan en tramos pequeños para conservar el paso de la rampa sin atravesar bordes.
+  const rampHorizontal = new THREE.Vector2(rampDirection.x, rampDirection.z).normalize();
+  const rampSide = new THREE.Vector2(-rampHorizontal.y, rampHorizontal.x);
+  const edgeSegmentLength = 8;
+  for (const side of [-1, 1]) {
+    for (let along = -rampLength * 0.5; along < rampLength * 0.5; along += edgeSegmentLength) {
+      const segLen = Math.min(edgeSegmentLength, rampLength * 0.5 - along);
+      const center = rampCenter.clone()
+        .addScaledVector(rampDirection, along + segLen * 0.5)
+        .addScaledVector(rampRight, side * 15.2)
+        .addScaledVector(rampNormal, 0.52);
+      const colliderW = Math.abs(rampSide.x) * 0.45 + Math.abs(rampHorizontal.x) * segLen;
+      const colliderD = Math.abs(rampSide.y) * 0.45 + Math.abs(rampHorizontal.y) * segLen;
+      addCollider(center.x, center.y, center.z, colliderW, 1.0, colliderD, 'costa_ramp_barrier');
+    }
   }
   // Metro: se reutilizan trenes y sistemas de embarque, con nuevos viaductos y estaciones.
   const metroConcrete = new THREE.MeshStandardMaterial({color:0x8a8d8b,map:textures.concrete,roughness:0.86});
