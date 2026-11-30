@@ -474,6 +474,8 @@ export function buildNuevaLimaWorld(
   const balconyRailMat = new THREE.MeshStandardMaterial({ color: 0x565d60, metalness: 0.62, roughness: 0.48 });
   const balconySlabGeo = new THREE.BoxGeometry(4.8, 0.18, 1.15);
   const balconyRailGeo = new THREE.BoxGeometry(4.8, 0.82, 0.09);
+  // Objeto auxiliar para construir matrices de los balcones instanciados.
+  const dummy = new THREE.Object3D();
 
   for (const b of LIMA_BUILDINGS) {
     // Alinea la base con la cota real para evitar edificios flotantes o enterrados en laderas.
