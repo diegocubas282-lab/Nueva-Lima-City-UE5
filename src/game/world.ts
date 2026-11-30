@@ -290,8 +290,11 @@ export function groundHeightAt(x: number, z: number): number {
   // para que la rampa conecte exactamente con sus dos vías de acceso.
   const rampT = THREE.MathUtils.clamp((z - 55) / 170, 0, 1);
   const rampCenterX = -265 - 70 * rampT;
-  if (z >= 55 && z <= 225 && Math.abs(x - rampCenterX) <= 22) {
-    return -23.8 * rampT;
+  // La colisión sigue la misma cota lineal de la malla de la rampa
+  // (0.12 m en el empalme urbano y -23.68 m en el paseo de playa).
+  // El semiancho en X es 20 m proyectados sobre el eje perpendicular de la rampa.
+  if (z >= 55 && z <= 225 && Math.abs(x - rampCenterX) <= 19) {
+    return THREE.MathUtils.lerp(0.12, -23.68, rampT);
   }
 
   // La malla de arena ocupa x=-398..-310 y z=-880..440. Mantener la misma
