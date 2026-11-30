@@ -150,33 +150,64 @@ export function buildNuevaLimaWorld(
   for (let z0 = cliffStartZ; z0 < cliffEndZ; z0 += 20) {
     const segmentDepth = Math.min(20, cliffEndZ - z0);
     const zc = z0 + segmentDepth * 0.5;
-    const t = THREE.MathUtils.clamp((zc - 55) / 170, 0, 1);
-    const rampCenterX = -265 - 70 * t;
-    const rampHalfWidth = 30;
-    const gapMinX = rampCenterX - rampHalfWidth;
-    const gapMaxX = rampCenterX + rampHalfWidth;
     const sections: Array<[number, number]> = [];
-    if (gapMaxX <= cliffMinX || gapMinX >= cliffMaxX) {
+    // La abertura existe solo en el tramo real de la bajada; fuera de él
+    // el acantilado se cierra por completo, sin huecos en los extremos.
+    if (zc < 55 || zc > 225) {
       sections.push([cliffMinX, cliffMaxX]);
     } else {
-      if (gapMinX > cliffMinX) sections.push([cliffMinX, Math.min(gapMinX, cliffMaxX)]);
-      if (gapMaxX < cliffMaxX) sections.push([Math.max(gapMaxX, cliffMinX), cliffMaxX]);
+      const t = THREE.MathUtils.clamp((zc - 55) / 170, 0, 1);
+      const rampCenterX = -265 - 70 * t;
+      const rampHalfWidth = 30;
+      const gapMinX = rampCenterX - rampHalfWidth;
+      const gapMaxX = rampCenterX + rampHalfWidth;
+      if (gapMaxX <= cliffMinX || gapMinX >= cliffMaxX) {
+        sections.push([cliffMinX, cliffMaxX]);
+      } else {
+        if (gapMinX > cliffMinX) sections.push([cliffMinX, Math.min(gapMinX, cliffMaxX)]);
+        if (gapMaxX < cliffMaxX) sections.push([Math.max(gapMaxX, cliffMinX), cliffMaxX]);
+      }
     }
     for (const [minX, maxX] of sections) {
       const sectionWidth = maxX - minX;
       if (sectionWidth < 0.25) continue;
-      const section = new THREE.Mesh(new THREE.BoxGeometry(sectionWidth, 24, segmentDepth), coastRock);
-      section.position.set((minX + maxX) * 0.5, -11.8, zc);
+      const section = new THREE.Mesh(new THREE.BoxGeometry(sectionWidth, 28, segmentDepth), coastRock);
+      section.position.set((minX + maxX) * 0.5, -12.8, zc);
       section.receiveShadow = true;
       section.castShadow = true;
       section.name = 'acantilado-costa-verde-colisionable';
       scene.add(section);
-      addCollider((minX + maxX) * 0.5, -11.8, zc, sectionWidth, 24, segmentDepth, 'costa_verde_cliff');
+      addCollider((minX + maxX) * 0.5, -12.8, zc, sectionWidth, 28, segmentDepth, 'costa_verde_cliff');
     }
   }
+  // Arena clara de playa: grano fino y tonos cálidos, sin el mapa de tierra del cerro.
+  const sandCanvas = document.createElement('canvas');
+  sandCanvas.width = 256;
+  sandCanvas.height = 256;
+  const sandContext = sandCanvas.getContext('2d');
+  if (sandContext) {
+    sandContext.fillStyle = '#d9c391';
+    sandContext.fillRect(0, 0, 256, 256);
+    let sandSeed = 173;
+    for (let i = 0; i < 5200; i++) {
+      sandSeed = (sandSeed * 1664525 + 1013904223) >>> 0;
+      const x = sandSeed % 256;
+      sandSeed = (sandSeed * 1664525 + 1013904223) >>> 0;
+      const y = sandSeed % 256;
+      const light = (sandSeed & 1) === 0;
+      sandContext.fillStyle = light ? 'rgba(255,246,220,0.32)' : 'rgba(137,112,72,0.16)';
+      sandContext.fillRect(x, y, 1 + (sandSeed % 2), 1);
+    }
+  }
+  const sandTexture = new THREE.CanvasTexture(sandCanvas);
+  sandTexture.wrapS = THREE.RepeatWrapping;
+  sandTexture.wrapT = THREE.RepeatWrapping;
+  sandTexture.repeat.set(12, 180);
+  sandTexture.colorSpace = THREE.SRGBColorSpace;
+  sandTexture.anisotropy = 8;
   const beach = new THREE.Mesh(
     new THREE.PlaneGeometry(88, 1320),
-    new THREE.MeshStandardMaterial({ color: 0xc4ad83, map: textures.cerroSoil, roughness: 0.94 })
+    new THREE.MeshStandardMaterial({ color: 0xe0c994, map: sandTexture, roughness: 1 })
   );
   beach.rotation.x = -Math.PI / 2;
   beach.position.set(-354, -23.8, -220);
@@ -189,7 +220,7 @@ export function buildNuevaLimaWorld(
   scene.add(oceanMesh);
 
   // Isla nueva frente a la Costa Verde, conectada por un muelle y un ferry navegable.
-  const islandSand = new THREE.MeshStandardMaterial({color:0xbda77f,map:textures.cerroSoil,roughness:0.96});
+  const islandSand = new THREE.MeshStandardMaterial({color:0xe0c994,roughness:1});
   const islandGrass = new THREE.MeshStandardMaterial({color:0x667d50,map:textures.grass,roughness:0.98});
   const islandRock = new THREE.MeshStandardMaterial({color:0x756d61,map:textures.cerroSoil,roughness:1});
   const islandBeach = new THREE.Mesh(new THREE.CylinderGeometry(72,78,2.4,48,1),islandSand);
