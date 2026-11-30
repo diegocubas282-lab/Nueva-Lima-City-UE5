@@ -285,7 +285,7 @@ export function groundHeightAt(x: number, z: number): number {
   // centrada en el mismo eje diagonal que la malla y sus colisiones.
   const rampT = THREE.MathUtils.clamp((z - 55) / 170, 0, 1);
   const rampCenterX = -265 - 70 * rampT;
-  if (z >= 55 && z <= 225 && Math.abs(x - rampCenterX) <= 20) {
+  if (z >= 55 && z <= 225 && Math.abs(x - rampCenterX) <= 22) {
     return -24 * rampT;
   }
   if (x < -290) return -24;
