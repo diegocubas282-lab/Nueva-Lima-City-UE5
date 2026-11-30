@@ -28,6 +28,14 @@ export type NpcBehaviorState = 'peaceful' | 'curious' | 'fleeing' | 'defensive' 
 export type RadioStationId = 'costa_verde_fm' | 'onda_centro' | 'norte_urbano' | 'off';
 export type PauseMenuTab = 'map' | 'stats' | 'inventory' | 'radio' | 'settings';
 
+export interface PlayerAppearance {
+  jacket: number;
+  pants: number;
+  shoes: number;
+  skin: number;
+  hair: number;
+}
+
 export interface MapWaypoint {
   x: number;
   z: number;
