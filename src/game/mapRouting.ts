@@ -67,7 +67,7 @@ function urbanRoute(startX: number, startZ: number, targetX: number, targetZ: nu
       ? [[startX,startZ],[-335,startZ],[-335,-220],[-407,-220]] as Point[]
       : [
           ...gridRoute(startX,startZ,-265,55),
-          [-314,55],[-314,225],[-335,225],[-335,-220],[-407,-220],
+          [-335,225],[-335,-220],[-407,-220],
         ] as Point[];
     return [...toMainlandDock,[-650,-220],[targetX,targetZ]];
   }
@@ -75,7 +75,7 @@ function urbanRoute(startX: number, startZ: number, targetX: number, targetZ: nu
     const ferryExit: Point[] = [[startX,startZ],[-650,-220],[-407,-220],[-335,-220]];
     if (targetX < -290) return [...ferryExit,[-335,targetZ],[targetX,targetZ]];
     return [
-      ...ferryExit,[-335,225],[-314,225],[-314,55],[-265,55],
+      ...ferryExit,[-335,225],[-265,55],
       ...gridRoute(-265,55,targetX,targetZ).slice(1),
     ];
   }
@@ -85,12 +85,12 @@ function urbanRoute(startX: number, startZ: number, targetX: number, targetZ: nu
   if (endsOnCoast) {
     return [
       ...gridRoute(startX,startZ,-265,55),
-      [-314,55],[-314,225],[-335,225],[-335,targetZ],[targetX,targetZ],
+      [-335,225],[-335,targetZ],[targetX,targetZ],
     ];
   }
   if (startsOnCoast) {
     return [
-      [startX,startZ],[-335,startZ],[-335,225],[-314,225],[-314,55],[-265,55],
+      [startX,startZ],[-335,startZ],[-335,225],[-265,55],
       ...gridRoute(-265,55,targetX,targetZ).slice(1),
     ];
   }
