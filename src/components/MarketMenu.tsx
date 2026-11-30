@@ -28,8 +28,8 @@ const sections = [
 ];
 
 export function MarketMenu({ money, bankMoney, onBuyItem, onClose }: MarketMenuProps) {
-  const [payment, setPayment] = useState<PaymentMethod>('cash');
-  const available = payment === 'cash' ? money : bankMoney;
+  const [payment, setPayment] = useState<PaymentMethod>('auto');
+  const available = payment === 'cash' ? money : payment === 'bank' ? bankMoney : money + bankMoney;
   return (
     <div className="absolute inset-0 z-[90] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm">
       <section
@@ -50,6 +50,7 @@ export function MarketMenu({ money, bankMoney, onBuyItem, onClose }: MarketMenuP
             <div className="mt-2 flex gap-1">
               <button type="button" onClick={() => setPayment('cash')} aria-pressed={payment === 'cash'} className={payment === 'cash' ? 'rounded-md bg-emerald-300 px-2 py-1 text-[10px] font-bold text-slate-950' : 'rounded-md border border-white/15 px-2 py-1 text-[10px] text-white/65'}>Efectivo · S/ {money}</button>
               <button type="button" onClick={() => setPayment('bank')} aria-pressed={payment === 'bank'} className={payment === 'bank' ? 'rounded-md bg-emerald-300 px-2 py-1 text-[10px] font-bold text-slate-950' : 'rounded-md border border-white/15 px-2 py-1 text-[10px] text-white/65'}>Banco · S/ {bankMoney}</button>
+              <button type="button" onClick={() => setPayment('auto')} aria-pressed={payment === 'auto'} className={payment === 'auto' ? 'rounded-md bg-emerald-300 px-2 py-1 text-[10px] font-bold text-slate-950' : 'rounded-md border border-white/15 px-2 py-1 text-[10px] text-white/65'}>Combinar fondos</button>
             </div>
             <button type="button" onClick={onClose} className="mt-2 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white/75 hover:bg-white/10">Cerrar · Esc</button>
           </div>
