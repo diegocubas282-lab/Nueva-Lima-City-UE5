@@ -214,7 +214,7 @@ export default function App() {
           onSetAutoTimeCycle={(a) => engineRef.current?.setAutoTimeCycle(a)}
           onSetRadioStation={(s) => engineRef.current?.setRadioStation(s)}
           onBuySupplyItem={(itemId) => engineRef.current?.buySupplyItem(itemId)}
-          onBuyMarketItem={(itemId: MarketItemId) => engineRef.current?.buyMarketItem(itemId)}
+          onBuyMarketItem={(itemId: MarketItemId, payment) => engineRef.current?.buyMarketItem(itemId, payment)}
           onCloseMarket={() => engineRef.current?.setMarketMenuOpen(false)}
           onToggleShoulderSide={() => engineRef.current?.toggleShoulderSide()}
           onToggleSoftLock={() => engineRef.current?.toggleSoftLock()}
