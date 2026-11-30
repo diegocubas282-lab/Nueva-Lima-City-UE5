@@ -145,9 +145,6 @@ export function buildNuevaLimaWorld(
   // donde cruza la Bajada Armendáriz; el resto de la Costa Verde queda cerrado.
   const cliffMinX = -327;
   const cliffMaxX = -293;
-  const cliffTopY = 0.2;
-  const cliffBottomY = -23.8;
-  const cliffSpan = 1320;
   const cliffStartZ = -880;
   const cliffEndZ = 440;
   for (let z0 = cliffStartZ; z0 < cliffEndZ; z0 += 20) {
