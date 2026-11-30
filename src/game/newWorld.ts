@@ -282,32 +282,55 @@ export function buildNuevaLimaWorld(
       return along < length * 0.5 + buildingAlong && across < halfRoadWidth + buildingAcross;
     });
     if (crossesBuilding) return;
-    const crossesRiverOnBridge = Math.abs(dx) < 1 && bridgeXs.has(Math.round(mx)) && Math.min(a.z,b.z) <= -380 && Math.max(a.z,b.z) >= -380;
-    const baseHeight = mx >= 490 ? hillHeightAt(mx, mz) : (crossesRiverOnBridge ? 0.08 : groundHeightAt(mx, mz));
-    const y = baseHeight + elevated;
-    if (shoulder) {
-      const pavementGeometry = new THREE.BoxGeometry(width + 7, 0.2, length + 1.5);
-      applyBuildingUVs(pavementGeometry, width + 7, 0.2, length + 1.5, 12);
-      const pavement = new THREE.Mesh(pavementGeometry, sidewalkMat);
-      pavement.position.set(mx, y - 0.035, mz);
-      pavement.rotation.y = angle;
-      pavement.receiveShadow = true;
-      scene.add(pavement);
-    }
-    const asphaltGeometry = new THREE.BoxGeometry(width, 0.16, length);
-    applyBuildingUVs(asphaltGeometry, width, 0.16, length, 10);
-    const asphalt = new THREE.Mesh(asphaltGeometry, roadMat);
-    asphalt.position.set(mx, y + 0.06, mz);
-    asphalt.rotation.y = angle;
-    asphalt.receiveShadow = true;
-    asphalt.name = 'nuevo-trazado-vial';
-    scene.add(asphalt);
+    // Dividir cada avenida en tramos cortos y ajustar cada uno a la altura real
+    // del terreno. Antes se tomaba una sola altura en el punto medio: en laderas
+    // eso dejaba extremos suspendidos sobre el suelo.
+    const pieceCount = Math.max(1, Math.ceil(length / 10));
+    for (let piece = 0; piece < pieceCount; piece++) {
+      const t0 = piece / pieceCount;
+      const t1 = (piece + 1) / pieceCount;
+      const p0x = THREE.MathUtils.lerp(a.x, b.x, t0);
+      const p0z = THREE.MathUtils.lerp(a.z, b.z, t0);
+      const p1x = THREE.MathUtils.lerp(a.x, b.x, t1);
+      const p1z = THREE.MathUtils.lerp(a.z, b.z, t1);
+      const pmx = (p0x + p1x) * 0.5;
+      const pmz = (p0z + p1z) * 0.5;
+      const pieceLength = Math.hypot(p1x - p0x, p1z - p0z);
+      const bridgePiece = Math.abs(dx) < 1 && bridgeXs.has(Math.round(mx)) &&
+        Math.min(p0z, p1z) <= -380 && Math.max(p0z, p1z) >= -380;
+      const sampleGround = (sx: number, sz: number) =>
+        sx >= 490 ? hillHeightAt(sx, sz) : (bridgePiece ? 0.08 : groundHeightAt(sx, sz));
+      const y0 = sampleGround(p0x, p0z) + elevated;
+      const y1 = sampleGround(p1x, p1z) + elevated;
+      const centerY = (y0 + y1) * 0.5;
+      const pieceDir = new THREE.Vector3(p1x - p0x, y1 - y0, p1z - p0z).normalize();
+      const pieceRotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), pieceDir);
+      const pieceCenter = new THREE.Vector3(pmx, centerY, pmz);
+      if (shoulder) {
+        const pavementLength = pieceLength + 0.65;
+        const pavementGeometry = new THREE.BoxGeometry(width + 7, 0.2, pavementLength);
+        applyBuildingUVs(pavementGeometry, width + 7, 0.2, pavementLength, 12);
+        const pavement = new THREE.Mesh(pavementGeometry, sidewalkMat);
+        pavement.position.copy(pieceCenter).add(new THREE.Vector3(0, -0.035, 0));
+        pavement.quaternion.copy(pieceRotation);
+        pavement.receiveShadow = true;
+        scene.add(pavement);
+      }
+      const asphaltGeometry = new THREE.BoxGeometry(width, 0.16, pieceLength + 0.35);
+      applyBuildingUVs(asphaltGeometry, width, 0.16, pieceLength + 0.35, 10);
+      const asphalt = new THREE.Mesh(asphaltGeometry, roadMat);
+      asphalt.position.copy(pieceCenter).add(new THREE.Vector3(0, 0.06, 0));
+      asphalt.quaternion.copy(pieceRotation);
+      asphalt.receiveShadow = true;
+      asphalt.name = 'nuevo-trazado-vial-ajustado-al-terreno';
+      scene.add(asphalt);
 
-    // Marcas discontinuas centradas, con escala realista y orientación de tramo.
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.035, Math.min(8, length * 0.42)), laneWhite);
-    dash.position.set(mx, y + 0.16, mz);
-    dash.rotation.y = angle;
-    scene.add(dash);
+      const dashLength = Math.min(4.5, pieceLength * 0.55);
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.035, dashLength), laneWhite);
+      dash.position.copy(pieceCenter).add(new THREE.Vector3(0, 0.16, 0));
+      dash.quaternion.copy(pieceRotation);
+      scene.add(dash);
+    }
   };
 
   // NUEVO TRAZADO URBANO: manzanas ortogonales y calles alineadas con el GPS/tráfico.
