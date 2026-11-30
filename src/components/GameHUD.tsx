@@ -17,6 +17,7 @@ import {
   Volume2,
   VolumeX,
   Waves,
+  UserRound,
 } from 'lucide-react';
 import { WEAPONS_BY_ID } from '../game/weapons';
 import type {
@@ -28,6 +29,7 @@ import type {
   SupplyItemId,
   WeaponId,
   WeatherMode,
+  PlayerAppearance,
 } from '../game/types';
 import { Minimap } from './Minimap';
 import { OpeningCinematic } from './OpeningCinematic';
@@ -53,6 +55,7 @@ interface GameHUDProps {
   onBuySupplyItem: (itemId: SupplyItemId) => void;
   onBuyMarketItem: (itemId: MarketItemId, payment: PaymentMethod) => void;
   onCloseMarket: () => void;
+  onCustomizePlayer: (appearance: PlayerAppearance) => void;
   onToggleShoulderSide: () => void;
   onToggleSoftLock: () => void;
   onWeatherChange: (mode: WeatherMode) => void;
@@ -86,6 +89,7 @@ export function GameHUD({
   onBuySupplyItem,
   onBuyMarketItem,
   onCloseMarket,
+  onCustomizePlayer,
   onToggleShoulderSide,
   onToggleSoftLock,
   onWeatherChange,
@@ -100,6 +104,12 @@ export function GameHUD({
   const [starFlashOn, setStarFlashOn] = useState(true);
   const [missionBoardOpen, setMissionBoardOpen] = useState(false);
   const [menuScreen, setMenuScreen] = useState<'main' | 'start' | 'load' | 'options'>('main');
+  const [customizerOpen, setCustomizerOpen] = useState(false);
+  const [jacketColor, setJacketColor] = useState('#647078');
+  const [pantsColor, setPantsColor] = useState('#34495e');
+  const [shoesColor, setShoesColor] = useState('#d6d4cc');
+  const [skinColor, setSkinColor] = useState('#e0a578');
+  const [hairColor, setHairColor] = useState('#181512');
 
   useEffect(() => {
     if (!hud.started || hud.gameOver || hud.cinematicActive) return;
@@ -520,6 +530,39 @@ export function GameHUD({
           <p className="mt-2 text-[10px] text-white/60">Mantente dentro del área marcada para completar el evento.</p>
         </div>
       )}
+      {customizerOpen && (
+        <div className="pointer-events-auto absolute inset-0 z-[96] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <section role="dialog" aria-modal="true" aria-labelledby="customizer-title" className="w-full max-w-xl rounded-2xl border border-fuchsia-300/25 bg-[#101722] p-5 text-white shadow-2xl">
+            <header className="mb-5 flex items-center justify-between">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-fuchsia-300">Nueva Lima City · Vestidor</p>
+                <h2 id="customizer-title" className="mt-1 text-2xl font-black uppercase">Personaliza tu personaje</h2>
+                <p className="mt-1 text-xs text-white/55">Cambia la ropa, el tono de piel y el cabello</p>
+              </div>
+              <button type="button" onClick={() => setCustomizerOpen(false)} className="rounded-lg border border-white/15 px-3 py-2 text-xs font-bold hover:bg-white/10">Cerrar</button>
+            </header>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {([
+                ['Casaca / polo', jacketColor, setJacketColor],
+                ['Pantalón', pantsColor, setPantsColor],
+                ['Zapatillas', shoesColor, setShoesColor],
+                ['Tono de piel', skinColor, setSkinColor],
+                ['Cabello', hairColor, setHairColor],
+              ] as const).map(([label, value, setter]) => (
+                <label key={label} className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] px-3 py-3 text-sm">
+                  <span>{label}</span>
+                  <input aria-label={label} type="color" value={value} onChange={(event) => setter(event.target.value)} className="h-9 w-14 cursor-pointer rounded border-0 bg-transparent" />
+                </label>
+              ))}
+            </div>
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button type="button" onClick={() => { setJacketColor('#647078'); setPantsColor('#34495e'); setShoesColor('#d6d4cc'); setSkinColor('#e0a578'); setHairColor('#181512'); }} className="rounded-lg border border-white/15 px-4 py-2 text-xs font-bold text-white/75 hover:bg-white/10">Restablecer</button>
+              <button type="button" onClick={() => { onCustomizePlayer({ jacket: Number.parseInt(jacketColor.slice(1),16), pants: Number.parseInt(pantsColor.slice(1),16), shoes: Number.parseInt(shoesColor.slice(1),16), skin: Number.parseInt(skinColor.slice(1),16), hair: Number.parseInt(hairColor.slice(1),16) }); setCustomizerOpen(false); }} className="rounded-lg bg-fuchsia-300 px-5 py-2 text-xs font-black uppercase text-slate-950 hover:bg-fuchsia-200">Aplicar y guardar</button>
+            </div>
+            <p className="mt-3 text-[10px] text-white/40">Los cambios se guardan en este dispositivo y se mantienen al volver a iniciar el juego.</p>
+          </section>
+        </div>
+      )}
       {hud.marketMenuOpen && (
         <MarketMenu
           money={hud.money}
@@ -618,6 +661,15 @@ export function GameHUD({
                 }`}
               >
                 Soft Lock: {hud.softLockEnabled ? 'ON' : 'OFF'} [G]
+              </button>
+              <button
+                type="button"
+                onClick={() => { setToolsOpen(false); setCustomizerOpen(true); }}
+                disabled={!hud.started || hud.gameOver || hud.inVehicle}
+                className="col-span-2 flex items-center justify-center gap-1 rounded border border-fuchsia-400/35 bg-fuchsia-500/10 px-2.5 py-1.5 text-[11px] font-medium text-fuchsia-200 hover:bg-fuchsia-500/20 disabled:opacity-40"
+              >
+                <UserRound className="h-3.5 w-3.5" />
+                <span>Personalizar personaje</span>
               </button>
               <button
                 type="button"
