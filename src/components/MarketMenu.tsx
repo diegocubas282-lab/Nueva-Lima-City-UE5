@@ -31,7 +31,7 @@ export function MarketMenu({ money, bankMoney, onBuyItem, onClose }: MarketMenuP
   const [payment, setPayment] = useState<PaymentMethod>('auto');
   const available = payment === 'cash' ? money : payment === 'bank' ? bankMoney : money + bankMoney;
   return (
-    <div className="absolute inset-0 z-[90] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm">
+    <div className="pointer-events-auto absolute inset-0 z-[90] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm">
       <section
         role="dialog"
         aria-modal="true"
