@@ -3638,31 +3638,36 @@ export class NuevaLimaEngine {
       this.playerRig.group.position.set(this.px, this.py, this.pz);
       this.playerRig.group.rotation.y = this.pAngle;
 
-      const targetBodyY = this.inCover ? -0.44 : 0;
-      this.playerRig.bodyPivot.position.y = THREE.MathUtils.damp(this.playerRig.bodyPivot.position.y, targetBodyY, 14, dt);
-      if (this.dashTimer > 0) {
-        this.playerRig.bodyPivot.rotation.x += dt * 18;
-      } else {
-        this.playerRig.bodyPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.bodyPivot.rotation.x, this.inCover ? 0.24 : 0, 12, dt);
-      }
+      const movingOnFoot = horizSpeed > 0.7 && this.grounded;
+      const targetBodyY = this.inCover ? -0.44 : (movingOnFoot ? Math.abs(Math.sin(this.walkCycle * 2)) * (sprinting ? 0.045 : 0.025) : 0);
+      this.playerRig.bodyPivot.position.y = THREE.MathUtils.damp(this.playerRig.bodyPivot.position.y, targetBodyY, 7.5, dt);
+      const targetPitch = this.dashTimer > 0 ? -0.16 : this.inCover ? 0.24 : movingOnFoot ? -Math.min(0.12, horizSpeed * 0.009) : 0;
+      this.playerRig.bodyPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.bodyPivot.rotation.x, targetPitch, 7, dt);
 
-      if (horizSpeed > 0.7 && this.grounded) {
-        this.walkCycle += dt * (sprinting ? 14 : 9.5);
-        const swing = Math.sin(this.walkCycle) * 0.72;
-        this.playerRig.leftLegPivot.rotation.x = swing;
-        this.playerRig.rightLegPivot.rotation.x = -swing;
-        this.playerRig.leftArmPivot.rotation.x = -swing * 0.7;
+      if (movingOnFoot) {
+        this.walkCycle += dt * (sprinting ? 11.8 : 7.4 + Math.min(2, horizSpeed * 0.28));
+        const phase = this.walkCycle;
+        const stride = Math.sin(phase);
+        const opposite = Math.sin(phase + Math.PI);
+        const legSwing = stride * (sprinting ? 0.58 : 0.43);
+        const armSwing = stride * (sprinting ? 0.42 : 0.3);
+        this.playerRig.leftLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftLegPivot.rotation.x, legSwing, 10, dt);
+        this.playerRig.rightLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightLegPivot.rotation.x, -legSwing, 10, dt);
+        this.playerRig.leftArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftArmPivot.rotation.x, -armSwing, 8, dt);
+        this.playerRig.headGroup.rotation.x = THREE.MathUtils.damp(this.playerRig.headGroup.rotation.x, Math.sin(phase * 2) * 0.018, 5, dt);
       } else {
-        this.playerRig.leftLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftLegPivot.rotation.x, 0, 12, dt);
-        this.playerRig.rightLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightLegPivot.rotation.x, 0, 12, dt);
-        this.playerRig.leftArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftArmPivot.rotation.x, 0, 12, dt);
+        this.playerRig.leftLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftLegPivot.rotation.x, 0, 7, dt);
+        this.playerRig.rightLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightLegPivot.rotation.x, 0, 7, dt);
+        this.playerRig.leftArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftArmPivot.rotation.x, 0, 6, dt);
+        this.playerRig.headGroup.rotation.x = THREE.MathUtils.damp(this.playerRig.headGroup.rotation.x, 0, 4, dt);
       }
 
       if (this.currentWeaponId === 'bat' || this.currentWeaponId === 'crowbar') {
-        const swingAng = this.meleeSwingTimer > 0 ? -Math.PI * 0.65 + Math.sin(this.meleeSwingTimer * 24) * 1.4 : -0.35;
-        this.playerRig.rightArmPivot.rotation.x = swingAng;
+        const swingAng = this.meleeSwingTimer > 0 ? -Math.PI * 0.65 + Math.sin(this.meleeSwingTimer * 18) * 1.05 : -0.28;
+        this.playerRig.rightArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightArmPivot.rotation.x, swingAng, 9, dt);
       } else {
-        this.playerRig.rightArmPivot.rotation.x = -Math.PI / 2 + this.camPitch * 0.85 - this.recoilOffset;
+        const aimArmTarget = -Math.PI / 2 + this.camPitch * 0.72 - this.recoilOffset;
+        this.playerRig.rightArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightArmPivot.rotation.x, aimArmTarget, 9, dt);
       }
 
       // Inercia corporal: el torso y la cabeza compensan los cambios laterales de velocidad.
@@ -4292,14 +4297,23 @@ export class NuevaLimaEngine {
       );
       this.npcLeanVelocities.set(e.id, npcLeanVelocity);
       e.mesh.rotation.z = npcLean;
-      if (spd > 0.5) {
-        e.walkCycle += dt * (spd > 3.5 ? 11 : 6.5);
-        const sw = Math.sin(e.walkCycle) * 0.65;
-        e.leftLeg.rotation.x = sw;
-        e.rightLeg.rotation.x = -sw;
+      if (spd > 0.35) {
+        e.walkCycle += dt * (spd > 3.5 ? 9.2 : 5.2 + Math.min(1.5, spd * 0.35));
+        const gait = Math.sin(e.walkCycle);
+        const legTarget = gait * (spd > 3.5 ? 0.52 : 0.36);
+        const armTarget = -gait * (spd > 3.5 ? 0.34 : 0.24);
+        e.leftLeg.rotation.x = THREE.MathUtils.damp(e.leftLeg.rotation.x, legTarget, 8, dt);
+        e.rightLeg.rotation.x = THREE.MathUtils.damp(e.rightLeg.rotation.x, -legTarget, 8, dt);
+        e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, armTarget, 7, dt);
+        e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, -armTarget, 7, dt);
+        e.mesh.position.y += Math.abs(Math.sin(e.walkCycle * 2)) * 0.018;
+        e.mesh.rotation.x = THREE.MathUtils.damp(e.mesh.rotation.x, -Math.min(0.08, spd * 0.018), 5, dt);
       } else {
-        e.leftLeg.rotation.x = 0;
-        e.rightLeg.rotation.x = 0;
+        e.leftLeg.rotation.x = THREE.MathUtils.damp(e.leftLeg.rotation.x, 0, 6, dt);
+        e.rightLeg.rotation.x = THREE.MathUtils.damp(e.rightLeg.rotation.x, 0, 6, dt);
+        e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, 0, 5, dt);
+        e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, 0, 5, dt);
+        e.mesh.rotation.x = THREE.MathUtils.damp(e.mesh.rotation.x, 0, 4, dt);
       }
 
       if (e.hitFlash > 0) {
