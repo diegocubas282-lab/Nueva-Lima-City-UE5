@@ -5,6 +5,11 @@ export interface PlayerRig {
   group: THREE.Group;
   bodyPivot: THREE.Group;
   torso: THREE.Mesh;
+  outfitMaterials: {
+    jacket: THREE.MeshStandardMaterial;
+    pants: THREE.MeshStandardMaterial;
+    shoes: THREE.MeshStandardMaterial;
+  };
   headGroup: THREE.Group;
   leftArmPivot: THREE.Group;
   rightArmPivot: THREE.Group;
@@ -291,6 +296,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
     group,
     bodyPivot,
     torso,
+    outfitMaterials: { jacket: jacketMat, pants: pantsMat, shoes: shoeMat },
     headGroup,
     leftArmPivot,
     rightArmPivot,
