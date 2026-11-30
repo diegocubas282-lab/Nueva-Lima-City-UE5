@@ -991,72 +991,60 @@ export function buildNuevaLimaWorld(
     addCollider(container.position.x,2.75,container.position.z,18,5.5,7.5,'port_container');
   }
 
-  // Bajada Armendáriz: eje real desde la ciudad (-265, 0, 55)
-  // hasta el circuito de playas (-335, -24, 225). La geometría y el piso lógico
-  // comparten la misma pendiente, evitando la antigua rampa recta mal alineada.
+  // Bajada Armendáriz: una sola rampa continua, recta y transitable.
+  // La superficie sigue exactamente la misma línea que groundHeightAt().
   const rampTexture = textures.road.clone();
   rampTexture.wrapS = THREE.RepeatWrapping;
   rampTexture.wrapT = THREE.RepeatWrapping;
-  rampTexture.repeat.set(2, 12);
+  rampTexture.repeat.set(2, 18);
   rampTexture.needsUpdate = true;
   const coastRampMat = new THREE.MeshStandardMaterial({
     map: rampTexture,
     normalMap: textures.roadNormal,
-    normalScale: new THREE.Vector2(0.6, 0.6),
-    roughness: 0.72,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughness: 0.82,
+    side: THREE.DoubleSide,
   });
   roadMaterials.push(coastRampMat);
-  const rampStartPoint = new THREE.Vector3(-265, 0.12, 55);
-  const rampEndPoint = new THREE.Vector3(-335, -23.88, 225);
-  const rampDirection = rampEndPoint.clone().sub(rampStartPoint).normalize();
-  const rampRight = new THREE.Vector3(0, 1, 0).cross(rampDirection).normalize();
-  const rampNormal = rampDirection.clone().cross(rampRight).normalize();
-  const rampLength = rampStartPoint.distanceTo(rampEndPoint);
-  const rampCenter = rampStartPoint.clone().add(rampEndPoint).multiplyScalar(0.5);
-  const rampFrame = new THREE.Matrix4().makeBasis(rampRight, rampNormal, rampDirection);
-  const rampGroup = new THREE.Group();
-  rampGroup.position.copy(rampCenter);
-  rampGroup.quaternion.setFromRotationMatrix(rampFrame);
-  rampGroup.name = 'bajada-armendariz-conectada';
-  const rampShoulder = new THREE.Mesh(new THREE.BoxGeometry(40, 0.55, rampLength + 2), sidewalkMat);
-  rampShoulder.position.y = -0.12;
-  rampShoulder.receiveShadow = true;
-  rampGroup.add(rampShoulder);
-  const coastRamp = new THREE.Mesh(new THREE.BoxGeometry(30, 0.42, rampLength), coastRampMat);
-  coastRamp.position.y = -0.06;
-  coastRamp.receiveShadow = true;
-  coastRamp.castShadow = true;
-  rampGroup.add(coastRamp);
-  const rampEdgeMat = new THREE.MeshStandardMaterial({ color: 0x9ca3a3, metalness: 0.42, roughness: 0.72 });
-  for (const side of [-1, 1]) {
-    const barrier = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.9, rampLength), rampEdgeMat);
-    barrier.position.set(side * 15.2, 0.52, 0);
-    rampGroup.add(barrier);
-  }
-  for (let i = 0; i < 20; i++) {
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.045, 5.2), laneWhite);
-    dash.position.set(0, 0.18, -rampLength * 0.46 + i * (rampLength * 0.92 / 19));
-    rampGroup.add(dash);
-  }
-  scene.add(rampGroup);
 
-  // Barreras laterales en segmentos cortos: el resolvedor usa cajas alineadas a ejes.
-  // Se aproximan en tramos pequeños para conservar el paso de la rampa sin atravesar bordes.
-  const rampHorizontal = new THREE.Vector2(rampDirection.x, rampDirection.z).normalize();
-  const rampSide = new THREE.Vector2(-rampHorizontal.y, rampHorizontal.x);
-  const edgeSegmentLength = 8;
-  for (const side of [-1, 1]) {
-    for (let along = -rampLength * 0.5; along < rampLength * 0.5; along += edgeSegmentLength) {
-      const segLen = Math.min(edgeSegmentLength, rampLength * 0.5 - along);
-      const center = rampCenter.clone()
-        .addScaledVector(rampDirection, along + segLen * 0.5)
-        .addScaledVector(rampRight, side * 15.2)
-        .addScaledVector(rampNormal, 0.52);
-      const colliderW = Math.abs(rampSide.x) * 0.45 + Math.abs(rampHorizontal.x) * segLen;
-      const colliderD = Math.abs(rampSide.y) * 0.45 + Math.abs(rampHorizontal.y) * segLen;
-      addCollider(center.x, center.y, center.z, colliderW, 1.0, colliderD, 'costa_ramp_barrier');
+  const rampStartX = -265, rampStartZ = 55;
+  const rampEndX = -335, rampEndZ = 225;
+  const rampDx = rampEndX - rampStartX;
+  const rampDz = rampEndZ - rampStartZ;
+  const rampHorizontalLength = Math.hypot(rampDx, rampDz);
+  const rampRightX = rampDz / rampHorizontalLength;
+  const rampRightZ = -rampDx / rampHorizontalLength;
+  const rampHalfWidth = 14;
+  const rampSteps = 48;
+  const rampPositions: number[] = [];
+  const rampUvs: number[] = [];
+  const rampIndices: number[] = [];
+  for (let i = 0; i <= rampSteps; i++) {
+    const t = i / rampSteps;
+    const x = THREE.MathUtils.lerp(rampStartX, rampEndX, t);
+    const z = THREE.MathUtils.lerp(rampStartZ, rampEndZ, t);
+    const y = THREE.MathUtils.lerp(0.28, -23.72, t);
+    rampPositions.push(
+      x - rampRightX * rampHalfWidth, y, z - rampRightZ * rampHalfWidth,
+      x + rampRightX * rampHalfWidth, y, z + rampRightZ * rampHalfWidth,
+    );
+    rampUvs.push(0, t * 18, 2, t * 18);
+    if (i < rampSteps) {
+      const a = i * 2;
+      rampIndices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
     }
   }
+  const rampGeometry = new THREE.BufferGeometry();
+  rampGeometry.setAttribute('position', new THREE.Float32BufferAttribute(rampPositions, 3));
+  rampGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(rampUvs, 2));
+  rampGeometry.setIndex(rampIndices);
+  rampGeometry.computeVertexNormals();
+  const coastRamp = new THREE.Mesh(rampGeometry, coastRampMat);
+  coastRamp.name = 'bajada-armendariz-simple-continua';
+  coastRamp.receiveShadow = true;
+  coastRamp.castShadow = true;
+  scene.add(coastRamp);
+
   // Metro: se reutilizan trenes y sistemas de embarque, con nuevos viaductos y estaciones.
   const metroConcrete = new THREE.MeshStandardMaterial({color:0x8a8d8b,map:textures.concrete,roughness:0.86});
   const railMat = new THREE.MeshStandardMaterial({color:0x9ca3af,metalness:0.82,roughness:0.28});
