@@ -1168,7 +1168,7 @@ export class NuevaLimaEngine {
   }
 
   public customizePlayer(appearance: PlayerAppearance) {
-    if (!this.started || this.gameOver || this.cinematicActive || this.activeVehicle) return;
+    if (!this.started || this.gameOver || this.cinematicActive) return;
     this.applyPlayerAppearance(appearance);
     try {
       localStorage.setItem('nueva-lima-player-appearance-v1', JSON.stringify(appearance));
