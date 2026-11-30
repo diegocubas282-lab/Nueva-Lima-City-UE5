@@ -72,7 +72,7 @@ export const LIMA_BUILDINGS: BuildingDef[] = [
   { x: 195, z: -260, w: 58, d: 52, h: 16, color: 0xd8bd91, neon: 0xf59e0b, style: 'colonial' },
   { x: 195, z: -130, w: 62, d: 48, h: 16, color: 0xd8bd91, neon: 0xfef3c7, style: 'colonial' },
   { x: 325, z: -260, w: 54, d: 54, h: 16, color: 0xd8bd91, neon: 0xfacc15, style: 'colonial' },
-  { x: 325, z: -130, w: 56, d: 56, h: 18, color: 0xb58a5a, neon: 0xf59e0b, style: 'gamarra' },
+  { x: 325, z: -130, w: 46, d: 56, h: 18, color: 0xb58a5a, neon: 0xf59e0b, style: 'gamarra' },
   { x: 325, z: 0, w: 54, d: 58, h: 18, color: 0xb58a5a, neon: 0x0284c7, style: 'gamarra' },
 
   // Zona 1: Miraflores / Malecón Cisneros (Edificios residenciales y corporativos)
@@ -90,7 +90,7 @@ export const LIMA_BUILDINGS: BuildingDef[] = [
 
   // Zona Parque Kennedy / Barranco / La Victoria Galerías
   { x: 65, z: -260, w: 56, d: 52, h: 31, color: 0xc5c0b5, neon: 0xe2e8f0, style: 'modern' },
-  { x: 65, z: -130, w: 56, d: 56, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
+  { x: 65, z: -130, w: 46, d: 56, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
   { x: 65, z: 130, w: 54, d: 54, h: 31, color: 0xc5c0b5, neon: 0xf59e0b, style: 'modern' },
   { x: 65, z: 260, w: 58, d: 52, h: 31, color: 0xc5c0b5, neon: 0xe2e8f0, style: 'modern' },
   { x: 195, z: 0, w: 56, d: 54, h: 18, color: 0xb58a5a, neon: 0xf59e0b, style: 'gamarra' },
@@ -122,7 +122,7 @@ export const LIMA_BUILDINGS: BuildingDef[] = [
 
   // Corredor Av. José Granda / Habich
   { x: -65, z: -660, w: 54, d: 52, h: 13, color: 0xc7b79b, neon: 0xf97316, style: 'smp' },
-  { x: 65, z: -660, w: 54, d: 50, h: 13, color: 0xc7b79b, neon: 0xfacc15, style: 'smp' },
+  { x: 65, z: -660, w: 54, d: 42, h: 13, color: 0xc7b79b, neon: 0xfacc15, style: 'smp' },
   { x: 195, z: -660, w: 56, d: 54, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
   { x: 325, z: -660, w: 54, d: 52, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro' },
 
