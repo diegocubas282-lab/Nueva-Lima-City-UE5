@@ -547,6 +547,14 @@ export function buildNuevaLimaWorld(
   let seed = 20261129;
   const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const occupied = LIMA_BUILDINGS.map((b) => ({ x:b.x, z:b.z, w:b.w+18, d:b.d+18 }));
+  // Reservar las parcelas de viviendas y comercios: el relleno procedural no puede invadirlas.
+  occupied.push(
+    { x:24, z:-96, w:34, d:34 },       // Mercado Don Lucho
+    { x:65, z:-621, w:34, d:34 },     // JATO de San Martín de Porres
+    { x:284, z:-163, w:34, d:38 },    // Banco Metropolitano
+    { x:-115, z:205, w:26, d:26 },    // Casa Familiar
+    { x:130, z:205, w:26, d:26 },     // Casa Urbana
+  );
   const isRoadClearance = (x:number,z:number,w:number,d:number) => {
     for(const roadX of trafficX){
       const halfRoad = verticalWidth(roadX) * 0.5 + w * 0.5 + 5;
@@ -645,7 +653,30 @@ export function buildNuevaLimaWorld(
   // Mobiliario residencial básico con colisión: cama, mesa y armario en cada casa.
   const furnitureWood = new THREE.MeshStandardMaterial({ color: 0x79543a, map: textures.cerroBrick, roughness: 0.84 });
   const furnitureFabric = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92 });
+  const homeRoofMat = new THREE.MeshStandardMaterial({ color: 0x9b4934, map: textures.cerroBrick, normalMap: textures.brickNormal, normalScale: new THREE.Vector2(0.48,0.48), roughness: 0.9 });
+  const homeTrimMat = new THREE.MeshStandardMaterial({ color: 0xe8dcc5, roughness: 0.86 });
   for (const home of [{x:-115,z:205},{x:130,z:205}]) {
+    // Techo a dos aguas, aleros, cumbrera y pequeño porche en la entrada sur.
+    const leftRoof = new THREE.Mesh(new THREE.BoxGeometry(9.4,0.24,17.4),homeRoofMat);
+    leftRoof.position.set(home.x-2.15,4.82,home.z); leftRoof.rotation.z=0.34; leftRoof.castShadow=true; leftRoof.receiveShadow=true; scene.add(leftRoof);
+    const rightRoof = new THREE.Mesh(new THREE.BoxGeometry(9.4,0.24,17.4),homeRoofMat);
+    rightRoof.position.set(home.x+2.15,4.82,home.z); rightRoof.rotation.z=-0.34; rightRoof.castShadow=true; rightRoof.receiveShadow=true; scene.add(rightRoof);
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.42,0.36,17.8),homeTrimMat);
+    ridge.position.set(home.x,5.55,home.z); ridge.castShadow=true; scene.add(ridge);
+    for(const side of [-1,1]){
+      const gutter = new THREE.Mesh(new THREE.BoxGeometry(0.16,0.18,17.6),homeTrimMat);
+      gutter.position.set(home.x+side*4.35,3.95,home.z); scene.add(gutter);
+    }
+    const porch = new THREE.Mesh(new THREE.BoxGeometry(5.2,0.18,3.4),homeTrimMat);
+    porch.position.set(home.x,0.16,home.z-9.4); porch.receiveShadow=true; scene.add(porch);
+    const porchStep = new THREE.Mesh(new THREE.BoxGeometry(4.2,0.16,0.8),homeTrimMat);
+    porchStep.position.set(home.x,0.08,home.z-11.35); scene.add(porchStep);
+    for(const side of [-1,1]){
+      const window = new THREE.Mesh(new THREE.BoxGeometry(0.12,1.55,2.25),shopGlassMat);
+      window.position.set(home.x+side*7.78,2.0,home.z+2.4); scene.add(window);
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(0.28,0.14,2.55),homeTrimMat);
+      sill.position.set(home.x+side*7.72,1.18,home.z+2.4); scene.add(sill);
+    }
     const bed = new THREE.Mesh(new THREE.BoxGeometry(2.1,0.42,3.2), furnitureFabric);
     bed.position.set(home.x-3.8,0.24,home.z-3.5);
     bed.castShadow = true; bed.receiveShadow = true; scene.add(bed);
@@ -704,6 +735,100 @@ export function buildNuevaLimaWorld(
   );
   fridgeGlass.position.set(19.1, 1.4, -102.61);
   scene.add(fridgeGlass);
+
+  // Mostrador real del mercado, caja, vitrinas y señalética interior.
+  const marketCounterMat = new THREE.MeshStandardMaterial({ color: 0x80502f, roughness: 0.76, map: textures.cerroBrick });
+  const marketStoneMat = new THREE.MeshStandardMaterial({ color: 0xe8dcc5, roughness: 0.72 });
+  const marketCounter = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.05, 1.1), marketCounterMat);
+  marketCounter.position.set(24, 0.525, -100);
+  marketCounter.castShadow = true; marketCounter.receiveShadow = true; scene.add(marketCounter);
+  addCollider(24, 0.55, -100, 9.2, 1.1, 1.1, 'market_counter');
+  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(9.35, 0.12, 1.2), marketStoneMat);
+  counterTop.position.set(24, 1.1, -100); counterTop.castShadow = true; scene.add(counterTop);
+  const cashRegister = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.38, 0.52), new THREE.MeshStandardMaterial({ color: 0x202a35, metalness: 0.45, roughness: 0.38 }));
+  cashRegister.position.set(20.7, 1.34, -99.85); cashRegister.castShadow = true; scene.add(cashRegister);
+  const registerScreen = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.23, 0.035), new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x0c4a6e, emissiveIntensity: 0.35, roughness: 0.2 }));
+  registerScreen.position.set(20.7, 1.57, -99.58); scene.add(registerScreen);
+  const marketMenuBoardMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.82 });
+  for (let i=0;i<3;i++) {
+    const board = new THREE.Mesh(new THREE.BoxGeometry(3.1, 1.15, 0.12), marketMenuBoardMat);
+    board.position.set(19.5+i*4.5, 3.05, -105.65); board.castShadow = true; scene.add(board);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.12, 0.035), new THREE.MeshStandardMaterial({ color: [0xf59e0b,0x22c55e,0x38bdf8][i], emissive: [0x78350f,0x14532d,0x0c4a6e][i], emissiveIntensity: 0.25 }));
+    stripe.position.set(19.5+i*4.5, 3.28, -105.56); scene.add(stripe);
+  }
+  const marketExteriorSign = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.9, 0.22), new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.48, metalness: 0.12 }));
+  marketExteriorSign.position.set(24, 3.35, -85.72); marketExteriorSign.castShadow = true; scene.add(marketExteriorSign);
+  const marketAwning = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.22, 1.35), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.72 }));
+  marketAwning.position.set(24, 2.82, -85.15); marketAwning.castShadow = true; scene.add(marketAwning);
+  for (let i=0;i<8;i++) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.27,0.025,1.36), new THREE.MeshStandardMaterial({ color: i%2 ? 0xfef3c7 : 0xb45309, roughness: 0.85 }));
+    stripe.position.set(19.55+i*1.27,2.69,-85.15); scene.add(stripe);
+  }
+  for (const x of [17.2,30.8]) {
+    const produceCrate = new THREE.Mesh(new THREE.BoxGeometry(1.35,0.72,1.15), marketCounterMat);
+    produceCrate.position.set(x,0.36,-88.4); produceCrate.castShadow=true; scene.add(produceCrate);
+    for(let item=0;item<5;item++){
+      const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.17,8,7),new THREE.MeshStandardMaterial({color:[0xdc6b38,0xeabf42,0x4f9b67][item%3],roughness:0.7}));
+      fruit.position.set(x-0.42+(item%3)*0.4,0.86,-88.65+Math.floor(item/3)*0.4); fruit.castShadow=true; scene.add(fruit);
+    }
+  }
+
+  // Banco: ventanillas de atención, separadores de fila, caja fuerte y cajero exterior.
+  const bankCounterMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.42, metalness: 0.32 });
+  const bankMarbleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.28 });
+  const bankCounter = new THREE.Mesh(new THREE.BoxGeometry(1.15,1.08,12),bankCounterMat);
+  bankCounter.position.set(285,0.54,-163); bankCounter.castShadow=true; scene.add(bankCounter);
+  addCollider(285,0.54,-163,1.2,1.1,12,'bank_teller_counter');
+  const bankCounterTop = new THREE.Mesh(new THREE.BoxGeometry(1.35,0.12,12.2),bankMarbleMat);
+  bankCounterTop.position.set(284.85,1.12,-163); bankCounterTop.castShadow=true; scene.add(bankCounterTop);
+  const tellerGlassMat = new THREE.MeshStandardMaterial({color:0x9dd7e8,transparent:true,opacity:0.32,roughness:0.12,metalness:0.12});
+  for(const z of [-167,-163,-159]){
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.07,1.05,2.7),tellerGlassMat);
+    glass.position.set(284.35,1.75,z); scene.add(glass);
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.09,0.08,0.62),bankCounterMat);
+    slot.position.set(284.3,1.28,z); scene.add(slot);
+  }
+  for(const z of [-171,-155]){
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.07,0.9,10),bankCounterMat);
+    post.position.set(279.2,0.45,z); scene.add(post);
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.08,0.82,6.0),new THREE.MeshStandardMaterial({color:0x1e293b,roughness:0.72}));
+    belt.position.set(279.2,0.82,-163); scene.add(belt);
+  }
+  const vault = new THREE.Mesh(new THREE.BoxGeometry(2.2,2.6,2.8),new THREE.MeshStandardMaterial({color:0x475569,metalness:0.82,roughness:0.3}));
+  vault.position.set(291.5,1.3,-163); vault.castShadow=true; vault.receiveShadow=true; scene.add(vault);
+  addCollider(291.5,1.3,-163,2.3,2.7,2.9,'bank_vault');
+  const vaultDoor = new THREE.Mesh(new THREE.CylinderGeometry(0.82,0.82,0.12,16),new THREE.MeshStandardMaterial({color:0x94a3b8,metalness:0.9,roughness:0.22}));
+  vaultDoor.rotation.z=Math.PI/2; vaultDoor.position.set(290.34,1.48,-163); scene.add(vaultDoor);
+  const atm = new THREE.Mesh(new THREE.BoxGeometry(0.85,1.9,0.58),bankCounterMat);
+  atm.position.set(270.9,0.95,-171.5); atm.castShadow=true; scene.add(atm);
+  const atmScreen = new THREE.Mesh(new THREE.BoxGeometry(0.48,0.34,0.045),new THREE.MeshStandardMaterial({color:0x67e8f9,emissive:0x155e75,emissiveIntensity:0.38,roughness:0.2}));
+  atmScreen.position.set(270.43,1.32,-171.5); scene.add(atmScreen);
+  const atmKeypad = new THREE.Mesh(new THREE.BoxGeometry(0.34,0.22,0.05),new THREE.MeshStandardMaterial({color:0x111827,metalness:0.3,roughness:0.45}));
+  atmKeypad.position.set(270.42,0.92,-171.5); scene.add(atmKeypad);
+  const bankExteriorSign = new THREE.Mesh(new THREE.BoxGeometry(0.2,0.75,5.4),new THREE.MeshStandardMaterial({color:0x15803d,roughness:0.38,metalness:0.25}));
+  bankExteriorSign.position.set(273.55,3.48,-163); bankExteriorSign.castShadow=true; scene.add(bankExteriorSign);
+
+  // Tiendas de barrio en Gamarra: escaparates, puertas, marquesinas y rótulos propios.
+  const shopFrameMat = new THREE.MeshStandardMaterial({color:0x374151,metalness:0.55,roughness:0.42});
+  const shopGlassMat = new THREE.MeshStandardMaterial({color:0x7dd3fc,transparent:true,opacity:0.36,metalness:0.28,roughness:0.16});
+  const shopSignMats = [0x0f766e,0x9a3412,0x1d4ed8].map(color=>new THREE.MeshStandardMaterial({color,roughness:0.5,metalness:0.16}));
+  const shopFronts = [{x:325,z:29.1,label:0},{x:325,z:159.1,label:1},{x:195,z:28.1,label:2}];
+  for(const shop of shopFronts){
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(12.5,0.92,0.24),shopSignMats[shop.label]);
+    sign.position.set(shop.x,3.35,shop.z); sign.castShadow=true; scene.add(sign);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(13.2,0.18,1.15),shopFrameMat);
+    awning.position.set(shop.x,2.72,shop.z+0.48); awning.castShadow=true; scene.add(awning);
+    for(const side of [-1,1]){
+      const window = new THREE.Mesh(new THREE.BoxGeometry(4.35,2.0,0.12),shopGlassMat);
+      window.position.set(shop.x+side*3.55,1.25,shop.z-0.04); scene.add(window);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(4.55,2.2,0.13),shopFrameMat);
+      frame.position.set(shop.x+side*3.55,1.25,shop.z-0.12); scene.add(frame);
+    }
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.55,2.45,0.14),shopFrameMat);
+    door.position.set(shop.x,1.23,shop.z-0.02); scene.add(door);
+    const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(1.25,1.95,0.035),shopGlassMat);
+    doorGlass.position.set(shop.x,1.3,shop.z+0.06); scene.add(doorGlass);
+  }
 
   // El JATO conserva su parcela original dentro de la manzana de SMP.
   const jatoYard = new THREE.Mesh(
