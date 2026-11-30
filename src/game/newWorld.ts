@@ -582,7 +582,8 @@ export function buildNuevaLimaWorld(
     { x:65, z:-621, w:34, d:34 },     // JATO de San Martín de Porres
     { x:284, z:-163, w:34, d:38 },    // Banco Metropolitano
     { x:-115, z:205, w:26, d:26 },    // Casa Familiar
-    { x:130, z:205, w:26, d:26 },     // Casa Urbana
+    { x:130, z:205, w:26, d:26 },
+    { x:130, z:-300, w:36, d:32 },    // Taller Lima     // Casa Urbana
   );
   const isRoadClearance = (x:number,z:number,w:number,d:number) => {
     for(const roadX of trafficX){
@@ -1063,6 +1064,51 @@ export function buildNuevaLimaWorld(
   });
 
   // Las carreteras de los pueblos se dibujan como cintas continuas ajustadas a la topografía y terminan en sus pórticos.
+
+  // Taller Lima: bahía de servicio visible dentro del nuevo mundo.
+  const workshopX = 130;
+  const workshopZ = -300;
+  const workshopY = groundHeightAt(workshopX, workshopZ);
+  const workshopConcrete = new THREE.MeshStandardMaterial({ color: 0x475569, map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.82 });
+  const workshopFloor = new THREE.Mesh(new THREE.BoxGeometry(25, 0.22, 21), workshopConcrete);
+  workshopFloor.position.set(workshopX, workshopY + 0.11, workshopZ);
+  workshopFloor.receiveShadow = true;
+  scene.add(workshopFloor);
+  const workshopDark = new THREE.MeshStandardMaterial({ color: 0x172033, metalness: 0.58, roughness: 0.42 });
+  const workshopRoof = new THREE.Mesh(new THREE.BoxGeometry(23, 0.7, 18), workshopDark);
+  workshopRoof.position.set(workshopX, workshopY + 6.1, workshopZ);
+  workshopRoof.castShadow = true;
+  scene.add(workshopRoof);
+  const workshopPillarMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.32, roughness: 0.62 });
+  for (const dx of [-10.2, 10.2]) {
+    for (const dz of [-7.8, 7.8]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.65, 5.8, 0.65), workshopPillarMat);
+      pillar.position.set(workshopX + dx, workshopY + 2.9, workshopZ + dz);
+      pillar.castShadow = true;
+      scene.add(pillar);
+    }
+  }
+  const liftMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.52, roughness: 0.38, emissive: 0x075985, emissiveIntensity: 0.18 });
+  for (const dx of [-4.2, 4.2]) {
+    const lift = new THREE.Mesh(new THREE.BoxGeometry(0.55, 3.6, 0.55), liftMat);
+    lift.position.set(workshopX + dx, workshopY + 1.8, workshopZ);
+    lift.castShadow = true;
+    scene.add(lift);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.18, 0.42), workshopPillarMat);
+    arm.position.set(workshopX + dx * 0.55, workshopY + 0.65, workshopZ);
+    scene.add(arm);
+  }
+  const workshopSign = new THREE.Mesh(new THREE.BoxGeometry(13, 1.7, 0.32), new THREE.MeshStandardMaterial({ color: 0x075985, emissive: 0x0284c7, emissiveIntensity: 0.75, metalness: 0.25, roughness: 0.42 }));
+  workshopSign.position.set(workshopX, workshopY + 6.2, workshopZ + 9.25);
+  scene.add(workshopSign);
+  const workshopPad = new THREE.Mesh(new THREE.RingGeometry(7.5, 8.3, 48), new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }));
+  workshopPad.rotation.x = -Math.PI / 2;
+  workshopPad.position.set(workshopX, workshopY + 0.24, workshopZ);
+  scene.add(workshopPad);
+  const workshopDrive = new THREE.Mesh(new THREE.BoxGeometry(18, 0.12, 13), workshopConcrete);
+  workshopDrive.position.set(workshopX, workshopY + 0.04, workshopZ + 16);
+  workshopDrive.receiveShadow = true;
+  scene.add(workshopDrive);
 
   // Faro del Malecón de Miraflores, conservando la baliza animada del juego.
   const lighthouseBaseMat = new THREE.MeshStandardMaterial({color:0x1e3a8a,map:textures.concrete,roughness:0.55});
