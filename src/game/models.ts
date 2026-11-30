@@ -214,9 +214,41 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   hair.rotation.x = -0.18;
   headGroup.add(hair);
 
-  const shades = new THREE.Mesh(createBeveledBoxGeometry(0.22, 0.055, 0.045, 0.015, 2), shadeMat);
-  shades.position.set(0, 0.175, 0.12);
-  headGroup.add(shades);
+  // Rasgos faciales del protagonista: ojos, cejas, nariz, boca y orejas.
+  // Se conserva la personalización de tono de piel y cabello del menú.
+  const playerEyeWhite = new THREE.MeshStandardMaterial({ color: 0xf5eee5, roughness: 0.42 });
+  const playerIris = new THREE.MeshStandardMaterial({ color: 0x35251b, roughness: 0.35 });
+  const playerPupil = new THREE.MeshBasicMaterial({ color: 0x090909 });
+  const playerBrow = new THREE.MeshStandardMaterial({ color: 0x211a16, roughness: 0.88 });
+  const playerMouth = new THREE.MeshStandardMaterial({ color: 0x78443b, roughness: 0.84 });
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.021, 12, 8), playerEyeWhite);
+    eye.scale.set(1.08, 0.8, 0.48);
+    eye.position.set(side * 0.046, 0.176, 0.116);
+    headGroup.add(eye);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.010, 9, 7), playerIris);
+    iris.position.set(side * 0.046, 0.176, 0.128);
+    headGroup.add(iris);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 8, 6), playerPupil);
+    pupil.position.set(side * 0.046, 0.176, 0.133);
+    headGroup.add(pupil);
+    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.035, 3, 7), playerBrow);
+    brow.position.set(side * 0.046, 0.207, 0.116);
+    brow.rotation.z = side * -0.08;
+    headGroup.add(brow);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), skinMat);
+    ear.scale.set(0.62, 1.0, 0.55);
+    ear.position.set(side * 0.126, 0.165, 0);
+    headGroup.add(ear);
+  }
+  const playerNose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), skinMat);
+  playerNose.scale.set(0.72, 1.2, 0.82);
+  playerNose.position.set(0, 0.14, 0.137);
+  headGroup.add(playerNose);
+  const playerMouthMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.035, 3, 7), playerMouth);
+  playerMouthMesh.scale.set(1.0, 0.65, 0.45);
+  playerMouthMesh.position.set(0, 0.09, 0.123);
+  headGroup.add(playerMouthMesh);
 
   // Smooth Capsule Arms (shoulder at y = 1.40 m)
   const leftArmPivot = new THREE.Group();
