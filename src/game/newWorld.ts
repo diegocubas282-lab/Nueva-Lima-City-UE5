@@ -654,6 +654,7 @@ export function buildNuevaLimaWorld(
   const furnitureWood = new THREE.MeshStandardMaterial({ color: 0x79543a, map: textures.cerroBrick, roughness: 0.84 });
   const furnitureFabric = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92 });
   const homeRoofMat = new THREE.MeshStandardMaterial({ color: 0x9b4934, map: textures.cerroBrick, normalMap: textures.brickNormal, normalScale: new THREE.Vector2(0.48,0.48), roughness: 0.9 });
+  const homeGlassMat = new THREE.MeshStandardMaterial({ color: 0x8bd4e8, transparent: true, opacity: 0.48, roughness: 0.18, metalness: 0.12 });
   const homeTrimMat = new THREE.MeshStandardMaterial({ color: 0xe8dcc5, roughness: 0.86 });
   for (const home of [{x:-115,z:205},{x:130,z:205}]) {
     // Techo a dos aguas, aleros, cumbrera y pequeño porche en la entrada sur.
@@ -672,7 +673,7 @@ export function buildNuevaLimaWorld(
     const porchStep = new THREE.Mesh(new THREE.BoxGeometry(4.2,0.16,0.8),homeTrimMat);
     porchStep.position.set(home.x,0.08,home.z-11.35); scene.add(porchStep);
     for(const side of [-1,1]){
-      const window = new THREE.Mesh(new THREE.BoxGeometry(0.12,1.55,2.25),shopGlassMat);
+      const window = new THREE.Mesh(new THREE.BoxGeometry(0.12,1.55,2.25),homeGlassMat);
       window.position.set(home.x+side*7.78,2.0,home.z+2.4); scene.add(window);
       const sill = new THREE.Mesh(new THREE.BoxGeometry(0.28,0.14,2.55),homeTrimMat);
       sill.position.set(home.x+side*7.72,1.18,home.z+2.4); scene.add(sill);
@@ -788,12 +789,12 @@ export function buildNuevaLimaWorld(
     const slot = new THREE.Mesh(new THREE.BoxGeometry(0.09,0.08,0.62),bankCounterMat);
     slot.position.set(284.3,1.28,z); scene.add(slot);
   }
-  for(const z of [-171,-155]){
+  for(const z of [-169,-163,-157]){
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.07,0.9,10),bankCounterMat);
     post.position.set(279.2,0.45,z); scene.add(post);
-    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.08,0.82,6.0),new THREE.MeshStandardMaterial({color:0x1e293b,roughness:0.72}));
-    belt.position.set(279.2,0.82,-163); scene.add(belt);
   }
+  const queueBelt = new THREE.Mesh(new THREE.BoxGeometry(0.07,0.72,6.0),new THREE.MeshStandardMaterial({color:0x1e293b,roughness:0.72}));
+  queueBelt.position.set(279.2,0.82,-163); scene.add(queueBelt);
   const vault = new THREE.Mesh(new THREE.BoxGeometry(2.2,2.6,2.8),new THREE.MeshStandardMaterial({color:0x475569,metalness:0.82,roughness:0.3}));
   vault.position.set(291.5,1.3,-163); vault.castShadow=true; vault.receiveShadow=true; scene.add(vault);
   addCollider(291.5,1.3,-163,2.3,2.7,2.9,'bank_vault');
@@ -819,10 +820,17 @@ export function buildNuevaLimaWorld(
     const awning = new THREE.Mesh(new THREE.BoxGeometry(13.2,0.18,1.15),shopFrameMat);
     awning.position.set(shop.x,2.72,shop.z+0.48); awning.castShadow=true; scene.add(awning);
     for(const side of [-1,1]){
-      const window = new THREE.Mesh(new THREE.BoxGeometry(4.35,2.0,0.12),shopGlassMat);
+      const window = new THREE.Mesh(new THREE.BoxGeometry(4.15,1.8,0.055),shopGlassMat);
       window.position.set(shop.x+side*3.55,1.25,shop.z-0.04); scene.add(window);
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(4.55,2.2,0.13),shopFrameMat);
-      frame.position.set(shop.x+side*3.55,1.25,shop.z-0.12); scene.add(frame);
+      const frameX = shop.x+side*3.55;
+      for(const dx of [-2.18,2.18]){
+        const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.14,2.15,0.16),shopFrameMat);
+        jamb.position.set(frameX+dx,1.25,shop.z-0.12); scene.add(jamb);
+      }
+      for(const y of [0.2,2.3]){
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(4.5,0.14,0.16),shopFrameMat);
+        rail.position.set(frameX,y,shop.z-0.12); scene.add(rail);
+      }
     }
     const door = new THREE.Mesh(new THREE.BoxGeometry(1.55,2.45,0.14),shopFrameMat);
     door.position.set(shop.x,1.23,shop.z-0.02); scene.add(door);
