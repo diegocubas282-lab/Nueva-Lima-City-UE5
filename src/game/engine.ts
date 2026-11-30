@@ -3648,7 +3648,6 @@ export class NuevaLimaEngine {
         this.walkCycle += dt * (sprinting ? 11.8 : 7.4 + Math.min(2, horizSpeed * 0.28));
         const phase = this.walkCycle;
         const stride = Math.sin(phase);
-        const opposite = Math.sin(phase + Math.PI);
         const legSwing = stride * (sprinting ? 0.58 : 0.43);
         const armSwing = stride * (sprinting ? 0.42 : 0.3);
         this.playerRig.leftLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftLegPivot.rotation.x, legSwing, 10, dt);
