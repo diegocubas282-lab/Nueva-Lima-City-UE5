@@ -249,7 +249,10 @@ export function waterSurfaceAt(x: number, z: number): number | null {
   if (x >= -432 && x <= -337) {
     const t = THREE.MathUtils.clamp((-x - 337) / 95, 0, 1);
     const halfWidth = THREE.MathUtils.lerp(29, 17, t);
-    if (Math.abs(z + 380) <= halfWidth) return THREE.MathUtils.lerp(-0.1, -24.6, t);
+    if (Math.abs(z + 380) <= halfWidth) {
+      const fall = THREE.MathUtils.clamp((t - 0.79) / 0.09, 0, 1);
+      return THREE.MathUtils.lerp(-0.1, -24.6, fall);
+    }
   }
   if (x < -386) {
     return -24.6;
