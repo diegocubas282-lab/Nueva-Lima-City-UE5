@@ -466,21 +466,14 @@ export function buildNuevaLimaWorld(
 
   // Urbanizaciones y distritos: arquitectura nueva usando las huellas funcionales conocidas.
   const facadeMaterials = new Map<string, THREE.MeshStandardMaterial>();
-  const windowMat = new THREE.MeshStandardMaterial({
-    color: 0x8bb7c8, emissive: 0x243d4a, emissiveIntensity: 0.16,
-    metalness: 0.38, roughness: 0.3,
-  });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0xd5d0c5, map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.88 });
   const roofMat = new THREE.MeshStandardMaterial({ color: 0xb8b3a8, map: textures.concrete, normalMap: textures.concreteNormal, normalScale: new THREE.Vector2(0.34, 0.34), roughness: 0.92 });
-  const windowMatrices: THREE.Matrix4[] = [];
   const balconySlabMatrices: THREE.Matrix4[] = [];
   const balconyRailMatrices: THREE.Matrix4[] = [];
   const balconyMat = new THREE.MeshStandardMaterial({ color: 0xb8b4aa, map: textures.concrete, roughness: 0.88 });
   const balconyRailMat = new THREE.MeshStandardMaterial({ color: 0x565d60, metalness: 0.62, roughness: 0.48 });
-  const windowGeo = new THREE.BoxGeometry(2.8, 2.1, 0.16);
   const balconySlabGeo = new THREE.BoxGeometry(4.8, 0.18, 1.15);
   const balconyRailGeo = new THREE.BoxGeometry(4.8, 0.82, 0.09);
-  const dummy = new THREE.Object3D();
 
   for (const b of LIMA_BUILDINGS) {
     // Alinea la base con la cota real para evitar edificios flotantes o enterrados en laderas.
@@ -519,31 +512,6 @@ export function buildNuevaLimaWorld(
     scene.add(roof);
 
     if (b.style !== 'cerro' && b.style !== 'port' && b.style !== 'airport') {
-      const floors = Math.max(1, Math.floor(b.h / 3.1));
-      const columns = Math.max(2, Math.floor(b.w / 7));
-      for (let floor = 0; floor < floors; floor++) {
-        const windowY = baseY + 1.8 + floor * 3.1;
-        for (let col = 0; col < columns; col++) {
-          const offsetX = b.x - b.w/2 + 4 + col * ((b.w-8)/Math.max(1,columns-1));
-          for (const side of [-1, 1]) {
-            dummy.position.set(offsetX, windowY, b.z + side * (b.d/2 + 0.09));
-            dummy.rotation.set(0, side > 0 ? 0 : Math.PI, 0);
-            dummy.updateMatrix();
-            windowMatrices.push(dummy.matrix.clone());
-          }
-        }
-        // Las fachadas laterales también reciben ventanas; antes quedaban como muros ciegos.
-        const sideColumns = Math.max(2, Math.floor(b.d / 7));
-        for (let col = 0; col < sideColumns; col++) {
-          const offsetZ = b.z - b.d/2 + 4 + col * ((b.d-8)/Math.max(1,sideColumns-1));
-          for (const side of [-1, 1]) {
-            dummy.position.set(b.x + side * (b.w/2 + 0.09), windowY, offsetZ);
-            dummy.rotation.set(0, side > 0 ? Math.PI/2 : -Math.PI/2, 0);
-            dummy.updateMatrix();
-            windowMatrices.push(dummy.matrix.clone());
-          }
-        }
-      }
       // Balcones de concreto y barandas metálicas: detalle común en edificios residenciales limeños.
       if (b.h >= 12 && b.style !== 'gamarra') {
         const balconyFloors = Math.min(5, Math.floor(b.h / 6.2));
@@ -573,14 +541,6 @@ export function buildNuevaLimaWorld(
     }
   }
 
-  const windowInstances = new THREE.InstancedMesh(windowGeo, windowMat, windowMatrices.length);
-  windowMatrices.forEach((matrix, index) => windowInstances.setMatrixAt(index, matrix));
-  windowInstances.instanceMatrix.needsUpdate = true;
-  windowInstances.castShadow = true;
-  windowInstances.receiveShadow = true;
-  windowInstances.computeBoundingSphere();
-  windowInstances.name = 'ventanas-fachadas-instanciadas';
-  scene.add(windowInstances);
   const balconySlabs = new THREE.InstancedMesh(balconySlabGeo, balconyMat, balconySlabMatrices.length);
   balconySlabMatrices.forEach((matrix, index) => balconySlabs.setMatrixAt(index, matrix));
   balconySlabs.instanceMatrix.needsUpdate = true;
