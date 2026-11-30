@@ -78,9 +78,10 @@ export const HILL_VILLAGE_LINKS = HILL_VILLAGE_GATES.map((village) => {
   return { ...village, loopIndex, points };
 });
 
+// Relieve seco y quebrado de la sierra central: lomas amplias, quebradas y crestas.
 const rawHills = (x: number, z: number) =>
-  18 + 13 * Math.sin(x * 0.0113 + 1.3) * Math.cos(z * 0.0097) +
-  7 * Math.sin(x * 0.027 + z * 0.019) + 4 * Math.cos(z * 0.041 - x * 0.013);
+  28 + 24 * Math.sin(x * 0.0063 + 1.3) * Math.cos(z * 0.0071) +
+  13 * Math.sin(x * 0.014 + z * 0.012) + 8 * Math.cos(z * 0.024 - x * 0.011);
 
 const fadeIn = (x: number) => THREE.MathUtils.smoothstep(x, HILLS_MIN_X, HILLS_MIN_X + 130);
 const roadHeight = (x: number, z: number) => BASE_Y + fadeIn(x) * rawHills(x, z) * 0.4;
@@ -99,11 +100,15 @@ sampleLine([...HILL_LOOP, HILL_LOOP[0]]);
 HILL_LINKS.forEach((l) => sampleLine([...l.points, HILL_LOOP[l.loopIndex]]));
 HILL_VILLAGE_LINKS.forEach((link) => sampleLine(link.points));
 
-/** Montaña donde nace el río. */
-export const MOUNTAIN = { x: 640, z: -380, radius: 130, height: 72 };
+/** Gran cerro andino al este de Lima, también origen elevado del río. */
+export const MOUNTAIN = { x: 640, z: -380, radius: 285, height: 245 };
+const peak = (x: number, z: number, cx: number, cz: number, radius: number, height: number) =>
+  height * Math.pow(Math.max(0, 1 - Math.hypot(x - cx, z - cz) / radius), 1.35);
 const mountainRise = (x: number, z: number) =>
-  MOUNTAIN.height *
-  Math.pow(Math.max(0, 1 - Math.hypot(x - MOUNTAIN.x, z - MOUNTAIN.z) / MOUNTAIN.radius), 1.4);
+  peak(x, z, MOUNTAIN.x, MOUNTAIN.z, MOUNTAIN.radius, MOUNTAIN.height) +
+  peak(x, z, 1120, -650, 360, 205) +
+  peak(x, z, 1510, -245, 330, 175) +
+  peak(x, z, 1690, 175, 300, 150);
 
 const cols = Math.ceil((HILLS_MAX_X - HILLS_MIN_X) / CELL) + 1;
 const rows = Math.ceil((HILLS_MAX_Z - HILLS_MIN_Z) / CELL) + 1;
@@ -179,11 +184,11 @@ export function buildHills(
   geo.computeVertexNormals();
   // Cumbre rocosa
   const colors = new Float32Array(pos.count * 3);
-  const grass = new THREE.Color(0xc9d1a8);
-  const stone = new THREE.Color(0x9a928a);
+  const grass = new THREE.Color(0xb7a17a);
+  const stone = new THREE.Color(0x77716b);
   const tone = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
-    tone.copy(grass).lerp(stone, THREE.MathUtils.smoothstep(pos.getY(i), 52, 72)).toArray(colors, i * 3);
+    tone.copy(grass).lerp(stone, THREE.MathUtils.smoothstep(pos.getY(i), 85, 155)).toArray(colors, i * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   const hillGrassTexture = groundTexture.clone();
