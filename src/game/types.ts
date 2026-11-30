@@ -162,7 +162,7 @@ export interface InteractiveDoorState extends InteractiveDoorDef {
 export interface InteriorLootSpot {
   id: string;
   interiorId: string;
-  kind: 'register' | 'vault' | 'stash';
+  kind: 'register' | 'vault' | 'stash' | 'home';
   label: string;
   x: number;
   y: number;
@@ -176,7 +176,7 @@ export interface InteriorLootSpot {
 export interface InteriorZoneDef {
   id: string;
   name: string;
-  kind: 'bodega' | 'refugio' | 'banco';
+  kind: 'bodega' | 'refugio' | 'banco' | 'home';
   minX: number;
   maxX: number;
   minZ: number;
