@@ -152,7 +152,7 @@ export function buildNuevaLimaWorld(
     const zc = z0 + segmentDepth * 0.5;
     const t = THREE.MathUtils.clamp((zc - 55) / 170, 0, 1);
     const rampCenterX = -265 - 70 * t;
-    const rampHalfWidth = 22;
+    const rampHalfWidth = 30;
     const gapMinX = rampCenterX - rampHalfWidth;
     const gapMaxX = rampCenterX + rampHalfWidth;
     const sections: Array<[number, number]> = [];
