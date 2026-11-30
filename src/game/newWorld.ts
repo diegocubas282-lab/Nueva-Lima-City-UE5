@@ -418,7 +418,8 @@ export function buildNuevaLimaWorld(
     color: 0x8bb7c8, emissive: 0x243d4a, emissiveIntensity: 0.16,
     metalness: 0.38, roughness: 0.3,
   });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0xd5d0c5, roughness: 0.82 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xd5d0c5, map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.88 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0xb8b3a8, map: textures.concrete, normalMap: textures.concreteNormal, normalScale: new THREE.Vector2(0.34, 0.34), roughness: 0.92 });
   const windowMatrices: THREE.Matrix4[] = [];
   const balconySlabMatrices: THREE.Matrix4[] = [];
   const balconyRailMatrices: THREE.Matrix4[] = [];
@@ -430,7 +431,8 @@ export function buildNuevaLimaWorld(
   const dummy = new THREE.Object3D();
 
   for (const b of LIMA_BUILDINGS) {
-    const baseY = b.baseY ?? 0;
+    // Alinea la base con la cota real para evitar edificios flotantes o enterrados en laderas.
+    const baseY = Math.max(b.baseY ?? 0, groundHeightAt(b.x, b.z));
     const materialKey = b.style + ':' + b.color;
     let material = facadeMaterials.get(materialKey);
     if (!material) {
@@ -443,6 +445,8 @@ export function buildNuevaLimaWorld(
         : textures.concrete;
       material = new THREE.MeshStandardMaterial({
         color: 0xffffff, map: facadeTexture,
+        normalMap: b.style === 'cerro' ? textures.brickNormal : (b.style === 'smp' || b.style === 'colonial' || b.style === 'gamarra' ? textures.concreteNormal : undefined),
+        normalScale: new THREE.Vector2(b.style === 'cerro' ? 0.72 : 0.28, b.style === 'cerro' ? 0.72 : 0.28),
         roughness: b.style === 'modern' ? 0.58 : 0.86,
         metalness: b.style === 'modern' ? 0.16 : 0.035,
       });
@@ -457,7 +461,7 @@ export function buildNuevaLimaWorld(
     body.name = 'nuevo-edificio-' + b.style;
     scene.add(body);
     addCollider(b.x, baseY + b.h / 2, b.z, b.w, b.h, b.d, 'new_building');
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(b.w + 1.2, 0.6, b.d + 1.2), trimMat);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(b.w + 1.2, 0.6, b.d + 1.2), roofMat);
     roof.position.set(b.x, baseY + b.h + 0.2, b.z);
     roof.castShadow = true;
     scene.add(roof);
@@ -466,14 +470,23 @@ export function buildNuevaLimaWorld(
       const floors = Math.max(1, Math.floor(b.h / 3.1));
       const columns = Math.max(2, Math.floor(b.w / 7));
       for (let floor = 0; floor < floors; floor++) {
+        const windowY = baseY + 1.8 + floor * 3.1;
         for (let col = 0; col < columns; col++) {
+          const offsetX = b.x - b.w/2 + 4 + col * ((b.w-8)/Math.max(1,columns-1));
           for (const side of [-1, 1]) {
-            dummy.position.set(
-              b.x - b.w/2 + 4 + col * ((b.w-8)/Math.max(1,columns-1)),
-              baseY + 1.8 + floor * 3.1,
-              b.z + side * (b.d/2 + 0.09)
-            );
-            dummy.rotation.set(0, 0, 0);
+            dummy.position.set(offsetX, windowY, b.z + side * (b.d/2 + 0.09));
+            dummy.rotation.set(0, side > 0 ? 0 : Math.PI, 0);
+            dummy.updateMatrix();
+            windowMatrices.push(dummy.matrix.clone());
+          }
+        }
+        // Las fachadas laterales también reciben ventanas; antes quedaban como muros ciegos.
+        const sideColumns = Math.max(2, Math.floor(b.d / 7));
+        for (let col = 0; col < sideColumns; col++) {
+          const offsetZ = b.z - b.d/2 + 4 + col * ((b.d-8)/Math.max(1,sideColumns-1));
+          for (const side of [-1, 1]) {
+            dummy.position.set(b.x + side * (b.w/2 + 0.09), windowY, offsetZ);
+            dummy.rotation.set(0, side > 0 ? Math.PI/2 : -Math.PI/2, 0);
             dummy.updateMatrix();
             windowMatrices.push(dummy.matrix.clone());
           }
@@ -511,6 +524,9 @@ export function buildNuevaLimaWorld(
   const windowInstances = new THREE.InstancedMesh(windowGeo, windowMat, windowMatrices.length);
   windowMatrices.forEach((matrix, index) => windowInstances.setMatrixAt(index, matrix));
   windowInstances.instanceMatrix.needsUpdate = true;
+  windowInstances.castShadow = true;
+  windowInstances.receiveShadow = true;
+  windowInstances.computeBoundingSphere();
   windowInstances.name = 'ventanas-fachadas-instanciadas';
   scene.add(windowInstances);
   const balconySlabs = new THREE.InstancedMesh(balconySlabGeo, balconyMat, balconySlabMatrices.length);
@@ -567,14 +583,22 @@ export function buildNuevaLimaWorld(
         : zone.style === 'smp' ? textures.smpBuilding
         : textures.portContainer;
       const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, map:fillerTexture, roughness:0.86 });
+      const terrainY = groundHeightAt(x, z);
       const block = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
-      block.position.set(x,h/2,z);
+      block.position.set(x,terrainY+h/2,z);
       block.castShadow = true;
       block.receiveShadow = true;
+      block.name = 'edificio-relleno-alineado';
       scene.add(block);
-      addCollider(x,h/2,z,w,h,d,'new_residential_building');
+      addCollider(x,terrainY+h/2,z,w,h,d,'new_residential_building');
+      const fillerRoof = new THREE.Mesh(new THREE.BoxGeometry(w+0.65,0.32,d+0.65),roofMat);
+      fillerRoof.position.set(x,terrainY+h+0.12,z);
+      fillerRoof.castShadow = true;
+      fillerRoof.receiveShadow = true;
+      scene.add(fillerRoof);
       const roofTank = new THREE.Mesh(new THREE.CylinderGeometry(0.9,1.1,1.8,8),trimMat);
-      roofTank.position.set(x+w*0.22,h+0.9,z-d*0.18);
+      roofTank.position.set(x+w*0.22,terrainY+h+1.1,z-d*0.18);
+      roofTank.castShadow = true;
       scene.add(roofTank);
       placed++;
     }
@@ -596,6 +620,52 @@ export function buildNuevaLimaWorld(
     segment.name = 'nuevo-muro-interior';
     scene.add(segment);
   });
+
+  // Suelos y falsos techos para que los interiores no parezcan cajas vacías.
+  const interiorFloorMat = new THREE.MeshStandardMaterial({ color: 0xc2b9a8, map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.9 });
+  const interiorCeilingMat = new THREE.MeshStandardMaterial({ color: 0xe6e0d5, roughness: 0.94 });
+  const interiors = [
+    { x:24, z:-96, w:19.1, d:19.1, h:3.8 },
+    { x:65, z:-621, w:19.1, d:19.1, h:3.8 },
+    { x:284, z:-163, w:19.1, d:25.1, h:4.2 },
+    { x:-115, z:205, w:15.1, d:15.1, h:3.8 },
+    { x:130, z:205, w:15.1, d:15.1, h:3.8 },
+  ];
+  for (const interior of interiors) {
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(interior.w, 0.16, interior.d), interiorFloorMat);
+    floor.position.set(interior.x, -0.08, interior.z);
+    floor.receiveShadow = true;
+    scene.add(floor);
+    const ceiling = new THREE.Mesh(new THREE.BoxGeometry(interior.w, 0.12, interior.d), interiorCeilingMat);
+    ceiling.position.set(interior.x, interior.h - 0.06, interior.z);
+    ceiling.receiveShadow = true;
+    scene.add(ceiling);
+  }
+
+  // Mobiliario residencial básico con colisión: cama, mesa y armario en cada casa.
+  const furnitureWood = new THREE.MeshStandardMaterial({ color: 0x79543a, map: textures.cerroBrick, roughness: 0.84 });
+  const furnitureFabric = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92 });
+  for (const home of [{x:-115,z:205},{x:130,z:205}]) {
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(2.1,0.42,3.2), furnitureFabric);
+    bed.position.set(home.x-3.8,0.24,home.z-3.5);
+    bed.castShadow = true; bed.receiveShadow = true; scene.add(bed);
+    addCollider(home.x-3.8,0.25,home.z-3.5,2.1,0.55,3.2,'interior_bed');
+    const headboard = new THREE.Mesh(new THREE.BoxGeometry(2.2,1.05,0.16), furnitureWood);
+    headboard.position.set(home.x-3.8,0.55,home.z-5.05);
+    headboard.castShadow = true; scene.add(headboard);
+    const table = new THREE.Mesh(new THREE.BoxGeometry(1.5,0.12,1.1), furnitureWood);
+    table.position.set(home.x+3.2,0.82,home.z-2.2);
+    table.castShadow = true; scene.add(table);
+    for (const dx of [-0.58,0.58]) for (const dz of [-0.4,0.4]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.78,0.12), furnitureWood);
+      leg.position.set(home.x+3.2+dx,0.39,home.z-2.2+dz);
+      scene.add(leg);
+    }
+    const wardrobe = new THREE.Mesh(new THREE.BoxGeometry(1.8,2.35,0.72), furnitureWood);
+    wardrobe.position.set(home.x+5.4,1.18,home.z+4.1);
+    wardrobe.castShadow = true; scene.add(wardrobe);
+    addCollider(home.x+5.4,1.18,home.z+4.1,1.85,2.4,0.76,'interior_wardrobe');
+  }
   // Mercado Don Lucho: estanterías, productos y refrigerador visibles en el nuevo mundo.
   const marketShelfMat = new THREE.MeshStandardMaterial({ color: 0x8b5a35, roughness: 0.78 });
   const marketProductMats = [0xdc6b38, 0xeabf42, 0x4f9b67, 0x477ca8].map(
