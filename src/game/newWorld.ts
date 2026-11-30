@@ -299,23 +299,10 @@ export function buildNuevaLimaWorld(
     const length = Math.hypot(dx, dz);
     if (length < 1) return;
     const mx = (a.x + b.x) * 0.5;
-    const mz = (a.z + b.z) * 0.5;
     const angle = Math.atan2(dx, dz);
-    // No permitir que una avenida diagonal o calle secundaria atraviese la huella de un edificio.
-    const dirX = dx / length, dirZ = dz / length;
+    // Comprobar las huellas por pieza, no contra la avenida completa:
+    // un edificio junto a un tramo no debe borrar cientos de metros de calzada.
     const halfRoadWidth = width * 0.5 + 1.2;
-    const crossesBuilding = LIMA_BUILDINGS.some((building) => {
-      const relX = building.x - mx, relZ = building.z - mz;
-      const along = Math.abs(relX * dirX + relZ * dirZ);
-      const across = Math.abs(-relX * dirZ + relZ * dirX);
-      const buildingAlong = Math.abs(dirX) * building.w * 0.5 + Math.abs(dirZ) * building.d * 0.5;
-      const buildingAcross = Math.abs(dirZ) * building.w * 0.5 + Math.abs(dirX) * building.d * 0.5;
-      return along < length * 0.5 + buildingAlong && across < halfRoadWidth + buildingAcross;
-    });
-    if (crossesBuilding) return;
-    // Dividir cada avenida en tramos cortos y ajustar cada uno a la altura real
-    // del terreno. Antes se tomaba una sola altura en el punto medio: en laderas
-    // eso dejaba extremos suspendidos sobre el suelo.
     const pieceCount = Math.max(1, Math.ceil(length / 10));
     for (let piece = 0; piece < pieceCount; piece++) {
       const t0 = piece / pieceCount;
@@ -327,6 +314,17 @@ export function buildNuevaLimaWorld(
       const pmx = (p0x + p1x) * 0.5;
       const pmz = (p0z + p1z) * 0.5;
       const pieceLength = Math.hypot(p1x - p0x, p1z - p0z);
+      const pieceDirX = (p1x - p0x) / pieceLength;
+      const pieceDirZ = (p1z - p0z) / pieceLength;
+      const crossesBuilding = LIMA_BUILDINGS.some((building) => {
+        const relX = building.x - pmx, relZ = building.z - pmz;
+        const along = Math.abs(relX * pieceDirX + relZ * pieceDirZ);
+        const across = Math.abs(-relX * pieceDirZ + relZ * pieceDirX);
+        const buildingAlong = Math.abs(pieceDirX) * building.w * 0.5 + Math.abs(pieceDirZ) * building.d * 0.5;
+        const buildingAcross = Math.abs(pieceDirZ) * building.w * 0.5 + Math.abs(pieceDirX) * building.d * 0.5;
+        return along < pieceLength * 0.5 + buildingAlong && across < halfRoadWidth + buildingAcross;
+      });
+      if (crossesBuilding) continue;
       const bridgePiece = Math.abs(dx) < 1 && bridgeXs.has(Math.round(mx)) &&
         Math.min(p0z, p1z) <= -380 && Math.max(p0z, p1z) >= -380;
       const sampleGround = (sx: number, sz: number) =>
