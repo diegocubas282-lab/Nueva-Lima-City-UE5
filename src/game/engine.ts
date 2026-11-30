@@ -1079,6 +1079,7 @@ export class NuevaLimaEngine {
     this.nitro = 100;
     this.wanted = 0;
     this.wantedCooldown = 0;
+    this.activeRobbery = null;
     this.inCover = false;
     this.isSwimming = false;
     this.swimDiveOffset = 0;
