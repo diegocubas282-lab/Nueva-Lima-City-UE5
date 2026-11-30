@@ -89,6 +89,14 @@ interface Particle {
 const _vec3A = new THREE.Vector3();
 const _camTarget = new THREE.Vector3();
 
+/** Spring-damper de articulaciones: aporta inercia y recuperación física sin simular un ragdoll completo. */
+function stepPoseSpring(position: number, velocity: number, target: number, stiffness: number, damping: number, dt: number): [number, number] {
+  const safeDt = Math.min(dt, 1 / 30);
+  const acceleration = (target - position) * stiffness - velocity * damping;
+  const nextVelocity = velocity + acceleration * safeDt;
+  return [position + nextVelocity * safeDt, nextVelocity];
+}
+
 function detectSoftwareWebGL(): boolean {
   try {
     const canvas = document.createElement('canvas');
@@ -182,6 +190,8 @@ export class NuevaLimaEngine {
   private qualityTimer = 0;
   private routes = new Map<number, Route>();
   private walkCycle = 0;
+  private playerRollVelocity = 0;
+  private npcLeanVelocities = new Map<number, number>();
   private dashTimer = 0;
   private dashCooldown = 0;
   private meleeSwingTimer = 0;
@@ -3654,6 +3664,22 @@ export class NuevaLimaEngine {
       } else {
         this.playerRig.rightArmPivot.rotation.x = -Math.PI / 2 + this.camPitch * 0.85 - this.recoilOffset;
       }
+
+      // Inercia corporal: el torso y la cabeza compensan los cambios laterales de velocidad.
+      // El resorte amortiguado evita giros rígidos y no depende de clips prefabricados.
+      const lateralSpeed = this.pvx * Math.cos(this.pAngle) - this.pvz * Math.sin(this.pAngle);
+      const targetRoll = THREE.MathUtils.clamp(-lateralSpeed * 0.032, -0.17, 0.17);
+      const [roll, rollVelocity] = stepPoseSpring(
+        this.playerRig.bodyPivot.rotation.z, this.playerRollVelocity, targetRoll, 46, 12, dt
+      );
+      this.playerRollVelocity = rollVelocity;
+      this.playerRig.bodyPivot.rotation.z = roll;
+      this.playerRig.headGroup.rotation.z = THREE.MathUtils.damp(
+        this.playerRig.headGroup.rotation.z, -roll * 0.22, 10, dt
+      );
+      this.playerRig.leftArmPivot.rotation.z = THREE.MathUtils.damp(
+        this.playerRig.leftArmPivot.rotation.z, roll * 0.35, 9, dt
+      );
     }
 
     if (this.edgeTurnDir !== 0 && document.pointerLockElement !== this.renderer.domElement) {
@@ -4258,6 +4284,14 @@ export class NuevaLimaEngine {
       e.mesh.rotation.y = e.angle;
 
       const spd = Math.hypot(e.vx, e.vz);
+      // Respuesta inercial de NPC: inclinación lateral con resorte y recuperación amortiguada.
+      const npcLateralSpeed = e.vx * Math.cos(e.angle) - e.vz * Math.sin(e.angle);
+      const npcTargetLean = THREE.MathUtils.clamp(-npcLateralSpeed * 0.038, -0.2, 0.2);
+      const [npcLean, npcLeanVelocity] = stepPoseSpring(
+        e.mesh.rotation.z, this.npcLeanVelocities.get(e.id) ?? 0, npcTargetLean, 38, 10, dt
+      );
+      this.npcLeanVelocities.set(e.id, npcLeanVelocity);
+      e.mesh.rotation.z = npcLean;
       if (spd > 0.5) {
         e.walkCycle += dt * (spd > 3.5 ? 11 : 6.5);
         const sw = Math.sin(e.walkCycle) * 0.65;
