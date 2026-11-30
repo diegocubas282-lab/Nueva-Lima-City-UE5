@@ -84,7 +84,7 @@ const rawHills = (x: number, z: number) =>
   13 * Math.sin(x * 0.014 + z * 0.012) + 8 * Math.cos(z * 0.024 - x * 0.011);
 
 const fadeIn = (x: number) => THREE.MathUtils.smoothstep(x, HILLS_MIN_X, HILLS_MIN_X + 130);
-const roadHeight = (x: number, z: number) => BASE_Y + fadeIn(x) * rawHills(x, z) * 0.4;
+const roadHeight = (x: number, z: number) => BASE_Y + fadeIn(x) * (rawHills(x, z) + mountainRise(x, z));
 
 // Muestras finas de todas las carreteras para aplanar el terreno bajo ellas
 const roadSamples: Pt[] = [];
@@ -139,7 +139,7 @@ for (let r = 0; r < rows; r++) {
     const i = r * cols + c;
     const x = HILLS_MIN_X + c * CELL;
     const z = HILLS_MIN_Z + r * CELL;
-    const natural = BASE_Y + fadeIn(x) * rawHills(x, z) + mountainRise(x, z);
+    const natural = BASE_Y + fadeIn(x) * (rawHills(x, z) + mountainRise(x, z));
     const blend = THREE.MathUtils.smoothstep(roadDist[i], 15, REACH);
     heights[i] = roadDist[i] > REACH ? natural : THREE.MathUtils.lerp(roadY[i], natural, blend);
   }
