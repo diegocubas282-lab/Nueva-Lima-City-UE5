@@ -242,7 +242,9 @@ export const RIMAC_BRIDGE_XS = [-130, 0, 130, 260];
 
 export function isOnBridge(x: number, z: number): boolean {
   if (z < -416 || z > -344) return false;
-  return RIMAC_BRIDGE_XS.some((bx) => Math.abs(x - bx) < 16);
+  // El tablero del puente mide 34 m de ancho (±17 m desde el eje).
+  // La exclusión de agua y el suelo deben cubrir todo el tablero, no solo 32 m.
+  return RIMAC_BRIDGE_XS.some((bx) => Math.abs(x - bx) < 17);
 }
 
 export function waterSurfaceAt(x: number, z: number): number | null {
