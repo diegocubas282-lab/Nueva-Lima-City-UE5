@@ -22,6 +22,7 @@ import { WEAPONS_BY_ID } from '../game/weapons';
 import type {
   HUDState,
   MarketItemId,
+  PaymentMethod,
   MapWaypoint,
   RadioStationId,
   SupplyItemId,
@@ -50,7 +51,7 @@ interface GameHUDProps {
   onSetAutoTimeCycle: (auto: boolean) => void;
   onSetRadioStation: (station: RadioStationId) => void;
   onBuySupplyItem: (itemId: SupplyItemId) => void;
-  onBuyMarketItem: (itemId: MarketItemId) => void;
+  onBuyMarketItem: (itemId: MarketItemId, payment: PaymentMethod) => void;
   onCloseMarket: () => void;
   onToggleShoulderSide: () => void;
   onToggleSoftLock: () => void;
@@ -507,6 +508,18 @@ export function GameHUD({
         />
       )}
 
+      {hud.robbery && (
+        <div className="pointer-events-none absolute left-1/2 top-24 z-40 w-[min(90vw,24rem)] -translate-x-1/2 rounded-xl border border-amber-300/35 bg-[#0b101b]/95 p-4 text-white shadow-2xl backdrop-blur">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs font-black uppercase tracking-widest text-amber-200">{hud.robbery.label}</p>
+            <span className="font-mono text-sm font-bold text-white">{hud.robbery.secondsLeft.toFixed(1)} s</span>
+          </div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
+            <div className="h-full rounded-full bg-amber-300 transition-[width]" style={{ width: `${Math.max(0, Math.min(1, hud.robbery.progress)) * 100}%` }} />
+          </div>
+          <p className="mt-2 text-[10px] text-white/60">Mantente dentro del área marcada para completar el evento.</p>
+        </div>
+      )}
       {hud.marketMenuOpen && (
         <MarketMenu
           money={hud.money}
