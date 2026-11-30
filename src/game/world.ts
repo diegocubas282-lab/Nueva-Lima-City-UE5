@@ -286,6 +286,10 @@ export function groundHeightAt(x: number, z: number): number {
     const seaT = THREE.MathUtils.clamp((-386 - x) / 60, 0, 1);
     return -24 - seaT * 8;
   }
+  // Lecho sumergido del Rímac. La altura queda por debajo de la lámina
+  // de agua para activar natación, salvo en los puentes transitables.
+  if (x >= -337 && x <= 453 && z >= -409 && z <= -351 && !isOnBridge(x, z)) return -5.2;
+
   // Único corredor peatonal/vehicular de la bajada: una franja de 40 m
   // centrada en el mismo eje diagonal que la malla y sus colisiones.
   const rampT = THREE.MathUtils.clamp((z - 55) / 170, 0, 1);
@@ -299,10 +303,6 @@ export function groundHeightAt(x: number, z: number): number {
     const t = THREE.MathUtils.clamp((x - 405) / 85, 0, 1);
     return t * 14;
   }
-  // Lecho sumergido del Rímac. La altura queda por debajo de la lámina
-  // de agua para activar natación, salvo en los puentes transitables.
-  if (x >= -337 && x <= 453 && z >= -409 && z <= -351 && !isOnBridge(x, z)) return -5.2;
-
   // Metropolitano Station Platforms (x in [-2.6, 2.6], z around -125 and 115)
   if (Math.abs(x) <= 2.6) {
     for (const sz of [-125, 115]) {
