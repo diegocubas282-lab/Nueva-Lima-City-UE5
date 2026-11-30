@@ -20,6 +20,7 @@ import type {
   SupplyItemId,
   MarketItemId,
   PaymentMethod,
+  PlayerAppearance,
   VehicleEntity,
   VehicleType,
   WeaponCategoryId,
@@ -371,6 +372,10 @@ export class NuevaLimaEngine {
     // Player Rig + Weapon Models
     this.playerRig = createPlayerModel(this.textures.contactShadow);
     this.playerRig.group.position.set(this.px, this.py, this.pz);
+    try {
+      const savedAppearance = localStorage.getItem('nueva-lima-player-appearance-v1');
+      if (savedAppearance) this.applyPlayerAppearance(JSON.parse(savedAppearance) as PlayerAppearance);
+    } catch { /* Apariencia predeterminada si no hay datos válidos guardados. */ }
     this.scene.add(this.playerRig.group);
 
     WEAPON_LIST.forEach((spec) => {
@@ -1139,6 +1144,28 @@ export class NuevaLimaEngine {
         document.exitPointerLock?.();
       }
     }
+    this.pushHUD(true);
+  }
+
+  private applyPlayerAppearance(appearance: PlayerAppearance) {
+    const validColor = (value: number, fallback: number) =>
+      Number.isInteger(value) && value >= 0 && value <= 0xffffff ? value : fallback;
+    this.playerRig.outfitMaterials.jacket.color.setHex(validColor(appearance.jacket, 0x647078));
+    this.playerRig.outfitMaterials.pants.color.setHex(validColor(appearance.pants, 0x34495e));
+    this.playerRig.outfitMaterials.shoes.color.setHex(validColor(appearance.shoes, 0xd6d4cc));
+    this.playerRig.skinMaterial.color.setHex(validColor(appearance.skin, 0xe0a578));
+    this.playerRig.hairMaterial.color.setHex(validColor(appearance.hair, 0x181512));
+  }
+
+  public customizePlayer(appearance: PlayerAppearance) {
+    if (!this.started || this.gameOver || this.cinematicActive || this.activeVehicle) return;
+    this.applyPlayerAppearance(appearance);
+    try {
+      localStorage.setItem('nueva-lima-player-appearance-v1', JSON.stringify(appearance));
+    } catch {
+      this.showBanner('No se pudo guardar la apariencia en este dispositivo.', 2.4);
+    }
+    this.pushNotification('Apariencia del personaje actualizada', 'success');
     this.pushHUD(true);
   }
 
