@@ -677,7 +677,7 @@ export function GameHUD({
               <button
                 type="button"
                 onClick={() => { setToolsOpen(false); setCustomizerOpen(true); }}
-                disabled={!hud.started || hud.gameOver || hud.inVehicle}
+                disabled={!hud.started || hud.gameOver}
                 className="col-span-2 flex items-center justify-center gap-1 rounded border border-fuchsia-400/35 bg-fuchsia-500/10 px-2.5 py-1.5 text-[11px] font-medium text-fuchsia-200 hover:bg-fuchsia-500/20 disabled:opacity-40"
               >
                 <UserRound className="h-3.5 w-3.5" />
