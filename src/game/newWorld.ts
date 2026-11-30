@@ -976,7 +976,7 @@ export function buildNuevaLimaWorld(
   rampShoulder.receiveShadow = true;
   rampGroup.add(rampShoulder);
   const coastRamp = new THREE.Mesh(new THREE.BoxGeometry(30, 0.42, rampLength), coastRampMat);
-  coastRamp.position.y = 0.18;
+  coastRamp.position.y = -0.06;
   coastRamp.receiveShadow = true;
   coastRamp.castShadow = true;
   rampGroup.add(coastRamp);
@@ -988,7 +988,7 @@ export function buildNuevaLimaWorld(
   }
   for (let i = 0; i < 20; i++) {
     const dash = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.045, 5.2), laneWhite);
-    dash.position.set(0, 0.43, -rampLength * 0.46 + i * (rampLength * 0.92 / 19));
+    dash.position.set(0, 0.18, -rampLength * 0.46 + i * (rampLength * 0.92 / 19));
     rampGroup.add(dash);
   }
   scene.add(rampGroup);
