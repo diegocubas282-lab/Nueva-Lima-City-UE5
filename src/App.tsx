@@ -47,6 +47,7 @@ const INITIAL_HUD: HUDState = {
   weaponWheelOpen: false,
   supplyMenuOpen: false,
   marketMenuOpen: false,
+  robbery: null,
   pauseMenuOpen: false,
   cinematicActive: false,
   cinematicCaption: '',
