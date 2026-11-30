@@ -1898,6 +1898,31 @@ export function buildLimaWorld(
     return light;
   };
 
+  // Techo residencial a dos aguas: faldones inclinados, alero y cumbrera visibles desde la calle.
+  const buildResidentialRoof = (cx: number, cz: number, wallHeight: number) => {
+    const tileMat = new THREE.MeshStandardMaterial({ color: 0x9b4b32, roughness: 0.86, metalness: 0.02 });
+    const roofWidth = 8.8;
+    const roofDepth = 17.1;
+    const pitch = 0.24;
+    for (const side of [-1, 1]) {
+      const panelGeo = new THREE.BoxGeometry(roofWidth, 0.22, roofDepth);
+      applyWorldBoxUVs(panelGeo, roofWidth, 0.22, roofDepth, 5, 8);
+      const panel = new THREE.Mesh(panelGeo, tileMat);
+      panel.position.set(cx + side * 4.25, wallHeight + 1.05, cz);
+      panel.rotation.z = side === -1 ? pitch : -pitch;
+      panel.castShadow = true;
+      panel.receiveShadow = true;
+      scene.add(panel);
+    }
+    const ridge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.38, 0.3, roofDepth + 0.35),
+      new THREE.MeshStandardMaterial({ color: 0x71351f, roughness: 0.78 })
+    );
+    ridge.position.set(cx, wallHeight + 2.1, cz);
+    ridge.castShadow = true;
+    scene.add(ridge);
+  };
+
   // A) Pollería & Bodega "Don Lucho" (1.05 m metric counter, h = 3.8 m)
   const bodegaLight = buildInteriorShell(24, -96, 20, 20, 3.8, 0xfef3c7, interiorTileMat);
   const bodegaCounter = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.05, 1.1), woodCounterMat);
@@ -1947,6 +1972,7 @@ export function buildLimaWorld(
 
   // Dos viviendas con interiores completos y accesibles a pie.
   const casaMirafloresLight = buildInteriorShell(-115, 205, 16, 16, 3.8, 0xfef3c7, woodCounterMat);
+  buildResidentialRoof(-115, 205, 3.8);
   const casaMirafloresBed = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.55, 2.3), bankMarbleMat);
   casaMirafloresBed.position.set(-119, 0.35, 201);
   scene.add(casaMirafloresBed);
@@ -1955,6 +1981,7 @@ export function buildLimaWorld(
   scene.add(casaMirafloresTable);
 
   const casaCentroLight = buildInteriorShell(130, 205, 16, 16, 3.8, 0xdbeafe, interiorTileMat);
+  buildResidentialRoof(130, 205, 3.8);
   const casaCentroSofa = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.85, 1.25), woodCounterMat);
   casaCentroSofa.position.set(134, 0.43, 201);
   scene.add(casaCentroSofa);
@@ -1999,7 +2026,7 @@ export function buildLimaWorld(
     {
       id: 'casa_miraflores',
       name: 'Casa Familiar · Miraflores',
-      kind: 'bodega',
+      kind: 'home',
       minX: -123,
       maxX: -107,
       minZ: 197,
@@ -2010,7 +2037,7 @@ export function buildLimaWorld(
     {
       id: 'casa_centro',
       name: 'Casa Urbana · Lima Centro',
-      kind: 'bodega',
+      kind: 'home',
       minX: 122,
       maxX: 138,
       minZ: 197,
@@ -2149,6 +2176,28 @@ export function buildLimaWorld(
       wantedIncrease: 0,
     },
     {
+      id: 'loot_casa_familiar',
+      interiorId: 'casa_miraflores',
+      kind: 'home',
+      label: '[E] Casa Familiar: descansar, recuperar salud y guardar partida',
+      x: -111,
+      y: 0,
+      z: 205,
+      rewardCash: 0,
+      wantedIncrease: 0,
+    },
+    {
+      id: 'loot_casa_centro',
+      interiorId: 'casa_centro',
+      kind: 'home',
+      label: '[E] Casa Urbana: descansar, recuperar salud y guardar partida',
+      x: 134,
+      y: 0,
+      z: 205,
+      rewardCash: 0,
+      wantedIncrease: 0,
+    },
+    {
       id: 'loot_banco_vault',
       interiorId: 'banco_centro',
       kind: 'vault',
@@ -2162,7 +2211,7 @@ export function buildLimaWorld(
   ];
 
   const interiorLootSpots: InteriorLootSpot[] = lootDefs.map((ld) => {
-    const markerColor = ld.kind === 'stash' ? 0x38bdf8 : 0xfacc15;
+    const markerColor = ld.kind === 'stash' || ld.kind === 'home' ? 0x38bdf8 : 0xfacc15;
     const markerMesh = new THREE.Mesh(
       new THREE.RingGeometry(0.65, 0.95, 24),
       new THREE.MeshBasicMaterial({ color: markerColor, side: THREE.DoubleSide })
