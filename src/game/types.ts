@@ -269,7 +269,7 @@ export interface HudNotification {
 
 export type SupplyItemId = 'medkit' | 'vest' | 'ammo' | 'tactical_pack';
 export type MarketItemId = 'sandwich' | 'water' | 'menu' | 'hoodie' | 'jacket' | 'shirt';
-export type PaymentMethod = 'cash' | 'bank';
+export type PaymentMethod = 'cash' | 'bank' | 'auto';
 
 export interface RobberyHUDState {
   label: string;
