@@ -1456,7 +1456,7 @@ export class NuevaLimaEngine {
         this.repairVehicleAtWorkshop();
         break;
       case 'GUARDAR':
-        this.saveGameAtJato();
+        this.saveGameAtProperty();
         break;
       case 'CARGAR':
         this.loadGameAtJato();
@@ -1486,7 +1486,7 @@ export class NuevaLimaEngine {
     this.pushHUD(true);
   }
 
-  private saveGameAtJato() {
+  private saveGameAtProperty() {
     try {
       const save = {
         version: 1,
@@ -1506,7 +1506,7 @@ export class NuevaLimaEngine {
         timeOfDayHours: this.timeOfDayHours,
       };
       localStorage.setItem('nueva-lima-city-save-v1', JSON.stringify(save));
-      this.showBanner('JATO: partida guardada correctamente.', 2.5);
+      this.showBanner('Propiedad: partida guardada correctamente.', 2.5);
       soundEngine.playPickup();
     } catch {
       this.showBanner('No se pudo guardar. Revisa el almacenamiento del navegador.', 3);
@@ -2122,13 +2122,23 @@ export class NuevaLimaEngine {
     for (const spot of this.world.interiorLootSpots) {
       if (spot.cooldown > 0) continue;
       if (Math.hypot(spot.x - this.px, spot.z - this.pz) < 2.6) {
-        if (spot.kind === 'stash') {
+        if (spot.kind === 'home') {
+          this.health = this.maxHealth;
+          this.stamina = 100;
+          this.armor = Math.min(this.maxArmor, this.armor + 25);
+          this.timeOfDayHours = (this.timeOfDayHours + 8) % 24;
+          this.saveGameAtProperty();
+          spot.cooldown = 6;
+          soundEngine.playPickup();
+          this.showBanner('Casa: descansaste 8 horas, recuperaste salud y guardaste la partida.', 3.2);
+          this.pushNotification('Casa segura · Salud, resistencia y descanso restaurados', 'success');
+        } else if (spot.kind === 'stash') {
           const deposited = this.money;
           this.bankMoney += deposited;
           this.money = 0;
           this.health = this.maxHealth;
           this.armor = Math.min(this.maxArmor, this.armor + 50);
-          this.saveGameAtJato();
+          this.saveGameAtProperty();
           spot.cooldown = 8;
           soundEngine.playPickup();
           this.pushNotification(
@@ -2771,7 +2781,7 @@ export class NuevaLimaEngine {
     if (completedMission.type === 'home') {
       this.health = this.maxHealth;
       this.armor = this.maxArmor;
-      this.saveGameAtJato();
+      this.saveGameAtProperty();
     }
     // Hold the next mission until the story sequence has played.
     this.completedMissionForCutscene = completedMission;
