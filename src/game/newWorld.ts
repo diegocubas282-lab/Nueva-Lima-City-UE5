@@ -789,12 +789,14 @@ export function buildNuevaLimaWorld(
     const slot = new THREE.Mesh(new THREE.BoxGeometry(0.09,0.08,0.62),bankCounterMat);
     slot.position.set(284.3,1.28,z); scene.add(slot);
   }
-  for(const z of [-169,-163,-157]){
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.07,0.9,10),bankCounterMat);
-    post.position.set(279.2,0.45,z); scene.add(post);
+  for(const z of [-171,-155]){
+    for(const x of [279.2,282.2]){
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.07,0.9,10),bankCounterMat);
+      post.position.set(x,0.45,z); scene.add(post);
+    }
+    const queueBelt = new THREE.Mesh(new THREE.BoxGeometry(3.0,0.07,0.07),new THREE.MeshStandardMaterial({color:0x1e293b,roughness:0.72}));
+    queueBelt.position.set(280.7,0.82,z); scene.add(queueBelt);
   }
-  const queueBelt = new THREE.Mesh(new THREE.BoxGeometry(0.07,0.72,6.0),new THREE.MeshStandardMaterial({color:0x1e293b,roughness:0.72}));
-  queueBelt.position.set(279.2,0.82,-163); scene.add(queueBelt);
   const vault = new THREE.Mesh(new THREE.BoxGeometry(2.2,2.6,2.8),new THREE.MeshStandardMaterial({color:0x475569,metalness:0.82,roughness:0.3}));
   vault.position.set(291.5,1.3,-163); vault.castShadow=true; vault.receiveShadow=true; scene.add(vault);
   addCollider(291.5,1.3,-163,2.3,2.7,2.9,'bank_vault');
