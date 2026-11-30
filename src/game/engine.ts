@@ -1416,7 +1416,7 @@ export class NuevaLimaEngine {
   }
 
   public buyMarketItem(itemId: MarketItemId, payment: PaymentMethod = 'cash') {
-    if (!this.started || this.gameOver || !this.marketMenuOpen || this.insideInteriorId !== 'bodega_lucho') return;
+    if (!this.started || this.gameOver || !this.marketMenuOpen) return;
     const catalog: Record<MarketItemId, { price: number; label: string; color?: number; pantsColor?: number; shoeColor?: number }> = {
       sandwich: { price: 18, label: 'Sánguche de pollo' },
       water: { price: 5, label: 'Agua embotellada' },
@@ -1426,6 +1426,7 @@ export class NuevaLimaEngine {
       shirt: { price: 55, label: 'Polo clásico', color: 0xb45309, pantsColor: 0x334155, shoeColor: 0xf1f5f9 },
     };
     const item = catalog[itemId];
+    if (!item) return;
     if (itemId === 'hoodie' || itemId === 'jacket' || itemId === 'shirt') {
       if (this.ownedOutfits.has(itemId)) {
         if (this.playerRig.torso.material instanceof THREE.MeshStandardMaterial && item.color !== undefined) {
@@ -1503,7 +1504,7 @@ export class NuevaLimaEngine {
       this.showBanner('Taller Lima: primero sube a un vehículo.', 2.2);
       return;
     }
-    if (Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) > 12) {
+    if (Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) > 24) {
       this.showBanner('Acércate al marcador del Taller Lima para reparar.', 2.4);
       return;
     }
@@ -1684,7 +1685,7 @@ export class NuevaLimaEngine {
     else if (e.code === 'KeyX') this.toggleShoulderSide();
     else if (e.code === 'KeyG') this.toggleSoftLock();
     else if (e.code === 'KeyE') {
-      if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) >= 12) this.triggerHorn();
+      if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) > 24) this.triggerHorn();
       else this.interactInteriorOrDoor();
     } else if (e.code === 'KeyC' && !this.isSwimming) this.triggerDodgeRoll();
     else if (e.code === 'KeyV') {
@@ -2140,7 +2141,7 @@ export class NuevaLimaEngine {
         return;
       }
     }
-    if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) < 12) {
+    if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) <= 24) {
       this.repairVehicleAtWorkshop();
       return;
     }
@@ -4663,7 +4664,7 @@ export class NuevaLimaEngine {
     const stationZs = [-430, -320, 230];
     if (!this.activeVehicle && stationZs.some((z) => Math.hypot(this.px - 260, this.pz - z) < 22)) return '[E] Subir al Metro elevado · Línea 1';
     if (!this.activeVehicle && stationZs.some((z) => Math.hypot(this.px - 130, this.pz - z) < 22)) return '[E] Subir al Metro subterráneo · Línea 2';
-    if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) < 12) {
+    if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) <= 24) {
       return '[E] Reparar vehículo en Taller Lima';
     }
     if (this.activeVehicle) return null;
