@@ -67,6 +67,18 @@ interface GameHUDProps {
   onSelectMission: (missionId: string) => void;
 }
 
+function readSavedAppearanceColor(field: keyof PlayerAppearance, fallback: string): string {
+  try {
+    const saved = JSON.parse(localStorage.getItem('nueva-lima-player-appearance-v1') ?? '{}') as Partial<PlayerAppearance>;
+    const value = saved[field];
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffffff
+      ? `#${value.toString(16).padStart(6, '0')}`
+      : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 function formatClock(hours: number): string {
   const h = Math.floor(((hours % 24) + 24) % 24);
   const m = Math.floor((hours - Math.floor(hours)) * 60);
@@ -105,11 +117,11 @@ export function GameHUD({
   const [missionBoardOpen, setMissionBoardOpen] = useState(false);
   const [menuScreen, setMenuScreen] = useState<'main' | 'start' | 'load' | 'options'>('main');
   const [customizerOpen, setCustomizerOpen] = useState(false);
-  const [jacketColor, setJacketColor] = useState('#647078');
-  const [pantsColor, setPantsColor] = useState('#34495e');
-  const [shoesColor, setShoesColor] = useState('#d6d4cc');
-  const [skinColor, setSkinColor] = useState('#e0a578');
-  const [hairColor, setHairColor] = useState('#181512');
+  const [jacketColor, setJacketColor] = useState(() => readSavedAppearanceColor('jacket', '#647078'));
+  const [pantsColor, setPantsColor] = useState(() => readSavedAppearanceColor('pants', '#34495e'));
+  const [shoesColor, setShoesColor] = useState(() => readSavedAppearanceColor('shoes', '#d6d4cc'));
+  const [skinColor, setSkinColor] = useState(() => readSavedAppearanceColor('skin', '#e0a578'));
+  const [hairColor, setHairColor] = useState(() => readSavedAppearanceColor('hair', '#181512'));
 
   useEffect(() => {
     if (!hud.started || hud.gameOver || hud.cinematicActive) return;
