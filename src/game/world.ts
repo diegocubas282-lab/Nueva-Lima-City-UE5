@@ -282,20 +282,26 @@ export function groundHeightAt(x: number, z: number): number {
     const islandHillR = Math.hypot((x + 760) / 72, (z + 220) / 50);
     return islandHillR < 1 ? -22.9 + 4.2 * Math.sqrt(Math.max(0, 1 - islandHillR * islandHillR)) : -22.9;
   }
-  if (x < -386) {
-    const seaT = THREE.MathUtils.clamp((-386 - x) / 60, 0, 1);
-    return -24 - seaT * 8;
-  }
   // Lecho sumergido del Rímac. La altura queda por debajo de la lámina
   // de agua para activar natación, salvo en los puentes transitables.
   if (x >= -337 && x <= 453 && z >= -409 && z <= -351 && !isOnBridge(x, z)) return -5.2;
 
-  // Único corredor peatonal/vehicular de la bajada: una franja de 40 m
-  // centrada en el mismo eje diagonal que la malla y sus colisiones.
+  // Corredor de la Bajada Armendáriz: se conserva por encima del suelo de playa
+  // para que la rampa conecte exactamente con sus dos vías de acceso.
   const rampT = THREE.MathUtils.clamp((z - 55) / 170, 0, 1);
   const rampCenterX = -265 - 70 * rampT;
   if (z >= 55 && z <= 225 && Math.abs(x - rampCenterX) <= 22) {
-    return -24 * rampT;
+    return -23.8 * rampT;
+  }
+
+  // La malla de arena ocupa x=-398..-310 y z=-880..440. Mantener la misma
+  // cota en la colisión evita que el jugador caiga al lecho marino bajo la playa.
+  if (x >= -398 && x <= -310 && z >= -880 && z <= 440) return -23.8;
+
+  // Fondo marino únicamente fuera de la plataforma de arena transitable.
+  if (x < -386) {
+    const seaT = THREE.MathUtils.clamp((-386 - x) / 60, 0, 1);
+    return -24 - seaT * 8;
   }
   if (x < -290) return -24;
   if (x > 490) return hillHeightAt(x, z);
