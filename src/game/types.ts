@@ -269,6 +269,13 @@ export interface HudNotification {
 
 export type SupplyItemId = 'medkit' | 'vest' | 'ammo' | 'tactical_pack';
 export type MarketItemId = 'sandwich' | 'water' | 'menu' | 'hoodie' | 'jacket' | 'shirt';
+export type PaymentMethod = 'cash' | 'bank';
+
+export interface RobberyHUDState {
+  label: string;
+  progress: number;
+  secondsLeft: number;
+}
 
 export interface HUDState {
   started: boolean;
@@ -310,6 +317,7 @@ export interface HUDState {
   weaponWheelOpen: boolean;
   supplyMenuOpen: boolean;
   marketMenuOpen: boolean;
+  robbery: RobberyHUDState | null;
   pauseMenuOpen: boolean;
   cinematicActive: boolean;
   cinematicCaption: string;
