@@ -281,13 +281,14 @@ export function groundHeightAt(x: number, z: number): number {
     const seaT = THREE.MathUtils.clamp((-386 - x) / 60, 0, 1);
     return -24 - seaT * 8;
   }
-  if (x < -290) {
-    if (x >= -338 && z >= 55 && z <= 225) {
-      const t = THREE.MathUtils.clamp((z - 55) / (225 - 55), 0, 1);
-      return -24 * t;
-    }
-    return -24;
+  // Único corredor peatonal/vehicular de la bajada: una franja de 40 m
+  // centrada en el mismo eje diagonal que la malla y sus colisiones.
+  const rampT = THREE.MathUtils.clamp((z - 55) / 170, 0, 1);
+  const rampCenterX = -265 - 70 * rampT;
+  if (z >= 55 && z <= 225 && Math.abs(x - rampCenterX) <= 20) {
+    return -24 * rampT;
   }
+  if (x < -290) return -24;
   if (x > 490) return hillHeightAt(x, z);
   if (x > 405) {
     const t = THREE.MathUtils.clamp((x - 405) / 85, 0, 1);
