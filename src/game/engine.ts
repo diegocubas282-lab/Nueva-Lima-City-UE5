@@ -19,6 +19,7 @@ import type {
   RadioStationId,
   SupplyItemId,
   MarketItemId,
+  PaymentMethod,
   VehicleEntity,
   VehicleType,
   WeaponCategoryId,
@@ -242,6 +243,7 @@ export class NuevaLimaEngine {
   private weaponWheelOpen = false;
   private supplyMenuOpen = false;
   private marketMenuOpen = false;
+  private activeRobbery: { spotId: string; elapsed: number; duration: number } | null = null;
   private ownedOutfits = new Set<string>();
   private pauseMenuOpen = false;
   private cinematicActive = false;
@@ -1302,15 +1304,14 @@ export class NuevaLimaEngine {
     this.pushHUD(true);
   }
 
-  private spendFunds(cost: number): boolean {
-    if (this.money + this.bankMoney < cost) return false;
-    if (this.money >= cost) {
+  private spendFunds(cost: number, payment: PaymentMethod = 'cash'): boolean {
+    if (payment === 'cash') {
+      if (this.money < cost) return false;
       this.money -= cost;
-    } else {
-      const rem = cost - this.money;
-      this.money = 0;
-      this.bankMoney -= rem;
+      return true;
     }
+    if (this.bankMoney < cost) return false;
+    this.bankMoney -= cost;
     return true;
   }
 
@@ -1374,7 +1375,7 @@ export class NuevaLimaEngine {
     this.pushHUD(true);
   }
 
-  public buyMarketItem(itemId: MarketItemId) {
+  public buyMarketItem(itemId: MarketItemId, payment: PaymentMethod = 'cash') {
     if (!this.started || this.gameOver || !this.marketMenuOpen || this.insideInteriorId !== 'bodega_lucho') return;
     const catalog: Record<MarketItemId, { price: number; label: string; color?: number }> = {
       sandwich: { price: 18, label: 'Sánguche de pollo' },
@@ -1395,8 +1396,8 @@ export class NuevaLimaEngine {
         return;
       }
     }
-    if (!this.spendFunds(item.price)) {
-      this.showBanner(`Dinero insuficiente · S/ ${item.price}`, 2);
+    if (!this.spendFunds(item.price, payment)) {
+      this.showBanner(`${payment === 'cash' ? 'Efectivo' : 'Saldo bancario'} insuficiente · S/ ${item.price}`, 2);
       this.pushHUD(true);
       return;
     }
@@ -2127,17 +2128,9 @@ export class NuevaLimaEngine {
             'success'
           );
         } else {
-          this.money += spot.rewardCash;
-          this.score += spot.rewardCash;
-          spot.cooldown = spot.kind === 'vault' ? 60 : 40;
-          soundEngine.playCashRegister();
-          this.pushNotification(
-            `${spot.kind === 'vault' ? 'Bóveda asaltada' : 'Caja robada'}: +S/ ${spot.rewardCash}`,
-            'warning'
-          );
-          if (spot.wantedIncrease > 0) {
-            this.raiseWanted(Math.min(6, Math.max(this.wanted, spot.wantedIncrease)));
-          }
+          const duration = spot.kind === 'vault' ? 8 : 5;
+          this.activeRobbery = { spotId: spot.id, elapsed: 0, duration };
+          this.showBanner(`Evento iniciado: ${spot.kind === 'vault' ? 'bóveda' : 'caja registradora'} · Mantente en la zona`, 2.4);
         }
         this.pushHUD(true);
         return;
@@ -3219,6 +3212,7 @@ export class NuevaLimaEngine {
     this.surfaceLabel = this.getSurfaceInfo(this.px, this.pz).label;
 
     this.updateInteriorsAndDoors(dt);
+    this.updateRobbery(dt);
     this.updateTrafficAI(simDt, elapsed);
     this.resolveAllVehicleCollisions();
     this.updateEnemiesAndPolice(simDt, elapsed);
@@ -3239,6 +3233,35 @@ export class NuevaLimaEngine {
     } else {
       this.updateCamera(dt);
       this.checkCrosshairOverEnemy();
+    }
+  }
+
+  private updateRobbery(dt: number) {
+    if (!this.activeRobbery) return;
+    const spot = this.world.interiorLootSpots.find((entry) => entry.id === this.activeRobbery?.spotId);
+    if (!spot) {
+      this.activeRobbery = null;
+      this.pushHUD(true);
+      return;
+    }
+    if (Math.hypot(spot.x - this.px, spot.z - this.pz) > 4.8 || this.activeVehicle || this.insideInteriorId !== spot.interiorId) {
+      this.activeRobbery = null;
+      this.showBanner('Evento cancelado: saliste del área', 2.2);
+      this.pushHUD(true);
+      return;
+    }
+    this.activeRobbery.elapsed = Math.min(this.activeRobbery.duration, this.activeRobbery.elapsed + dt);
+    if (this.activeRobbery.elapsed >= this.activeRobbery.duration) {
+      this.money += spot.rewardCash;
+      this.score += spot.rewardCash;
+      spot.cooldown = spot.kind === 'vault' ? 90 : 55;
+      this.activeRobbery = null;
+      soundEngine.playCashRegister();
+      this.pushNotification(`Evento completado: +S/ ${spot.rewardCash}`, 'warning');
+      if (spot.wantedIncrease > 0) {
+        this.raiseWanted(Math.min(6, Math.max(this.wanted, spot.wantedIncrease)));
+      }
+      this.pushHUD(true);
     }
   }
 
@@ -4581,6 +4604,7 @@ export class NuevaLimaEngine {
   private computeInteractionPrompt(): string | null {
     if (this.freeCamera || this.cinematicActive) return null;
     if (this.marketMenuOpen) return null;
+    if (this.activeRobbery) return 'Evento en curso · Mantente en el círculo';
     if (this.metroRide) return '[E] Bajar en la próxima estación · Metro ' + (this.metroRideLine === 'elevated' ? 'elevado' : 'subterráneo');
     if (!this.activeVehicle && Math.hypot(this.px + 407, this.pz + 220) < 18) return '[E] Subir al ferry · Isla Costa Verde';
     if (!this.activeVehicle && Math.hypot(this.px + 650, this.pz + 220) < 18) return '[E] Regresar en ferry · Costa Verde';
@@ -4702,6 +4726,11 @@ export class NuevaLimaEngine {
       weaponWheelOpen: this.weaponWheelOpen,
       supplyMenuOpen: this.supplyMenuOpen,
       marketMenuOpen: this.marketMenuOpen,
+      robbery: this.activeRobbery ? {
+        label: this.activeRobbery.spotId === 'loot_banco_vault' ? 'Evento de bóveda' : 'Evento de caja registradora',
+        progress: this.activeRobbery.elapsed / this.activeRobbery.duration,
+        secondsLeft: Math.max(0, this.activeRobbery.duration - this.activeRobbery.elapsed),
+      } : null,
       pauseMenuOpen: this.pauseMenuOpen,
       cinematicActive: this.cinematicActive,
       cinematicCaption: this.cinematicCaption,
