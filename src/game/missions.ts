@@ -71,7 +71,7 @@ export const MISSION_CATALOG: MissionDefinition[] = [
     description: 'Desciende desde la ciudad hasta el circuito de playas.',
     district: 'Costa Verde / Bajada Armendáriz', difficulty: 'Media',
     stages: [
-      { title: 'Llega a la bajada', description: 'Busca el acceso superior de la rampa.', type: 'checkpoint', targetX: -314, targetZ: 55, reward: 150, remainingTargets: 0 },
+      { title: 'Llega a la bajada', description: 'Busca el acceso superior de la rampa.', type: 'checkpoint', targetX: -265, targetZ: 55, reward: 150, remainingTargets: 0 },
       { title: 'Llega al litoral', description: 'Desciende y alcanza el punto junto al circuito de playas.', type: 'courier', targetX: -335, targetZ: 225, reward: 600, remainingTargets: 0 },
     ],
   },
