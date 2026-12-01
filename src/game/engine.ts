@@ -2980,6 +2980,9 @@ export class NuevaLimaEngine {
     if (completedMission.type === 'home') {
       this.health = this.maxHealth;
       this.armor = this.maxArmor;
+      this.mission = null;
+      this.activeMissionDefinition = null;
+      this.clearMissionStageEnemies();
       this.saveGameAtProperty();
     }
     // Hold the next mission until the story sequence has played.
