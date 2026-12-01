@@ -451,17 +451,17 @@ export function buildNuevaLimaWorld(
   scene.add(riverWater);
 
   // Desembocadura del Rímac: el cauce llega a un labio rocoso y cae al Pacífico.
+  // El cauce llega plano hasta el borde del acantilado. La caída se representa
+  // con una cortina vertical independiente, no con una lámina diagonal gigante.
   const buildEstuaryGeometry = (depth: number) => {
     const positions: number[] = [];
     const indices: number[] = [];
-    const steps = 32;
+    const steps = 24;
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
-      const x = THREE.MathUtils.lerp(-337, -432, t);
-      const halfWidth = THREE.MathUtils.lerp(29, 17, t);
-      // El río conserva su nivel hasta el borde y solo desciende en la poza marina.
-      const fall = THREE.MathUtils.clamp((t - 0.79) / 0.09, 0, 1);
-      const y = THREE.MathUtils.lerp(-0.1, -24.6, fall) - depth;
+      const x = THREE.MathUtils.lerp(-337, -408, t);
+      const halfWidth = THREE.MathUtils.lerp(29, 18.5, t);
+      const y = -0.1 - depth;
       positions.push(x, y, -380 - halfWidth, x, y, -380 + halfWidth);
       if (i < steps) {
         const a = i * 2, b = a + 2;
@@ -496,7 +496,7 @@ export function buildNuevaLimaWorld(
   });
   const waterfall = new THREE.Mesh(new THREE.PlaneGeometry(37, 24.5, 12, 12), waterfallMat);
   waterfall.rotation.y = Math.PI / 2;
-  waterfall.position.set(-420.2, -12.35, -380);
+  waterfall.position.set(-408.2, -12.35, -380);
   waterfall.name = 'cortina-cascada-desembocadura-rimac';
   waterfall.castShadow = true;
   scene.add(waterfall);
@@ -511,7 +511,7 @@ export function buildNuevaLimaWorld(
   for (let i = 0; i < 13; i++) {
     const streak = new THREE.Mesh(new THREE.PlaneGeometry(0.12 + (i % 3) * 0.07, 8 + (i % 4) * 2), fallingWaterMat);
     streak.rotation.y = Math.PI / 2;
-    streak.position.set(-420.05, -8.2 - (i % 3) * 1.1, -397 + i * 2.8);
+    streak.position.set(-408.05, -8.2 - (i % 3) * 1.1, -397 + i * 2.8);
     scene.add(streak);
   }
 
@@ -527,13 +527,13 @@ export function buildNuevaLimaWorld(
   const waterfallFoam = new THREE.Mesh(new THREE.CircleGeometry(1, 40), waterfallFoamMat);
   waterfallFoam.rotation.x = -Math.PI / 2;
   waterfallFoam.scale.set(25, 9, 1);
-  waterfallFoam.position.set(-425, -24.35, -380);
+  waterfallFoam.position.set(-413.5, -24.35, -380);
   scene.add(waterfallFoam);
   const waterfallRockMat = new THREE.MeshStandardMaterial({ color: 0x555d63, map: textures.concrete, roughness: 0.96, flatShading: true });
   for (let side = -1; side <= 1; side += 2) {
     for (let i = 0; i < 5; i++) {
       const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(2.4 + (i % 3) * 0.8), waterfallRockMat);
-      rock.position.set(-419 - i * 2.1, -2.2 - (i % 2) * 1.1, -380 + side * (18 + (i % 2) * 2.5));
+      rock.position.set(-410 - i * 1.2, -2.2 - (i % 2) * 1.1, -380 + side * (19 + (i % 2) * 2.5));
       rock.scale.set(1.25, 0.8, 1.1);
       rock.castShadow = true;
       rock.receiveShadow = true;
@@ -1115,13 +1115,13 @@ export function buildNuevaLimaWorld(
     for(const z of [-430,-320,230]){
       const isElevated=x===260;
       // Entrada desplazada a la vereda exterior; deja libre el eje de la avenida.
-      const entranceX=x+28;
+      const entranceX=x+42;
       const groundEntrance=new THREE.Mesh(new THREE.BoxGeometry(10,0.35,8),metroConcrete);
       groundEntrance.position.set(entranceX,0.18,z); scene.add(groundEntrance);
-      const entranceRoof=new THREE.Mesh(new THREE.BoxGeometry(15,0.45,10),new THREE.MeshStandardMaterial({color:0x0f766e,metalness:0.32,roughness:0.42}));
+      const entranceRoof=new THREE.Mesh(new THREE.BoxGeometry(13,0.45,9),new THREE.MeshStandardMaterial({color:0x0f766e,metalness:0.32,roughness:0.42}));
       entranceRoof.position.set(entranceX,4.2,z); entranceRoof.castShadow=true; scene.add(entranceRoof);
       // Columnas reales bajo el techo, en vez de una placa turquesa suspendida.
-      for(const dx of [-6.6,6.6]) for(const dz of [-4.2,4.2]){
+      for(const dx of [-5.6,5.6]) for(const dz of [-3.7,3.7]){
         const support=new THREE.Mesh(new THREE.BoxGeometry(0.42,4.0,0.42),metroConcrete);
         support.position.set(entranceX+dx,2.0,z+dz);
         support.castShadow=true; support.receiveShadow=true; scene.add(support);
@@ -1132,10 +1132,10 @@ export function buildNuevaLimaWorld(
       // Escalera modelada con peldaños individuales; no más bloque macizo que
       // atraviese la avenida. La rampa de peldaños conecta el borde del andén
       // con la entrada de superficie a lo largo de 19 m.
-      const stairRun=15;
+      const stairRun=19;
       const stairSteps=14;
-      const stairWidth=5.5;
-      const stairStartX=x+13;
+      const stairWidth=4.8;
+      const stairStartX=x+17;
       const stairBaseY=isElevated?0:-12.6;
       const stairRise=isElevated?15.4:12.6;
       for(let step=0;step<stairSteps;step++){
@@ -1159,7 +1159,7 @@ export function buildNuevaLimaWorld(
       const railAngle=Math.atan2(isElevated?-stairRise:stairRise,stairRun);
       for(const side of [-1,1]){
         const handrail=new THREE.Mesh(new THREE.BoxGeometry(railLength,0.16,0.16),railMat);
-        handrail.position.set(x+20.5,isElevated?7.9:-6.3,z+side*3.0);
+        handrail.position.set(x+26.5,isElevated?7.9:-6.3,z+side*2.7);
         handrail.rotation.z=railAngle;
         scene.add(handrail);
       }
