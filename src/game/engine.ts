@@ -668,9 +668,8 @@ export class NuevaLimaEngine {
       ['delivery', 260, -520, 0], ['moto', 130, -650, Math.PI], ['taxi', 390, -595, 0],
       ['combi', 0, -195, Math.PI / 2], ['mototaxi', -130, -325, 0], ['sports', 260, 260, Math.PI],
       ['taxi', 390, -65, Math.PI / 2], ['delivery', 130, 325, 0], ['combi', -265, -325, Math.PI],
-      ['taxi', 780, -440, Math.PI], ['combi', 990, -390, 0], ['taxi', 1440, -200, Math.PI / 2],
-      ['mototaxi', 1200, -40, 0], ['delivery', 1450, -800, Math.PI], ['taxi', 1650, -200, 0],
-      ['taxi', 1150, 170, Math.PI], ['combi', 880, 360, 0], ['mototaxi', 1820, 150, Math.PI / 2],
+      ['taxi', 1440, -200, Math.PI / 2],
+      ['mototaxi', 1200, -40, 0],
     ];
     spawns.forEach(([type, x, z, angle]) => {
       const y = groundHeightAt(x, z);
