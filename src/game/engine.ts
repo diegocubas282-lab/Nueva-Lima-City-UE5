@@ -999,6 +999,15 @@ export class NuevaLimaEngine {
       this.completeMission();
       return;
     }
+
+    // Cada etapa paga su recompensa al completarse; completeMission() paga la última.
+    const stageReward = Math.max(0, this.mission.reward);
+    if (stageReward > 0) {
+      this.money += stageReward;
+      this.score += stageReward * 2;
+      this.showBanner(`Etapa completada · +S/ ${stageReward}`, 2.2);
+    }
+
     const nextIndex = (this.mission.stageIndex ?? 0) + 1;
     const nextStage = this.activeMissionDefinition.stages[nextIndex];
     if (!nextStage) {
