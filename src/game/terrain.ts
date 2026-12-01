@@ -258,10 +258,10 @@ export function buildHills(
     ...HILL_VILLAGE_LINKS.map((link) => ({ line: link.points, width: 12 })),
   ];
   roadLines.forEach(({ line, width }) => {
-    // Keep the visible road close to the flattened terrain used by player/vehicle
-    // collision. A 0.62 m lift made cars ride below the asphalt on steep routes.
-    ribbon(line, width, 0.12, asphalt);
-    ribbon(line, 0.35, 0.20, paint);
+    // El asfalto queda apenas elevado sobre el terreno aplanado para evitar
+    // el efecto de cinta flotante en las laderas; la pintura conserva un margen fino.
+    ribbon(line, width, 0.055, asphalt);
+    ribbon(line, 0.35, 0.12, paint);
   });
 
   // Árboles para dar escala y referencia a las distancias
