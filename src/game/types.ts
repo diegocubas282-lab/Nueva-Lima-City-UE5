@@ -123,6 +123,7 @@ export interface VehicleEntity {
   aiMode?: 'corridor' | 'weave' | 'grid' | 'detour';
   isDestroyed: boolean;
   isPoliceChaser: boolean;
+  isPersonal?: boolean;
 }
 
 export interface BuildingDef {
