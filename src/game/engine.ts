@@ -4677,7 +4677,12 @@ export class NuevaLimaEngine {
     if (!(this.metroRide && this.metroRideLine === 'underground')) {
       const terrainUnderCam = groundHeightAt(_vec3A.x, _vec3A.z);
       const waterUnderCam = waterSurfaceAt(_vec3A.x, _vec3A.z);
-      const minCamY = Math.max(terrainUnderCam + 0.55, waterUnderCam !== null ? waterUnderCam + 0.45 : -999);
+      // En tierra, la cámara permanece sobre el agua; nadando puede sumergirse
+      // junto al jugador para que la acción de bucear también sea visible.
+      const waterCameraFloor = !this.isSwimming && waterUnderCam !== null
+        ? waterUnderCam + 0.45
+        : -999;
+      const minCamY = Math.max(terrainUnderCam + 0.55, waterCameraFloor);
       if (_vec3A.y < minCamY) _vec3A.y = minCamY;
     }
 
