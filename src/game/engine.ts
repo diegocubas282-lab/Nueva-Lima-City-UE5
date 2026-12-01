@@ -50,7 +50,7 @@ import {
   waterSurfaceAt,
   type WorldHandles,
 } from './world';
-import { HILLS_MAX_X } from './terrain';
+import { HILLS_MAX_X, roadDistanceAt } from './terrain';
 import { mergeStaticMeshes } from './optimize';
 import { buildRooftopDetail } from './cityDetail';
 import { buildNuevaLimaWorld } from './newWorld';
@@ -3264,6 +3264,19 @@ export class NuevaLimaEngine {
     bumpiness: number;
   } {
     if (x > 405) {
+      // La sierra contiene tanto laderas de tierra como carreteras asfaltadas.
+      // Antes toda la zona al este de Lima se clasificaba como tierra: eso
+      // aplicaba drag 1.55 y limitaba la velocidad máxima incluso sobre el asfalto.
+      const onMountainRoad = roadDistanceAt(x, z) <= 13.5;
+      if (onMountainRoad) {
+        return {
+          label: 'Asfalto de carretera serrana',
+          gripMult: 1.08,
+          drag: 1.0,
+          particleColor: null,
+          bumpiness: 0.005,
+        };
+      }
       return {
         label: 'Tierra / Ladera de Cerro',
         gripMult: 0.58,
