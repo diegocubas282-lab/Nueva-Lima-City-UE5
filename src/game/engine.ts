@@ -3872,17 +3872,23 @@ export class NuevaLimaEngine {
       this.playerRig.group.rotation.y = this.pAngle;
 
       const movingOnFoot = horizSpeed > 0.7 && this.grounded;
-      const targetBodyY = this.inCover ? -0.44 : (movingOnFoot ? Math.abs(Math.sin(this.walkCycle * 2)) * (sprinting ? 0.045 : 0.025) : 0);
+      // Zona de peldaños de las estaciones elevadas y subterráneas. Se usa una
+      // zancada más alta y balanceo compensado para que el personaje parezca subir.
+      const stairStations = [-430, -320, 230];
+      const onMetroStairs =
+        ((this.px >= 147 && this.px <= 168) || (this.px >= 277 && this.px <= 298)) &&
+        stairStations.some((z) => Math.abs(this.pz - z) <= 3.2);
+      const targetBodyY = this.inCover ? -0.44 : (movingOnFoot ? Math.abs(Math.sin(this.walkCycle * 2)) * (sprinting ? 0.055 : onMetroStairs ? 0.065 : 0.025) : 0);
       this.playerRig.bodyPivot.position.y = THREE.MathUtils.damp(this.playerRig.bodyPivot.position.y, targetBodyY, 7.5, dt);
-      const targetPitch = this.dashTimer > 0 ? -0.16 : this.inCover ? 0.24 : movingOnFoot ? -Math.min(0.12, horizSpeed * 0.009) : 0;
+      const targetPitch = this.dashTimer > 0 ? -0.16 : this.inCover ? 0.24 : onMetroStairs && movingOnFoot ? -0.13 : movingOnFoot ? -Math.min(0.12, horizSpeed * 0.009) : 0;
       this.playerRig.bodyPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.bodyPivot.rotation.x, targetPitch, 7, dt);
 
       if (movingOnFoot) {
-        this.walkCycle += dt * (sprinting ? 11.8 : 7.4 + Math.min(2, horizSpeed * 0.28));
+        this.walkCycle += dt * (onMetroStairs ? 9.6 : sprinting ? 11.8 : 7.4 + Math.min(2, horizSpeed * 0.28));
         const phase = this.walkCycle;
         const stride = Math.sin(phase);
-        const legSwing = stride * (sprinting ? 0.58 : 0.43);
-        const armSwing = stride * (sprinting ? 0.42 : 0.3);
+        const legSwing = stride * (onMetroStairs ? 0.68 : sprinting ? 0.58 : 0.43);
+        const armSwing = stride * (onMetroStairs ? 0.46 : sprinting ? 0.42 : 0.3);
         this.playerRig.leftLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftLegPivot.rotation.x, legSwing, 10, dt);
         this.playerRig.rightLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightLegPivot.rotation.x, -legSwing, 10, dt);
         this.playerRig.leftArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftArmPivot.rotation.x, -armSwing, 8, dt);
