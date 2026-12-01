@@ -1644,6 +1644,7 @@ export class NuevaLimaEngine {
       this.missionIdCounter = Math.max(1, Math.floor(numberValue('missionIdCounter', 1)));
 
       // Restaurar la misión activa usando el catálogo actual para evitar datos incompatibles.
+      this.clearMissionStageEnemies();
       this.mission = null;
       this.activeMissionDefinition = null;
       const savedMission = save.missionProgress && typeof save.missionProgress === 'object'
