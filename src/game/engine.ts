@@ -1121,7 +1121,7 @@ export class NuevaLimaEngine {
     this.selectWeapon('pistol');
     this.gameOver = false;
     this.started = true;
-    this.showBanner('Reapareciste en Miraflores', 2.5);
+    this.showBanner('Reapareciste en tu JATO · San Martín de Porres', 2.5);
     this.pushHUD(true);
   }
 
