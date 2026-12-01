@@ -1115,6 +1115,22 @@ export class NuevaLimaEngine {
     this.endPrologue();
     this.cancelCarjack();
     this.activeVehicle = null;
+    const personalCar = this.vehicles.find((vehicle) => vehicle.isPersonal);
+    if (personalCar) {
+      personalCar.x = 86;
+      personalCar.z = -621;
+      personalCar.y = groundHeightAt(personalCar.x, personalCar.z);
+      personalCar.angle = Math.PI / 2;
+      personalCar.speed = 0;
+      personalCar.vx = 0;
+      personalCar.vz = 0;
+      personalCar.hp = personalCar.maxHp;
+      personalCar.isDestroyed = false;
+      personalCar.mesh.visible = true;
+      personalCar.mesh.position.set(personalCar.x, personalCar.y, personalCar.z);
+      personalCar.mesh.rotation.y = personalCar.angle;
+      this.emptied.add(personalCar.id);
+    }
     this.playerRig.group.visible = true;
     this.playerRig.bodyPivot.rotation.set(0, 0, 0);
     this.weapons = createInitialWeapons();
