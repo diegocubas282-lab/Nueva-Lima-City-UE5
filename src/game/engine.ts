@@ -1106,6 +1106,12 @@ export class NuevaLimaEngine {
     this.wanted = 0;
     this.wantedCooldown = 0;
     this.activeRobbery = null;
+    this.mission = null;
+    this.activeMissionDefinition = null;
+    this.missionCinematic = false;
+    this.completedMissionForCutscene = null;
+    this.missionBeacon.visible = false;
+    this.missionRing.visible = false;
     this.inCover = false;
     this.isSwimming = false;
     this.swimDiveOffset = 0;
@@ -1567,6 +1573,11 @@ export class NuevaLimaEngine {
         kills: this.kills,
         missionsCompleted: this.missionsCompleted,
         missionIdCounter: this.missionIdCounter,
+        missionProgress: this.mission ? {
+          missionKey: this.mission.missionKey ?? null,
+          stageIndex: this.mission.stageIndex ?? 0,
+          remainingTargets: this.mission.remainingTargets,
+        } : null,
         currentWeaponId: this.currentWeaponId,
         weapons: this.weapons.map((weapon) => ({ ...weapon })),
         ownedOutfits: [...this.ownedOutfits],
@@ -1615,6 +1626,39 @@ export class NuevaLimaEngine {
       this.kills = Math.max(0, numberValue('kills', 0));
       this.missionsCompleted = Math.max(0, numberValue('missionsCompleted', 0));
       this.missionIdCounter = Math.max(1, Math.floor(numberValue('missionIdCounter', 1)));
+
+      // Restaurar la misión activa usando el catálogo actual para evitar datos incompatibles.
+      this.mission = null;
+      this.activeMissionDefinition = null;
+      const savedMission = save.missionProgress && typeof save.missionProgress === 'object'
+        ? save.missionProgress as Record<string, unknown>
+        : null;
+      if (savedMission && typeof savedMission.missionKey === 'string') {
+        const definition = getMissionDefinition(savedMission.missionKey);
+        const stageIndex = typeof savedMission.stageIndex === 'number' && Number.isFinite(savedMission.stageIndex)
+          ? Math.floor(savedMission.stageIndex)
+          : 0;
+        const stage = definition?.stages[stageIndex];
+        if (definition && stage) {
+          this.activeMissionDefinition = definition;
+          this.mission = {
+            id: this.missionIdCounter++,
+            missionKey: definition.id,
+            title: definition.title,
+            description: definition.description,
+            type: stage.type,
+            targetX: stage.targetX,
+            targetZ: stage.targetZ,
+            reward: stage.reward,
+            remainingTargets: typeof savedMission.remainingTargets === 'number' && Number.isFinite(savedMission.remainingTargets)
+              ? THREE.MathUtils.clamp(Math.floor(savedMission.remainingTargets), 0, stage.remainingTargets)
+              : stage.remainingTargets,
+            stageIndex,
+            stageCount: definition.stages.length,
+            stageTitle: stage.title,
+          };
+        }
+      }
 
       // Restaurar armas con validación para aceptar partidas antiguas y datos parciales.
       if (Array.isArray(save.weapons)) {
@@ -1677,6 +1721,8 @@ export class NuevaLimaEngine {
       if (savedWeather === 'panza_de_burro' || savedWeather === 'garua_nocturna' || savedWeather === 'verano_costa_verde') this.weather = savedWeather;
       this.timeOfDayHours = THREE.MathUtils.clamp(numberValue('timeOfDayHours', 15), 0, 24);
       this.activeVehicle = null;
+      this.configureMissionMarker();
+      if (this.mission?.type === 'eliminate' && this.mission.remainingTargets > 0) this.spawnMissionStageEnemies();
       this.playerRig.group.visible = true;
       this.playerRig.group.position.set(this.px, this.py, this.pz);
       this.applyWeatherVisuals(this.weather);
