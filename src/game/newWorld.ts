@@ -1141,7 +1141,7 @@ export function buildNuevaLimaWorld(
         support.castShadow=true; support.receiveShadow=true; scene.add(support);
       }
       // Andén alineado con el tren y con ancho suficiente para recibir la escalera.
-      const platform=new THREE.Mesh(new THREE.BoxGeometry(26,0.5,34),metroConcrete);
+      const platform=new THREE.Mesh(new THREE.BoxGeometry(34,0.5,34),metroConcrete);
       platform.position.set(x,isElevated?15.55:-12.45,z); platform.receiveShadow=true; scene.add(platform);
       // Escalera modelada con peldaños individuales; no más bloque macizo que
       // atraviese la avenida. La rampa de peldaños conecta el borde del andén
