@@ -1024,7 +1024,7 @@ export function buildNuevaLimaWorld(
   // Se ordenan en dos filas y no se colocan sobre la calzada ni sobre el almacén.
   for(let i=0;i<8;i++){
     const container=new THREE.Mesh(new THREE.BoxGeometry(18,5.5,7.5),new THREE.MeshStandardMaterial({color:[0x2563eb,0xdc6b35,0x64748b,0x15803d][i%4],roughness:0.82}));
-    container.position.set(-235+(i%4)*20,2.75,-478-Math.floor(i/4)*10);
+    container.position.set(-235+(i%4)*20,2.75,-490-Math.floor(i/4)*10);
     container.name='contenedor-patio-portuario';
     scene.add(container);
     addCollider(container.position.x,2.75,container.position.z,18,5.5,7.5,'port_container');
@@ -1126,9 +1126,9 @@ export function buildNuevaLimaWorld(
       }
       // El andén permanece alineado con el tren; solo se desplaza la escalera
       // hacia el borde del viaducto para no bloquear el carril inferior.
-      const platform=new THREE.Mesh(new THREE.BoxGeometry(18,0.5,34),metroConcrete);
+      const platform=new THREE.Mesh(new THREE.BoxGeometry(26,0.5,34),metroConcrete);
       platform.position.set(x,isElevated?15.55:-12.45,z); platform.receiveShadow=true; scene.add(platform);
-      const stairX=x+(isElevated?12:12);
+      const stairX=x+17;
       const stairHeight=isElevated?15.4:12.6;
       const stairs=new THREE.Mesh(new THREE.BoxGeometry(5.5,stairHeight,22),metroConcrete);
       stairs.position.set(stairX,isElevated?7.8:-5.9,z); stairs.rotation.x=0; scene.add(stairs);
