@@ -1590,9 +1590,18 @@ export class NuevaLimaEngine {
         missionsCompleted: this.missionsCompleted,
         missionIdCounter: this.missionIdCounter,
         missionProgress: this.mission ? {
+          id: this.mission.id,
           missionKey: this.mission.missionKey ?? null,
           stageIndex: this.mission.stageIndex ?? 0,
           remainingTargets: this.mission.remainingTargets,
+          legacy: this.mission.missionKey ? null : {
+            title: this.mission.title,
+            description: this.mission.description,
+            type: this.mission.type,
+            targetX: this.mission.targetX,
+            targetZ: this.mission.targetZ,
+            reward: this.mission.reward,
+          },
         } : null,
         currentWeaponId: this.currentWeaponId,
         weapons: this.weapons.map((weapon) => ({ ...weapon })),
@@ -1650,30 +1659,57 @@ export class NuevaLimaEngine {
       const savedMission = save.missionProgress && typeof save.missionProgress === 'object'
         ? save.missionProgress as Record<string, unknown>
         : null;
-      if (savedMission && typeof savedMission.missionKey === 'string') {
-        const definition = getMissionDefinition(savedMission.missionKey);
-        const stageIndex = typeof savedMission.stageIndex === 'number' && Number.isFinite(savedMission.stageIndex)
-          ? Math.floor(savedMission.stageIndex)
-          : 0;
-        const stage = definition?.stages[stageIndex];
-        if (definition && stage) {
-          this.activeMissionDefinition = definition;
-          this.mission = {
-            id: this.missionIdCounter++,
-            missionKey: definition.id,
-            title: definition.title,
-            description: definition.description,
-            type: stage.type,
-            targetX: stage.targetX,
-            targetZ: stage.targetZ,
-            reward: stage.reward,
-            remainingTargets: typeof savedMission.remainingTargets === 'number' && Number.isFinite(savedMission.remainingTargets)
-              ? THREE.MathUtils.clamp(Math.floor(savedMission.remainingTargets), 0, stage.remainingTargets)
-              : stage.remainingTargets,
-            stageIndex,
-            stageCount: definition.stages.length,
-            stageTitle: stage.title,
-          };
+      if (savedMission) {
+        const restoredId = typeof savedMission.id === 'number' && Number.isFinite(savedMission.id)
+          ? Math.max(1, Math.floor(savedMission.id))
+          : Math.max(1, this.missionIdCounter - 1);
+        if (typeof savedMission.missionKey === 'string') {
+          const definition = getMissionDefinition(savedMission.missionKey);
+          const stageIndex = typeof savedMission.stageIndex === 'number' && Number.isFinite(savedMission.stageIndex)
+            ? Math.floor(savedMission.stageIndex)
+            : 0;
+          const stage = definition?.stages[stageIndex];
+          if (definition && stage) {
+            this.activeMissionDefinition = definition;
+            this.mission = {
+              id: restoredId,
+              missionKey: definition.id,
+              title: definition.title,
+              description: definition.description,
+              type: stage.type,
+              targetX: stage.targetX,
+              targetZ: stage.targetZ,
+              reward: stage.reward,
+              remainingTargets: typeof savedMission.remainingTargets === 'number' && Number.isFinite(savedMission.remainingTargets)
+                ? THREE.MathUtils.clamp(Math.floor(savedMission.remainingTargets), 0, stage.remainingTargets)
+                : stage.remainingTargets,
+              stageIndex,
+              stageCount: definition.stages.length,
+              stageTitle: stage.title,
+            };
+          }
+        } else if (savedMission.legacy && typeof savedMission.legacy === 'object') {
+          const legacy = savedMission.legacy as Record<string, unknown>;
+          const validType = legacy.type === 'home' || legacy.type === 'courier' ||
+            legacy.type === 'eliminate' || legacy.type === 'checkpoint';
+          const validText = typeof legacy.title === 'string' && typeof legacy.description === 'string';
+          const validNumbers = ['targetX', 'targetZ', 'reward'].every((key) =>
+            typeof legacy[key] === 'number' && Number.isFinite(legacy[key])
+          );
+          if (validType && validText && validNumbers) {
+            this.mission = {
+              id: restoredId,
+              title: legacy.title as string,
+              description: legacy.description as string,
+              type: legacy.type as MissionState['type'],
+              targetX: legacy.targetX as number,
+              targetZ: legacy.targetZ as number,
+              reward: Math.max(0, legacy.reward as number),
+              remainingTargets: typeof savedMission.remainingTargets === 'number' && Number.isFinite(savedMission.remainingTargets)
+                ? THREE.MathUtils.clamp(Math.floor(savedMission.remainingTargets), 0, 20)
+                : 0,
+            };
+          }
         }
       }
       // Las partidas antiguas o completadas sin misión pendiente continúan con la siguiente.
