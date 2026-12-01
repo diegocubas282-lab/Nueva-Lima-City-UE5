@@ -97,7 +97,7 @@ function sampleLine(line: Pt[]) {
   }
 }
 sampleLine([...HILL_LOOP, HILL_LOOP[0]]);
-HILL_LINKS.forEach((l) => sampleLine([...l.points, HILL_LOOP[l.loopIndex]]));
+HILL_LINKS.forEach((l) => sampleLine([[405, l.cityZ], ...l.points, HILL_LOOP[l.loopIndex]]));
 HILL_VILLAGE_LINKS.forEach((link) => sampleLine(link.points));
 
 /** Gran cerro andino al este de Lima, también origen elevado del río. */
@@ -258,10 +258,10 @@ export function buildHills(
     ...HILL_VILLAGE_LINKS.map((link) => ({ line: link.points, width: 12 })),
   ];
   roadLines.forEach(({ line, width }) => {
-    // Lift the asphalt slightly above the sampled terrain to prevent grass z-fighting
-    // and small green wedges showing through at tight hill-road junctions.
-    ribbon(line, width, 0.62, asphalt);
-    ribbon(line, 0.35, 0.70, paint);
+    // Keep the visible road close to the flattened terrain used by player/vehicle
+    // collision. A 0.62 m lift made cars ride below the asphalt on steep routes.
+    ribbon(line, width, 0.12, asphalt);
+    ribbon(line, 0.35, 0.20, paint);
   });
 
   // Árboles para dar escala y referencia a las distancias
