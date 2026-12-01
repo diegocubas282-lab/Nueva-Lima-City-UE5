@@ -1543,6 +1543,9 @@ export class NuevaLimaEngine {
         kills: this.kills,
         missionsCompleted: this.missionsCompleted,
         missionIdCounter: this.missionIdCounter,
+        currentWeaponId: this.currentWeaponId,
+        weapons: this.weapons.map((weapon) => ({ ...weapon })),
+        ownedOutfits: [...this.ownedOutfits],
         weather: this.weather,
         timeOfDayHours: this.timeOfDayHours,
       };
@@ -1578,6 +1581,39 @@ export class NuevaLimaEngine {
       this.kills = Math.max(0, numberValue('kills', 0));
       this.missionsCompleted = Math.max(0, numberValue('missionsCompleted', 0));
       this.missionIdCounter = Math.max(1, Math.floor(numberValue('missionIdCounter', 1)));
+
+      // Restaurar armas con validación para aceptar partidas antiguas y datos parciales.
+      if (Array.isArray(save.weapons)) {
+        const restoredWeapons: WeaponState[] = [];
+        for (const entry of save.weapons) {
+          if (!entry || typeof entry !== 'object') continue;
+          const weapon = entry as Record<string, unknown>;
+          const id = weapon.id;
+          if (typeof id !== 'string' || !Object.prototype.hasOwnProperty.call(WEAPONS_BY_ID, id)) continue;
+          const spec = WEAPONS_BY_ID[id as WeaponId];
+          const ammoInMag = typeof weapon.ammoInMag === 'number' && Number.isFinite(weapon.ammoInMag)
+            ? Math.max(0, Math.min(spec.magSize, Math.floor(weapon.ammoInMag)))
+            : 0;
+          const reserveAmmo = typeof weapon.reserveAmmo === 'number' && Number.isFinite(weapon.reserveAmmo)
+            ? Math.max(0, Math.min(9999, Math.floor(weapon.reserveAmmo)))
+            : 0;
+          restoredWeapons.push({ id: id as WeaponId, ammoInMag, reserveAmmo });
+        }
+        if (restoredWeapons.length > 0) this.weapons = restoredWeapons;
+      }
+      if (typeof save.currentWeaponId === 'string' &&
+          Object.prototype.hasOwnProperty.call(WEAPONS_BY_ID, save.currentWeaponId)) {
+        this.currentWeaponId = save.currentWeaponId as WeaponId;
+        Object.entries(this.weaponMeshes).forEach(([id, mesh]) => {
+          if (mesh) mesh.visible = id === this.currentWeaponId;
+        });
+      }
+      if (Array.isArray(save.ownedOutfits)) {
+        this.ownedOutfits = new Set(save.ownedOutfits.filter(
+          (id): id is string => typeof id === 'string' && ['hoodie', 'jacket', 'shirt'].includes(id)
+        ));
+      }
+
       const savedWeather = save.weather;
       if (savedWeather === 'panza_de_burro' || savedWeather === 'garua_nocturna' || savedWeather === 'verano_costa_verde') this.weather = savedWeather;
       this.timeOfDayHours = THREE.MathUtils.clamp(numberValue('timeOfDayHours', 15), 0, 24);
