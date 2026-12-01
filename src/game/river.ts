@@ -15,8 +15,8 @@ export function buildRiverSource(scene: THREE.Scene, water: THREE.Texture, heigh
   });
   const springX = MOUNTAIN.x - 18;
   const mouthX = 405;
-  const STEPS = 90;
-  const ACROSS = 6;
+  const STEPS = 150;
+  const ACROSS = 18;
   const verts: number[] = [];
   const uvs: number[] = [];
   const index: number[] = [];
