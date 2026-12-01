@@ -1568,6 +1568,15 @@ export class NuevaLimaEngine {
     this.activeVehicle.isDestroyed = false;
     this.activeVehicle.mesh.visible = true;
     this.activeVehicle.speed = 0;
+    this.activeVehicle.vx = 0;
+    this.activeVehicle.vy = 0;
+    this.activeVehicle.vz = 0;
+    this.activeVehicle.steerVisual = 0;
+    this.activeVehicle.pitchVisual = 0;
+    this.activeVehicle.rollVisual = 0;
+    this.activeVehicle.driftFactor = 0;
+    this.activeVehicle.mesh.position.set(this.activeVehicle.x, this.activeVehicle.y, this.activeVehicle.z);
+    this.activeVehicle.mesh.rotation.set(0, this.activeVehicle.angle, 0);
     this.showBanner('Taller Lima: vehículo reparado al 100%', 2.5);
     soundEngine.playPickup();
     this.pushHUD(true);
