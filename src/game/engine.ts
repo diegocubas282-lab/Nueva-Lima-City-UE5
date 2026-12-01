@@ -704,6 +704,7 @@ export class NuevaLimaEngine {
       this.textures.contactShadow
     );
     jatoCar.aiMode = 'grid';
+    jatoCar.isPersonal = true;
     jatoCar.speed = 0;
     jatoCar.vx = 0;
     jatoCar.vz = 0;
@@ -1553,6 +1554,16 @@ export class NuevaLimaEngine {
         currentWeaponId: this.currentWeaponId,
         weapons: this.weapons.map((weapon) => ({ ...weapon })),
         ownedOutfits: [...this.ownedOutfits],
+        personalCar: (() => {
+          const car = this.vehicles.find((vehicle) => vehicle.isPersonal);
+          return car ? {
+            personalCarX: car.x,
+            personalCarZ: car.z,
+            personalCarAngle: car.angle,
+            personalCarHp: car.hp,
+            personalCarDestroyed: car.isDestroyed,
+          } : null;
+        })(),
         weather: this.weather,
         timeOfDayHours: this.timeOfDayHours,
       };
@@ -1619,6 +1630,24 @@ export class NuevaLimaEngine {
         this.ownedOutfits = new Set(save.ownedOutfits.filter(
           (id): id is string => typeof id === 'string' && ['hoodie', 'jacket', 'shirt'].includes(id)
         ));
+      }
+
+      // Restaurar el vehículo personal incluso con partidas antiguas que no guardaban su estado.
+      const personalCar = this.vehicles.find((vehicle) => vehicle.isPersonal);
+      if (personalCar) {
+        personalCar.x = THREE.MathUtils.clamp(numberValue('personalCarX', 86), -900, HILLS_MAX_X);
+        personalCar.z = THREE.MathUtils.clamp(numberValue('personalCarZ', -621), -890, 430);
+        personalCar.y = groundHeightAt(personalCar.x, personalCar.z);
+        personalCar.angle = numberValue('personalCarAngle', Math.PI / 2);
+        personalCar.hp = THREE.MathUtils.clamp(numberValue('personalCarHp', personalCar.maxHp), 0, personalCar.maxHp);
+        personalCar.isDestroyed = save.personalCarDestroyed === true || personalCar.hp <= 0;
+        personalCar.speed = 0;
+        personalCar.vx = 0;
+        personalCar.vz = 0;
+        personalCar.mesh.position.set(personalCar.x, personalCar.y, personalCar.z);
+        personalCar.mesh.rotation.y = personalCar.angle;
+        personalCar.mesh.visible = !personalCar.isDestroyed;
+        this.emptied.add(personalCar.id);
       }
 
       const savedWeather = save.weather;
