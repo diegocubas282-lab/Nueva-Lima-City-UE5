@@ -1019,9 +1019,13 @@ export function buildNuevaLimaWorld(
     const mark=new THREE.Mesh(new THREE.BoxGeometry(0.35,0.04,4.5),laneWhite);
     mark.position.set(-172+i*5.3,0.18,-865); scene.add(mark);
   }
+  // Patio logístico del Callao: contenedores dentro de la manzana portuaria,
+  // fuera de las avenidas x=-265/-130 y de la transversal z=-465.
+  // Se ordenan en dos filas y no se colocan sobre la calzada ni sobre el almacén.
   for(let i=0;i<8;i++){
     const container=new THREE.Mesh(new THREE.BoxGeometry(18,5.5,7.5),new THREE.MeshStandardMaterial({color:[0x2563eb,0xdc6b35,0x64748b,0x15803d][i%4],roughness:0.82}));
-    container.position.set(-195+(i%4)*21,2.75,-535+Math.floor(i/4)*12);
+    container.position.set(-235+(i%4)*20,2.75,-478-Math.floor(i/4)*10);
+    container.name='contenedor-patio-portuario';
     scene.add(container);
     addCollider(container.position.x,2.75,container.position.z,18,5.5,7.5,'port_container');
   }
@@ -1107,20 +1111,30 @@ export function buildNuevaLimaWorld(
   undergroundBed.position.set(130,-12.1,-100); scene.add(undergroundBed);
   for(const x of [260,130]){
     for(const z of [-430,-320,230]){
-      const groundEntrance=new THREE.Mesh(new THREE.BoxGeometry(18,0.35,12),metroConcrete);
-      groundEntrance.position.set(x,0.18,z); scene.add(groundEntrance);
-      const entranceRoof=new THREE.Mesh(new THREE.BoxGeometry(15,0.45,10),new THREE.MeshStandardMaterial({color:0x0f766e,metalness:0.32,roughness:0.42}));
-      entranceRoof.position.set(x,4.2,z); scene.add(entranceRoof);
-      // Escalera/plataforma elevada al nivel real del tren, no un andén flotando a cota cero.
       const isElevated=x===260;
+      // La entrada queda en la vereda, no en el eje de la avenida.
+      const entranceX=x+22;
+      const groundEntrance=new THREE.Mesh(new THREE.BoxGeometry(10,0.35,8),metroConcrete);
+      groundEntrance.position.set(entranceX,0.18,z); scene.add(groundEntrance);
+      const entranceRoof=new THREE.Mesh(new THREE.BoxGeometry(15,0.45,10),new THREE.MeshStandardMaterial({color:0x0f766e,metalness:0.32,roughness:0.42}));
+      entranceRoof.position.set(entranceX,4.2,z); entranceRoof.castShadow=true; scene.add(entranceRoof);
+      // Cuatro columnas sostienen el techo; ya no queda como una placa flotante.
+      for(const dx of [-6.6,6.6]) for(const dz of [-4.2,4.2]){
+        const support=new THREE.Mesh(new THREE.BoxGeometry(0.42,4.0,0.42),metroConcrete);
+        support.position.set(entranceX+dx,2.0,z+dz);
+        support.castShadow=true; support.receiveShadow=true; scene.add(support);
+      }
+      // El andén permanece alineado con el tren; solo se desplaza la escalera
+      // hacia el borde del viaducto para no bloquear el carril inferior.
       const platform=new THREE.Mesh(new THREE.BoxGeometry(18,0.5,34),metroConcrete);
       platform.position.set(x,isElevated?15.55:-12.45,z); platform.receiveShadow=true; scene.add(platform);
+      const stairX=x+(isElevated?12:12);
       const stairHeight=isElevated?15.4:12.6;
       const stairs=new THREE.Mesh(new THREE.BoxGeometry(5.5,stairHeight,22),metroConcrete);
-      stairs.position.set(x-12,isElevated?7.8:-5.9,z); stairs.rotation.x=0; scene.add(stairs);
+      stairs.position.set(stairX,isElevated?7.8:-5.9,z); stairs.rotation.x=0; scene.add(stairs);
       const handrail=new THREE.Mesh(new THREE.BoxGeometry(0.18,stairHeight,22),railMat);
-      handrail.position.set(x-15,isElevated?7.8:-5.9,z); scene.add(handrail);
-      addCollider(x-12,isElevated?7.8:-5.9,z,5.8,stairHeight,22,'metro_station_stairs');
+      handrail.position.set(stairX+3.0,isElevated?7.8:-5.9,z); scene.add(handrail);
+      addCollider(stairX,isElevated?7.8:-5.9,z,5.8,stairHeight,22,'metro_station_stairs');
     }
   }
   legacy.metroTrain.name='metro-l1-tren-nuevo';
