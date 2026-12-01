@@ -400,6 +400,7 @@ export class NuevaLimaEngine {
       new THREE.OctahedronGeometry(2.4, 0),
       new THREE.MeshBasicMaterial({ color: 0xfacc15, wireframe: true })
     );
+    this.missionBeacon.visible = false;
     this.scene.add(this.missionBeacon);
 
     this.missionRing = new THREE.Mesh(
@@ -412,6 +413,7 @@ export class NuevaLimaEngine {
       })
     );
     this.missionRing.rotation.x = -Math.PI / 2;
+    this.missionRing.visible = false;
     this.scene.add(this.missionRing);
 
     // Police Helicopter (appears at Wanted Level 5)
@@ -954,7 +956,13 @@ export class NuevaLimaEngine {
   }
 
   private configureMissionMarker() {
-    if (!this.mission) return;
+    if (!this.mission) {
+      this.missionBeacon.visible = false;
+      this.missionRing.visible = false;
+      return;
+    }
+    this.missionBeacon.visible = true;
+    this.missionRing.visible = true;
     const y = groundHeightAt(this.mission.targetX, this.mission.targetZ);
     this.missionBeacon.position.set(this.mission.targetX, y + 5, this.mission.targetZ);
     this.missionRing.position.set(this.mission.targetX, y + 0.35, this.mission.targetZ);
@@ -2862,6 +2870,8 @@ export class NuevaLimaEngine {
     }
     // Hold the next mission until the story sequence has played.
     this.completedMissionForCutscene = completedMission;
+    this.missionBeacon.visible = false;
+    this.missionRing.visible = false;
     this.missionCinematic = true;
     this.cinematicActive = true;
     this.cinematicElapsed = 0;
