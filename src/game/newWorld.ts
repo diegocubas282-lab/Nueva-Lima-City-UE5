@@ -325,10 +325,14 @@ export function buildNuevaLimaWorld(
         return along < pieceLength * 0.5 + buildingAlong && across < halfRoadWidth + buildingAcross;
       });
       if (crossesBuilding) continue;
+      // El tablero ocupa todo el tramo z=-421..-339. Elevar solo la pieza
+      // central dejaba los extremos del puente hundidos en el cauce.
       const bridgePiece = Math.abs(dx) < 1 && bridgeXs.has(Math.round(mx)) &&
-        Math.min(p0z, p1z) <= -380 && Math.max(p0z, p1z) >= -380;
+        Math.min(p0z, p1z) >= -421 && Math.max(p0z, p1z) <= -339;
+      // El tablero tiene su cara superior en y=0.05; compensamos el offset
+      // normal de la calzada (+0.14) para que el asfalto quede a ras del puente.
       const sampleGround = (sx: number, sz: number) =>
-        sx >= 490 ? hillHeightAt(sx, sz) : (bridgePiece ? 0.08 : groundHeightAt(sx, sz));
+        sx >= 490 ? hillHeightAt(sx, sz) : (bridgePiece ? -0.21 : groundHeightAt(sx, sz));
       const y0 = sampleGround(p0x, p0z) + elevated;
       const y1 = sampleGround(p1x, p1z) + elevated;
       const centerY = (y0 + y1) * 0.5;
