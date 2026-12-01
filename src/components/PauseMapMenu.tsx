@@ -255,7 +255,7 @@ export function PauseMapMenu({
     const coastA=toPx(-335,WORLD_MIN_Z),coastB=toPx(-335,WORLD_MAX_Z);
     ctx.strokeStyle='rgba(220,220,214,0.8)';ctx.lineWidth=Math.max(3,7*zoom);
     ctx.beginPath();ctx.moveTo(coastA.x,coastA.y);ctx.lineTo(coastB.x,coastB.y);ctx.stroke();
-    const rampPoints=[[-265,55],[-314,55],[-314,225],[-335,225]] as Array<[number,number]>;
+    const rampPoints=[[-265,55],[-335,225]] as Array<[number,number]>;
     ctx.strokeStyle='#e5e7eb';ctx.lineWidth=Math.max(3,8*zoom);
     ctx.beginPath();rampPoints.forEach(([x,z],i)=>{const q=toPx(x,z);if(i)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y);});ctx.stroke();
     const mapUnit=Math.min(w/(WORLD_MAX_X-WORLD_MIN_X),h/(WORLD_MAX_Z-WORLD_MIN_Z))*0.92*zoom;
