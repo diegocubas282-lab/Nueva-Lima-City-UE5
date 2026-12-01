@@ -213,7 +213,16 @@ export function buildNuevaLimaWorld(
   beach.position.set(-354, -23.8, -220);
   beach.receiveShadow = true;
   scene.add(beach);
-  const oceanMesh = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1600, 48, 64), legacy.oceanMat);
+  const coastalWaterMat = new THREE.MeshStandardMaterial({
+    color: 0x3989a5,
+    map: textures.ocean,
+    roughness: 0.28,
+    metalness: 0.12,
+    emissive: 0x063c55,
+    emissiveIntensity: 0.08,
+    side: THREE.DoubleSide,
+  });
+  const oceanMesh = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1600, 48, 64), coastalWaterMat);
   oceanMesh.rotation.x = -Math.PI / 2;
   oceanMesh.position.set(-860, -24.2, -220);
   oceanMesh.name = 'nuevo-oceano-pacifico';
@@ -300,9 +309,8 @@ export function buildNuevaLimaWorld(
     if (length < 1) return;
     const mx = (a.x + b.x) * 0.5;
     const angle = Math.atan2(dx, dz);
-    // Comprobar las huellas por pieza, no contra la avenida completa:
-    // un edificio junto a un tramo no debe borrar cientos de metros de calzada.
-    const halfRoadWidth = width * 0.5 + 1.2;
+    // Mantener la calzada continua. Los edificios que invadan el corredor vial
+    // se filtran al colocar las parcelas, nunca borrando trozos de carretera.
     const pieceCount = Math.max(1, Math.ceil(length / 10));
     for (let piece = 0; piece < pieceCount; piece++) {
       const t0 = piece / pieceCount;
@@ -316,15 +324,6 @@ export function buildNuevaLimaWorld(
       const pieceLength = Math.hypot(p1x - p0x, p1z - p0z);
       const pieceDirX = (p1x - p0x) / pieceLength;
       const pieceDirZ = (p1z - p0z) / pieceLength;
-      const crossesBuilding = LIMA_BUILDINGS.some((building) => {
-        const relX = building.x - pmx, relZ = building.z - pmz;
-        const along = Math.abs(relX * pieceDirX + relZ * pieceDirZ);
-        const across = Math.abs(-relX * pieceDirZ + relZ * pieceDirX);
-        const buildingAlong = Math.abs(pieceDirX) * building.w * 0.5 + Math.abs(pieceDirZ) * building.d * 0.5;
-        const buildingAcross = Math.abs(pieceDirZ) * building.w * 0.5 + Math.abs(pieceDirX) * building.d * 0.5;
-        return along < pieceLength * 0.5 + buildingAlong && across < halfRoadWidth + buildingAcross;
-      });
-      if (crossesBuilding) continue;
       // El tablero ocupa todo el tramo z=-421..-339. Elevar solo la pieza
       // central dejaba los extremos del puente hundidos en el cauce.
       const bridgePiece = Math.abs(dx) < 1 && bridgeXs.has(Math.round(mx)) &&
@@ -449,7 +448,7 @@ export function buildNuevaLimaWorld(
   const riverBed = new THREE.Mesh(new THREE.BoxGeometry(790, 5.5, 66), sidewalkMat);
   riverBed.position.set(58, -5.2, -380);
   scene.add(riverBed);
-  const riverWater = new THREE.Mesh(new THREE.PlaneGeometry(790, 58, 48, 8), legacy.oceanMat);
+  const riverWater = new THREE.Mesh(new THREE.PlaneGeometry(790, 58, 48, 8), coastalWaterMat);
   riverWater.rotation.x = -Math.PI / 2;
   riverWater.position.set(58, -0.10, -380);
   scene.add(riverWater);
@@ -482,7 +481,7 @@ export function buildNuevaLimaWorld(
   estuaryBed.name = 'lecho-desembocadura-rimac';
   estuaryBed.receiveShadow = true;
   scene.add(estuaryBed);
-  const estuaryWater = new THREE.Mesh(buildEstuaryGeometry(0), legacy.oceanMat);
+  const estuaryWater = new THREE.Mesh(buildEstuaryGeometry(0), coastalWaterMat);
   estuaryWater.name = 'desembocadura-rimac-pacifico';
   scene.add(estuaryWater);
 
@@ -572,6 +571,14 @@ export function buildNuevaLimaWorld(
   const dummy = new THREE.Object3D();
 
   for (const b of LIMA_BUILDINGS) {
+    // Ninguna parcela fija puede ocupar la huella de una avenida o calle.
+    // Se conserva la vía y se omite únicamente el edificio que la invadiría.
+    const blocksStreet = trafficX.some((x) =>
+      Math.abs(b.x - x) < (b.w + verticalWidth(x)) * 0.5 + 3
+    ) || trafficZ.some((z) =>
+      Math.abs(b.z - z) < (b.d + horizontalWidth(z)) * 0.5 + 3
+    );
+    if (blocksStreet) continue;
     // Alinea la base con la cota real para evitar edificios flotantes o enterrados en laderas.
     const baseY = Math.max(b.baseY ?? 0, groundHeightAt(b.x, b.z));
     const materialKey = b.style + ':' + b.color;
