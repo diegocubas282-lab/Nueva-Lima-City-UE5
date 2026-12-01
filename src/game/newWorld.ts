@@ -1112,29 +1112,54 @@ export function buildNuevaLimaWorld(
   for(const x of [260,130]){
     for(const z of [-430,-320,230]){
       const isElevated=x===260;
-      // La entrada queda en la vereda, no en el eje de la avenida.
-      const entranceX=x+22;
+      // Entrada desplazada a la vereda exterior; deja libre el eje de la avenida.
+      const entranceX=x+32;
       const groundEntrance=new THREE.Mesh(new THREE.BoxGeometry(10,0.35,8),metroConcrete);
       groundEntrance.position.set(entranceX,0.18,z); scene.add(groundEntrance);
       const entranceRoof=new THREE.Mesh(new THREE.BoxGeometry(15,0.45,10),new THREE.MeshStandardMaterial({color:0x0f766e,metalness:0.32,roughness:0.42}));
       entranceRoof.position.set(entranceX,4.2,z); entranceRoof.castShadow=true; scene.add(entranceRoof);
-      // Cuatro columnas sostienen el techo; ya no queda como una placa flotante.
+      // Columnas reales bajo el techo, en vez de una placa turquesa suspendida.
       for(const dx of [-6.6,6.6]) for(const dz of [-4.2,4.2]){
         const support=new THREE.Mesh(new THREE.BoxGeometry(0.42,4.0,0.42),metroConcrete);
         support.position.set(entranceX+dx,2.0,z+dz);
         support.castShadow=true; support.receiveShadow=true; scene.add(support);
       }
-      // El andén permanece alineado con el tren; solo se desplaza la escalera
-      // hacia el borde del viaducto para no bloquear el carril inferior.
+      // Andén alineado con el tren y con ancho suficiente para recibir la escalera.
       const platform=new THREE.Mesh(new THREE.BoxGeometry(26,0.5,34),metroConcrete);
       platform.position.set(x,isElevated?15.55:-12.45,z); platform.receiveShadow=true; scene.add(platform);
-      const stairX=x+17;
-      const stairHeight=isElevated?15.4:12.6;
-      const stairs=new THREE.Mesh(new THREE.BoxGeometry(5.5,stairHeight,22),metroConcrete);
-      stairs.position.set(stairX,isElevated?7.8:-5.9,z); stairs.rotation.x=0; scene.add(stairs);
-      const handrail=new THREE.Mesh(new THREE.BoxGeometry(0.18,stairHeight,22),railMat);
-      handrail.position.set(stairX+3.0,isElevated?7.8:-5.9,z); scene.add(handrail);
-      addCollider(stairX,isElevated?7.8:-5.9,z,5.8,stairHeight,22,'metro_station_stairs');
+      // Escalera modelada con peldaños individuales; no más bloque macizo que
+      // atraviese la avenida. La rampa de peldaños conecta el borde del andén
+      // con la entrada de superficie a lo largo de 19 m.
+      const stairRun=19;
+      const stairSteps=14;
+      const stairWidth=5.5;
+      const stairStartX=x+13;
+      const stairBaseY=isElevated?0:-12.6;
+      const stairRise=isElevated?15.4:12.6;
+      for(let step=0;step<stairSteps;step++){
+        const progress=(step+1)/stairSteps;
+        const topY=isElevated?stairRise*(1-progress):stairBaseY+stairRise*progress;
+        const height=isElevated?topY:topY-stairBaseY;
+        const tread=new THREE.Mesh(
+          new THREE.BoxGeometry(stairRun/stairSteps+0.06,height,stairWidth),
+          metroConcrete
+        );
+        tread.position.set(
+          stairStartX+(step+0.5)*(stairRun/stairSteps),
+          stairBaseY+height*0.5,
+          z
+        );
+        tread.receiveShadow=true; tread.castShadow=true; scene.add(tread);
+      }
+      // Pasamanos laterales siguiendo la pendiente.
+      const railLength=Math.hypot(stairRun,stairRise);
+      const railAngle=Math.atan2(isElevated?-stairRise:stairRise,stairRun);
+      for(const side of [-1,1]){
+        const handrail=new THREE.Mesh(new THREE.BoxGeometry(railLength,0.16,0.16),railMat);
+        handrail.position.set(x+22.5,isElevated?7.9:-6.3,z+side*3.0);
+        handrail.rotation.z=railAngle;
+        scene.add(handrail);
+      }
     }
   }
   legacy.metroTrain.name='metro-l1-tren-nuevo';
