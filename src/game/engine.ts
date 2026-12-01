@@ -295,6 +295,7 @@ export class NuevaLimaEngine {
   private nextNotifId = 1;
   private mission: MissionState | null = null;
   private activeMissionDefinition: MissionDefinition | null = null;
+  private missionStageEnemyIds = new Set<number>();
   private missionIdCounter = 1;
   private nextEntityId = 100;
   private policeSpawnTimer = 0;
@@ -971,11 +972,25 @@ export class NuevaLimaEngine {
     (this.missionRing.material as THREE.MeshBasicMaterial).color.setHex(color);
   }
 
+  private clearMissionStageEnemies() {
+    if (this.missionStageEnemyIds.size === 0) return;
+    for (const id of this.missionStageEnemyIds) {
+      const index = this.enemies.findIndex((enemy) => enemy.id === id);
+      if (index < 0) continue;
+      const [enemy] = this.enemies.splice(index, 1);
+      this.scene.remove(enemy.mesh);
+      this.npcLeanVelocities.delete(id);
+    }
+    this.missionStageEnemyIds.clear();
+  }
+
   private spawnMissionStageEnemies() {
+    this.clearMissionStageEnemies();
     if (!this.mission || this.mission.type !== 'eliminate') return;
     for (let i = 0; i < this.mission.remainingTargets; i++) {
       const angle = (i * Math.PI * 2) / Math.max(1, this.mission.remainingTargets);
-      this.spawnEnemy('gang', this.mission.targetX + Math.cos(angle) * 14, this.mission.targetZ + Math.sin(angle) * 14);
+      const enemy = this.spawnEnemy('gang', this.mission.targetX + Math.cos(angle) * 14, this.mission.targetZ + Math.sin(angle) * 14);
+      this.missionStageEnemyIds.add(enemy.id);
     }
   }
 
@@ -1108,6 +1123,7 @@ export class NuevaLimaEngine {
     this.activeRobbery = null;
     this.mission = null;
     this.activeMissionDefinition = null;
+    this.clearMissionStageEnemies();
     this.missionCinematic = false;
     this.completedMissionForCutscene = null;
     this.missionBeacon.visible = false;
