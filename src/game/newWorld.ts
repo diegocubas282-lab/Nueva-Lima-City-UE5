@@ -308,7 +308,6 @@ export function buildNuevaLimaWorld(
     const length = Math.hypot(dx, dz);
     if (length < 1) return;
     const mx = (a.x + b.x) * 0.5;
-    const angle = Math.atan2(dx, dz);
     // Mantener la calzada continua. Los edificios que invadan el corredor vial
     // se filtran al colocar las parcelas, nunca borrando trozos de carretera.
     const pieceCount = Math.max(1, Math.ceil(length / 10));
@@ -319,11 +318,7 @@ export function buildNuevaLimaWorld(
       const p0z = THREE.MathUtils.lerp(a.z, b.z, t0);
       const p1x = THREE.MathUtils.lerp(a.x, b.x, t1);
       const p1z = THREE.MathUtils.lerp(a.z, b.z, t1);
-      const pmx = (p0x + p1x) * 0.5;
-      const pmz = (p0z + p1z) * 0.5;
       const pieceLength = Math.hypot(p1x - p0x, p1z - p0z);
-      const pieceDirX = (p1x - p0x) / pieceLength;
-      const pieceDirZ = (p1z - p0z) / pieceLength;
       // El tablero ocupa todo el tramo z=-421..-339. Elevar solo la pieza
       // central dejaba los extremos del puente hundidos en el cauce.
       const bridgePiece = Math.abs(dx) < 1 && bridgeXs.has(Math.round(mx)) &&
