@@ -391,6 +391,20 @@ export function buildNuevaLimaWorld(
     }
   });
 
+  // Tapas de intersección: evitan pequeñas juntas triangulares entre los
+  // segmentos ortogonales y mantienen continua la superficie de rodadura.
+  trafficX.forEach((x) => trafficZ.forEach((z) => {
+    const y = groundHeightAt(x, z) + 0.12;
+    const asphaltJunction = new THREE.Mesh(
+      new THREE.BoxGeometry(verticalWidth(x) + 0.12, 0.16, horizontalWidth(z) + 0.12),
+      roadMat
+    );
+    asphaltJunction.position.set(x, y + 0.06, z);
+    asphaltJunction.receiveShadow = true;
+    asphaltJunction.name = 'empalme-asfaltado-continuo';
+    scene.add(asphaltJunction);
+  }));
+
   // Vía costera independiente, pegada al acantilado y fuera de los barrios residenciales.
   const coastRoadZ = [-855,-500,-150,150,325];
   for(let i=0;i<coastRoadZ.length-1;i++){
