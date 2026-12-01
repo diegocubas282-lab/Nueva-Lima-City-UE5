@@ -1557,11 +1557,11 @@ export class NuevaLimaEngine {
         personalCar: (() => {
           const car = this.vehicles.find((vehicle) => vehicle.isPersonal);
           return car ? {
-            personalCarX: car.x,
-            personalCarZ: car.z,
-            personalCarAngle: car.angle,
-            personalCarHp: car.hp,
-            personalCarDestroyed: car.isDestroyed,
+            x: car.x,
+            z: car.z,
+            angle: car.angle,
+            hp: car.hp,
+            isDestroyed: car.isDestroyed,
           } : null;
         })(),
         weather: this.weather,
@@ -1634,13 +1634,20 @@ export class NuevaLimaEngine {
 
       // Restaurar el vehículo personal incluso con partidas antiguas que no guardaban su estado.
       const personalCar = this.vehicles.find((vehicle) => vehicle.isPersonal);
+      const savedPersonalCar = save.personalCar && typeof save.personalCar === 'object'
+        ? save.personalCar as Record<string, unknown>
+        : {};
+      const personalCarNumber = (key: string, fallback: number) =>
+        typeof savedPersonalCar[key] === 'number' && Number.isFinite(savedPersonalCar[key])
+          ? savedPersonalCar[key] as number
+          : fallback;
       if (personalCar) {
-        personalCar.x = THREE.MathUtils.clamp(numberValue('personalCarX', 86), -900, HILLS_MAX_X);
-        personalCar.z = THREE.MathUtils.clamp(numberValue('personalCarZ', -621), -890, 430);
+        personalCar.x = THREE.MathUtils.clamp(personalCarNumber('x', 86), -900, HILLS_MAX_X);
+        personalCar.z = THREE.MathUtils.clamp(personalCarNumber('z', -621), -890, 430);
         personalCar.y = groundHeightAt(personalCar.x, personalCar.z);
-        personalCar.angle = numberValue('personalCarAngle', Math.PI / 2);
-        personalCar.hp = THREE.MathUtils.clamp(numberValue('personalCarHp', personalCar.maxHp), 0, personalCar.maxHp);
-        personalCar.isDestroyed = save.personalCarDestroyed === true || personalCar.hp <= 0;
+        personalCar.angle = personalCarNumber('angle', Math.PI / 2);
+        personalCar.hp = THREE.MathUtils.clamp(personalCarNumber('hp', personalCar.maxHp), 0, personalCar.maxHp);
+        personalCar.isDestroyed = savedPersonalCar.isDestroyed === true || personalCar.hp <= 0;
         personalCar.speed = 0;
         personalCar.vx = 0;
         personalCar.vz = 0;
