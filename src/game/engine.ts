@@ -319,8 +319,9 @@ export class NuevaLimaEngine {
 
   private initScene() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x66758a);
-    this.scene.fog = new THREE.FogExp2(0xb8bdc1, 0.00082);
+    // Coastal Lima grade: soft overcast sky, readable midtones and atmospheric distance.
+    this.scene.background = new THREE.Color(0x87949c);
+    this.scene.fog = new THREE.FogExp2(0xaab4b8, 0.00072);
 
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
@@ -337,7 +338,7 @@ export class NuevaLimaEngine {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isSoftwareGl ? 1 : 1.6));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -354,17 +355,17 @@ export class NuevaLimaEngine {
     );
 
     // 3-Point Outdoor Lighting
-    this.hemiLight = new THREE.HemisphereLight(0xe4e7e8, 0x4a4b4b, 1.08);
+    this.hemiLight = new THREE.HemisphereLight(0xe8eff0, 0x55534d, 1.18);
     this.scene.add(this.hemiLight);
 
-    this.dirLight = new THREE.DirectionalLight(0xffe6ca, 0.92);
+    this.dirLight = new THREE.DirectionalLight(0xffead5, 1.02);
     this.dirLight.position.set(-280, 340, 180);
     this.dirLight.castShadow = !this.isSoftwareGl;
-    this.dirLight.shadow.mapSize.set(3072, 3072);
+    this.dirLight.shadow.mapSize.set(this.isSoftwareGl ? 2048 : 4096, this.isSoftwareGl ? 2048 : 4096);
     // Frustum más ajustado alrededor del jugador: más texeles útiles y menos sombras lavadas.
     this.dirLight.shadow.camera.near = 10;
     this.dirLight.shadow.camera.far = 680;
-    const d = 150;
+    const d = 190;
     this.dirLight.shadow.camera.left = -d;
     this.dirLight.shadow.camera.right = d;
     this.dirLight.shadow.camera.top = d;
@@ -549,9 +550,9 @@ export class NuevaLimaEngine {
     const nightFog = new THREE.Color(0x0f172a);
     const dawnTint = new THREE.Color(0xf59e0b);
 
-    let daySkyHex = 0x9aa4b2;
-    let dayFogHex = 0x6b7482;
-    let fogDensity = 0.00165;
+    let daySkyHex = 0xb9c5cb;
+    let dayFogHex = 0x9ba9ae;
+    let fogDensity = 0.00118;
     let sunVisibility = false;
     let roadRough = 0.28;
     let roadMetal = 0.36;
@@ -578,25 +579,25 @@ export class NuevaLimaEngine {
     }
 
     this.scene.background = fogColor.clone();
-    this.scene.fog = new THREE.FogExp2(fogColor.getHex(), THREE.MathUtils.lerp(0.00125, fogDensity * 0.78, daylight));
+    this.scene.fog = new THREE.FogExp2(fogColor.getHex(), THREE.MathUtils.lerp(0.00082, fogDensity * 0.78, daylight));
     this.world.skyMat.color.copy(skyColor);
     this.world.sunMesh.visible = sunVisibility;
 
-    const hemiDaySky = new THREE.Color(mode === 'verano_costa_verde' ? 0xe0f2fe : 0xdbeafe);
+    const hemiDaySky = new THREE.Color(mode === 'verano_costa_verde' ? 0xe8f5fa : 0xe5ecee);
     const hemiNightSky = new THREE.Color(0x475569);
     this.hemiLight.color.copy(hemiNightSky).lerp(hemiDaySky, daylight);
     this.hemiLight.groundColor.setHex(daylight < 0.25 ? 0x0f172a : 0x334155);
-    this.hemiLight.intensity = THREE.MathUtils.lerp(0.68, mode === 'verano_costa_verde' ? 1.2 : 1.15, daylight);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(0.72, mode === 'verano_costa_verde' ? 1.28 : 1.2, daylight);
 
     const dirNightCol = new THREE.Color(0xfde68a); // Sodio / LED urbano nocturno
-    const dirDayCol = new THREE.Color(mode === 'verano_costa_verde' ? 0xfff7ed : 0xe2e8f0);
+    const dirDayCol = new THREE.Color(mode === 'verano_costa_verde' ? 0xfff5e8 : 0xf0e9df);
     if (mode === 'verano_costa_verde') {
       dirDayCol.lerp(new THREE.Color(0xfdba74), goldenHour * 0.45);
     }
     this.dirLight.color.copy(dirNightCol).lerp(dirDayCol, daylight);
-    this.dirLight.intensity = THREE.MathUtils.lerp(0.55, mode === 'verano_costa_verde' ? 1.62 : 0.95, daylight);
+    this.dirLight.intensity = THREE.MathUtils.lerp(0.58, mode === 'verano_costa_verde' ? 1.68 : 1.08, daylight);
 
-    this.baseExposure = THREE.MathUtils.lerp(1.22, 1.06, daylight);
+    this.baseExposure = THREE.MathUtils.lerp(1.18, 1.12, daylight);
     this.world.roadMaterials.forEach((m) => {
       m.roughness = roadRough;
       m.metalness = roadMetal;
