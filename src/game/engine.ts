@@ -1676,6 +1676,8 @@ export class NuevaLimaEngine {
           };
         }
       }
+      // Las partidas antiguas o completadas sin misión pendiente continúan con la siguiente.
+      if (!this.mission) this.spawnNextMission();
 
       // Restaurar armas con validación para aceptar partidas antiguas y datos parciales.
       if (Array.isArray(save.weapons)) {
