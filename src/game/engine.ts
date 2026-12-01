@@ -1094,7 +1094,7 @@ export class NuevaLimaEngine {
   public restart() {
     soundEngine.unlock();
     this.px = 65;
-    this.pz = -595;
+    this.pz = -621;
     this.py = groundHeightAt(this.px, this.pz);
     this.pvx = 0;
     this.pvy = 0;
