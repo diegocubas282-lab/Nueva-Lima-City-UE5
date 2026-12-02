@@ -1393,7 +1393,7 @@ export class NuevaLimaEngine {
       this.supplyMenuOpen = false;
       this.showBanner('Cámara Libre · WASD Volar · Espacio/C Altura · Shift Turbo · L Salir', 3.2);
     } else {
-      this.camPitch = THREE.MathUtils.clamp(this.camPitch, -0.52, 1.12);
+      this.camPitch = THREE.MathUtils.clamp(this.camPitch, -1.3, 1.12);
       this.showBanner('Cámara de jugador restaurada', 1.6);
     }
     this.pushHUD(true);
@@ -2028,7 +2028,7 @@ export class NuevaLimaEngine {
     if (!this.started || this.gameOver || this.weaponWheelOpen || this.supplyMenuOpen || this.marketMenuOpen || this.pauseMenuOpen || this.cinematicActive) return;
     const isSniperAim = this.isAiming && this.currentWeaponId === 'sniper';
     const sensitivity = isSniperAim ? 0.0014 : this.isAiming ? 0.0028 : 0.0048;
-    const minPitch = this.freeCamera ? -1.45 : -0.52;
+    const minPitch = this.freeCamera ? -1.45 : -1.3;
     const maxPitch = this.freeCamera ? 1.45 : 1.12;
 
     if (document.pointerLockElement === this.renderer.domElement) {
@@ -2540,7 +2540,7 @@ export class NuevaLimaEngine {
     this.fireCooldown = 1 / spec.fireRate;
     this.recoilOffset = Math.min(0.42, this.recoilOffset + spec.recoilKick);
     if (!this.activeVehicle) {
-      this.camPitch = THREE.MathUtils.clamp(this.camPitch - spec.recoilKick * (this.isAiming ? 0.045 : 0.07), -0.52, 1.12);
+      this.camPitch = THREE.MathUtils.clamp(this.camPitch - spec.recoilKick * (this.isAiming ? 0.045 : 0.07), -1.3, 1.12);
     }
     this.crosshairSpread = Math.min(26, this.crosshairSpread + spec.recoilKick * 95);
     this.camShake = Math.max(
@@ -4902,6 +4902,16 @@ export class NuevaLimaEngine {
     }
 
     this.currentFov = THREE.MathUtils.damp(this.currentFov, targetFov, 9, dt);
+
+    // Travesía en ferry: cámara cinematográfica que rodea el barco
+    if (this.ferry.passenger && this.world.ferryBoat) {
+      const boat = this.world.ferryBoat.position;
+      const a = this.timer.getElapsed() * 0.22;
+      _vec3A.set(boat.x + Math.cos(a) * 30, boat.y + 7 + Math.sin(a * 1.7) * 3, boat.z + Math.sin(a) * 30);
+      this.camera.position.lerp(_vec3A, 1 - Math.exp(-3 * dt));
+      this.camera.lookAt(boat.x, boat.y + 3, boat.z);
+      return;
+    }
     if (Math.abs(this.camera.fov - this.currentFov) > 0.05) {
       this.camera.fov = this.currentFov;
       this.camera.updateProjectionMatrix();
@@ -4930,6 +4940,7 @@ export class NuevaLimaEngine {
       targetZ + Math.cos(this.camYaw) * Math.cos(this.camPitch) * dist
     );
 
+    let lookLift = 0;
     // La cámara debe poder bajar al túnel; el clamp del terreno solo aplica en superficie.
     if (!(this.metroRide && this.metroRideLine === 'underground')) {
       const terrainUnderCam = groundHeightAt(_vec3A.x, _vec3A.z);
@@ -4940,7 +4951,10 @@ export class NuevaLimaEngine {
         ? waterUnderCam + 0.45
         : -999;
       const minCamY = Math.max(terrainUnderCam + 0.55, waterCameraFloor);
-      if (_vec3A.y < minCamY) _vec3A.y = minCamY;
+      if (_vec3A.y < minCamY) {
+        if (this.camPitch < 0) lookLift = minCamY - _vec3A.y;
+        _vec3A.y = minCamY;
+      }
     }
 
     if (this.insideInteriorId) {
@@ -4957,7 +4971,7 @@ export class NuevaLimaEngine {
 
     const camLerpRate = this.cinematicBlend > 0.01 ? 6 : 20;
     this.camera.position.lerp(_vec3A, 1 - Math.exp(-camLerpRate * dt));
-    _camTarget.set(targetX, focusY, targetZ);
+    _camTarget.set(targetX, focusY + lookLift, targetZ);
     this.camera.lookAt(_camTarget);
   }
 
