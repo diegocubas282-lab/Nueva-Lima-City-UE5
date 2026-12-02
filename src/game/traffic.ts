@@ -35,9 +35,15 @@ link(turnoff, grid[1][0]);
 link(turnoff, gate);
 link(gate, parking);
 
-// Circuito de Playas
-const coast = [-855, -500, -150, 150, 325].map((z) => addNode(-335, z));
+// Circuito de Playas y extremo inferior de la Bajada Armendáriz.
+const coast = [-855, -500, -150, 150, 225, 325].map((z) => addNode(-335, z));
 coast.slice(1).forEach((n, i) => link(coast[i], n));
+
+// Conexión de tráfico por la rampa diagonal real: Lima (-265, 55)
+// hasta el circuito de playas (-335, 225), sin teletransportes ni atajos.
+const armendarizTop = addNode(-265, 55);
+link(armendarizTop, grid[0][ZS.indexOf(65)]);
+link(armendarizTop, coast[4]);
 
 // Carreteras de los cerros
 const loop = HILL_LOOP.map(([x, z]) => addNode(x, z));

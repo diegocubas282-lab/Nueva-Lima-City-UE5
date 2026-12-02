@@ -217,7 +217,16 @@ export function buildNuevaLimaWorld(
   beach.position.set(-354, -23.8, -220);
   beach.receiveShadow = true;
   scene.add(beach);
-  const oceanMesh = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1600, 48, 64), legacy.oceanMat);
+  const coastalWaterMat = new THREE.MeshStandardMaterial({
+    color: 0x3989a5,
+    map: textures.ocean,
+    roughness: 0.28,
+    metalness: 0.12,
+    emissive: 0x063c55,
+    emissiveIntensity: 0.08,
+    side: THREE.DoubleSide,
+  });
+  const oceanMesh = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1600, 48, 64), coastalWaterMat);
   oceanMesh.rotation.x = -Math.PI / 2;
   oceanMesh.position.set(-860, -24.2, -220);
   oceanMesh.name = 'nuevo-oceano-pacifico';
@@ -290,23 +299,8 @@ export function buildNuevaLimaWorld(
     const length = Math.hypot(dx, dz);
     if (length < 1) return;
     const mx = (a.x + b.x) * 0.5;
-    const mz = (a.z + b.z) * 0.5;
-    const angle = Math.atan2(dx, dz);
-    // No permitir que una avenida diagonal o calle secundaria atraviese la huella de un edificio.
-    const dirX = dx / length, dirZ = dz / length;
-    const halfRoadWidth = width * 0.5 + 1.2;
-    const crossesBuilding = LIMA_BUILDINGS.some((building) => {
-      const relX = building.x - mx, relZ = building.z - mz;
-      const along = Math.abs(relX * dirX + relZ * dirZ);
-      const across = Math.abs(-relX * dirZ + relZ * dirX);
-      const buildingAlong = Math.abs(dirX) * building.w * 0.5 + Math.abs(dirZ) * building.d * 0.5;
-      const buildingAcross = Math.abs(dirZ) * building.w * 0.5 + Math.abs(dirX) * building.d * 0.5;
-      return along < length * 0.5 + buildingAlong && across < halfRoadWidth + buildingAcross;
-    });
-    if (crossesBuilding) return;
-    // Dividir cada avenida en tramos cortos y ajustar cada uno a la altura real
-    // del terreno. Antes se tomaba una sola altura en el punto medio: en laderas
-    // eso dejaba extremos suspendidos sobre el suelo.
+    // Mantener la calzada continua. Los edificios que invadan el corredor vial
+    // se filtran al colocar las parcelas, nunca borrando trozos de carretera.
     const pieceCount = Math.max(1, Math.ceil(length / 10));
     for (let piece = 0; piece < pieceCount; piece++) {
       const t0 = piece / pieceCount;
@@ -315,13 +309,17 @@ export function buildNuevaLimaWorld(
       const p0z = THREE.MathUtils.lerp(a.z, b.z, t0);
       const p1x = THREE.MathUtils.lerp(a.x, b.x, t1);
       const p1z = THREE.MathUtils.lerp(a.z, b.z, t1);
+      const pieceLength = Math.hypot(p1x - p0x, p1z - p0z);
       const pmx = (p0x + p1x) * 0.5;
       const pmz = (p0z + p1z) * 0.5;
-      const pieceLength = Math.hypot(p1x - p0x, p1z - p0z);
+      // El tablero ocupa todo el tramo z=-421..-339. Elevar solo la pieza
+      // central dejaba los extremos del puente hundidos en el cauce.
       const bridgePiece = Math.abs(dx) < 1 && bridgeXs.has(Math.round(mx)) &&
-        Math.min(p0z, p1z) <= -380 && Math.max(p0z, p1z) >= -380;
+        Math.min(p0z, p1z) >= -421 && Math.max(p0z, p1z) <= -339;
+      // El tablero tiene su cara superior en y=0.05; compensamos el offset
+      // normal de la calzada (+0.14) para que el asfalto quede a ras del puente.
       const sampleGround = (sx: number, sz: number) =>
-        sx >= 490 ? hillHeightAt(sx, sz) : (bridgePiece ? 0.08 : groundHeightAt(sx, sz));
+        sx >= 490 ? hillHeightAt(sx, sz) : (bridgePiece ? -0.21 : groundHeightAt(sx, sz));
       const y0 = sampleGround(p0x, p0z) + elevated;
       const y1 = sampleGround(p1x, p1z) + elevated;
       const centerY = (y0 + y1) * 0.5;
@@ -384,6 +382,20 @@ export function buildNuevaLimaWorld(
     }
   });
 
+  // Tapas de intersección: evitan pequeñas juntas triangulares entre los
+  // segmentos ortogonales y mantienen continua la superficie de rodadura.
+  trafficX.forEach((x) => trafficZ.forEach((z) => {
+    const y = groundHeightAt(x, z) + 0.12;
+    const asphaltJunction = new THREE.Mesh(
+      new THREE.BoxGeometry(verticalWidth(x) + 0.12, 0.16, horizontalWidth(z) + 0.12),
+      roadMat
+    );
+    asphaltJunction.position.set(x, y + 0.06, z);
+    asphaltJunction.receiveShadow = true;
+    asphaltJunction.name = 'empalme-asfaltado-continuo';
+    scene.add(asphaltJunction);
+  }));
+
   // Vía costera independiente, pegada al acantilado y fuera de los barrios residenciales.
   const coastRoadZ = [-855,-500,-150,150,325];
   for(let i=0;i<coastRoadZ.length-1;i++){
@@ -438,23 +450,23 @@ export function buildNuevaLimaWorld(
   const riverBed = new THREE.Mesh(new THREE.BoxGeometry(790, 5.5, 66), sidewalkMat);
   riverBed.position.set(58, -5.2, -380);
   scene.add(riverBed);
-  const riverWater = new THREE.Mesh(new THREE.PlaneGeometry(790, 58, 48, 8), legacy.oceanMat);
+  const riverWater = new THREE.Mesh(new THREE.PlaneGeometry(790, 58, 48, 8), coastalWaterMat);
   riverWater.rotation.x = -Math.PI / 2;
   riverWater.position.set(58, -0.10, -380);
   scene.add(riverWater);
 
   // Desembocadura del Rímac: el cauce llega a un labio rocoso y cae al Pacífico.
+  // El cauce llega plano hasta el borde del acantilado. La caída se representa
+  // con una cortina vertical independiente, no con una lámina diagonal gigante.
   const buildEstuaryGeometry = (depth: number) => {
     const positions: number[] = [];
     const indices: number[] = [];
-    const steps = 32;
+    const steps = 24;
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
-      const x = THREE.MathUtils.lerp(-337, -432, t);
-      const halfWidth = THREE.MathUtils.lerp(29, 17, t);
-      // El río conserva su nivel hasta el borde y solo desciende en la poza marina.
-      const fall = THREE.MathUtils.clamp((t - 0.79) / 0.09, 0, 1);
-      const y = THREE.MathUtils.lerp(-0.1, -24.18, fall) - depth;
+      const x = THREE.MathUtils.lerp(-337, -408, t);
+      const halfWidth = THREE.MathUtils.lerp(29, 18.5, t);
+      const y = -0.1 - depth;
       positions.push(x, y, -380 - halfWidth, x, y, -380 + halfWidth);
       if (i < steps) {
         const a = i * 2, b = a + 2;
@@ -471,7 +483,7 @@ export function buildNuevaLimaWorld(
   estuaryBed.name = 'lecho-desembocadura-rimac';
   estuaryBed.receiveShadow = true;
   scene.add(estuaryBed);
-  const estuaryWater = new THREE.Mesh(buildEstuaryGeometry(0), legacy.oceanMat);
+  const estuaryWater = new THREE.Mesh(buildEstuaryGeometry(0), coastalWaterMat);
   estuaryWater.name = 'desembocadura-rimac-pacifico';
   scene.add(estuaryWater);
 
@@ -489,7 +501,7 @@ export function buildNuevaLimaWorld(
   });
   const waterfall = new THREE.Mesh(new THREE.PlaneGeometry(37, 24.5, 12, 12), waterfallMat);
   waterfall.rotation.y = Math.PI / 2;
-  waterfall.position.set(-420.2, -12.35, -380);
+  waterfall.position.set(-408.2, -12.35, -380);
   waterfall.name = 'cortina-cascada-desembocadura-rimac';
   waterfall.castShadow = true;
   scene.add(waterfall);
@@ -504,7 +516,7 @@ export function buildNuevaLimaWorld(
   for (let i = 0; i < 13; i++) {
     const streak = new THREE.Mesh(new THREE.PlaneGeometry(0.12 + (i % 3) * 0.07, 8 + (i % 4) * 2), fallingWaterMat);
     streak.rotation.y = Math.PI / 2;
-    streak.position.set(-420.05, -8.2 - (i % 3) * 1.1, -397 + i * 2.8);
+    streak.position.set(-408.05, -8.2 - (i % 3) * 1.1, -397 + i * 2.8);
     scene.add(streak);
   }
 
@@ -520,13 +532,13 @@ export function buildNuevaLimaWorld(
   const waterfallFoam = new THREE.Mesh(new THREE.CircleGeometry(1, 40), waterfallFoamMat);
   waterfallFoam.rotation.x = -Math.PI / 2;
   waterfallFoam.scale.set(25, 9, 1);
-  waterfallFoam.position.set(-425, -24.35, -380);
+  waterfallFoam.position.set(-413.5, -24.35, -380);
   scene.add(waterfallFoam);
   const waterfallRockMat = new THREE.MeshStandardMaterial({ color: 0x555d63, map: textures.concrete, roughness: 0.96, flatShading: true });
   for (let side = -1; side <= 1; side += 2) {
     for (let i = 0; i < 5; i++) {
       const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(2.4 + (i % 3) * 0.8), waterfallRockMat);
-      rock.position.set(-419 - i * 2.1, -2.2 - (i % 2) * 1.1, -380 + side * (18 + (i % 2) * 2.5));
+      rock.position.set(-410 - i * 1.2, -2.2 - (i % 2) * 1.1, -380 + side * (19 + (i % 2) * 2.5));
       rock.scale.set(1.25, 0.8, 1.1);
       rock.castShadow = true;
       rock.receiveShadow = true;
@@ -561,6 +573,14 @@ export function buildNuevaLimaWorld(
   const dummy = new THREE.Object3D();
 
   for (const b of LIMA_BUILDINGS) {
+    // Ninguna parcela fija puede ocupar la huella de una avenida o calle.
+    // Se conserva la vía y se omite únicamente el edificio que la invadiría.
+    const blocksStreet = trafficX.some((x) =>
+      Math.abs(b.x - x) < (b.w + verticalWidth(x)) * 0.5 + 3
+    ) || trafficZ.some((z) =>
+      Math.abs(b.z - z) < (b.d + horizontalWidth(z)) * 0.5 + 3
+    );
+    if (blocksStreet) continue;
     // Alinea la base con la cota real para evitar edificios flotantes o enterrados en laderas.
     const baseY = Math.max(b.baseY ?? 0, groundHeightAt(b.x, b.z));
     const materialKey = b.style + ':' + b.color;
@@ -1003,9 +1023,13 @@ export function buildNuevaLimaWorld(
 
   // Terminal aéreo y zona portuaria reconstruidos en el nuevo trazado.
   const updateAirport = buildAirport(scene, addCollider, { ground: groundMat, road: roadMat, sidewalk: sidewalkMat });
+  // Patio logístico del Callao: contenedores dentro de la manzana portuaria,
+  // fuera de las avenidas x=-265/-130 y de la transversal z=-465.
+  // Se ordenan en dos filas y no se colocan sobre la calzada ni sobre el almacén.
   for(let i=0;i<8;i++){
     const container=new THREE.Mesh(new THREE.BoxGeometry(18,5.5,7.5),new THREE.MeshStandardMaterial({color:[0x2563eb,0xdc6b35,0x64748b,0x15803d][i%4],roughness:0.82}));
-    container.position.set(-230+(i%4)*21,2.75,-540+Math.floor(i/4)*12);
+    container.position.set(-235+(i%4)*20,2.75,-490-Math.floor(i/4)*10);
+    container.name='contenedor-patio-portuario';
     scene.add(container);
     addCollider(container.position.x,2.75,container.position.z,18,5.5,7.5,'port_container');
   }
@@ -1094,21 +1118,56 @@ export function buildNuevaLimaWorld(
   undergroundBed.position.set(130,-12.1,-100); scene.add(undergroundBed);
   for(const x of [260,130]){
     for(const z of [-430,-320,230]){
-      const groundEntrance=new THREE.Mesh(new THREE.BoxGeometry(18,0.35,12),metroConcrete);
-      groundEntrance.position.set(x,0.18,z); scene.add(groundEntrance);
-      const entranceRoof=new THREE.Mesh(new THREE.BoxGeometry(15,0.45,10),new THREE.MeshStandardMaterial({color:0x0f766e,metalness:0.32,roughness:0.42}));
-      entranceRoof.position.set(x,4.2,z); scene.add(entranceRoof);
-      // Escalera/plataforma elevada al nivel real del tren, no un andén flotando a cota cero.
       const isElevated=x===260;
-      const platform=new THREE.Mesh(new THREE.BoxGeometry(18,0.5,34),metroConcrete);
+      // Entrada desplazada a la vereda exterior; deja libre el eje de la avenida.
+      const entranceX=x+42;
+      const groundEntrance=new THREE.Mesh(new THREE.BoxGeometry(10,0.35,8),metroConcrete);
+      groundEntrance.position.set(entranceX,0.18,z); scene.add(groundEntrance);
+      const entranceRoof=new THREE.Mesh(new THREE.BoxGeometry(13,0.45,9),new THREE.MeshStandardMaterial({color:0x0f766e,metalness:0.32,roughness:0.42}));
+      entranceRoof.position.set(entranceX,4.2,z); entranceRoof.castShadow=true; scene.add(entranceRoof);
+      // Columnas reales bajo el techo, en vez de una placa turquesa suspendida.
+      for(const dx of [-5.6,5.6]) for(const dz of [-3.7,3.7]){
+        const support=new THREE.Mesh(new THREE.BoxGeometry(0.42,4.0,0.42),metroConcrete);
+        support.position.set(entranceX+dx,2.0,z+dz);
+        support.castShadow=true; support.receiveShadow=true; scene.add(support);
+      }
+      // Andén alineado con el tren y con ancho suficiente para recibir la escalera.
+      const platform=new THREE.Mesh(new THREE.BoxGeometry(34,0.5,34),metroConcrete);
       platform.position.set(x,isElevated?15.55:-12.45,z); platform.receiveShadow=true; scene.add(platform);
-      const stairHeight=isElevated?15.4:12.6;
-      const stairZ=z===-320?-302:z; // despeja la avenida z=-325
-      const stairs=new THREE.Mesh(new THREE.BoxGeometry(5.5,stairHeight,22),metroConcrete);
-      stairs.position.set(x-12,isElevated?7.8:-5.9,stairZ); stairs.rotation.x=0; scene.add(stairs);
-      const handrail=new THREE.Mesh(new THREE.BoxGeometry(0.18,stairHeight,22),railMat);
-      handrail.position.set(x-15,isElevated?7.8:-5.9,stairZ); scene.add(handrail);
-      if(isElevated) addCollider(x-12,7.8,stairZ,5.8,stairHeight,22,'metro_station_stairs');
+      // Escalera modelada con peldaños individuales; no más bloque macizo que
+      // atraviese la avenida. La rampa de peldaños conecta el borde del andén
+      // con la entrada de superficie a lo largo de 19 m.
+      const stairRun=19;
+      const stairSteps=14;
+      const stairWidth=4.8;
+      const stairStartX=x+17;
+      const stairBaseY=isElevated?0:-12.6;
+      const stairRise=isElevated?15.4:12.6;
+      for(let step=0;step<stairSteps;step++){
+        const progress=isElevated?step/(stairSteps-1):(step+1)/stairSteps;
+        const topY=isElevated?stairRise*(1-progress):stairBaseY+stairRise*progress;
+        const height=isElevated?topY:topY-stairBaseY;
+        if(height<0.05) continue;
+        const tread=new THREE.Mesh(
+          new THREE.BoxGeometry(stairRun/stairSteps+0.06,height,stairWidth),
+          metroConcrete
+        );
+        tread.position.set(
+          stairStartX+(step+0.5)*(stairRun/stairSteps),
+          stairBaseY+height*0.5,
+          z
+        );
+        tread.receiveShadow=true; tread.castShadow=true; scene.add(tread);
+      }
+      // Pasamanos laterales siguiendo la pendiente.
+      const railLength=Math.hypot(stairRun,stairRise);
+      const railAngle=Math.atan2(isElevated?-stairRise:stairRise,stairRun);
+      for(const side of [-1,1]){
+        const handrail=new THREE.Mesh(new THREE.BoxGeometry(railLength,0.16,0.16),railMat);
+        handrail.position.set(x+26.5,isElevated?7.9:-6.3,z+side*2.7);
+        handrail.rotation.z=railAngle;
+        scene.add(handrail);
+      }
     }
   }
   legacy.metroTrain.name='metro-l1-tren-nuevo';

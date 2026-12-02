@@ -134,12 +134,13 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     roadHeights[i] = (Math.random() - 0.5) * 0.4;
   }
 
-  for (let i = 0; i < 18000; i++) {
+  // Asphalt aggregate should read as a fine surface, not white pixel noise at gameplay distance.
+  for (let i = 0; i < 7200; i++) {
     const v = 26 + Math.floor(Math.random() * 24);
     const x = Math.random() * 512;
     const y = Math.random() * 512;
     rCtx.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
-    rCtx.fillRect(x, y, 2, 2);
+    rCtx.fillRect(x, y, 1.35, 1.35);
   }
 
   // Asphalt patches & subtle aggregate cracks

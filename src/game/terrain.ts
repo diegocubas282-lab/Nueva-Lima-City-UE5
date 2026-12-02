@@ -84,7 +84,7 @@ const rawHills = (x: number, z: number) =>
   13 * Math.sin(x * 0.014 + z * 0.012) + 8 * Math.cos(z * 0.024 - x * 0.011);
 
 const fadeIn = (x: number) => THREE.MathUtils.smoothstep(x, HILLS_MIN_X, HILLS_MIN_X + 130);
-const roadHeight = (x: number, z: number) => BASE_Y + fadeIn(x) * rawHills(x, z) * 0.4;
+const roadHeight = (x: number, z: number) => BASE_Y + fadeIn(x) * (rawHills(x, z) + mountainRise(x, z));
 
 // Muestras finas de todas las carreteras para aplanar el terreno bajo ellas
 const roadSamples: Pt[] = [];
@@ -97,7 +97,7 @@ function sampleLine(line: Pt[]) {
   }
 }
 sampleLine([...HILL_LOOP, HILL_LOOP[0]]);
-HILL_LINKS.forEach((l) => sampleLine([...l.points, HILL_LOOP[l.loopIndex]]));
+HILL_LINKS.forEach((l) => sampleLine([[405, l.cityZ], ...l.points, HILL_LOOP[l.loopIndex]]));
 HILL_VILLAGE_LINKS.forEach((link) => sampleLine(link.points));
 
 /** Gran cerro andino al este de Lima, también origen elevado del río. */
@@ -139,7 +139,7 @@ for (let r = 0; r < rows; r++) {
     const i = r * cols + c;
     const x = HILLS_MIN_X + c * CELL;
     const z = HILLS_MIN_Z + r * CELL;
-    const natural = BASE_Y + fadeIn(x) * rawHills(x, z) + mountainRise(x, z);
+    const natural = BASE_Y + fadeIn(x) * (rawHills(x, z) + mountainRise(x, z));
     const blend = THREE.MathUtils.smoothstep(roadDist[i], 15, REACH);
     heights[i] = roadDist[i] > REACH ? natural : THREE.MathUtils.lerp(roadY[i], natural, blend);
   }
@@ -258,10 +258,10 @@ export function buildHills(
     ...HILL_VILLAGE_LINKS.map((link) => ({ line: link.points, width: 12 })),
   ];
   roadLines.forEach(({ line, width }) => {
-    // Lift the asphalt slightly above the sampled terrain to prevent grass z-fighting
-    // and small green wedges showing through at tight hill-road junctions.
-    ribbon(line, width, 0.62, asphalt);
-    ribbon(line, 0.35, 0.70, paint);
+    // El asfalto queda apenas elevado sobre el terreno aplanado para evitar
+    // el efecto de cinta flotante en las laderas; la pintura conserva un margen fino.
+    ribbon(line, width, 0.055, asphalt);
+    ribbon(line, 0.35, 0.12, paint);
   });
 
   // Árboles para dar escala y referencia a las distancias

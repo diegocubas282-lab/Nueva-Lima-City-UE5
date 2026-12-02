@@ -241,17 +241,17 @@ export const RIMAC_BRIDGE_XS = [-130, 0, 130, 260];
 
 export function isOnBridge(x: number, z: number): boolean {
   if (z < -416 || z > -344) return false;
-  return RIMAC_BRIDGE_XS.some((bx) => Math.abs(x - bx) < 16);
+  // El tablero del puente mide 34 m de ancho (±17 m desde el eje).
+  // La exclusión de agua y el suelo deben cubrir todo el tablero, no solo 32 m.
+  return RIMAC_BRIDGE_XS.some((bx) => Math.abs(x - bx) < 17);
 }
 
 export function waterSurfaceAt(x: number, z: number): number | null {
-  if (x >= -432 && x <= -337) {
-    const t = THREE.MathUtils.clamp((-x - 337) / 95, 0, 1);
-    const halfWidth = THREE.MathUtils.lerp(29, 17, t);
-    if (Math.abs(z + 380) <= halfWidth) {
-      const fall = THREE.MathUtils.clamp((t - 0.79) / 0.09, 0, 1);
-      return THREE.MathUtils.lerp(-0.1, -24.18, fall);
-    }
+  // El río urbano mantiene su nivel hasta el labio de la desembocadura (x=-408) y cae al Pacífico.
+  if (x >= -408 && x <= -337) {
+    const t = (-x - 337) / 71;
+    const halfWidth = THREE.MathUtils.lerp(29, 18.5, t);
+    if (Math.abs(z + 380) <= halfWidth) return -0.1;
   }
   if (x < -386) {
     return -24.6;
@@ -289,8 +289,11 @@ export function groundHeightAt(x: number, z: number): number {
   // para que la rampa conecte exactamente con sus dos vías de acceso.
   const rampT = THREE.MathUtils.clamp((z - 55) / 170, 0, 1);
   const rampCenterX = -265 - 70 * rampT;
-  if (z >= 55 && z <= 225 && Math.abs(x - rampCenterX) <= 22) {
-    return -23.8 * rampT;
+  // La colisión sigue la misma cota lineal de la malla de la rampa
+  // (0.12 m en el empalme urbano y -23.68 m en el paseo de playa).
+  // El semiancho en X es 20 m proyectados sobre el eje perpendicular de la rampa.
+  if (z >= 55 && z <= 225 && Math.abs(x - rampCenterX) <= 19) {
+    return THREE.MathUtils.lerp(0.12, -23.68, rampT);
   }
 
   // La malla de arena ocupa x=-398..-310 y z=-880..440. Mantener la misma

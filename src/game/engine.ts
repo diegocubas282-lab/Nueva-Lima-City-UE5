@@ -53,7 +53,7 @@ import {
   waterSurfaceAt,
   type WorldHandles,
 } from './world';
-import { HILLS_MAX_X } from './terrain';
+import { HILLS_MAX_X, roadDistanceAt } from './terrain';
 import { mergeStaticMeshes } from './optimize';
 import { buildRooftopDetail } from './cityDetail';
 import { buildNuevaLimaWorld } from './newWorld';
@@ -296,6 +296,7 @@ export class NuevaLimaEngine {
   private nextNotifId = 1;
   private mission: MissionState | null = null;
   private activeMissionDefinition: MissionDefinition | null = null;
+  private missionStageEnemyIds = new Set<number>();
   private missionIdCounter = 1;
   private nextEntityId = 100;
   private policeSpawnTimer = 0;
@@ -319,8 +320,9 @@ export class NuevaLimaEngine {
 
   private initScene() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x66758a);
-    this.scene.fog = new THREE.FogExp2(0xb8bdc1, 0.00082);
+    // Coastal Lima grade: soft overcast sky, readable midtones and atmospheric distance.
+    this.scene.background = new THREE.Color(0x87949c);
+    this.scene.fog = new THREE.FogExp2(0xaab4b8, 0.00072);
 
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
@@ -337,7 +339,7 @@ export class NuevaLimaEngine {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isSoftwareGl ? 1 : 1.6));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -354,17 +356,17 @@ export class NuevaLimaEngine {
     );
 
     // 3-Point Outdoor Lighting
-    this.hemiLight = new THREE.HemisphereLight(0xe4e7e8, 0x4a4b4b, 1.08);
+    this.hemiLight = new THREE.HemisphereLight(0xe8eff0, 0x55534d, 1.18);
     this.scene.add(this.hemiLight);
 
-    this.dirLight = new THREE.DirectionalLight(0xffe6ca, 0.92);
+    this.dirLight = new THREE.DirectionalLight(0xffead5, 1.02);
     this.dirLight.position.set(-280, 340, 180);
     this.dirLight.castShadow = !this.isSoftwareGl;
-    this.dirLight.shadow.mapSize.set(3072, 3072);
+    this.dirLight.shadow.mapSize.set(this.isSoftwareGl ? 2048 : 4096, this.isSoftwareGl ? 2048 : 4096);
     // Frustum más ajustado alrededor del jugador: más texeles útiles y menos sombras lavadas.
     this.dirLight.shadow.camera.near = 10;
     this.dirLight.shadow.camera.far = 680;
-    const d = 150;
+    const d = 190;
     this.dirLight.shadow.camera.left = -d;
     this.dirLight.shadow.camera.right = d;
     this.dirLight.shadow.camera.top = d;
@@ -401,6 +403,7 @@ export class NuevaLimaEngine {
       new THREE.OctahedronGeometry(2.4, 0),
       new THREE.MeshBasicMaterial({ color: 0xfacc15, wireframe: true })
     );
+    this.missionBeacon.visible = false;
     this.scene.add(this.missionBeacon);
 
     this.missionRing = new THREE.Mesh(
@@ -413,6 +416,7 @@ export class NuevaLimaEngine {
       })
     );
     this.missionRing.rotation.x = -Math.PI / 2;
+    this.missionRing.visible = false;
     this.scene.add(this.missionRing);
 
     // Police Helicopter (appears at Wanted Level 5)
@@ -548,9 +552,9 @@ export class NuevaLimaEngine {
     const nightFog = new THREE.Color(0x0f172a);
     const dawnTint = new THREE.Color(0xf59e0b);
 
-    let daySkyHex = 0x9aa4b2;
-    let dayFogHex = 0x6b7482;
-    let fogDensity = 0.00165;
+    let daySkyHex = 0xb9c5cb;
+    let dayFogHex = 0x9ba9ae;
+    let fogDensity = 0.00118;
     let sunVisibility = false;
     let roadRough = 0.28;
     let roadMetal = 0.36;
@@ -577,25 +581,25 @@ export class NuevaLimaEngine {
     }
 
     this.scene.background = fogColor.clone();
-    this.scene.fog = new THREE.FogExp2(fogColor.getHex(), THREE.MathUtils.lerp(0.00125, fogDensity * 0.78, daylight));
+    this.scene.fog = new THREE.FogExp2(fogColor.getHex(), THREE.MathUtils.lerp(0.00082, fogDensity * 0.78, daylight));
     this.world.skyMat.color.copy(skyColor);
     this.world.sunMesh.visible = sunVisibility;
 
-    const hemiDaySky = new THREE.Color(mode === 'verano_costa_verde' ? 0xe0f2fe : 0xdbeafe);
+    const hemiDaySky = new THREE.Color(mode === 'verano_costa_verde' ? 0xe8f5fa : 0xe5ecee);
     const hemiNightSky = new THREE.Color(0x475569);
     this.hemiLight.color.copy(hemiNightSky).lerp(hemiDaySky, daylight);
     this.hemiLight.groundColor.setHex(daylight < 0.25 ? 0x0f172a : 0x334155);
-    this.hemiLight.intensity = THREE.MathUtils.lerp(0.68, mode === 'verano_costa_verde' ? 1.2 : 1.15, daylight);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(0.72, mode === 'verano_costa_verde' ? 1.28 : 1.2, daylight);
 
     const dirNightCol = new THREE.Color(0xfde68a); // Sodio / LED urbano nocturno
-    const dirDayCol = new THREE.Color(mode === 'verano_costa_verde' ? 0xfff7ed : 0xe2e8f0);
+    const dirDayCol = new THREE.Color(mode === 'verano_costa_verde' ? 0xfff5e8 : 0xf0e9df);
     if (mode === 'verano_costa_verde') {
       dirDayCol.lerp(new THREE.Color(0xfdba74), goldenHour * 0.45);
     }
     this.dirLight.color.copy(dirNightCol).lerp(dirDayCol, daylight);
-    this.dirLight.intensity = THREE.MathUtils.lerp(0.55, mode === 'verano_costa_verde' ? 1.62 : 0.95, daylight);
+    this.dirLight.intensity = THREE.MathUtils.lerp(0.58, mode === 'verano_costa_verde' ? 1.68 : 1.08, daylight);
 
-    this.baseExposure = THREE.MathUtils.lerp(1.22, 1.06, daylight);
+    this.baseExposure = THREE.MathUtils.lerp(1.18, 1.12, daylight);
     this.world.roadMaterials.forEach((m) => {
       m.roughness = roadRough;
       m.metalness = roadMetal;
@@ -709,9 +713,8 @@ export class NuevaLimaEngine {
       ['delivery', 260, -520, 0], ['moto', 130, -650, Math.PI], ['taxi', 390, -595, 0],
       ['combi', 0, -195, Math.PI / 2], ['mototaxi', -130, -325, 0], ['sports', 260, 260, Math.PI],
       ['taxi', 390, -65, Math.PI / 2], ['delivery', 130, 325, 0], ['combi', -265, -325, Math.PI],
-      ['taxi', 780, -440, Math.PI], ['combi', 990, -390, 0], ['taxi', 1440, -200, Math.PI / 2],
-      ['mototaxi', 1200, -40, 0], ['delivery', 1450, -800, Math.PI], ['taxi', 1650, -200, 0],
-      ['taxi', 1150, 170, Math.PI], ['combi', 880, 360, 0], ['mototaxi', 1820, 150, Math.PI / 2],
+      ['taxi', 1440, -200, Math.PI / 2],
+      ['mototaxi', 1200, -40, 0],
     ];
     spawns.forEach(([type, x, z, angle]) => {
       const y = groundHeightAt(x, z);
@@ -746,6 +749,7 @@ export class NuevaLimaEngine {
       this.textures.contactShadow
     );
     jatoCar.aiMode = 'grid';
+    jatoCar.isPersonal = true;
     jatoCar.speed = 0;
     jatoCar.vx = 0;
     jatoCar.vz = 0;
@@ -997,7 +1001,13 @@ export class NuevaLimaEngine {
   }
 
   private configureMissionMarker() {
-    if (!this.mission) return;
+    if (!this.mission) {
+      this.missionBeacon.visible = false;
+      this.missionRing.visible = false;
+      return;
+    }
+    this.missionBeacon.visible = true;
+    this.missionRing.visible = true;
     const y = groundHeightAt(this.mission.targetX, this.mission.targetZ);
     this.missionBeacon.position.set(this.mission.targetX, y + 5, this.mission.targetZ);
     this.missionRing.position.set(this.mission.targetX, y + 0.35, this.mission.targetZ);
@@ -1006,11 +1016,25 @@ export class NuevaLimaEngine {
     (this.missionRing.material as THREE.MeshBasicMaterial).color.setHex(color);
   }
 
+  private clearMissionStageEnemies() {
+    if (this.missionStageEnemyIds.size === 0) return;
+    for (const id of this.missionStageEnemyIds) {
+      const index = this.enemies.findIndex((enemy) => enemy.id === id);
+      if (index < 0) continue;
+      const [enemy] = this.enemies.splice(index, 1);
+      this.scene.remove(enemy.mesh);
+      this.npcLeanVelocities.delete(id);
+    }
+    this.missionStageEnemyIds.clear();
+  }
+
   private spawnMissionStageEnemies() {
+    this.clearMissionStageEnemies();
     if (!this.mission || this.mission.type !== 'eliminate') return;
     for (let i = 0; i < this.mission.remainingTargets; i++) {
       const angle = (i * Math.PI * 2) / Math.max(1, this.mission.remainingTargets);
-      this.spawnEnemy('gang', this.mission.targetX + Math.cos(angle) * 14, this.mission.targetZ + Math.sin(angle) * 14);
+      const enemy = this.spawnEnemy('gang', this.mission.targetX + Math.cos(angle) * 14, this.mission.targetZ + Math.sin(angle) * 14);
+      this.missionStageEnemyIds.add(enemy.id);
     }
   }
 
@@ -1019,6 +1043,15 @@ export class NuevaLimaEngine {
       this.completeMission();
       return;
     }
+
+    // Cada etapa paga su recompensa al completarse; completeMission() paga la última.
+    const stageReward = Math.max(0, this.mission.reward);
+    if (stageReward > 0) {
+      this.money += stageReward;
+      this.score += stageReward * 2;
+      this.showBanner(`Etapa completada · +S/ ${stageReward}`, 2.2);
+    }
+
     const nextIndex = (this.mission.stageIndex ?? 0) + 1;
     const nextStage = this.activeMissionDefinition.stages[nextIndex];
     if (!nextStage) {
@@ -1129,7 +1162,7 @@ export class NuevaLimaEngine {
   public restart() {
     soundEngine.unlock();
     this.px = 65;
-    this.pz = -595;
+    this.pz = -621;
     this.py = groundHeightAt(this.px, this.pz);
     this.pvx = 0;
     this.pvy = 0;
@@ -1141,6 +1174,13 @@ export class NuevaLimaEngine {
     this.wanted = 0;
     this.wantedCooldown = 0;
     this.activeRobbery = null;
+    this.mission = null;
+    this.activeMissionDefinition = null;
+    this.clearMissionStageEnemies();
+    this.missionCinematic = false;
+    this.completedMissionForCutscene = null;
+    this.missionBeacon.visible = false;
+    this.missionRing.visible = false;
     this.inCover = false;
     this.isSwimming = false;
     this.swimDiveOffset = 0;
@@ -1151,13 +1191,29 @@ export class NuevaLimaEngine {
     this.cancelCarjack();
     this.ferry.reset();
     this.activeVehicle = null;
+    const personalCar = this.vehicles.find((vehicle) => vehicle.isPersonal);
+    if (personalCar) {
+      personalCar.x = 86;
+      personalCar.z = -621;
+      personalCar.y = groundHeightAt(personalCar.x, personalCar.z);
+      personalCar.angle = Math.PI / 2;
+      personalCar.speed = 0;
+      personalCar.vx = 0;
+      personalCar.vz = 0;
+      personalCar.hp = personalCar.maxHp;
+      personalCar.isDestroyed = false;
+      personalCar.mesh.visible = true;
+      personalCar.mesh.position.set(personalCar.x, personalCar.y, personalCar.z);
+      personalCar.mesh.rotation.y = personalCar.angle;
+      this.emptied.add(personalCar.id);
+    }
     this.playerRig.group.visible = true;
     this.playerRig.bodyPivot.rotation.set(0, 0, 0);
     this.weapons = createInitialWeapons();
     this.selectWeapon('pistol');
     this.gameOver = false;
     this.started = true;
-    this.showBanner('Reapareciste en Miraflores', 2.5);
+    this.showBanner('Reapareciste en tu JATO · San Martín de Porres', 2.5);
     this.pushHUD(true);
   }
 
@@ -1566,6 +1622,15 @@ export class NuevaLimaEngine {
     this.activeVehicle.isDestroyed = false;
     this.activeVehicle.mesh.visible = true;
     this.activeVehicle.speed = 0;
+    this.activeVehicle.vx = 0;
+    this.activeVehicle.vy = 0;
+    this.activeVehicle.vz = 0;
+    this.activeVehicle.steerVisual = 0;
+    this.activeVehicle.pitchVisual = 0;
+    this.activeVehicle.rollVisual = 0;
+    this.activeVehicle.driftFactor = 0;
+    this.activeVehicle.mesh.position.set(this.activeVehicle.x, this.activeVehicle.y, this.activeVehicle.z);
+    this.activeVehicle.mesh.rotation.set(0, this.activeVehicle.angle, 0);
     this.showBanner('Taller Lima: vehículo reparado al 100%', 2.5);
     soundEngine.playPickup();
     this.pushHUD(true);
@@ -1587,6 +1652,33 @@ export class NuevaLimaEngine {
         kills: this.kills,
         missionsCompleted: this.missionsCompleted,
         missionIdCounter: this.missionIdCounter,
+        missionProgress: this.mission ? {
+          id: this.mission.id,
+          missionKey: this.mission.missionKey ?? null,
+          stageIndex: this.mission.stageIndex ?? 0,
+          remainingTargets: this.mission.remainingTargets,
+          legacy: this.mission.missionKey ? null : {
+            title: this.mission.title,
+            description: this.mission.description,
+            type: this.mission.type,
+            targetX: this.mission.targetX,
+            targetZ: this.mission.targetZ,
+            reward: this.mission.reward,
+          },
+        } : null,
+        currentWeaponId: this.currentWeaponId,
+        weapons: this.weapons.map((weapon) => ({ ...weapon })),
+        ownedOutfits: [...this.ownedOutfits],
+        personalCar: (() => {
+          const car = this.vehicles.find((vehicle) => vehicle.isPersonal);
+          return car ? {
+            x: car.x,
+            z: car.z,
+            angle: car.angle,
+            hp: car.hp,
+            isDestroyed: car.isDestroyed,
+          } : null;
+        })(),
         weather: this.weather,
         timeOfDayHours: this.timeOfDayHours,
       };
@@ -1622,10 +1714,133 @@ export class NuevaLimaEngine {
       this.kills = Math.max(0, numberValue('kills', 0));
       this.missionsCompleted = Math.max(0, numberValue('missionsCompleted', 0));
       this.missionIdCounter = Math.max(1, Math.floor(numberValue('missionIdCounter', 1)));
+
+      // Restaurar la misión activa usando el catálogo actual para evitar datos incompatibles.
+      this.clearMissionStageEnemies();
+      this.mission = null;
+      this.activeMissionDefinition = null;
+      const savedMission = save.missionProgress && typeof save.missionProgress === 'object'
+        ? save.missionProgress as Record<string, unknown>
+        : null;
+      if (savedMission) {
+        const restoredId = typeof savedMission.id === 'number' && Number.isFinite(savedMission.id)
+          ? Math.max(1, Math.floor(savedMission.id))
+          : Math.max(1, this.missionIdCounter - 1);
+        if (typeof savedMission.missionKey === 'string') {
+          const definition = getMissionDefinition(savedMission.missionKey);
+          const stageIndex = typeof savedMission.stageIndex === 'number' && Number.isFinite(savedMission.stageIndex)
+            ? Math.floor(savedMission.stageIndex)
+            : 0;
+          const stage = definition?.stages[stageIndex];
+          if (definition && stage) {
+            this.activeMissionDefinition = definition;
+            this.mission = {
+              id: restoredId,
+              missionKey: definition.id,
+              title: definition.title,
+              description: definition.description,
+              type: stage.type,
+              targetX: stage.targetX,
+              targetZ: stage.targetZ,
+              reward: stage.reward,
+              remainingTargets: typeof savedMission.remainingTargets === 'number' && Number.isFinite(savedMission.remainingTargets)
+                ? THREE.MathUtils.clamp(Math.floor(savedMission.remainingTargets), 0, stage.remainingTargets)
+                : stage.remainingTargets,
+              stageIndex,
+              stageCount: definition.stages.length,
+              stageTitle: stage.title,
+            };
+          }
+        } else if (savedMission.legacy && typeof savedMission.legacy === 'object') {
+          const legacy = savedMission.legacy as Record<string, unknown>;
+          const validType = legacy.type === 'home' || legacy.type === 'courier' ||
+            legacy.type === 'eliminate' || legacy.type === 'checkpoint';
+          const validText = typeof legacy.title === 'string' && typeof legacy.description === 'string';
+          const validNumbers = ['targetX', 'targetZ', 'reward'].every((key) =>
+            typeof legacy[key] === 'number' && Number.isFinite(legacy[key])
+          );
+          if (validType && validText && validNumbers) {
+            this.mission = {
+              id: restoredId,
+              title: legacy.title as string,
+              description: legacy.description as string,
+              type: legacy.type as MissionState['type'],
+              targetX: legacy.targetX as number,
+              targetZ: legacy.targetZ as number,
+              reward: Math.max(0, legacy.reward as number),
+              remainingTargets: typeof savedMission.remainingTargets === 'number' && Number.isFinite(savedMission.remainingTargets)
+                ? THREE.MathUtils.clamp(Math.floor(savedMission.remainingTargets), 0, 20)
+                : 0,
+            };
+          }
+        }
+      }
+      // Las partidas antiguas o completadas sin misión pendiente continúan con la siguiente.
+      if (!this.mission) this.spawnNextMission();
+
+      // Restaurar armas con validación para aceptar partidas antiguas y datos parciales.
+      if (Array.isArray(save.weapons)) {
+        const restoredWeapons: WeaponState[] = [];
+        for (const entry of save.weapons) {
+          if (!entry || typeof entry !== 'object') continue;
+          const weapon = entry as Record<string, unknown>;
+          const id = weapon.id;
+          if (typeof id !== 'string' || !Object.prototype.hasOwnProperty.call(WEAPONS_BY_ID, id)) continue;
+          const spec = WEAPONS_BY_ID[id as WeaponId];
+          const ammoInMag = typeof weapon.ammoInMag === 'number' && Number.isFinite(weapon.ammoInMag)
+            ? Math.max(0, Math.min(spec.magSize, Math.floor(weapon.ammoInMag)))
+            : 0;
+          const reserveAmmo = typeof weapon.reserveAmmo === 'number' && Number.isFinite(weapon.reserveAmmo)
+            ? Math.max(0, Math.min(9999, Math.floor(weapon.reserveAmmo)))
+            : 0;
+          restoredWeapons.push({ id: id as WeaponId, ammoInMag, reserveAmmo });
+        }
+        if (restoredWeapons.length > 0) this.weapons = restoredWeapons;
+      }
+      if (typeof save.currentWeaponId === 'string' &&
+          Object.prototype.hasOwnProperty.call(WEAPONS_BY_ID, save.currentWeaponId)) {
+        this.currentWeaponId = save.currentWeaponId as WeaponId;
+        Object.entries(this.weaponMeshes).forEach(([id, mesh]) => {
+          if (mesh) mesh.visible = id === this.currentWeaponId;
+        });
+      }
+      if (Array.isArray(save.ownedOutfits)) {
+        this.ownedOutfits = new Set(save.ownedOutfits.filter(
+          (id): id is string => typeof id === 'string' && ['hoodie', 'jacket', 'shirt'].includes(id)
+        ));
+      }
+
+      // Restaurar el vehículo personal incluso con partidas antiguas que no guardaban su estado.
+      const personalCar = this.vehicles.find((vehicle) => vehicle.isPersonal);
+      const savedPersonalCar = save.personalCar && typeof save.personalCar === 'object'
+        ? save.personalCar as Record<string, unknown>
+        : {};
+      const personalCarNumber = (key: string, fallback: number) =>
+        typeof savedPersonalCar[key] === 'number' && Number.isFinite(savedPersonalCar[key])
+          ? savedPersonalCar[key] as number
+          : fallback;
+      if (personalCar) {
+        personalCar.x = THREE.MathUtils.clamp(personalCarNumber('x', 86), -900, HILLS_MAX_X);
+        personalCar.z = THREE.MathUtils.clamp(personalCarNumber('z', -621), -890, 430);
+        personalCar.y = groundHeightAt(personalCar.x, personalCar.z);
+        personalCar.angle = personalCarNumber('angle', Math.PI / 2);
+        personalCar.hp = THREE.MathUtils.clamp(personalCarNumber('hp', personalCar.maxHp), 0, personalCar.maxHp);
+        personalCar.isDestroyed = savedPersonalCar.isDestroyed === true || personalCar.hp <= 0;
+        personalCar.speed = 0;
+        personalCar.vx = 0;
+        personalCar.vz = 0;
+        personalCar.mesh.position.set(personalCar.x, personalCar.y, personalCar.z);
+        personalCar.mesh.rotation.y = personalCar.angle;
+        personalCar.mesh.visible = !personalCar.isDestroyed;
+        this.emptied.add(personalCar.id);
+      }
+
       const savedWeather = save.weather;
       if (savedWeather === 'panza_de_burro' || savedWeather === 'garua_nocturna' || savedWeather === 'verano_costa_verde') this.weather = savedWeather;
       this.timeOfDayHours = THREE.MathUtils.clamp(numberValue('timeOfDayHours', 15), 0, 24);
       this.activeVehicle = null;
+      this.configureMissionMarker();
+      if (this.mission?.type === 'eliminate' && this.mission.remainingTargets > 0) this.spawnMissionStageEnemies();
       this.playerRig.group.visible = true;
       this.playerRig.group.position.set(this.px, this.py, this.pz);
       this.applyWeatherVisuals(this.weather);
@@ -2862,10 +3077,15 @@ export class NuevaLimaEngine {
     if (completedMission.type === 'home') {
       this.health = this.maxHealth;
       this.armor = this.maxArmor;
+      this.mission = null;
+      this.activeMissionDefinition = null;
+      this.clearMissionStageEnemies();
       this.saveGameAtProperty();
     }
     // Hold the next mission until the story sequence has played.
     this.completedMissionForCutscene = completedMission;
+    this.missionBeacon.visible = false;
+    this.missionRing.visible = false;
     this.missionCinematic = true;
     this.cinematicActive = true;
     this.cinematicElapsed = 0;
@@ -3063,6 +3283,19 @@ export class NuevaLimaEngine {
     bumpiness: number;
   } {
     if (x > 405) {
+      // La sierra contiene tanto laderas de tierra como carreteras asfaltadas.
+      // Antes toda la zona al este de Lima se clasificaba como tierra: eso
+      // aplicaba drag 1.55 y limitaba la velocidad máxima incluso sobre el asfalto.
+      const onMountainRoad = roadDistanceAt(x, z) <= 13.5;
+      if (onMountainRoad) {
+        return {
+          label: 'Asfalto de carretera serrana',
+          gripMult: 1.08,
+          drag: 1.0,
+          particleColor: null,
+          bumpiness: 0.005,
+        };
+      }
       return {
         label: 'Tierra / Ladera de Cerro',
         gripMult: 0.58,
@@ -3657,17 +3890,23 @@ export class NuevaLimaEngine {
       this.playerRig.group.rotation.y = this.pAngle;
 
       const movingOnFoot = horizSpeed > 0.7 && this.grounded;
-      const targetBodyY = this.inCover ? -0.44 : (movingOnFoot ? Math.abs(Math.sin(this.walkCycle * 2)) * (sprinting ? 0.045 : 0.025) : 0);
+      // Zona de peldaños de las estaciones elevadas y subterráneas. Se usa una
+      // zancada más alta y balanceo compensado para que el personaje parezca subir.
+      const stairStations = [-430, -320, 230];
+      const onMetroStairs =
+        ((this.px >= 147 && this.px <= 168) || (this.px >= 277 && this.px <= 298)) &&
+        stairStations.some((z) => Math.abs(this.pz - z) <= 3.2);
+      const targetBodyY = this.inCover ? -0.44 : (movingOnFoot ? Math.abs(Math.sin(this.walkCycle * 2)) * (sprinting ? 0.055 : onMetroStairs ? 0.065 : 0.025) : 0);
       this.playerRig.bodyPivot.position.y = THREE.MathUtils.damp(this.playerRig.bodyPivot.position.y, targetBodyY, 7.5, dt);
-      const targetPitch = this.dashTimer > 0 ? -0.16 : this.inCover ? 0.24 : movingOnFoot ? -Math.min(0.12, horizSpeed * 0.009) : 0;
+      const targetPitch = this.dashTimer > 0 ? -0.16 : this.inCover ? 0.24 : onMetroStairs && movingOnFoot ? -0.13 : movingOnFoot ? -Math.min(0.12, horizSpeed * 0.009) : 0;
       this.playerRig.bodyPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.bodyPivot.rotation.x, targetPitch, 7, dt);
 
       if (movingOnFoot) {
-        this.walkCycle += dt * (sprinting ? 11.8 : 7.4 + Math.min(2, horizSpeed * 0.28));
+        this.walkCycle += dt * (onMetroStairs ? 9.6 : sprinting ? 11.8 : 7.4 + Math.min(2, horizSpeed * 0.28));
         const phase = this.walkCycle;
         const stride = Math.sin(phase);
-        const legSwing = stride * (sprinting ? 0.58 : 0.43);
-        const armSwing = stride * (sprinting ? 0.42 : 0.3);
+        const legSwing = stride * (onMetroStairs ? 0.68 : sprinting ? 0.58 : 0.43);
+        const armSwing = stride * (onMetroStairs ? 0.46 : sprinting ? 0.42 : 0.3);
         this.playerRig.leftLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftLegPivot.rotation.x, legSwing, 10, dt);
         this.playerRig.rightLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightLegPivot.rotation.x, -legSwing, 10, dt);
         this.playerRig.leftArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftArmPivot.rotation.x, -armSwing, 8, dt);
@@ -4695,7 +4934,12 @@ export class NuevaLimaEngine {
     if (!(this.metroRide && this.metroRideLine === 'underground')) {
       const terrainUnderCam = groundHeightAt(_vec3A.x, _vec3A.z);
       const waterUnderCam = waterSurfaceAt(_vec3A.x, _vec3A.z);
-      const minCamY = Math.max(terrainUnderCam + 0.55, waterUnderCam !== null ? waterUnderCam + 0.45 : -999);
+      // En tierra, la cámara permanece sobre el agua; nadando puede sumergirse
+      // junto al jugador para que la acción de bucear también sea visible.
+      const waterCameraFloor = !this.isSwimming && waterUnderCam !== null
+        ? waterUnderCam + 0.45
+        : -999;
+      const minCamY = Math.max(terrainUnderCam + 0.55, waterCameraFloor);
       if (_vec3A.y < minCamY) _vec3A.y = minCamY;
     }
 
