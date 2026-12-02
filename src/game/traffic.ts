@@ -26,6 +26,15 @@ XS.forEach((x, i) => {
   });
 });
 
+// Acceso al aeropuerto
+const gate = addNode(-195, -905);
+const turnoff = addNode(-195, -855);
+const parking = addNode(-35, -905);
+link(grid[0][0], turnoff);
+link(turnoff, grid[1][0]);
+link(turnoff, gate);
+link(gate, parking);
+
 // Circuito de Playas
 const coast = [-855, -500, -150, 150, 325].map((z) => addNode(-335, z));
 coast.slice(1).forEach((n, i) => link(coast[i], n));

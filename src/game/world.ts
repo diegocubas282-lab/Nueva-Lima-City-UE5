@@ -113,7 +113,6 @@ export const LIMA_BUILDINGS: BuildingDef[] = [
   // Zona 4: Callao Puerto & Nuevo Terminal Jorge Chávez (Noroeste)
   { x: -195, z: -530, w: 54, d: 50, h: 14, color: 0x9ca7ad, neon: 0xf97316, style: 'port' },
   { x: -195, z: -660, w: 58, d: 52, h: 14, color: 0x9ca7ad, neon: 0x38bdf8, style: 'port' },
-  { x: -195, z: -790, w: 68, d: 58, h: 12, color: 0xb8b8b0, neon: 0x38bdf8, style: 'airport' },
 
   // Zona 3: Lima Norte / S.M.P. / Independencia (Av. Perú, Habich, Tomás Valle y Plaza Norte)
   { x: -65, z: -530, w: 56, d: 52, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
@@ -146,8 +145,8 @@ export interface CoverWallDef {
 export const COVER_WALLS: CoverWallDef[] = [
   { x: 35, y: 0, z: -38, w: 9.5, h: 1.32, d: 0.9 },
   { x: 95, y: 0, z: 38, w: 9.5, h: 1.32, d: 0.9 },
-  { x: -130, y: 0, z: -90, w: 0.9, h: 1.32, d: 10.5 },
-  { x: 130, y: 0, z: 95, w: 10.5, h: 1.32, d: 0.9 },
+  { x: -141, y: 0, z: -90, w: 0.9, h: 1.32, d: 10.5 },
+  { x: 141, y: 0, z: 95, w: 0.9, h: 1.32, d: 10.5 },
   { x: 416, y: 5, z: -40, w: 0.9, h: 1.32, d: 11.5 },
   { x: 454, y: 12, z: -95, w: 0.9, h: 1.32, d: 10.5 },
   { x: -20, y: 0, z: -505, w: 10.5, h: 1.32, d: 0.9 },
@@ -185,20 +184,20 @@ export const INTERIOR_WALLS: InteriorWallDef[] = [
   { x: 274, y: 2.65, z: -163, w: 0.5, h: 1.55, d: 2.2 },
 
   // 4. Casa familiar Miraflores: puerta sur con vano de 2.2 m.
-  { x: -115, y: 0, z: 197, w: 16, h: 3.8, d: 0.45 },
-  { x: -123, y: 0, z: 205, w: 0.45, h: 16, d: 0.45 },
-  { x: -107, y: 0, z: 205, w: 0.45, h: 16, d: 0.45 },
-  { x: -120.5, y: 0, z: 213, w: 9, h: 3.8, d: 0.45 },
-  { x: -109.5, y: 0, z: 213, w: 9, h: 3.8, d: 0.45 },
-  { x: -115, y: 2.55, z: 213, w: 2.2, h: 1.25, d: 0.45 },
+  { x: -107, y: 0, z: 214, w: 16, h: 3.8, d: 0.45 },
+  { x: -115, y: 0, z: 222, w: 0.45, h: 16, d: 0.45 },
+  { x: -99, y: 0, z: 222, w: 0.45, h: 16, d: 0.45 },
+  { x: -112.5, y: 0, z: 230, w: 9, h: 3.8, d: 0.45 },
+  { x: -101.5, y: 0, z: 230, w: 9, h: 3.8, d: 0.45 },
+  { x: -107, y: 2.55, z: 230, w: 2.2, h: 1.25, d: 0.45 },
 
   // 5. Casa urbana Lima Centro: segundo interior residencial explorable.
-  { x: 130, y: 0, z: 197, w: 16, h: 3.8, d: 0.45 },
-  { x: 122, y: 0, z: 205, w: 0.45, h: 16, d: 0.45 },
-  { x: 138, y: 0, z: 205, w: 0.45, h: 16, d: 0.45 },
-  { x: 125.5, y: 0, z: 213, w: 7, h: 3.8, d: 0.45 },
-  { x: 134.5, y: 0, z: 213, w: 7, h: 3.8, d: 0.45 },
-  { x: 130, y: 2.55, z: 213, w: 2.2, h: 1.25, d: 0.45 },
+  { x: 152, y: 0, z: 214, w: 16, h: 3.8, d: 0.45 },
+  { x: 144, y: 0, z: 222, w: 0.45, h: 16, d: 0.45 },
+  { x: 160, y: 0, z: 222, w: 0.45, h: 16, d: 0.45 },
+  { x: 147.5, y: 0, z: 230, w: 7, h: 3.8, d: 0.45 },
+  { x: 156.5, y: 0, z: 230, w: 7, h: 3.8, d: 0.45 },
+  { x: 152, y: 2.55, z: 230, w: 2.2, h: 1.25, d: 0.45 },
 ];
 
 export type WorldPoiType = 'market' | 'home' | 'workshop' | 'bank';
@@ -251,7 +250,7 @@ export function waterSurfaceAt(x: number, z: number): number | null {
     const halfWidth = THREE.MathUtils.lerp(29, 17, t);
     if (Math.abs(z + 380) <= halfWidth) {
       const fall = THREE.MathUtils.clamp((t - 0.79) / 0.09, 0, 1);
-      return THREE.MathUtils.lerp(-0.1, -24.6, fall);
+      return THREE.MathUtils.lerp(-0.1, -24.18, fall);
     }
   }
   if (x < -386) {
@@ -259,7 +258,7 @@ export function waterSurfaceAt(x: number, z: number): number | null {
   }
   // Superficie real del cauce urbano: coincide con la malla del río (-0.10 m).
   // La zona de desembocadura al oeste conserva su caída escalonada anterior.
-  if (x >= -337 && x <= 453 && z >= -409 && z <= -351 && !isOnBridge(x, z)) {
+  if (x >= -337 && x <= 405 && z >= -409 && z <= -351 && !isOnBridge(x, z)) {
     return -0.1;
   }
   return null;
@@ -284,7 +283,7 @@ export function groundHeightAt(x: number, z: number): number {
   }
   // Lecho sumergido del Rímac. La altura queda por debajo de la lámina
   // de agua para activar natación, salvo en los puentes transitables.
-  if (x >= -337 && x <= 453 && z >= -409 && z <= -351 && !isOnBridge(x, z)) return -5.2;
+  if (x >= -337 && x <= 405 && z >= -409 && z <= -351 && !isOnBridge(x, z)) return -5.2;
 
   // Corredor de la Bajada Armendáriz: se conserva por encima del suelo de playa
   // para que la rampa conecte exactamente con sus dos vías de acceso.
@@ -338,7 +337,8 @@ export function getDistrictName(x: number, z: number): string {
     return isOnBridge(x, z) ? 'Puente Evitamiento · Río Rímac' : 'Río Rímac · Ribera';
   }
   if (z < -404) {
-    if (x < -140 && z < -695) return 'Nuevo Jorge Chávez · Callao';
+    if (z < -875 && x < 195) return 'Aeropuerto Jorge Chávez · Callao';
+    if (x < -140 && z < -695) return 'Av. Faucett · Callao';
     if (x < -140) return 'Puerto del Callao · Zona Logística';
     if (Math.abs(x - 65) < 55 && Math.abs(z + 530) < 55) {
       return 'Parque Mayta Cápac · S.M.P.';
@@ -387,6 +387,7 @@ export interface WorldHandles {
   interiorDoors: InteractiveDoorState[];
   interiorLootSpots: InteriorLootSpot[];
   metroTrain: THREE.Group;
+  updateAirport?: (elapsed: number) => void;
   metroUndergroundTrain: THREE.Group;
   ferryBoat?: THREE.Group;
 }
@@ -1985,22 +1986,22 @@ export function buildLimaWorld(
   scene.add(bancoSign);
 
   // Dos viviendas con interiores completos y accesibles a pie.
-  const casaMirafloresLight = buildInteriorShell(-115, 205, 16, 16, 3.8, 0xfef3c7, woodCounterMat);
-  buildResidentialRoof(-115, 205, 3.8);
+  const casaMirafloresLight = buildInteriorShell(-107, 222, 16, 16, 3.8, 0xfef3c7, woodCounterMat);
+  buildResidentialRoof(-107, 222, 3.8);
   const casaMirafloresBed = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.55, 2.3), bankMarbleMat);
-  casaMirafloresBed.position.set(-119, 0.35, 201);
+  casaMirafloresBed.position.set(-111, 0.35, 218);
   scene.add(casaMirafloresBed);
   const casaMirafloresTable = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.78, 1.4), woodCounterMat);
-  casaMirafloresTable.position.set(-111, 0.39, 208);
+  casaMirafloresTable.position.set(-103, 0.39, 225);
   scene.add(casaMirafloresTable);
 
-  const casaCentroLight = buildInteriorShell(130, 205, 16, 16, 3.8, 0xdbeafe, interiorTileMat);
-  buildResidentialRoof(130, 205, 3.8);
+  const casaCentroLight = buildInteriorShell(152, 222, 16, 16, 3.8, 0xdbeafe, interiorTileMat);
+  buildResidentialRoof(152, 222, 3.8);
   const casaCentroSofa = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.85, 1.25), woodCounterMat);
-  casaCentroSofa.position.set(134, 0.43, 201);
+  casaCentroSofa.position.set(156, 0.43, 218);
   scene.add(casaCentroSofa);
   const casaCentroTable = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.72, 1.5), bankMarbleMat);
-  casaCentroTable.position.set(126, 0.36, 208);
+  casaCentroTable.position.set(148, 0.36, 225);
   scene.add(casaCentroTable);
 
   const interiorZones: InteriorZoneDef[] = [
@@ -2041,10 +2042,10 @@ export function buildLimaWorld(
       id: 'casa_miraflores',
       name: 'Casa Familiar · Miraflores',
       kind: 'home',
-      minX: -123,
-      maxX: -107,
-      minZ: 197,
-      maxZ: 213,
+      minX: -115,
+      maxX: -99,
+      minZ: 214,
+      maxZ: 230,
       roofY: 3.8,
       light: casaMirafloresLight,
     },
@@ -2052,10 +2053,10 @@ export function buildLimaWorld(
       id: 'casa_centro',
       name: 'Casa Urbana · Lima Centro',
       kind: 'home',
-      minX: 122,
-      maxX: 138,
-      minZ: 197,
-      maxZ: 213,
+      minX: 144,
+      maxX: 160,
+      minZ: 214,
+      maxZ: 230,
       roofY: 3.8,
       light: casaCentroLight,
     },
@@ -2105,9 +2106,9 @@ export function buildLimaWorld(
     {
       id: 'door_casa_miraflores',
       interiorId: 'casa_miraflores',
-      hingeX: -116.1,
+      hingeX: -108.1,
       hingeY: 0,
-      hingeZ: 213,
+      hingeZ: 230,
       baseAngle: 0,
       width: 2.2,
       height: 2.55,
@@ -2118,9 +2119,9 @@ export function buildLimaWorld(
     {
       id: 'door_casa_centro',
       interiorId: 'casa_centro',
-      hingeX: 128.9,
+      hingeX: 150.9,
       hingeY: 0,
-      hingeZ: 213,
+      hingeZ: 230,
       baseAngle: 0,
       width: 2.2,
       height: 2.55,
@@ -2194,9 +2195,9 @@ export function buildLimaWorld(
       interiorId: 'casa_miraflores',
       kind: 'home',
       label: '[E] Casa Familiar: descansar, recuperar salud y guardar partida',
-      x: -111,
+      x: -103,
       y: 0,
-      z: 205,
+      z: 222,
       rewardCash: 0,
       wantedIncrease: 0,
     },
@@ -2205,9 +2206,9 @@ export function buildLimaWorld(
       interiorId: 'casa_centro',
       kind: 'home',
       label: '[E] Casa Urbana: descansar, recuperar salud y guardar partida',
-      x: 134,
+      x: 156,
       y: 0,
-      z: 205,
+      z: 222,
       rewardCash: 0,
       wantedIncrease: 0,
     },

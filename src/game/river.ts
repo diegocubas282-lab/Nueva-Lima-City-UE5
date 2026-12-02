@@ -24,10 +24,12 @@ export function buildRiverSource(scene: THREE.Scene, water: THREE.Texture, heigh
     const t = i / STEPS; // 0 = manantial, 1 = ciudad
     const x = THREE.MathUtils.lerp(springX, mouthX, t);
     const mid = MOUNTAIN.z + Math.sin(t * Math.PI * 3) * 9 * Math.sin(t * Math.PI);
-    const width = 3 + 49 * Math.pow(t, 2.2);
+    const width = 3 + 55 * Math.pow(t, 2.2);
     for (let j = 0; j <= ACROSS; j++) {
       const z = mid + (j / ACROSS - 0.5) * width;
-      verts.push(x, heightAt(x, z) + 0.6, z);
+      // En el tramo final el cauce desciende suavemente hasta el nivel del Rímac urbano
+      const join = 1 - THREE.MathUtils.smoothstep(x, 405, 411);
+      verts.push(x, THREE.MathUtils.lerp(heightAt(Math.max(x, 405.5), z) + 0.6, -0.08, join), z);
       uvs.push(x / 30, z / 30);
       if (i < STEPS && j < ACROSS) {
         const a = i * (ACROSS + 1) + j;
@@ -35,16 +37,6 @@ export function buildRiverSource(scene: THREE.Scene, water: THREE.Texture, heigh
         index.push(a, a + 1, b, a + 1, b + 1, b);
       }
     }
-  }
-  // Cascada final hasta el nivel del río en la ciudad
-  const base = verts.length / 3;
-  [[405, 0.6], [402, -0.6], [399, -3.1]].forEach(([x, y]) => {
-    verts.push(x, y, MOUNTAIN.z - 26, x, y, MOUNTAIN.z + 26);
-    uvs.push(x / 4, 0, x / 4, 2);
-  });
-  for (let k = 0; k < 2; k++) {
-    const a = base + k * 2;
-    index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
@@ -63,12 +55,6 @@ export function buildRiverSource(scene: THREE.Scene, water: THREE.Texture, heigh
     const z = MOUNTAIN.z + Math.sin(a) * 6;
     const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(2 + (i % 3)), rock);
     mesh.position.set(x, heightAt(x, z) + 0.8, z);
-    scene.add(mesh);
-  }
-  const foam = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.6, flatShading: true });
-  for (let i = 0; i < 14; i++) {
-    const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.8 + (i % 4) * 0.25), foam);
-    mesh.position.set(398.5 + (i % 3) * 0.5, -3.2, MOUNTAIN.z - 25 + i * 3.8);
     scene.add(mesh);
   }
 }

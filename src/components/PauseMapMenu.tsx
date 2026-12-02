@@ -25,6 +25,7 @@ import type {
 import { WEAPONS_BY_ID } from '../game/weapons';
 import { HILL_LINKS, HILL_LOOP, HILL_VILLAGE_GATES, HILL_VILLAGE_LINKS, MOUNTAIN } from '../game/terrain';
 import { buildWaypointRoute } from '../game/mapRouting';
+import { AIRPORT, AIRPORT_ROADS } from '../game/airportLayout';
 import { INTERIOR_MARKER_LOCATIONS, ROADWORK_ZONES, getDistrictName } from '../game/world';
 
 interface PauseMapMenuProps {
@@ -43,7 +44,7 @@ interface PauseMapMenuProps {
 
 const WORLD_MIN_X = -900;
 const WORLD_MAX_X = 1920;
-const WORLD_MIN_Z = -910;
+const WORLD_MIN_Z = -1095;
 const WORLD_MAX_Z = 420;
 const X_ROADS = [-265, -130, 0, 130, 260, 390];
 const Z_ROADS = [-855, -725, -595, -465, -325, -195, -65, 65, 195, 325];
@@ -239,8 +240,8 @@ export function PauseMapMenu({
     ctx.lineWidth = Math.max(2, 4.5 * zoom);
     X_ROADS.forEach((rx) => {
       const segments = [-130, 0, 130, 260].includes(rx)
-        ? [[WORLD_MIN_Z, WORLD_MAX_Z] as [number,number]]
-        : [[WORLD_MIN_Z, -402] as [number,number], [-358, WORLD_MAX_Z] as [number,number]];
+        ? [[-855, WORLD_MAX_Z] as [number,number]]
+        : [[-855, -402] as [number,number], [-358, WORLD_MAX_Z] as [number,number]];
       segments.forEach(([z0,z1]) => {
         const a = toPx(rx,z0), b = toPx(rx,z1);
         ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
@@ -251,6 +252,19 @@ export function PauseMapMenu({
       const b = toPx(390, rz);
       ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
     });
+    // Aeropuerto: pista, plataforma, rodajes y acceso
+    const strip = (points: Array<[number, number]>, width: number, color: string) => {
+      ctx.beginPath();
+      points.forEach(([x, z], i) => { const q = toPx(x, z); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(1.5, width * zoom);
+      ctx.stroke();
+    };
+    AIRPORT_ROADS.forEach((line) => strip(line, 4, '#c9cacc'));
+    strip([[AIRPORT.runwayFrom, AIRPORT.runwayZ], [AIRPORT.runwayTo, AIRPORT.runwayZ]], 11, '#8b9097');
+    strip([[-250, AIRPORT.apronZ], [30, AIRPORT.apronZ]], 9, '#8b9097');
+    AIRPORT.taxiwaysX.forEach((x) => strip([[x, AIRPORT.apronZ], [x, AIRPORT.runwayZ]], 4, '#8b9097'));
+
     // Vía costera, bajada Armendáriz, muelles y nueva isla con su ferry.
     const coastA=toPx(-335,WORLD_MIN_Z),coastB=toPx(-335,WORLD_MAX_Z);
     ctx.strokeStyle='rgba(220,220,214,0.8)';ctx.lineWidth=Math.max(3,7*zoom);

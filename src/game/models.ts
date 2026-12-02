@@ -847,6 +847,33 @@ export function createVehicleModel(
       chassisGroup.add(tl);
     });
 
+    // Detalles realistas: placas, parachoques, espejos, manijas y parrilla
+    const plateMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x1b1f24, roughness: 0.7, metalness: 0.2 });
+    for (const dir of [1, -1]) {
+      const plate = new THREE.Mesh(createBeveledBoxGeometry(0.46, 0.14, 0.03, 0.01, 1), plateMat);
+      plate.position.set(0, groundClear + 0.3, dir * (length / 2 + 0.03));
+      chassisGroup.add(plate);
+      const bumper = new THREE.Mesh(createBeveledBoxGeometry(width * 0.98, 0.15, 0.14, 0.05, 2), trimMat);
+      bumper.position.set(0, groundClear + 0.2, dir * (length / 2 + 0.02));
+      chassisGroup.add(bumper);
+    }
+    if (type !== 'metropolitano') {
+      const grille = new THREE.Mesh(createBeveledBoxGeometry(width * 0.36, 0.1, 0.06, 0.02, 1), trimMat);
+      grille.position.set(0, groundClear + 0.42, length / 2 + 0.03);
+      chassisGroup.add(grille);
+      for (const side of [-1, 1]) {
+        const mirror = new THREE.Mesh(createBeveledBoxGeometry(0.2, 0.12, 0.1, 0.03, 2), trimMat);
+        mirror.position.set(side * (width / 2 + 0.1), groundClear + height * 0.8, length * 0.17);
+        chassisGroup.add(mirror);
+        for (const dz of [-0.35, length * 0.05]) {
+          const handle = new THREE.Mesh(createBeveledBoxGeometry(0.02, 0.04, 0.2, 0.01, 1), chromeMat);
+          handle.position.set(side * (width / 2 + 0.015), groundClear + height * 0.62, dz);
+          chassisGroup.add(handle);
+        }
+      }
+    }
+
     const tireWidth = type === 'metropolitano' ? 0.32 : 0.24;
     const wheelGeo = new THREE.CylinderGeometry(wheelRadius, wheelRadius, tireWidth, 20);
     const rimGeo = new THREE.CylinderGeometry(wheelRadius * 0.58, wheelRadius * 0.58, tireWidth + 0.02, 14);
@@ -869,6 +896,14 @@ export function createVehicleModel(
       const rim = new THREE.Mesh(rimGeo, chromeMat);
       rim.rotation.z = Math.PI / 2;
       spinGroup.add(rim);
+      // Radios y disco de freno visibles al girar
+      const side = wx < 0 ? -1 : 1;
+      for (let k = 0; k < 5; k++) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.02, wheelRadius * 1.0, 0.05), trimMat);
+        spoke.position.x = side * (tireWidth / 2 + 0.012);
+        spoke.rotation.x = (k / 5) * Math.PI;
+        spinGroup.add(spoke);
+      }
 
       steerPivot.add(spinGroup);
       group.add(steerPivot);

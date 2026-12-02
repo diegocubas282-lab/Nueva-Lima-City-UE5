@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, WORLD_COLLIDERS, groundHeightAt, type WorldHandles } from './world';
+import { buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, COVER_WALLS, WORLD_COLLIDERS, groundHeightAt, type WorldHandles } from './world';
 import { buildHills, HILL_LINKS, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
 import { buildSierra } from './sierra';
 import { buildRiverSource } from './river';
@@ -30,6 +30,9 @@ function applyBuildingUVs(geometry: THREE.BoxGeometry, width: number, height: nu
  * interactivos ya conectados al motor (puertas, botín, pickups, trenes y props).
  * Su geometría de ciudad se descarta; la escena visible se construye aquí.
  */
+import { buildAirport } from './airport';
+import { buildIsland } from './island';
+
 export function buildNuevaLimaWorld(
   scene: THREE.Scene,
   textures: ProceduralTextures,
@@ -75,8 +78,9 @@ export function buildNuevaLimaWorld(
   staging.clear();
   WORLD_COLLIDERS.length = 0;
 
+  // Aquí se pasa el centro de la caja; las colisiones del motor esperan la base.
   const addCollider = (x: number, y: number, z: number, w: number, h: number, d: number, tag: string) => {
-    WORLD_COLLIDERS.push({ x, y, z, w, h, d, tag });
+    WORLD_COLLIDERS.push({ x, y: y - h / 2, z, w, h, d, tag });
   };
 
   // Lima Norte y la sierra conservan su continuidad topográfica y los accesos exteriores.
@@ -237,20 +241,7 @@ export function buildNuevaLimaWorld(
   islandPeak.position.set(-770,groundHeightAt(-770,-232)+7.5,-232);
   islandPeak.castShadow=true;
   scene.add(islandPeak);
-  for(let i=0;i<12;i++){
-    const a=i*Math.PI*2/12;
-    const x=-760+Math.cos(a)*48,z=-220+Math.sin(a)*43;
-    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.32,4.2,7),new THREE.MeshStandardMaterial({color:0x765438}));
-    const treeBaseY=groundHeightAt(x,z);
-    trunk.position.set(x,treeBaseY+2.1,z); scene.add(trunk);
-    const crown=new THREE.Mesh(new THREE.ConeGeometry(2.8,6.4,7),new THREE.MeshStandardMaterial({color:i%2?0x3e7048:0x527b4b,roughness:1}));
-    crown.position.set(x,treeBaseY+5.3,z); crown.castShadow=true; scene.add(crown);
-  }
-  const islandHouseMat=new THREE.MeshStandardMaterial({color:0xd4c8ad,map:textures.colonialBuilding,roughness:0.9});
-  for(const [x,z,w,d] of [[-775,-220,16,12],[-735,-238,13,11],[-745,-185,12,10],[-790,-260,14,10]] as Array<[number,number,number,number]>){
-    const house=new THREE.Mesh(new THREE.BoxGeometry(w,7,d),islandHouseMat);
-    house.position.set(x,groundHeightAt(x,z)+3.5,z); house.castShadow=true; house.receiveShadow=true; scene.add(house);
-  }
+  buildIsland(scene, addCollider, groundHeightAt);
   const dockMat=new THREE.MeshStandardMaterial({color:0x766b5c,map:textures.concrete,roughness:0.88});
   const mainlandPier=new THREE.Mesh(new THREE.BoxGeometry(42,1.2,8),dockMat);
   mainlandPier.position.set(-407,-23.5,-220); scene.add(mainlandPier);
@@ -463,7 +454,7 @@ export function buildNuevaLimaWorld(
       const halfWidth = THREE.MathUtils.lerp(29, 17, t);
       // El río conserva su nivel hasta el borde y solo desciende en la poza marina.
       const fall = THREE.MathUtils.clamp((t - 0.79) / 0.09, 0, 1);
-      const y = THREE.MathUtils.lerp(-0.1, -24.6, fall) - depth;
+      const y = THREE.MathUtils.lerp(-0.1, -24.18, fall) - depth;
       positions.push(x, y, -380 - halfWidth, x, y, -380 + halfWidth);
       if (i < steps) {
         const a = i * 2, b = a + 2;
@@ -658,8 +649,8 @@ export function buildNuevaLimaWorld(
     { x:24, z:-96, w:34, d:34 },       // Mercado Don Lucho
     { x:65, z:-621, w:34, d:34 },     // JATO de San Martín de Porres
     { x:284, z:-163, w:34, d:38 },    // Banco Metropolitano
-    { x:-115, z:205, w:26, d:26 },    // Casa Familiar
-    { x:130, z:205, w:26, d:26 },
+    { x:-107, z:222, w:26, d:26 },    // Casa Familiar
+    { x:152, z:222, w:26, d:26 },
     { x:130, z:-300, w:36, d:32 },    // Taller Lima     // Casa Urbana
   );
   const isRoadClearance = (x:number,z:number,w:number,d:number) => {
@@ -743,8 +734,8 @@ export function buildNuevaLimaWorld(
     { x:24, z:-96, w:19.1, d:19.1, h:3.8 },
     { x:65, z:-621, w:19.1, d:19.1, h:3.8 },
     { x:284, z:-163, w:19.1, d:25.1, h:4.2 },
-    { x:-115, z:205, w:15.1, d:15.1, h:3.8 },
-    { x:130, z:205, w:15.1, d:15.1, h:3.8 },
+    { x:-107, z:222, w:15.1, d:15.1, h:3.8 },
+    { x:152, z:222, w:15.1, d:15.1, h:3.8 },
   ];
   for (const interior of interiors) {
     const floor = new THREE.Mesh(new THREE.BoxGeometry(interior.w, 0.16, interior.d), interiorFloorMat);
@@ -757,13 +748,21 @@ export function buildNuevaLimaWorld(
     scene.add(ceiling);
   }
 
+  for (const wall of COVER_WALLS) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(wall.w, wall.h, wall.d), new THREE.MeshStandardMaterial({ color: 0xa9a49a, map: textures.concrete, roughness: 0.9 }));
+    mesh.position.set(wall.x, wall.y + wall.h / 2, wall.z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
+
   // Mobiliario residencial básico con colisión: cama, mesa y armario en cada casa.
   const furnitureWood = new THREE.MeshStandardMaterial({ color: 0x79543a, map: textures.cerroBrick, roughness: 0.84 });
   const furnitureFabric = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92 });
   const homeRoofMat = new THREE.MeshStandardMaterial({ color: 0x9b4934, map: textures.cerroBrick, normalMap: textures.brickNormal, normalScale: new THREE.Vector2(0.48,0.48), roughness: 0.9 });
   const homeGlassMat = new THREE.MeshStandardMaterial({ color: 0x8bd4e8, transparent: true, opacity: 0.48, roughness: 0.18, metalness: 0.12 });
   const homeTrimMat = new THREE.MeshStandardMaterial({ color: 0xe8dcc5, roughness: 0.86 });
-  for (const home of [{x:-115,z:205},{x:130,z:205}]) {
+  for (const home of [{x:-107,z:222},{x:152,z:222}]) {
     // Techo a dos aguas, aleros, cumbrera y pequeño porche en la entrada sur.
     const leftRoof = new THREE.Mesh(new THREE.BoxGeometry(9.4,0.24,17.4),homeRoofMat);
     leftRoof.position.set(home.x-2.15,4.82,home.z); leftRoof.rotation.z=0.34; leftRoof.castShadow=true; leftRoof.receiveShadow=true; scene.add(leftRoof);
@@ -1003,21 +1002,10 @@ export function buildNuevaLimaWorld(
   }
 
   // Terminal aéreo y zona portuaria reconstruidos en el nuevo trazado.
-  const terminalMat = new THREE.MeshStandardMaterial({color:0x9ca3af,map:textures.concrete,roughness:0.72,metalness:0.08});
-  const glassMat = new THREE.MeshStandardMaterial({color:0x4b9bb4,metalness:0.62,roughness:0.22,transparent:true,opacity:0.78});
-  const terminal = new THREE.Mesh(new THREE.BoxGeometry(92,13,34),terminalMat);
-  terminal.position.set(-195,6.5,-790); terminal.castShadow=true; scene.add(terminal);
-  const terminalGlass = new THREE.Mesh(new THREE.BoxGeometry(88,8,0.45),glassMat);
-  terminalGlass.position.set(-195,6.8,-772.7); scene.add(terminalGlass);
-  const runway = new THREE.Mesh(new THREE.BoxGeometry(190,0.2,38),roadMat);
-  runway.position.set(-80,0.05,-865); scene.add(runway);
-  for(let i=0;i<36;i++){
-    const mark=new THREE.Mesh(new THREE.BoxGeometry(0.35,0.04,4.5),laneWhite);
-    mark.position.set(-172+i*5.3,0.18,-865); scene.add(mark);
-  }
+  const updateAirport = buildAirport(scene, addCollider, { ground: groundMat, road: roadMat, sidewalk: sidewalkMat });
   for(let i=0;i<8;i++){
     const container=new THREE.Mesh(new THREE.BoxGeometry(18,5.5,7.5),new THREE.MeshStandardMaterial({color:[0x2563eb,0xdc6b35,0x64748b,0x15803d][i%4],roughness:0.82}));
-    container.position.set(-195+(i%4)*21,2.75,-535+Math.floor(i/4)*12);
+    container.position.set(-230+(i%4)*21,2.75,-540+Math.floor(i/4)*12);
     scene.add(container);
     addCollider(container.position.x,2.75,container.position.z,18,5.5,7.5,'port_container');
   }
@@ -1085,13 +1073,16 @@ export function buildNuevaLimaWorld(
   const elevated = new THREE.Mesh(new THREE.BoxGeometry(7.8,0.75,760),metroConcrete);
   elevated.position.set(260,15.5,-100); scene.add(elevated);
   // Pilas y cabezales visibles que sostienen el viaducto en todo el recorrido.
-  for(let z=-455;z<=255;z+=52){
+  for(let base=-455;base<=255;base+=52){
+    const z=trafficZ.some((road)=>Math.abs(base-road)<14) ? base+22 : base;
     if(z>-412&&z<-348) continue;
-    const pier=new THREE.Mesh(new THREE.BoxGeometry(3.4,14.8,3.8),metroConcrete);
-    pier.position.set(260,7.35,z); pier.castShadow=true; pier.receiveShadow=true; scene.add(pier);
-    const cap=new THREE.Mesh(new THREE.BoxGeometry(12,0.85,4.2),metroConcrete);
+    for(const side of [-1,1]){
+      const pier=new THREE.Mesh(new THREE.BoxGeometry(1.6,14.8,2.2),metroConcrete);
+      pier.position.set(260+side*11.2,7.35,z); pier.castShadow=true; pier.receiveShadow=true; scene.add(pier);
+      addCollider(260+side*11.2,7.4,z,1.6,14.8,2.2,'metro_l1_support');
+    }
+    const cap=new THREE.Mesh(new THREE.BoxGeometry(24,0.85,2.4),metroConcrete);
     cap.position.set(260,14.95,z); cap.castShadow=true; scene.add(cap);
-    addCollider(260,7.35,z,3.5,14.8,3.9,'metro_l1_support');
   }
   for(const offset of [-1.35,1.35]){
     const rail=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.18,750),railMat);
@@ -1112,11 +1103,12 @@ export function buildNuevaLimaWorld(
       const platform=new THREE.Mesh(new THREE.BoxGeometry(18,0.5,34),metroConcrete);
       platform.position.set(x,isElevated?15.55:-12.45,z); platform.receiveShadow=true; scene.add(platform);
       const stairHeight=isElevated?15.4:12.6;
+      const stairZ=z===-320?-302:z; // despeja la avenida z=-325
       const stairs=new THREE.Mesh(new THREE.BoxGeometry(5.5,stairHeight,22),metroConcrete);
-      stairs.position.set(x-12,isElevated?7.8:-5.9,z); stairs.rotation.x=0; scene.add(stairs);
+      stairs.position.set(x-12,isElevated?7.8:-5.9,stairZ); stairs.rotation.x=0; scene.add(stairs);
       const handrail=new THREE.Mesh(new THREE.BoxGeometry(0.18,stairHeight,22),railMat);
-      handrail.position.set(x-15,isElevated?7.8:-5.9,z); scene.add(handrail);
-      addCollider(x-12,isElevated?7.8:-5.9,z,5.8,stairHeight,22,'metro_station_stairs');
+      handrail.position.set(x-15,isElevated?7.8:-5.9,stairZ); scene.add(handrail);
+      if(isElevated) addCollider(x-12,7.8,stairZ,5.8,stairHeight,22,'metro_station_stairs');
     }
   }
   legacy.metroTrain.name='metro-l1-tren-nuevo';
@@ -1209,5 +1201,6 @@ export function buildNuevaLimaWorld(
     metroTrain: legacy.metroTrain,
     metroUndergroundTrain: legacy.metroUndergroundTrain,
     ferryBoat,
+    updateAirport,
   };
 }

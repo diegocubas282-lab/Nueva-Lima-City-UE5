@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { MapWaypoint, MinimapBlip, MissionState } from '../game/types';
 import { buildWaypointRoute } from '../game/mapRouting';
+import { AIRPORT, AIRPORT_ROADS } from '../game/airportLayout';
 import { HILL_LOOP, HILL_LINKS, HILL_VILLAGE_LINKS } from '../game/terrain';
 import { INTERIOR_MARKER_LOCATIONS, LIMA_BUILDINGS, RIMAC_BRIDGE_XS } from '../game/world';
 
@@ -25,9 +26,9 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
   };
   // Costa Verde, playa y canal del Rímac: mismas coordenadas del escenario 3D.
-  const coastTop=p(-386,-920),coastBottom=p(-386,420);
+  const coastTop=p(-386,-1090),coastBottom=p(-386,420);
   ctx.fillStyle='#17445b';ctx.fillRect(coastTop.x-220,coastTop.y,220,coastBottom.y-coastTop.y);
-  const cliffTop=p(-386,-920),cliffBottom=p(-290,420);
+  const cliffTop=p(-386,-1090),cliffBottom=p(-290,420);
   ctx.fillStyle='#71675a';ctx.fillRect(cliffTop.x,cliffTop.y,cliffBottom.x-cliffTop.x,cliffBottom.y-cliffTop.y);
   const riverA=p(-290,-402),riverB=p(405,-358);
   ctx.fillStyle='#176b8b';ctx.fillRect(riverA.x,riverA.y,riverB.x-riverA.x,riverB.y-riverA.y);
@@ -40,9 +41,10 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
    ctx.fillRect(a.x,a.y,q.x-a.x,q.y-a.y);
   }
   const xs=[-265,-130,0,130,260,390],zs=[-855,-725,-595,-465,-325,-195,-65,65,195,325];
+  const north=-855;
   xs.forEach(x=>{
-   if(RIMAC_BRIDGE_XS.includes(x))road([[x,-920],[x,420]],7);
-   else {road([[x,-920],[x,-402]],7);road([[x,-358],[x,420]],7);}
+   if(RIMAC_BRIDGE_XS.includes(x))road([[x,north],[x,420]],7);
+   else {road([[x,north],[x,-402]],7);road([[x,-358],[x,420]],7);}
   });
   zs.forEach(z=>road([[-265,z],[390,z]],7));
   road([[0,-250],[0,260]],2,'#e45b5b');
@@ -53,10 +55,13 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
   }
   ctx.save();ctx.setLineDash([7,5]);road([[130,-470],[130,270]],2,'#c084fc');ctx.restore();
   road([[-335,-855],[-335,325]],8);
+  // Aeropuerto: pista, plataforma, rodajes y acceso
+  AIRPORT_ROADS.forEach(line=>road(line,6));
+  road([[AIRPORT.runwayFrom,AIRPORT.runwayZ],[AIRPORT.runwayTo,AIRPORT.runwayZ]],14,'#8b9097');
+  road([[-250,AIRPORT.apronZ],[30,AIRPORT.apronZ]],12,'#8b9097');
+  AIRPORT.taxiwaysX.forEach(x=>road([[x,AIRPORT.apronZ],[x,AIRPORT.runwayZ]],5,'#8b9097'));
   // Bajada Armendáriz y carretera costera.
-  road([[-265,55],[-314,55]],8,'#e2e0d8');
-  road([[-314,55],[-314,225]],8,'#e2e0d8');
-  road([[-314,225],[-335,225]],8,'#e2e0d8');
+  road([[-265,55],[-335,225]],8,'#e2e0d8');
   road([[-335,225],[-335,325]],7);
   // Carreteras serranas y accesos que llegan a los pórticos de los pueblos.
   [[...HILL_LOOP,HILL_LOOP[0]],...HILL_LINKS.map(l=>[[405,l.cityZ] as [number,number],...l.points,HILL_LOOP[l.loopIndex]]),...HILL_VILLAGE_LINKS.map(l=>l.points)].forEach(line=>road(line,7,'#b7a58b'));
