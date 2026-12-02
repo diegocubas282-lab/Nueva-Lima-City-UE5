@@ -58,6 +58,7 @@ import { mergeStaticMeshes } from './optimize';
 import { buildRooftopDetail } from './cityDetail';
 import { buildNuevaLimaWorld } from './newWorld';
 import { createAirliner, PROLOGUE_DURATION } from './cinematic';
+import { createControllableAircraft, stepAircraft, type AircraftState } from './aircraft';
 import { CARJACK_DURATION, createDoor, disposeDoor, type Carjack } from './carjack';
 import { laneStart, nearestRoute, reverseRoute, steer, type Route } from './traffic';
 import { getMissionDefinition, type MissionDefinition } from './missions';
@@ -186,6 +187,10 @@ export class NuevaLimaEngine {
   private grounded = true;
   private sunOffset = new THREE.Vector3(-280, 340, 180);
   private airliner: THREE.Group | null = null;
+  private controllableAircraft: AircraftState | null = null;
+  private flyingAircraft = false;
+  private towTargetId: number | null = null;
+  private towTimer = 0;
   private carjack: Carjack | null = null;
   /** Vehículos sin conductor: se quedan estacionados. */
   private emptied = new Set<number>();
@@ -379,6 +384,7 @@ export class NuevaLimaEngine {
     this.scene.add(this.dirLight);
 
     this.world = buildNuevaLimaWorld(this.scene, this.textures, this.isSoftwareGl);
+    this.controllableAircraft = createControllableAircraft(this.scene);
     buildRooftopDetail(this.scene);
     mergeStaticMeshes(this.scene, this.world);
 
@@ -1967,7 +1973,10 @@ export class NuevaLimaEngine {
     else if (e.code === 'Digit8') {
       this.selectWeapon(this.currentWeaponId === 'grenade' ? 'molotov' : 'grenade');
     } else if (e.code === 'KeyR') this.startReload();
-    else if (e.code === 'KeyF') this.toggleVehicle();
+    else if (e.code === 'KeyF') {
+      if (this.flyingAircraft) this.exitAircraft();
+      else this.toggleVehicle();
+    }
     else if (e.code === 'KeyQ') this.toggleCover();
     else if (e.code === 'KeyX') this.toggleShoulderSide();
     else if (e.code === 'KeyG') this.toggleSoftLock();
@@ -2384,9 +2393,81 @@ export class NuevaLimaEngine {
     soundEngine.playReload();
   }
 
+
+  private enterAircraft() {
+    if (!this.controllableAircraft || this.activeVehicle || this.isSwimming) return;
+    this.flyingAircraft = true;
+    this.controllableAircraft.speed = 0;
+    this.playerRig.group.visible = false;
+    this.px = this.controllableAircraft.x;
+    this.py = this.controllableAircraft.y;
+    this.pz = this.controllableAircraft.z;
+    this.camDist = 26;
+    this.showBanner('Avión comercial · W acelera, S frena, A/D giran, Espacio asciende, Ctrl desciende, F baja', 4.5);
+    this.pushHUD(true);
+  }
+
+  private exitAircraft() {
+    if (!this.controllableAircraft) return;
+    const plane = this.controllableAircraft;
+    // Solo permitir bajar cuando el avión está detenido y sobre el suelo.
+    if (plane.speed > 2 || plane.airborne || plane.y > 3.2) {
+      this.showBanner('Aterriza y detén el avión antes de bajar.', 2.2);
+      return;
+    }
+    this.flyingAircraft = false;
+    plane.speed = 0;
+    this.px = plane.x + Math.cos(plane.heading) * 5;
+    this.pz = plane.z - Math.sin(plane.heading) * 5;
+    this.py = groundHeightAt(this.px, this.pz);
+    this.playerRig.group.visible = true;
+    this.playerRig.group.position.set(this.px, this.py, this.pz);
+    this.camDist = 5;
+    this.showBanner('Has bajado del avión.', 1.8);
+    this.pushHUD(true);
+  }
+
+  private updateAircraft(dt: number) {
+    const plane = this.controllableAircraft;
+    if (!plane) return;
+    const throttle = (this.keys['KeyW'] || this.keys['ArrowUp'] ? 1 : 0) - (this.keys['KeyS'] || this.keys['ArrowDown'] ? 1 : 0);
+    const steer = (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0) - (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0);
+    const climb = (this.keys['Space'] ? 1 : 0) - (this.keys['ControlLeft'] || this.keys['ControlRight'] ? 1 : 0);
+    stepAircraft(plane, { throttle, steer, climb }, dt);
+    this.px = plane.x;
+    this.py = plane.y;
+    this.pz = plane.z;
+    this.pAngle = plane.heading;
+    this.camYaw = plane.heading + Math.PI;
+    this.camDist = THREE.MathUtils.damp(this.camDist, 30, 2.5, dt);
+    this.surfaceLabel = plane.airborne ? 'En vuelo' : 'Pista de aterrizaje';
+    this.pushHUD(false);
+  }
+
+  private updateTowRecovery(dt: number) {
+    if (this.towTargetId === null) return;
+    this.towTimer = Math.max(0, this.towTimer - dt);
+    const vehicle = this.vehicles.find((v) => v.id === this.towTargetId);
+    if (!vehicle) { this.towTargetId = null; return; }
+    if (this.towTimer <= 0) {
+      const stored = this.vehicles.filter((v) => v.isDestroyed && v.x > 392 && v.x < 468 && v.z > -800 && v.z < -720).length;
+      vehicle.x = 405 + (stored % 4) * 11;
+      vehicle.z = -785 + Math.floor(stored / 4) * 12;
+      vehicle.y = groundHeightAt(vehicle.x, vehicle.z);
+      vehicle.speed = vehicle.vx = vehicle.vy = vehicle.vz = 0;
+      vehicle.mesh.position.set(vehicle.x, vehicle.y, vehicle.z);
+      vehicle.mesh.rotation.y = vehicle.angle;
+      vehicle.mesh.visible = true;
+      this.towTargetId = null;
+      this.showBanner('Grúa: vehículo trasladado al Deshuesadero Lima Norte.', 3);
+      this.pushNotification('Vehículo destruido almacenado en el deshuesadero', 'success');
+      this.pushHUD(true);
+    }
+  }
+
   private interactInteriorOrDoor() {
     if (this.freeCamera) return;
-    if (this.metroRide) {
+    if (this.flyingAircraft && this.controllableAircraft) {\n      this.updateAircraft(dt);\n      this.updateTrafficAI(dt, elapsed);\n      this.updateInteriorsAndDoors(dt);\n      this.updateCamera(dt);\n      return;\n    }\n    if (this.metroRide) {
       const train = this.metroRideLine === 'elevated' ? this.world.metroTrain : this.world.metroUndergroundTrain;
       const towardNorth = train.position.z < -100;
       this.metroRide = false;
@@ -4994,7 +5075,7 @@ export class NuevaLimaEngine {
   }
 
   private computeInteractionPrompt(): string | null {
-    if (this.freeCamera || this.cinematicActive) return null;
+    if (this.freeCamera || this.cinematicActive) return null;\n    if (this.flyingAircraft) return 'Avión en vuelo · W/S acelerar/frenar · A/D girar · Espacio/Ctrl altura · F aterrizar y bajar';\n    if (this.towTargetId !== null) return 'Grúa en camino al deshuesadero...';
     if (this.marketMenuOpen) return null;
     if (this.activeRobbery) return 'Evento en curso · Mantente en el círculo';
     if (this.metroRide) return '[E] Bajar en la próxima estación · Metro ' + (this.metroRideLine === 'elevated' ? 'elevado' : 'subterráneo');
