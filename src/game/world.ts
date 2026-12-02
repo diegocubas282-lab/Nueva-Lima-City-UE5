@@ -39,7 +39,7 @@ export const WORLD_COLLIDERS: WorldColliderDef[] = [];
  * brick, and concrete textures maintain crisp, unstretched texel density
  * regardless of building width, height, or depth.
  */
-function applyWorldBoxUVs(
+export function applyWorldBoxUVs(
   geo: THREE.BoxGeometry,
   w: number,
   h: number,
@@ -247,12 +247,6 @@ export function isOnBridge(x: number, z: number): boolean {
 }
 
 export function waterSurfaceAt(x: number, z: number): number | null {
-  // El río urbano mantiene su nivel hasta el labio de la desembocadura (x=-408) y cae al Pacífico.
-  if (x >= -408 && x <= -337) {
-    const t = (-x - 337) / 71;
-    const halfWidth = THREE.MathUtils.lerp(29, 18.5, t);
-    if (Math.abs(z + 380) <= halfWidth) return -0.1;
-  }
   if (x < -386) {
     return -24.6;
   }

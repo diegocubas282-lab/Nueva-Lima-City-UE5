@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, COVER_WALLS, WORLD_COLLIDERS, groundHeightAt, type WorldHandles } from './world';
+import { applyWorldBoxUVs, buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, COVER_WALLS, WORLD_COLLIDERS, groundHeightAt, type WorldHandles } from './world';
 import { buildHills, HILL_LINKS, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
 import { buildSierra } from './sierra';
 import { buildRiverSource } from './river';
@@ -143,7 +143,7 @@ export function buildNuevaLimaWorld(
   // Malecón y océano Pacífico: nueva plataforma costera, paseo y bajada a playas.
   const coastRock = new THREE.MeshStandardMaterial({
     color: 0x9d8b78, map: textures.cerroSoil, normalMap: textures.cerroSoilNormal,
-    normalScale: new THREE.Vector2(1.15, 1.15), roughness: 0.96,
+    normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.96,
   });
   // Acantilado físico y visual por tramos. Se deja una abertura únicamente
   // donde cruza la Bajada Armendáriz; el resto de la Costa Verde queda cerrado.
@@ -175,7 +175,9 @@ export function buildNuevaLimaWorld(
     for (const [minX, maxX] of sections) {
       const sectionWidth = maxX - minX;
       if (sectionWidth < 0.25) continue;
-      const section = new THREE.Mesh(new THREE.BoxGeometry(sectionWidth, 28, segmentDepth), coastRock);
+      const sectionGeo = new THREE.BoxGeometry(sectionWidth, 28, segmentDepth);
+      applyWorldBoxUVs(sectionGeo, sectionWidth, 28, segmentDepth, 9, 9);
+      const section = new THREE.Mesh(sectionGeo, coastRock);
       section.position.set((minX + maxX) * 0.5, -12.8, zc);
       section.receiveShadow = true;
       section.castShadow = true;
@@ -455,96 +457,7 @@ export function buildNuevaLimaWorld(
   riverWater.position.set(58, -0.10, -380);
   scene.add(riverWater);
 
-  // Desembocadura del Rímac: el cauce llega a un labio rocoso y cae al Pacífico.
-  // El cauce llega plano hasta el borde del acantilado. La caída se representa
-  // con una cortina vertical independiente, no con una lámina diagonal gigante.
-  const buildEstuaryGeometry = (depth: number) => {
-    const positions: number[] = [];
-    const indices: number[] = [];
-    const steps = 24;
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const x = THREE.MathUtils.lerp(-337, -408, t);
-      const halfWidth = THREE.MathUtils.lerp(29, 18.5, t);
-      const y = -0.1 - depth;
-      positions.push(x, y, -380 - halfWidth, x, y, -380 + halfWidth);
-      if (i < steps) {
-        const a = i * 2, b = a + 2;
-        indices.push(a, a + 1, b, a + 1, b + 1, b);
-      }
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setIndex(indices);
-    geometry.computeVertexNormals();
-    return geometry;
-  };
-  const estuaryBed = new THREE.Mesh(buildEstuaryGeometry(3.6), sidewalkMat);
-  estuaryBed.name = 'lecho-desembocadura-rimac';
-  estuaryBed.receiveShadow = true;
-  scene.add(estuaryBed);
-  const estuaryWater = new THREE.Mesh(buildEstuaryGeometry(0), coastalWaterMat);
-  estuaryWater.name = 'desembocadura-rimac-pacifico';
-  scene.add(estuaryWater);
-
-  // Cortina vertical de agua: caída visible desde el cauce hasta la poza del océano.
-  const waterfallMat = new THREE.MeshStandardMaterial({
-    color: 0x9bdcf2,
-    map: textures.ocean,
-    roughness: 0.16,
-    metalness: 0.28,
-    transparent: true,
-    opacity: 0.88,
-    side: THREE.DoubleSide,
-    emissive: 0x075985,
-    emissiveIntensity: 0.16,
-  });
-  const waterfall = new THREE.Mesh(new THREE.PlaneGeometry(37, 24.5, 12, 12), waterfallMat);
-  waterfall.rotation.y = Math.PI / 2;
-  waterfall.position.set(-408.2, -12.35, -380);
-  waterfall.name = 'cortina-cascada-desembocadura-rimac';
-  waterfall.castShadow = true;
-  scene.add(waterfall);
-
-  // Surcos verticales que dan sensación de agua cayendo por la pared.
-  const fallingWaterMat = new THREE.MeshBasicMaterial({
-    color: 0xd9f5ff,
-    transparent: true,
-    opacity: 0.48,
-    side: THREE.DoubleSide,
-  });
-  for (let i = 0; i < 13; i++) {
-    const streak = new THREE.Mesh(new THREE.PlaneGeometry(0.12 + (i % 3) * 0.07, 8 + (i % 4) * 2), fallingWaterMat);
-    streak.rotation.y = Math.PI / 2;
-    streak.position.set(-408.05, -8.2 - (i % 3) * 1.1, -397 + i * 2.8);
-    scene.add(streak);
-  }
-
-  // Espuma extendida en la base y rocas que enmarcan ambos lados de la caída.
-  const waterfallFoamMat = new THREE.MeshStandardMaterial({
-    color: 0xe7f8ff,
-    roughness: 0.34,
-    transparent: true,
-    opacity: 0.9,
-    emissive: 0x7dd3fc,
-    emissiveIntensity: 0.12,
-  });
-  const waterfallFoam = new THREE.Mesh(new THREE.CircleGeometry(1, 40), waterfallFoamMat);
-  waterfallFoam.rotation.x = -Math.PI / 2;
-  waterfallFoam.scale.set(25, 9, 1);
-  waterfallFoam.position.set(-413.5, -24.35, -380);
-  scene.add(waterfallFoam);
-  const waterfallRockMat = new THREE.MeshStandardMaterial({ color: 0x555d63, map: textures.concrete, roughness: 0.96, flatShading: true });
-  for (let side = -1; side <= 1; side += 2) {
-    for (let i = 0; i < 5; i++) {
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(2.4 + (i % 3) * 0.8), waterfallRockMat);
-      rock.position.set(-410 - i * 1.2, -2.2 - (i % 2) * 1.1, -380 + side * (19 + (i % 2) * 2.5));
-      rock.scale.set(1.25, 0.8, 1.1);
-      rock.castShadow = true;
-      rock.receiveShadow = true;
-      scene.add(rock);
-    }
-  }
+  // El Rímac termina en el acantilado (sin cascada): el agua llega hasta la pared de la Costa Verde.
   const riverWallMat = new THREE.MeshStandardMaterial({ color: 0x747b80, map: textures.concrete, roughness: 0.88 });
   const riverBankRanges: Array<[number,number]> = [
     [-337,-145],[-115,-15],[15,115],[145,245],[275,453],

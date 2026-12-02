@@ -758,6 +758,24 @@ export class NuevaLimaEngine {
     this.emptied.add(jatoCar.id);
     this.scene.add(jatoCar.mesh);
     this.vehicles.push(jatoCar);
+
+    // Estacionamiento del aeropuerto: autos reales, estacionados y listos para manejar.
+    const lotTypes: VehicleType[] = ['sports', 'taxi', 'sports', 'taxi', 'police', 'combi', 'sports', 'taxi', 'delivery'];
+    let lotIndex = 0;
+    for (let i = 0; i < 15; i++) {
+      if (i % 3 === 1) continue;
+      const x = -119.2 + i * 5.6;
+      const z = i % 2 ? -889 : -885;
+      const car = createVehicleModel(
+        this.nextEntityId++, lotTypes[lotIndex++ % lotTypes.length], x, 0, z,
+        i % 2 ? Math.PI : 0, this.textures.contactShadow
+      );
+      car.aiMode = 'grid';
+      car.speed = 0;
+      this.emptied.add(car.id);
+      this.scene.add(car.mesh);
+      this.vehicles.push(car);
+    }
   }
 
   private spawnInitialGangEnemies() {

@@ -79,6 +79,19 @@ function buildNormalMapFromHeight(
   strength: number,
   aniso: number
 ): THREE.DataTexture {
+  // Suaviza el relieve: el ruido por píxel producía destellos blancos al alejarse
+  const soft = new Float32Array(heights.length);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let sum = 0;
+      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+        sum += heights[((y + oy + size) % size) * size + ((x + ox + size) % size)];
+      }
+      soft[y * size + x] = sum / 9;
+    }
+  }
+  heights = soft;
+  strength *= 1.6;
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     const ym = (y - 1 + size) % size;
@@ -105,6 +118,9 @@ function buildNormalMapFromHeight(
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = aniso;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
 }

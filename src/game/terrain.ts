@@ -212,9 +212,13 @@ export function buildHills(
   }
   const asphalt = new THREE.MeshStandardMaterial({
     color: 0xffffff, map: mountainRoadTexture,
-    roughness: 0.82, side: THREE.DoubleSide
+    roughness: 0.82, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   });
-  const paint = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6, side: THREE.DoubleSide });
+  const paint = new THREE.MeshStandardMaterial({
+    color: 0xfacc15, roughness: 0.6, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8,
+  });
   const ribbon = (line: Pt[], width: number, lift: number, mat: THREE.Material) => {
     const verts: number[] = [];
     const uvs: number[] = [];
@@ -260,8 +264,8 @@ export function buildHills(
   roadLines.forEach(({ line, width }) => {
     // El asfalto queda apenas elevado sobre el terreno aplanado para evitar
     // el efecto de cinta flotante en las laderas; la pintura conserva un margen fino.
-    ribbon(line, width, 0.055, asphalt);
-    ribbon(line, 0.35, 0.12, paint);
+    ribbon(line, width, 0.28, asphalt);
+    ribbon(line, 0.35, 0.34, paint);
   });
 
   // Árboles para dar escala y referencia a las distancias

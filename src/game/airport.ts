@@ -54,13 +54,7 @@ export function buildAirport(
   // Estacionamiento público con cajones pintados
   box(92, 0.1, 22, asphalt, -80, 0.02, -890);
   for (let i = 0; i <= 15; i++) box(0.18, 0.02, 8, white, -122 + i * 5.6, 0.09, -885);
-  const carColors = [0x1d4ed8, 0xb91c1c, 0xd1d5db, 0x111827, 0xca8a04].map((c) => mat(c, 0.35, 0.5));
-  for (let i = 0; i < 15; i++) {
-    if (i % 3 === 1) continue;
-    const x = -119.2 + i * 5.6;
-    solid(2, 0.75, 4.2, carColors[i % 5], x, -885, 'parked_car');
-    box(1.8, 0.6, 2.2, glass, x, 1.05, -885.2);
-  }
+  // Los autos estacionados son vehículos reales del juego (ver el motor): se pueden abordar y manejar.
 
   // Terminal: vestíbulo acristalado, marquesina, columnas y mangas de embarque
   const t = AIRPORT.terminal;
