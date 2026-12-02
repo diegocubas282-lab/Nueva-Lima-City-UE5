@@ -2468,7 +2468,7 @@ export class NuevaLimaEngine {
 
   private interactInteriorOrDoor() {
     if (this.freeCamera) return;
-    if (this.flyingAircraft && this.controllableAircraft) {\n      this.updateAircraft(dt);\n      this.updateTrafficAI(dt, elapsed);\n      this.updateInteriorsAndDoors(dt);\n      this.updateCamera(dt);\n      return;\n    }\n    if (this.metroRide) {
+    if (this.metroRide) {
       const train = this.metroRideLine === 'elevated' ? this.world.metroTrain : this.world.metroUndergroundTrain;
       const towardNorth = train.position.z < -100;
       this.metroRide = false;
@@ -3550,6 +3550,14 @@ export class NuevaLimaEngine {
       this.updateTrafficAI(dt, elapsed);
       if (this.missionCinematic) this.updateMissionCinematic(dt);
       else this.updateOpeningCinematic(dt);
+      return;
+    }
+
+    if (this.flyingAircraft && this.controllableAircraft) {
+      this.updateAircraft(dt);
+      this.updateTrafficAI(dt, elapsed);
+      this.updateInteriorsAndDoors(dt);
+      this.updateCamera(dt);
       return;
     }
 
