@@ -5097,7 +5097,8 @@ export class NuevaLimaEngine {
   }
 
   private computeInteractionPrompt(): string | null {
-    if (this.freeCamera || this.cinematicActive) return null;\n    if (this.flyingAircraft) return 'Avión en vuelo · W/S acelerar/frenar · A/D girar · Espacio/Ctrl altura · F aterrizar y bajar';\n    if (this.towTargetId !== null) return 'Grúa en camino al deshuesadero...';
+    if (this.freeCamera || this.cinematicActive) return null;
+    if (this.flyingAircraft) return 'Avión en vuelo · W/S acelerar/frenar · A/D girar · Espacio/Ctrl altura · F aterrizar y bajar';\n    if (this.towTargetId !== null) return 'Grúa en camino al deshuesadero...';
     if (this.marketMenuOpen) return null;
     if (this.activeRobbery) return 'Evento en curso · Mantente en el círculo';
     if (this.metroRide) return '[E] Bajar en la próxima estación · Metro ' + (this.metroRideLine === 'elevated' ? 'elevado' : 'subterráneo');
