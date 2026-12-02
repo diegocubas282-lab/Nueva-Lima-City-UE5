@@ -782,6 +782,28 @@ export class NuevaLimaEngine {
       this.scene.add(car.mesh);
       this.vehicles.push(car);
     }
+
+    // Estacionamiento del deshuesadero: vehículos completos del mismo catálogo
+    // que el tráfico. Están vacíos, quietos y se pueden abordar con E.
+    const yardCars: Array<{ type: VehicleType; x: number; z: number; angle: number }> = [
+      { type: 'sports', x: 431, z: -765, angle: 0 },
+      { type: 'taxi', x: 455, z: -765, angle: 0 },
+      { type: 'police', x: 479, z: -765, angle: 0 },
+      { type: 'combi', x: 431, z: -797, angle: Math.PI },
+      { type: 'sports', x: 455, z: -797, angle: Math.PI },
+      { type: 'taxi', x: 479, z: -797, angle: Math.PI },
+    ];
+    for (const spot of yardCars) {
+      const y = groundHeightAt(spot.x, spot.z) + 0.12;
+      const car = createVehicleModel(this.nextEntityId++, spot.type, spot.x, y, spot.z, spot.angle, this.textures.contactShadow);
+      car.aiMode = 'grid';
+      car.speed = car.vx = car.vy = car.vz = 0;
+      car.mesh.position.set(car.x, car.y, car.z);
+      car.mesh.rotation.y = car.angle;
+      this.emptied.add(car.id);
+      this.scene.add(car.mesh);
+      this.vehicles.push(car);
+    }
   }
 
   private spawnInitialGangEnemies() {
@@ -2451,9 +2473,10 @@ export class NuevaLimaEngine {
     const vehicle = this.vehicles.find((v) => v.id === this.towTargetId);
     if (!vehicle) { this.towTargetId = null; return; }
     if (this.towTimer <= 0) {
-      const stored = this.vehicles.filter((v) => v.isDestroyed && v.x > 392 && v.x < 468 && v.z > -800 && v.z < -720).length;
-      vehicle.x = 405 + (stored % 4) * 11;
-      vehicle.z = -785 + Math.floor(stored / 4) * 12;
+      const stored = this.vehicles.filter((v) => v.isDestroyed && v.x > 418 && v.x < 492 && v.z > -819 && v.z < -751).length;
+      // Cinco columnas dentro del cercado; el vehículo nunca aparece sobre la avenida.
+      vehicle.x = 425 + (stored % 5) * 14;
+      vehicle.z = -757 - Math.floor(stored / 5) * 12.5;
       vehicle.y = groundHeightAt(vehicle.x, vehicle.z);
       vehicle.speed = vehicle.vx = vehicle.vy = vehicle.vz = 0;
       vehicle.mesh.position.set(vehicle.x, vehicle.y, vehicle.z);
