@@ -1981,6 +1981,7 @@ export class NuevaLimaEngine {
     else if (e.code === 'KeyX') this.toggleShoulderSide();
     else if (e.code === 'KeyG') this.toggleSoftLock();
     else if (e.code === 'KeyE') {
+      if (this.flyingAircraft) return;
       if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) > 24) this.triggerHorn();
       else this.interactInteriorOrDoor();
     } else if (e.code === 'KeyC' && !this.isSwimming) this.triggerDodgeRoll();
@@ -2510,6 +2511,18 @@ export class NuevaLimaEngine {
       return;
     }
     if (this.activeVehicle) return;
+    const destroyedVehicle = this.vehicles.find((v) => v.isDestroyed && Math.hypot(v.x - this.px, v.z - this.pz) < 5.5);
+    if (destroyedVehicle) {
+      this.towTargetId = destroyedVehicle.id;
+      this.towTimer = 4.5;
+      this.showBanner('Grúa solicitada · Trasladando vehículo al deshuesadero', 3.2);
+      this.pushHUD(true);
+      return;
+    }
+    if (this.controllableAircraft && Math.hypot(this.px - this.controllableAircraft.x, this.pz - this.controllableAircraft.z) < 13) {
+      this.enterAircraft();
+      return;
+    }
     if (this.insideInteriorId === 'bodega_lucho') {
       this.setMarketMenuOpen(!this.marketMenuOpen);
       return;
@@ -3622,6 +3635,7 @@ export class NuevaLimaEngine {
 
     this.surfaceLabel = this.getSurfaceInfo(this.px, this.pz).label;
 
+    this.updateTowRecovery(dt);
     this.updateInteriorsAndDoors(dt);
     this.updateRobbery(dt);
     this.updateTrafficAI(simDt, elapsed);
@@ -5089,6 +5103,9 @@ export class NuevaLimaEngine {
       return '[E] Reparar vehículo en Taller Lima';
     }
     if (this.activeVehicle) return null;
+    if (this.controllableAircraft && Math.hypot(this.px - this.controllableAircraft.x, this.pz - this.controllableAircraft.z) < 13) return '[E] Subir al avión · Aeropuerto Jorge Chávez';
+    const wreck = this.vehicles.find((v) => v.isDestroyed && Math.hypot(v.x - this.px, v.z - this.pz) < 5.5);
+    if (wreck) return '[E] Solicitar grúa · Llevar al deshuesadero';
     if (Math.hypot(this.px - 130, this.pz + 300) < 10) return '[E] Taller Lima · Acércate con un vehículo';
 
     for (const spot of this.world.interiorLootSpots) {
@@ -5180,9 +5197,9 @@ export class NuevaLimaEngine {
       score: this.score,
       kills: this.kills,
       missionsCompleted: this.missionsCompleted,
-      inVehicle: !!this.activeVehicle,
-      vehicleName: this.activeVehicle?.name ?? '',
-      vehicleSpeedKmh: this.activeVehicle ? Math.round(Math.abs(this.activeVehicle.speed) * 3.6) : 0,
+      inVehicle: !!this.activeVehicle || this.flyingAircraft,
+      vehicleName: this.flyingAircraft ? 'Avión comercial' : this.activeVehicle?.name ?? '',
+      vehicleSpeedKmh: this.flyingAircraft && this.controllableAircraft ? Math.round(this.controllableAircraft.speed * 3.6) : this.activeVehicle ? Math.round(Math.abs(this.activeVehicle.speed) * 3.6) : 0,
       vehicleHp: this.activeVehicle ? Math.max(0, Math.round((this.activeVehicle.hp / this.activeVehicle.maxHp) * 100)) : 100,
       isDrifting: this.isDrifting,
       currentWeaponId: this.currentWeaponId,
