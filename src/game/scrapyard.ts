@@ -14,8 +14,10 @@ export function buildScrapyard(scene:THREE.Scene, addCollider:AddCollider, groun
   const pad=new THREE.Mesh(new THREE.BoxGeometry(46,0.16,42),concrete); pad.position.set(cx+8,baseY+0.05,cz+8); pad.receiveShadow=true; scene.add(pad);
   // Cercado perimetral con una entrada amplia al sur para camiones.
   for(const x of [cx-w/2,cx+w/2]){const m=new THREE.Mesh(new THREE.BoxGeometry(0.35,3,d),fence);m.position.set(x,baseY+1.5,cz);scene.add(m);addCollider(x,baseY+1.5,cz,0.35,3,d,'scrapyard_fence');}
-  for(const z of [cz-d/2,cz+d/2]){const m=new THREE.Mesh(new THREE.BoxGeometry(w,3,0.35),fence);m.position.set(cx,baseY+1.5,z);scene.add(m);addCollider(cx,baseY+1.5,z,w,3,0.35,'scrapyard_fence');}
-  const gateGap=new THREE.Mesh(new THREE.BoxGeometry(0.35,3,0.35),fence);gateGap.position.set(cx-w/2,baseY+1.5,cz+d/2);scene.add(gateGap);
+  const northFence=new THREE.Mesh(new THREE.BoxGeometry(w,3,0.35),fence);northFence.position.set(cx,baseY+1.5,cz-d/2);scene.add(northFence);addCollider(cx,baseY+1.5,cz-d/2,w,3,0.35,'scrapyard_fence');
+  // Dos paños al sur dejan una entrada central de 18 m para la grúa.
+  const gateSide=(w-18)/2;
+  for(const side of [-1,1]){const m=new THREE.Mesh(new THREE.BoxGeometry(gateSide,3,0.35),fence);m.position.set(cx+side*(9+gateSide/2),baseY+1.5,cz+d/2);scene.add(m);addCollider(m.position.x,baseY+1.5,cz+d/2,gateSide,3,0.35,'scrapyard_fence');}
   for(let i=0;i<5;i++){
     const stack=new THREE.Group();
     const body=new THREE.Mesh(new THREE.BoxGeometry(5.4,1.5,2.5),rust);body.position.y=0.85;stack.add(body);

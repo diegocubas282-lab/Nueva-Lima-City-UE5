@@ -18,10 +18,10 @@ export function createControllableAircraft(scene: THREE.Scene): AircraftState {
   const mesh = createAirliner();
   mesh.name = 'avion-jugable-jorge-chavez';
   mesh.scale.setScalar(1.18);
-  mesh.position.set(-205, 2.8, AIRPORT.apronZ + 4);
+  mesh.position.set(0, 2.8, AIRPORT.apronZ + 4);
   mesh.rotation.y = Math.PI / 2;
   scene.add(mesh);
-  return { mesh, x: -205, y: 2.8, z: AIRPORT.apronZ + 4, heading: Math.PI / 2, speed: 0, verticalSpeed: 0, airborne: false };
+  return { mesh, x: 0, y: 2.8, z: AIRPORT.apronZ + 4, heading: Math.PI / 2, speed: 0, verticalSpeed: 0, airborne: false };
 }
 
 export function stepAircraft(state: AircraftState, input: { throttle: number; steer: number; climb: number }, dt: number) {
