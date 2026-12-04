@@ -3208,6 +3208,7 @@ export class NuevaLimaEngine {
   private damageVehicle(v: VehicleEntity, dmg: number) {
     if (v.isDestroyed) return;
     v.hp -= dmg;
+    if (v.hp / Math.max(1, v.maxHp) < 0.6) v.engineSmokeTimer = Math.max(v.engineSmokeTimer, 0.8);
     this.hitMarkerAlpha = 1;
     if (v.hp <= 0) {
       v.isDestroyed = true;
@@ -4185,7 +4186,9 @@ export class NuevaLimaEngine {
     }
 
     const surface = this.getSurfaceInfo(v.x, v.z);
-    const effectiveMax = (boosting ? v.maxSpeed * 1.38 : v.maxSpeed) * (surface.drag > 1.3 ? 0.78 : 1.0);
+    const healthRatio = THREE.MathUtils.clamp(v.hp / Math.max(1, v.maxHp), 0, 1);
+    const damageSpeedFactor = healthRatio < 0.3 ? 0.62 : healthRatio < 0.6 ? 0.84 : 1;
+    const effectiveMax = (boosting ? v.maxSpeed * 1.38 : v.maxSpeed) * damageSpeedFactor * (surface.drag > 1.3 ? 0.78 : 1.0);
     const effectiveAccel = boosting ? v.accel * 1.7 : v.accel;
 
     if (throttle !== 0) {
@@ -4229,8 +4232,8 @@ export class NuevaLimaEngine {
     const lateral = v.vx * rightX + v.vz * rightZ;
     const lateralTarget = steer * speedAbs * (this.isDrifting ? 0.19 : 0.035) *
       (v.speed >= 0 ? 1 : -1);
-    const lateralGrip = (this.isDrifting ? 2.1 : 7.8) * surface.gripMult *
-      (handbrake ? 0.48 : 1);
+    const lateralGrip = (this.isDrifting ? 2.1 : v.lateralGrip) * surface.gripMult *
+      (handbrake ? v.handbrakeGrip : 1);
     const nextLateral = THREE.MathUtils.damp(lateral, lateralTarget, lateralGrip, dt);
     const nextLongitudinal = THREE.MathUtils.damp(longitudinal, v.speed, 8.5 * surface.gripMult, dt);
     v.vx = fwdX * nextLongitudinal + rightX * nextLateral;
@@ -4238,7 +4241,7 @@ export class NuevaLimaEngine {
     v.driftFactor = THREE.MathUtils.damp(v.driftFactor,
       THREE.MathUtils.clamp(Math.abs(nextLateral) / Math.max(5, speedAbs), 0, 1), 5, dt);
     v.rollVisual = THREE.MathUtils.damp(v.rollVisual,
-      this.isDrifting ? -steer * 0.16 : -steer * (0.035 + speedRatio * 0.025), 7, dt);
+      this.isDrifting ? -steer * 0.22 : -steer * (0.055 + speedRatio * 0.065), v.suspensionStiffness, dt);
     if (this.isDrifting && Math.random() < 0.72) {
       this.spawnParticles(v.x - fwdX * v.halfLength * 0.7, v.y + 0.2, v.z - fwdZ * v.halfLength * 0.7, 0xe2e8f0, 2);
     }
@@ -4334,8 +4337,8 @@ export class NuevaLimaEngine {
     }
 
     v.steerVisual = THREE.MathUtils.damp(v.steerVisual, steer * 0.45, 14, dt);
-    v.pitchVisual = THREE.MathUtils.damp(v.pitchVisual, -throttle * 0.045, 8, dt);
-    const targetRoll = (steer * Math.abs(v.speed) / v.maxSpeed) * (v.type === 'moto' || v.type === 'mototaxi' ? 0.32 : 0.09);
+    v.pitchVisual = THREE.MathUtils.damp(v.pitchVisual, -throttle * 0.075 - (handbrake ? 0.045 : 0), v.suspensionStiffness, dt);
+    const targetRoll = (steer * Math.abs(v.speed) / v.maxSpeed) * (v.type === 'moto' || v.type === 'mototaxi' ? 0.34 : 0.17) * (1.18 - v.centerOfGravity * 0.35);
     v.rollVisual = THREE.MathUtils.damp(v.rollVisual, targetRoll, 10, dt);
 
     v.mesh.position.set(v.x, v.y, v.z);
