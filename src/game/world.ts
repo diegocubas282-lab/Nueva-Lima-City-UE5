@@ -408,7 +408,6 @@ export interface WorldHandles {
   interiorLootSpots: InteriorLootSpot[];
   metroTrain: THREE.Group;
   updateAirport?: (elapsed: number) => void;
-  airportPlanes?: THREE.Group[];
   sierraMetroTrain?: THREE.Group;
   metroUndergroundTrain: THREE.Group;
   ferryBoat?: THREE.Group;

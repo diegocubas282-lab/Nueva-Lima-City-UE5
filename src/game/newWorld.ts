@@ -936,7 +936,7 @@ export function buildNuevaLimaWorld(
   }
 
   // Terminal aéreo y zona portuaria reconstruidos en el nuevo trazado.
-  const airport = buildAirport(scene, addCollider, { ground: groundMat, road: roadMat, sidewalk: sidewalkMat });
+  const updateAirport = buildAirport(scene, addCollider, { ground: groundMat, road: roadMat, sidewalk: sidewalkMat });
   // Patio logístico del Callao: contenedores dentro de la manzana portuaria,
   // fuera de las avenidas x=-265/-130 y de la transversal z=-465.
   // Se ordenan en dos filas y no se colocan sobre la calzada ni sobre el almacén.
@@ -1175,8 +1175,7 @@ export function buildNuevaLimaWorld(
     metroTrain: legacy.metroTrain,
     metroUndergroundTrain: legacy.metroUndergroundTrain,
     ferryBoat,
-    updateAirport: airport.update,
-    airportPlanes: airport.planes,
+    updateAirport,
     sierraMetroTrain,
   };
 }

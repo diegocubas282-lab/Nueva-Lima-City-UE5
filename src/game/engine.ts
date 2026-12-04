@@ -226,7 +226,6 @@ export class NuevaLimaEngine {
   private metroRide = false;
   private metroRideLine: 'elevated' | 'underground' | 'sierra' = 'elevated';
   private sierraPhase = 0;
-  private plane: { mesh: THREE.Group; yaw: number; pitch: number; roll: number; speed: number } | null = null;
   private metroBoardingTimer = 0;
   private metroBoardingDuration = 1.25;
   private metroBoardingStart = new THREE.Vector3();
@@ -1182,7 +1181,6 @@ export class NuevaLimaEngine {
   }
 
   public restart() {
-    this.plane = null;
     soundEngine.unlock();
     this.px = 65;
     this.pz = -621;
@@ -2391,37 +2389,6 @@ export class NuevaLimaEngine {
 
   private interactInteriorOrDoor() {
     if (this.freeCamera) return;
-    if (this.plane) {
-      const pl = this.plane;
-      if (this.py > groundHeightAt(this.px, this.pz) + 3.6 || pl.speed > 6) {
-        this.showBanner('Aterriza y detente para bajar', 1.8);
-        return;
-      }
-      WORLD_COLLIDERS.push({ x: pl.mesh.position.x, y: 0, z: pl.mesh.position.z, w: 5, h: 5, d: 24, tag: 'parked_plane' });
-      this.px += Math.cos(pl.yaw) * 9;
-      this.pz -= Math.sin(pl.yaw) * 9;
-      this.py = groundHeightAt(this.px, this.pz);
-      this.plane = null;
-      this.playerRig.group.visible = true;
-      this.showBanner('Bajaste del avión', 1.8);
-      this.pushHUD(true);
-      return;
-    }
-    if (!this.activeVehicle) {
-      const near = this.nearestParkedPlane();
-      if (near) {
-        for (let i = WORLD_COLLIDERS.length - 1; i >= 0; i--) {
-          const c = WORLD_COLLIDERS[i];
-          if (c.tag === 'parked_plane' && Math.hypot(c.x - near.position.x, c.z - near.position.z) < 4) WORLD_COLLIDERS.splice(i, 1);
-        }
-        this.plane = { mesh: near, yaw: near.rotation.y, pitch: 0, roll: 0, speed: 0 };
-        this.playerRig.group.visible = false;
-        this.pvx = this.pvy = this.pvz = 0;
-        this.showBanner('Avión · W/S acelerar · A/D girar · Espacio subir · C bajar la nariz', 4);
-        this.pushHUD(true);
-        return;
-      }
-    }
     if (this.metroRide && this.metroRideLine === 'sierra') {
       const st = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
       if (st.station < 0) {
@@ -2591,7 +2558,7 @@ export class NuevaLimaEngine {
   }
 
   private tryFireWeapon() {
-    if (this.plane || this.carjack || this.fireCooldown > 0 || this.isReloading || this.isSwimming || this.freeCamera || this.weaponWheelOpen || this.supplyMenuOpen || this.pauseMenuOpen || this.cinematicActive) return;
+    if (this.carjack || this.fireCooldown > 0 || this.isReloading || this.isSwimming || this.freeCamera || this.weaponWheelOpen || this.supplyMenuOpen || this.pauseMenuOpen || this.cinematicActive) return;
     const spec = WEAPONS_BY_ID[this.currentWeaponId];
     const ws = this.weapons.find((w) => w.id === this.currentWeaponId)!;
     this.weaponHudTimer = 3.8;
@@ -3531,12 +3498,6 @@ export class NuevaLimaEngine {
       return;
     }
 
-    if (this.plane) {
-      this.updateTrafficAI(dt, elapsed);
-      this.updatePlane(dt);
-      this.updateCamera(dt);
-      return;
-    }
     if (this.metroRide) {
       const train = this.metroRideLine === 'sierra' ? this.world.sierraMetroTrain! : this.metroRideLine === 'elevated' ? this.world.metroTrain : this.world.metroUndergroundTrain;
       this.px = train.position.x;
@@ -4999,15 +4960,6 @@ export class NuevaLimaEngine {
 
     this.currentFov = THREE.MathUtils.damp(this.currentFov, targetFov, 9, dt);
 
-    if (this.plane) {
-      const pl = this.plane;
-      const fx = Math.sin(pl.yaw);
-      const fz = Math.cos(pl.yaw);
-      _vec3A.set(this.px - fx * 46, this.py + 13, this.pz - fz * 46);
-      this.camera.position.lerp(_vec3A, 1 - Math.exp(-5 * dt));
-      this.camera.lookAt(this.px + fx * 18, this.py + 2, this.pz + fz * 18);
-      return;
-    }
     // Travesía en ferry: cámara cinematográfica que rodea el barco
     if (this.ferry.passenger && this.world.ferryBoat) {
       const boat = this.world.ferryBoat.position;
@@ -5080,64 +5032,10 @@ export class NuevaLimaEngine {
     this.camera.lookAt(_camTarget);
   }
 
-  private nearestParkedPlane(): THREE.Group | null {
-    let best: THREE.Group | null = null;
-    let bestD = 17;
-    for (const plane of this.world.airportPlanes ?? []) {
-      const d = Math.hypot(plane.position.x - this.px, plane.position.z - this.pz);
-      if (d < bestD) {
-        bestD = d;
-        best = plane;
-      }
-    }
-    return best;
-  }
-
-  /** Vuelo sencillo: acelera por la pista, sube con Espacio y aterriza con C. */
-  private updatePlane(dt: number) {
-    const pl = this.plane!;
-    const k = this.keys;
-    const throttle = (k['KeyW'] || k['ArrowUp'] ? 1 : 0) - (k['KeyS'] || k['ArrowDown'] ? 1 : 0);
-    const turn = (k['KeyA'] || k['ArrowLeft'] ? 1 : 0) - (k['KeyD'] || k['ArrowRight'] ? 1 : 0);
-    const ground = groundHeightAt(pl.mesh.position.x, pl.mesh.position.z) + 3.2;
-    const airborne = pl.mesh.position.y > ground + 0.4;
-    pl.speed = THREE.MathUtils.clamp(pl.speed + (throttle > 0 ? 16 : throttle < 0 ? -26 : -3) * dt, airborne ? 30 : 0, 95);
-    pl.yaw += turn * dt * (airborne ? 0.55 : 0.5 * Math.min(1, pl.speed / 12));
-    const up = k['Space'] && pl.speed > 38 ? 1 : 0;
-    const down = k['KeyC'] || k['ShiftLeft'] ? 1 : 0;
-    const targetPitch = up ? 0.38 : down && airborne ? -0.3 : 0;
-    pl.pitch = THREE.MathUtils.damp(pl.pitch, targetPitch, 2.2, dt);
-    pl.roll = THREE.MathUtils.damp(pl.roll, turn * 0.5 * (airborne ? 1 : 0), 3, dt);
-    let y = pl.mesh.position.y + Math.sin(pl.pitch) * pl.speed * dt;
-    if (airborne && pl.speed < 36) y -= 9 * dt; // pérdida de sustentación
-    let x = pl.mesh.position.x + Math.sin(pl.yaw) * Math.cos(pl.pitch) * pl.speed * dt;
-    let z = pl.mesh.position.z + Math.cos(pl.yaw) * Math.cos(pl.pitch) * pl.speed * dt;
-    x = THREE.MathUtils.clamp(x, -900, 1900);
-    z = THREE.MathUtils.clamp(z, -1078, 430);
-    const floor = groundHeightAt(x, z) + 3.2;
-    if (y < floor) {
-      y = floor;
-      if (pl.pitch < 0) pl.pitch = 0;
-    }
-    pl.mesh.position.set(x, y, z);
-    pl.mesh.rotation.order = 'YXZ';
-    pl.mesh.rotation.set(-pl.pitch, pl.yaw, pl.roll);
-    this.px = x;
-    this.py = y;
-    this.pz = z;
-    this.pvx = this.pvy = this.pvz = 0;
-    this.playerRig.group.visible = false;
-  }
-
   private computeInteractionPrompt(): string | null {
     if (this.freeCamera || this.cinematicActive) return null;
     if (this.marketMenuOpen) return null;
     if (this.activeRobbery) return 'Evento en curso · Mantente en el círculo';
-    if (this.plane) {
-      const onGround = this.py <= groundHeightAt(this.px, this.pz) + 3.6 && this.plane.speed <= 6;
-      return onGround ? '[E] Bajar del avión' : 'W/S velocidad · A/D girar · Espacio subir · C bajar nariz';
-    }
-    if (!this.activeVehicle && !this.metroRide && this.nearestParkedPlane()) return '[E] Abordar avión';
     if (this.metroRide && this.metroRideLine === 'sierra') {
       const st = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
       return st.station >= 0
