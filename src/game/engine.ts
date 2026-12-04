@@ -114,6 +114,7 @@ interface ExplosionVisual {
   dustRing: THREE.Mesh;
   life: number;
   maxLife: number;
+  radiusScale: number;
 }
 
 // Reusable math helpers (zero GC inside render loop)
@@ -3242,7 +3243,7 @@ export class NuevaLimaEngine {
     shockwave.position.set(x, floor, z);
     dustRing.position.set(x, floor + 0.04, z);
     this.scene.add(core, shell, shockwave, dustRing);
-    this.explosionVisuals.push({ core, shell, shockwave, dustRing, life: 1.35, maxLife: 1.35 });
+    this.explosionVisuals.push({ core, shell, shockwave, dustRing, life: 1.35, maxLife: 1.35, radiusScale: THREE.MathUtils.clamp(radius / 12, 0.75, 1.8) });
     // Onda visible amplia, incluso en explosiones medianas.
     core.scale.setScalar(0.25);
     shell.scale.setScalar(0.35);
@@ -3257,11 +3258,12 @@ export class NuevaLimaEngine {
       const age = 1 - Math.max(0, fx.life) / fx.maxLife;
       const burst = Math.min(1, age * 5);
       const fade = Math.max(0, fx.life / fx.maxLife);
-      const waveScale = 0.45 + age * 7.5;
+      const waveScale = 0.45 + age * 7.5 * fx.radiusScale;
       fx.core.scale.setScalar(0.25 + burst * (1.1 + age * 0.8));
       fx.shell.scale.setScalar(0.35 + burst * (1.7 + age * 1.2));
       fx.shockwave.scale.set(waveScale, waveScale, waveScale);
-      fx.dustRing.scale.set(0.5 + age * 5.8, 0.5 + age * 5.8, 0.5 + age * 5.8);
+      const dustScale = 0.5 + age * 5.8 * fx.radiusScale;
+      fx.dustRing.scale.set(dustScale, dustScale, dustScale);
       const coreMat = fx.core.material as THREE.MeshBasicMaterial;
       const shellMat = fx.shell.material as THREE.MeshBasicMaterial;
       const waveMat = fx.shockwave.material as THREE.MeshBasicMaterial;
