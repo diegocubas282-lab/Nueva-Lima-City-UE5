@@ -4206,6 +4206,22 @@ export class NuevaLimaEngine {
       v.speed = THREE.MathUtils.damp(v.speed, 0, 1.15, dt);
     }
     v.speed = THREE.MathUtils.clamp(v.speed, -v.maxSpeed * 0.42, effectiveMax);
+    // Caja automática arcade con breve caída de RPM al subir de marcha.
+    const speedForGear = Math.abs(v.speed);
+    const nextGear = speedForGear < 8 ? 1 : speedForGear < 16 ? 2 : speedForGear < 25 ? 3 : speedForGear < 34 ? 4 : 5;
+    v.shiftTimer = Math.max(0, v.shiftTimer - dt);
+    if (nextGear !== v.gear && v.shiftTimer <= 0) {
+      v.gear = nextGear;
+      v.shiftTimer = 0.2;
+    }
+    const gearRpm = 900 + THREE.MathUtils.clamp(speedForGear / Math.max(1, v.maxSpeed), 0, 1) * 5700;
+    v.rpm = THREE.MathUtils.damp(v.rpm, v.shiftTimer > 0 ? gearRpm * 0.62 : gearRpm, v.shiftTimer > 0 ? 2.4 : 5.2, dt);
+    if (v.engineSmokeTimer > 0) {
+      v.engineSmokeTimer = Math.max(0, v.engineSmokeTimer - dt);
+      if (Math.random() < 0.28) {
+        this.spawnParticles(v.x + Math.sin(v.angle) * v.halfLength * 0.38, v.y + 1.05, v.z + Math.cos(v.angle) * v.halfLength * 0.38, 0x94a3b8, 1);
+      }
+    }
 
     const speedAbs = Math.abs(v.speed);
     const speedRatio = THREE.MathUtils.clamp(speedAbs / Math.max(1, v.maxSpeed), 0, 1);
