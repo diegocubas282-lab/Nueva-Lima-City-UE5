@@ -665,6 +665,14 @@ export function createVehicleModel(
       lowerBody.castShadow = true;
       lowerBody.receiveShadow = true;
       chassisGroup.add(lowerBody);
+      const hood = new THREE.Mesh(
+        createBeveledBoxGeometry(width * 0.78, 0.075, length * 0.32, 0.035, 2),
+        bodyMat
+      );
+      hood.name = 'vehicle-part-hood';
+      hood.position.set(0, groundClear + height * 0.79, length * 0.29);
+      hood.castShadow = true;
+      chassisGroup.add(hood);
 
       const cabin = new THREE.Mesh(
         createSculptedCabin(width * 0.84, 0.52, length * 0.54, 0.08),
