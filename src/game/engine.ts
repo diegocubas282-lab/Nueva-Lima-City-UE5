@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Ferry } from './ferry';
-import { SIERRA_METRO_STATIONS, sierraDwellStart, sierraMetroState } from './metroSierra';
+import { SIERRA_METRO_STATIONS, sierraMetroFloorAt, sierraMetroState } from './metroSierra';
 import { ISLAND_CRATES, ISLAND_PEOPLE } from './island';
 import { AIRPORT } from './airportLayout';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -2503,8 +2503,8 @@ export class NuevaLimaEngine {
       const station = SIERRA_METRO_STATIONS[st.station];
       this.metroRide = false;
       this.playerRig.group.visible = true;
-      this.px = station.x;
-      this.pz = station.z + 9;
+      this.px = station.x + 5.8;
+      this.pz = station.z - 17.5;
       this.py = groundHeightAt(this.px, this.pz);
       this.pvx = this.pvy = this.pvz = 0;
       this.showBanner('Estación ' + station.name + ' · Metro L3', 3);
@@ -2512,15 +2512,22 @@ export class NuevaLimaEngine {
       return;
     }
     if (!this.activeVehicle && !this.metroRide) {
-      const idx = SIERRA_METRO_STATIONS.findIndex((st) => Math.hypot(this.px - st.x, this.pz - st.z) < 11);
+      const idx = SIERRA_METRO_STATIONS.findIndex((st) =>
+        Math.abs(this.px - (st.x + 5.8)) < 5 && Math.abs(this.pz - (st.z + 14)) < 6 && this.py < -9
+      );
       if (idx >= 0) {
-        this.sierraPhase = this.timer.getElapsed() - sierraDwellStart(idx);
-        this.metroRide = true;
+        const state = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
+        if (state.station !== idx) {
+          this.showBanner('Metro L3: espera en el andén. Próxima estación: ' + SIERRA_METRO_STATIONS[state.next].name, 2.4);
+          return;
+        }
         this.metroRideLine = 'sierra';
-        this.playerRig.group.visible = false;
+        this.metroBoardingStart.set(this.px, this.py, this.pz);
+        this.metroBoardingTarget.set(this.world.sierraMetroTrain?.position.x ?? state.x, -9.75, this.world.sierraMetroTrain?.position.z ?? state.z);
+        this.metroBoardingTimer = this.metroBoardingDuration;
+        this.playerRig.group.visible = true;
         this.pvx = this.pvy = this.pvz = 0;
-        const next = sierraMetroState(this.timer.getElapsed() - this.sierraPhase).next;
-        this.showBanner('Metro L3 · Próxima estación: ' + SIERRA_METRO_STATIONS[next].name, 3.2);
+        this.showBanner('Metro L3 · Embarcando...', 1.4);
         this.pushHUD(true);
         return;
       }
@@ -3885,7 +3892,7 @@ export class NuevaLimaEngine {
     const moveRight = (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0) - (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0);
 
     const waterY = waterSurfaceAt(this.px, this.pz);
-    const floorBefore = metroFloorAt(this.px, this.pz, this.py) ?? groundHeightAt(this.px, this.pz);
+    const floorBefore = metroFloorAt(this.px, this.pz, this.py) ?? sierraMetroFloorAt(this.px, this.pz, this.py, groundHeightAt) ?? groundHeightAt(this.px, this.pz);
     const deepWater = waterY !== null && floorBefore < waterY - 1.1;
     const wasSwimming = this.isSwimming;
 
@@ -4003,7 +4010,7 @@ export class NuevaLimaEngine {
       this.pz += this.pvz * dt;
       [this.px, this.pz] = this.resolveBuildingCollision(this.px, this.py, this.pz, 0.42, true);
 
-      const floorY = metroFloorAt(this.px, this.pz, this.py) ?? groundHeightAt(this.px, this.pz);
+      const floorY = metroFloorAt(this.px, this.pz, this.py) ?? sierraMetroFloorAt(this.px, this.pz, this.py, groundHeightAt) ?? groundHeightAt(this.px, this.pz);
       this.pvy -= 22 * dt;
       this.py += this.pvy * dt;
 
@@ -5170,7 +5177,16 @@ export class NuevaLimaEngine {
         ? '[E] Bajar · ' + SIERRA_METRO_STATIONS[st.station].name
         : 'Metro L3 · Próxima estación: ' + SIERRA_METRO_STATIONS[st.next].name;
     }
-    if (!this.activeVehicle && !this.metroRide && SIERRA_METRO_STATIONS.some((st) => Math.hypot(this.px - st.x, this.pz - st.z) < 11)) return '[E] Subir al Metro L3 · Sierra';
+    if (!this.activeVehicle && !this.metroRide) {
+      const platformIndex = SIERRA_METRO_STATIONS.findIndex((st) =>
+        Math.abs(this.px - (st.x + 5.8)) < 5 && Math.abs(this.pz - (st.z + 14)) < 6 && this.py < -9
+      );
+      if (platformIndex >= 0) {
+        const state = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
+        return state.station === platformIndex ? '[E] Subir al tren · Metro L3' : 'Metro L3 · Esperando tren en el andén';
+      }
+      if (SIERRA_METRO_STATIONS.some((st) => Math.abs(this.px - (st.x + 5.8)) < 4 && Math.abs(this.pz - (st.z - 15.5)) < 4)) return 'Acceso Metro L3 · Baja las escaleras al andén';
+    }
     if (this.metroRide) return '[E] Bajar en la próxima estación · Metro ' + (this.metroRideLine === 'elevated' ? 'elevado' : 'subterráneo');
     const ferryPrompt = this.activeVehicle ? null : this.ferry.prompt(this.px, this.pz);
     if (ferryPrompt) return ferryPrompt;
