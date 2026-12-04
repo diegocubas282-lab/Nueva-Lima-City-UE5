@@ -4388,6 +4388,13 @@ export class NuevaLimaEngine {
 
   private updatePlayerDriving(dt: number) {
     const v = this.activeVehicle!;
+    if (v.isOnFire || v.isDestroyed) {
+      v.speed = 0;
+      v.vx = 0;
+      v.vz = 0;
+      soundEngine.setTireSqueal(0);
+      return;
+    }
     const throttle = (this.keys['KeyW'] || this.keys['ArrowUp'] ? 1 : 0) - (this.keys['KeyS'] || this.keys['ArrowDown'] ? 1 : 0);
     const steer = (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0) - (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0);
     const handbrake = !!this.keys['Space'];
