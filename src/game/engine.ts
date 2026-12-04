@@ -107,6 +107,15 @@ interface Particle {
   maxLife: number;
 }
 
+interface ExplosionVisual {
+  core: THREE.Mesh;
+  shell: THREE.Mesh;
+  shockwave: THREE.Mesh;
+  dustRing: THREE.Mesh;
+  life: number;
+  maxLife: number;
+}
+
 // Reusable math helpers (zero GC inside render loop)
 const _vec3A = new THREE.Vector3();
 const _camTarget = new THREE.Vector3();
@@ -314,6 +323,7 @@ export class NuevaLimaEngine {
   private lastTireMarkPositions = new Map<number, { left: THREE.Vector3; right: THREE.Vector3 }>();
   private tireMarkLines: THREE.Line[] = [];
   private detachedVehicleParts: Array<{ mesh: THREE.Object3D; vx: number; vy: number; vz: number; spin: number; life: number }> = [];
+  private explosionVisuals: ExplosionVisual[] = [];
 
   // Input & Notifications
   private keys: Record<string, boolean> = {};
@@ -3165,9 +3175,27 @@ export class NuevaLimaEngine {
 
   private triggerExplosion(x: number, y: number, z: number, radius: number, maxDamage: number) {
     soundEngine.playExplosion();
-    this.camShake = Math.max(this.camShake, 0.72);
-    this.spawnParticles(x, y + 1, z, 0xff5500, 18);
-    this.spawnParticles(x, y + 1.5, z, 0xfef08a, 12);
+    this.camShake = Math.max(this.camShake, Math.min(1.25, 0.55 + radius * 0.045));
+    this.spawnExplosionVisual(x, y, z, radius);
+    // Capas de fuego, chispas y humo para que la detonación tenga volumen y duración.
+    this.spawnParticles(x, y + 0.8, z, 0xff3b0a, 34);
+    this.spawnParticles(x, y + 1.2, z, 0xff9f1c, 26);
+    this.spawnParticles(x, y + 1.8, z, 0xffef9a, 18);
+    this.spawnParticles(x, y + 1.4, z, 0x4b5563, 20);
+
+    for (const v of this.vehicles) {
+      if (v.isDestroyed) continue;
+      const dx = v.x - x;
+      const dz = v.z - z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0.01 && dist < radius * 1.45) {
+        const falloff = 1 - dist / (radius * 1.45);
+        const impulse = 22 * falloff;
+        v.vx += (dx / dist) * impulse;
+        v.vz += (dz / dist) * impulse;
+        if (dist < radius) this.damageVehicle(v, maxDamage * (1 - dist / radius), x, z);
+      }
+    }
 
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
@@ -3180,19 +3208,75 @@ export class NuevaLimaEngine {
       }
     }
 
-    for (const v of this.vehicles) {
-      if (v.isDestroyed) continue;
-      const dist = Math.hypot(v.x - x, v.z - z);
-      if (dist < radius) {
-        this.damageVehicle(v, maxDamage * (1 - dist / radius), x, z);
-      }
-    }
-
     for (const prop of this.world.props) {
       if (prop.hp <= 0) continue;
       const dist = Math.hypot(prop.x - x, prop.z - z);
       if (dist < radius) {
         this.damageProp(prop, maxDamage * 0.8);
+      }
+    }
+  }
+
+  private spawnExplosionVisual(x: number, y: number, z: number, radius: number) {
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 18, 14),
+      new THREE.MeshBasicMaterial({ color: 0xff6a00, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    const shell = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 20, 16),
+      new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.48, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide })
+    );
+    const shockwave = new THREE.Mesh(
+      new THREE.TorusGeometry(1, 0.055, 8, 64),
+      new THREE.MeshBasicMaterial({ color: 0xffe6a6, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    shockwave.rotation.x = Math.PI / 2;
+    const dustRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1, 0.12, 7, 64),
+      new THREE.MeshBasicMaterial({ color: 0xb6a28a, transparent: true, opacity: 0.7, depthWrite: false })
+    );
+    dustRing.rotation.x = Math.PI / 2;
+    const floor = groundHeightAt(x, z) + 0.22;
+    core.position.set(x, y + 1.2, z);
+    shell.position.copy(core.position);
+    shockwave.position.set(x, floor, z);
+    dustRing.position.set(x, floor + 0.04, z);
+    this.scene.add(core, shell, shockwave, dustRing);
+    this.explosionVisuals.push({ core, shell, shockwave, dustRing, life: 1.35, maxLife: 1.35 });
+    // Onda visible amplia, incluso en explosiones medianas.
+    core.scale.setScalar(0.25);
+    shell.scale.setScalar(0.35);
+    shockwave.scale.set(0.45, 0.45, 0.45);
+    dustRing.scale.set(0.5, 0.5, 0.5);
+  }
+
+  private updateExplosionVisuals(dt: number) {
+    for (let i = this.explosionVisuals.length - 1; i >= 0; i--) {
+      const fx = this.explosionVisuals[i];
+      fx.life -= dt;
+      const age = 1 - Math.max(0, fx.life) / fx.maxLife;
+      const burst = Math.min(1, age * 5);
+      const fade = Math.max(0, fx.life / fx.maxLife);
+      const waveScale = 0.45 + age * 7.5;
+      fx.core.scale.setScalar(0.25 + burst * (1.1 + age * 0.8));
+      fx.shell.scale.setScalar(0.35 + burst * (1.7 + age * 1.2));
+      fx.shockwave.scale.set(waveScale, waveScale, waveScale);
+      fx.dustRing.scale.set(0.5 + age * 5.8, 0.5 + age * 5.8, 0.5 + age * 5.8);
+      const coreMat = fx.core.material as THREE.MeshBasicMaterial;
+      const shellMat = fx.shell.material as THREE.MeshBasicMaterial;
+      const waveMat = fx.shockwave.material as THREE.MeshBasicMaterial;
+      const dustMat = fx.dustRing.material as THREE.MeshBasicMaterial;
+      coreMat.opacity = fade * (age < 0.18 ? 1 : 0.7);
+      shellMat.opacity = fade * 0.48;
+      waveMat.opacity = fade * 0.95;
+      dustMat.opacity = fade * 0.62;
+      if (fx.life <= 0) {
+        for (const mesh of [fx.core, fx.shell, fx.shockwave, fx.dustRing]) {
+          this.scene.remove(mesh);
+          mesh.geometry.dispose();
+          (mesh.material as THREE.Material).dispose();
+        }
+        this.explosionVisuals.splice(i, 1);
       }
     }
   }
@@ -3559,6 +3643,7 @@ export class NuevaLimaEngine {
     }
     this.updateDetachedVehicleParts(dt);
     this.updateCriticalVehicleDamage(dt);
+    this.updateExplosionVisuals(dt);
     this.updateParticles(dt);
 
     this.followSun();
