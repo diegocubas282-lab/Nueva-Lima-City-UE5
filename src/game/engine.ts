@@ -3149,7 +3149,7 @@ export class NuevaLimaEngine {
       if (v.isDestroyed) continue;
       const dist = Math.hypot(v.x - x, v.z - z);
       if (dist < radius) {
-        this.damageVehicle(v, maxDamage * (1 - dist / radius));
+        this.damageVehicle(v, maxDamage * (1 - dist / radius), x, z);
       }
     }
 
@@ -3207,11 +3207,16 @@ export class NuevaLimaEngine {
     }
   }
 
-  private damageVehicle(v: VehicleEntity, dmg: number) {
+  private damageVehicle(v: VehicleEntity, dmg: number, hitX = v.x, hitZ = v.z) {
     if (v.isDestroyed) return;
     v.hp -= dmg;
     const zone = v.damageZones ?? (v.damageZones = [0, 0, 0, 0, 0, 0]);
-    const zoneIndex = Math.max(0, Math.min(5, Math.floor(Math.random() * 6)));
+    const hitDx = hitX - v.x;
+    const hitDz = hitZ - v.z;
+    const localX = hitDx * Math.cos(v.angle) - hitDz * Math.sin(v.angle);
+    const localZ = hitDx * Math.sin(v.angle) + hitDz * Math.cos(v.angle);
+    const section = localZ > v.halfLength * 0.18 ? 0 : localZ < -v.halfLength * 0.18 ? 2 : 1;
+    const zoneIndex = section * 2 + (localX < 0 ? 0 : 1);
     zone[zoneIndex] = Math.min(1, zone[zoneIndex] + Math.min(0.32, dmg / Math.max(1, v.maxHp) * 0.9));
     this.applyVehicleZoneDeformation(v);
     if (v.hp / Math.max(1, v.maxHp) < 0.6) v.engineSmokeTimer = Math.max(v.engineSmokeTimer, 0.8);
@@ -4340,7 +4345,7 @@ export class NuevaLimaEngine {
         soundEngine.playCollision(Math.min(1, impact / 32));
         this.spawnParticles(v.x - nx * v.halfWidth, v.y + 0.7, v.z - nz * v.halfWidth, 0xfacc15, 7);
         if (impact > 15) {
-          this.damageVehicle(v, impact * 0.85);
+          this.damageVehicle(v, impact * 0.85, v.x - nx * v.halfWidth, v.z - nz * v.halfWidth);
         }
       }
     } else {
@@ -4701,8 +4706,8 @@ export class NuevaLimaEngine {
         }
         if (impact > 22) {
           const dmg = impact * 0.48;
-          this.damageVehicle(a, dmg * (invMassA / invMassSum));
-          this.damageVehicle(b, dmg * (invMassB / invMassSum));
+          this.damageVehicle(a, dmg * (invMassA / invMassSum), hitX, hitZ);
+          this.damageVehicle(b, dmg * (invMassB / invMassSum), hitX, hitZ);
           if (involvesPlayer && this.wanted === 0 && (a.type === 'police' || b.type === 'police' || impact > 42)) {
             this.raiseWanted(1);
           }
@@ -5206,7 +5211,7 @@ export class NuevaLimaEngine {
             if (v === this.activeVehicle || v.isDestroyed) continue;
             if (Math.hypot(p.x - v.x, p.z - v.z) < v.halfWidth + 0.6 && p.y <= v.y + 2.2) {
               hit = true;
-              if (!p.isRocket) this.damageVehicle(v, p.damage);
+              if (!p.isRocket) this.damageVehicle(v, p.damage, p.x, p.z);
               break;
             }
           }
