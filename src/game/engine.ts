@@ -1748,6 +1748,12 @@ export class NuevaLimaEngine {
             angle: car.angle,
             hp: car.hp,
             isDestroyed: car.isDestroyed,
+            damageZones: car.damageZones ?? [0, 0, 0, 0, 0, 0],
+            glassStates: car.glassStates ?? {},
+            detachedPartIds: car.detachedPartIds ?? [],
+            isOnFire: car.isOnFire ?? false,
+            criticalFireTimer: car.criticalFireTimer ?? 0,
+            criticalExplosionDone: car.criticalExplosionDone ?? false,
           } : null;
         })(),
         weather: this.weather,
@@ -3240,25 +3246,6 @@ export class NuevaLimaEngine {
       v.engineSmokeTimer = 4.0;
     }
     if (v.isDestroyed) return;
-    if (false) {
-      v.isDestroyed = true;
-      v.speed = 0;
-      v.chassisGroup.traverse((c) => {
-        if ((c as THREE.Mesh).isMesh) {
-          const mat = (c as THREE.Mesh).material;
-          if (mat && 'color' in mat && typeof (mat as THREE.MeshStandardMaterial).color?.setHex === 'function') {
-            (mat as THREE.MeshStandardMaterial).color.setHex(0x1f2937);
-          }
-        }
-      });
-      if (this.activeVehicle === v) {
-        this.toggleVehicle();
-        this.damagePlayer(35);
-      }
-      this.triggerExplosion(v.x, v.y, v.z, 14, 110);
-      this.score += 250;
-      if (this.wanted < 4) this.raiseWanted(this.wanted + 1);
-    }
   }
 
   private detachVehiclePart(v: VehicleEntity, name: string, impulse = 5) {
@@ -3379,6 +3366,8 @@ export class NuevaLimaEngine {
         this.detachVehiclePanels(v, 9);
         v.isDestroyed = true;
         this.triggerExplosion(v.x, v.y, v.z, 12, 90);
+        this.score += 250;
+        if (this.wanted < 4) this.raiseWanted(this.wanted + 1);
         if (this.activeVehicle === v) {
           this.toggleVehicle();
           this.damagePlayer(25);
@@ -4447,7 +4436,17 @@ export class NuevaLimaEngine {
     soundEngine.setTireSqueal(this.isDrifting ? THREE.MathUtils.clamp(v.driftFactor * (speedAbs / 18), 0, 1) : 0);
     this.updateTireMarks(v, this.isDrifting ? v.driftFactor : 0);
     if (this.isDrifting && Math.random() < 0.72) {
-      this.spawnParticles(v.x - fwdX * v.halfLength * 0.7, v.y + 0.2, v.z - fwdZ * v.halfLength * 0.7, 0xe2e8f0, 2);
+      const rearX = v.x - fwdX * v.halfLength * 0.7;
+      const rearZ = v.z - fwdZ * v.halfLength * 0.7;
+      const rearOffsetX = rightX * v.halfWidth * 0.72;
+      const rearOffsetZ = rightZ * v.halfWidth * 0.72;
+      const smokeChance = THREE.MathUtils.clamp(v.driftFactor * speedAbs / 24, 0.08, 0.82);
+      if (Math.random() < smokeChance) {
+        this.spawnParticles(rearX - rearOffsetX, v.y + 0.22, rearZ - rearOffsetZ, 0xcbd5e1, 1);
+      }
+      if (Math.random() < smokeChance) {
+        this.spawnParticles(rearX + rearOffsetX, v.y + 0.22, rearZ + rearOffsetZ, 0xcbd5e1, 1);
+      }
     }
 
     if (surface.particleColor !== null && Math.abs(v.speed) > 10 && Math.random() < (surface.drag > 1.2 ? 0.55 : 0.28)) {
