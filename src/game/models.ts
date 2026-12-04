@@ -670,9 +670,27 @@ export function createVehicleModel(
         createSculptedCabin(width * 0.84, 0.52, length * 0.54, 0.08),
         glassMat
       );
+      cabin.name = 'vehicle-glass-windshield';
       cabin.position.set(0, groundClear + height + 0.21, -0.2);
       cabin.castShadow = true;
       chassisGroup.add(cabin);
+      for (const side of [-1, 1]) {
+        const door = new THREE.Mesh(
+          createBeveledBoxGeometry(0.055, height * 0.66, length * 0.36, 0.025, 2),
+          bodyMat
+        );
+        door.name = side < 0 ? 'vehicle-door-left' : 'vehicle-door-right';
+        door.position.set(side * (width * 0.48), groundClear + height * 0.53, -0.02);
+        door.castShadow = true;
+        chassisGroup.add(door);
+        const sideWindow = new THREE.Mesh(
+          createBeveledBoxGeometry(0.035, 0.34, length * 0.34, 0.015, 2),
+          glassMat.clone()
+        );
+        sideWindow.name = side < 0 ? 'vehicle-glass-left' : 'vehicle-glass-right';
+        sideWindow.position.set(side * (width * 0.48), groundClear + height + 0.19, -0.2);
+        chassisGroup.add(sideWindow);
+      }
 
       const roof = new THREE.Mesh(
         createBeveledBoxGeometry(width * 0.78, 0.08, length * 0.34, 0.03, 2),
@@ -735,6 +753,7 @@ export function createVehicleModel(
         createBeveledBoxGeometry(width + 0.03, 0.76, length * 0.88, 0.04, 2),
         glassMat
       );
+      sideGlass.name = 'vehicle-glass-side';
       sideGlass.position.set(0, groundClear + height + 0.48, 0);
       chassisGroup.add(sideGlass);
 
@@ -742,6 +761,7 @@ export function createVehicleModel(
         createBeveledBoxGeometry(width * 0.88, 1.02, 0.1, 0.04, 2),
         glassMat
       );
+      windshield.name = 'vehicle-glass-windshield';
       windshield.position.set(0, groundClear + height + 0.36, length / 2 + 0.02);
       chassisGroup.add(windshield);
 
@@ -763,6 +783,7 @@ export function createVehicleModel(
         createBeveledBoxGeometry(width * 0.88, 0.72, 0.09, 0.03, 2),
         glassMat
       );
+      windshield.name = 'vehicle-glass-windshield';
       windshield.position.set(0, groundClear + height * 0.72, length / 2 + 0.02);
       chassisGroup.add(windshield);
 
@@ -770,6 +791,7 @@ export function createVehicleModel(
         createBeveledBoxGeometry(width + 0.03, 0.6, length * 0.74, 0.03, 2),
         glassMat
       );
+      sideGlass.name = 'vehicle-glass-side';
       sideGlass.position.set(0, groundClear + height * 0.72, -0.2);
       chassisGroup.add(sideGlass);
 
