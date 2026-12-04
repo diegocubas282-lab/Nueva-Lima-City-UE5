@@ -123,6 +123,8 @@ export interface VehicleEntity {
   aiMode?: 'corridor' | 'weave' | 'grid' | 'detour';
   isDestroyed: boolean;
   isPoliceChaser: boolean;
+  spikeSlowTimer?: number;
+  spikeOriginalMaxSpeed?: number;
   isPersonal?: boolean;
 }
 
