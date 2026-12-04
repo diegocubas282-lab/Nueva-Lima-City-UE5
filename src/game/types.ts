@@ -126,6 +126,9 @@ export interface VehicleEntity {
   damageZones?: number[];
   criticalFireTimer?: number;
   isOnFire?: boolean;
+  glassStates?: Record<string, 0 | 1 | 2>;
+  detachedPartIds?: string[];
+  criticalExplosionDone?: boolean;
   steerVisual: number;
   pitchVisual: number;
   rollVisual: number;
