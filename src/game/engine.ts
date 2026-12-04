@@ -311,6 +311,8 @@ export class NuevaLimaEngine {
   private freeCamZ = 62;
   private freeCamFov = 68;
   private collisionCooldown = 0;
+  private lastTireMarkPositions = new Map<number, { left: THREE.Vector3; right: THREE.Vector3 }>();
+  private tireMarkLines: THREE.Line[] = [];
 
   // Input & Notifications
   private keys: Record<string, boolean> = {};
@@ -3208,6 +3210,10 @@ export class NuevaLimaEngine {
   private damageVehicle(v: VehicleEntity, dmg: number) {
     if (v.isDestroyed) return;
     v.hp -= dmg;
+    const zone = v.damageZones ?? (v.damageZones = [0, 0, 0, 0, 0, 0]);
+    const zoneIndex = Math.max(0, Math.min(5, Math.floor(Math.random() * 6)));
+    zone[zoneIndex] = Math.min(1, zone[zoneIndex] + Math.min(0.32, dmg / Math.max(1, v.maxHp) * 0.9));
+    this.applyVehicleZoneDeformation(v);
     if (v.hp / Math.max(1, v.maxHp) < 0.6) v.engineSmokeTimer = Math.max(v.engineSmokeTimer, 0.8);
     this.hitMarkerAlpha = 1;
     if (v.hp <= 0) {
@@ -3229,6 +3235,34 @@ export class NuevaLimaEngine {
       this.score += 250;
       if (this.wanted < 4) this.raiseWanted(this.wanted + 1);
     }
+  }
+
+  private applyVehicleZoneDeformation(v: VehicleEntity) {
+    const damage = v.damageZones ?? [];
+    v.chassisGroup.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh || mesh.name !== 'vehicle-body-shell') return;
+      const geometry = mesh.geometry as THREE.BufferGeometry;
+      const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+      if (!position) return;
+      const userData = mesh.userData as { originalDamagePositions?: Float32Array };
+      if (!userData.originalDamagePositions) userData.originalDamagePositions = new Float32Array(position.array as ArrayLike<number>);
+      const original = userData.originalDamagePositions;
+      for (let i = 0; i < position.count; i++) {
+        const offset = i * 3;
+        const ox = original[offset], oy = original[offset + 1], oz = original[offset + 2];
+        const side = ox < 0 ? 0 : 1;
+        const section = oz > v.halfLength * 0.18 ? 0 : oz < -v.halfLength * 0.18 ? 2 : 1;
+        const amount = THREE.MathUtils.clamp(damage[section * 2 + side] ?? 0, 0, 1);
+        const edge = THREE.MathUtils.smoothstep(Math.abs(ox), 0, v.halfWidth * 0.9);
+        const longitudinal = THREE.MathUtils.smoothstep(Math.abs(oz), 0, v.halfLength);
+        const deformation = amount * edge * longitudinal;
+        position.setXYZ(i, ox * (1 - deformation * 0.12), oy - deformation * 0.2, oz - Math.sign(oz || 1) * deformation * 0.12);
+      }
+      position.needsUpdate = true;
+      geometry.computeVertexNormals();
+      geometry.computeBoundingSphere();
+    });
   }
 
   private damageProp(prop: { mesh: THREE.Group; x: number; y: number; z: number; hp: number; explosive: boolean; respawnTimer: number }, dmg: number) {
@@ -4258,6 +4292,8 @@ export class NuevaLimaEngine {
       THREE.MathUtils.clamp(Math.abs(nextLateral) / Math.max(5, speedAbs), 0, 1), 5, dt);
     v.rollVisual = THREE.MathUtils.damp(v.rollVisual,
       this.isDrifting ? -steer * 0.22 : -steer * (0.055 + speedRatio * 0.065), v.suspensionStiffness, dt);
+    soundEngine.setTireSqueal(this.isDrifting ? THREE.MathUtils.clamp(v.driftFactor * (speedAbs / 18), 0, 1) : 0);
+    this.updateTireMarks(v, this.isDrifting ? v.driftFactor : 0);
     if (this.isDrifting && Math.random() < 0.72) {
       this.spawnParticles(v.x - fwdX * v.halfLength * 0.7, v.y + 0.2, v.z - fwdZ * v.halfLength * 0.7, 0xe2e8f0, 2);
     }
@@ -4371,6 +4407,41 @@ export class NuevaLimaEngine {
 
     if (this.edgeTurnDir !== 0 && document.pointerLockElement !== this.renderer.domElement) {
       this.camYaw += this.edgeTurnDir * dt * 2.1;
+    }
+  }
+
+  private updateTireMarks(v: VehicleEntity, intensity: number) {
+    const strength = THREE.MathUtils.clamp(intensity, 0, 1);
+    if (strength < 0.3 || Math.abs(v.speed) < 8 || v.type === 'moto' || v.type === 'delivery') {
+      this.lastTireMarkPositions.delete(v.id);
+      return;
+    }
+    const fx = Math.sin(v.angle);
+    const fz = Math.cos(v.angle);
+    const rearX = v.x - fx * v.halfLength * 0.68;
+    const rearZ = v.z - fz * v.halfLength * 0.68;
+    const sideX = Math.cos(v.angle) * v.halfWidth * 0.72;
+    const sideZ = -Math.sin(v.angle) * v.halfWidth * 0.72;
+    const left = new THREE.Vector3(rearX - sideX, v.y + 0.035, rearZ - sideZ);
+    const right = new THREE.Vector3(rearX + sideX, v.y + 0.035, rearZ + sideZ);
+    const previous = this.lastTireMarkPositions.get(v.id);
+    this.lastTireMarkPositions.set(v.id, { left, right });
+    if (!previous) return;
+    for (const [from, to] of [[previous.left, left], [previous.right, right]] as Array<[THREE.Vector3, THREE.Vector3]>) {
+      if (from.distanceToSquared(to) < 0.012) continue;
+      const geometry = new THREE.BufferGeometry().setFromPoints([from, to]);
+      const material = new THREE.LineBasicMaterial({ color: 0x111827, transparent: true, opacity: 0.18 + strength * 0.25, depthWrite: false });
+      const mark = new THREE.Line(geometry, material);
+      mark.renderOrder = 2;
+      this.scene.add(mark);
+      this.tireMarkLines.push(mark);
+    }
+    while (this.tireMarkLines.length > 260) {
+      const old = this.tireMarkLines.shift();
+      if (!old) break;
+      this.scene.remove(old);
+      old.geometry.dispose();
+      (old.material as THREE.Material).dispose();
     }
   }
 
