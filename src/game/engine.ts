@@ -4763,6 +4763,17 @@ export class NuevaLimaEngine {
       congestionMult = 1.18;
     }
 
+    // Índice espacial por celdas: evita comparar cada vehículo con toda la flota.
+    const trafficCells = new Map<string, VehicleEntity[]>();
+    const trafficCellSize = 32;
+    for (const vehicle of this.vehicles) {
+      if (vehicle.isDestroyed) continue;
+      const key = `${Math.floor(vehicle.x / trafficCellSize)},${Math.floor(vehicle.z / trafficCellSize)}`;
+      const bucket = trafficCells.get(key);
+      if (bucket) bucket.push(vehicle);
+      else trafficCells.set(key, [vehicle]);
+    }
+
     for (const v of this.vehicles) {
       if (v === this.activeVehicle || v === this.carjack?.vehicle || v.isDestroyed) continue;
 
@@ -4833,12 +4844,24 @@ export class NuevaLimaEngine {
         // Frenar si hay otro vehículo delante en el mismo carril
         const fx = Math.sin(v.angle);
         const fz = Math.cos(v.angle);
-        const blocked = this.vehicles.some((o) => {
-          if (o === v) return false;
-          const ahead = (o.x - v.x) * fx + (o.z - v.z) * fz;
-          const side = Math.abs((o.x - v.x) * fz - (o.z - v.z) * fx);
-          return ahead > 0 && ahead < v.halfLength + o.halfLength + 5 && side < v.halfWidth + o.halfWidth;
-        });
+        const cellX = Math.floor(v.x / trafficCellSize);
+        const cellZ = Math.floor(v.z / trafficCellSize);
+        let blocked = false;
+        for (let ox = -1; ox <= 1 && !blocked; ox++) {
+          for (let oz = -1; oz <= 1 && !blocked; oz++) {
+            const nearby = trafficCells.get(`${cellX + ox},${cellZ + oz}`);
+            if (!nearby) continue;
+            for (const o of nearby) {
+              if (o === v || o.isDestroyed) continue;
+              const dx = o.x - v.x;
+              const dz = o.z - v.z;
+              const ahead = dx * fx + dz * fz;
+              if (ahead <= 0 || ahead >= v.halfLength + o.halfLength + 5) continue;
+              const side = Math.abs(dx * fz - dz * fx);
+              if (side < v.halfWidth + o.halfWidth) { blocked = true; break; }
+            }
+          }
+        }
         // Tras esperar demasiado, avanza despacio para no formar un nudo
         route.waiting = blocked ? route.waiting + dt : 0;
         if (blocked) desiredSpeed = route.waiting > 4 ? 3 : 0;
@@ -4880,14 +4903,32 @@ export class NuevaLimaEngine {
   }
 
   private resolveAllVehicleCollisions() {
-    // 1. Vehicle vs Vehicle collisions (using dual-circle hull approximation)
+    // Broadphase espacial: solo se prueban pares que comparten celdas vecinas.
+    const cellSize = 32;
+    const cells = new Map<string, Array<{ vehicle: VehicleEntity; index: number }>>();
+    for (let index = 0; index < this.vehicles.length; index++) {
+      const vehicle = this.vehicles[index];
+      if (vehicle.isDestroyed) continue;
+      const key = `${Math.floor(vehicle.x / cellSize)},${Math.floor(vehicle.z / cellSize)}`;
+      const bucket = cells.get(key);
+      if (bucket) bucket.push({ vehicle, index });
+      else cells.set(key, [{ vehicle, index }]);
+    }
+
     for (let i = 0; i < this.vehicles.length; i++) {
       const a = this.vehicles[i];
       if (a.isDestroyed) continue;
-      for (let j = i + 1; j < this.vehicles.length; j++) {
-        const b = this.vehicles[j];
-        if (b.isDestroyed) continue;
-        this.resolveVehiclePairCollision(a, b);
+      const cellX = Math.floor(a.x / cellSize);
+      const cellZ = Math.floor(a.z / cellSize);
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oz = -1; oz <= 1; oz++) {
+          const nearby = cells.get(`${cellX + ox},${cellZ + oz}`);
+          if (!nearby) continue;
+          for (const entry of nearby) {
+            if (entry.index <= i || entry.vehicle.isDestroyed) continue;
+            this.resolveVehiclePairCollision(a, entry.vehicle);
+          }
+        }
       }
 
       // 2. Vehicles vs Destructible Barrels & Props
