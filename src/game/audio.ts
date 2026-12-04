@@ -54,6 +54,7 @@ class SoundEngine {
   }
 
   public setMuted(mute: boolean) {
+    if (mute) this.setTireSqueal(0);
     this.muted = mute;
     if (mute) {
       this.stopRadioLoop();
