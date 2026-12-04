@@ -373,14 +373,25 @@ export function createVehicleModel(
   let handling = 2.6;
   let maxHp = 180;
   let name = 'Sedán Particular 2026';
+  // Ajustes arcade: masa relativa, centro de gravedad, suspensión y agarre.
+  let mass = 1.15;
+  let centerOfGravity = 0.42;
+  let suspensionStiffness = 8.5;
+  let lateralGrip = 7.8;
+  let handbrakeGrip = 0.48;
 
-  if (type === 'taxi') {
+  if (type === 'sports') {
+    mass = 1.05; centerOfGravity = 0.34; suspensionStiffness = 10.5;
+    lateralGrip = 8.4; handbrakeGrip = 0.34;
+    maxSpeed = 42; accel = 23; handling = 3.15; maxHp = 175;
+    name = 'Deportivo Ochentero';
+  } else if (type === 'taxi') {
     bodyColor = 0xeab308;
     name = 'Taxi Formal Lima';
     maxSpeed = 30;
     accel = 16;
     handling = 2.45;
-    maxHp = 210;
+    maxHp = 210; mass = 1.22; centerOfGravity = 0.43; suspensionStiffness = 7.8; lateralGrip = 7.2;
   } else if (type === 'combi') {
     bodyColor = 0xf1f5f9;
     width = 2.18;
@@ -390,7 +401,7 @@ export function createVehicleModel(
     maxSpeed = 24;
     accel = 13;
     handling = 2.1;
-    maxHp = 280;
+    maxHp = 280; mass = 2.1; centerOfGravity = 0.58; suspensionStiffness = 6.2; lateralGrip = 6.2;
   } else if (type === 'metropolitano') {
     bodyColor = 0xb91c1c;
     width = 2.55;
@@ -400,7 +411,7 @@ export function createVehicleModel(
     maxSpeed = 23;
     accel = 11;
     handling = 1.75;
-    maxHp = 440;
+    maxHp = 440; mass = 4.2; centerOfGravity = 0.72; suspensionStiffness = 5.0; lateralGrip = 5.4;
   } else if (type === 'police') {
     bodyColor = 0x0f172a;
     name = 'Patrullero PNP 2026';
@@ -941,6 +952,15 @@ export function createVehicleModel(
     halfLength: length / 2,
     hp: maxHp,
     maxHp,
+    mass,
+    centerOfGravity,
+    suspensionStiffness,
+    lateralGrip,
+    handbrakeGrip,
+    gear: 1,
+    rpm: 900,
+    shiftTimer: 0,
+    engineSmokeTimer: 0,
     steerVisual: 0,
     pitchVisual: 0,
     rollVisual: 0,
