@@ -30,6 +30,32 @@ export interface SierraTrainState {
   next: number;
 }
 
+/** Altura transitable de las escaleras y andenes de la Línea 3. */
+export function sierraMetroFloorAt(
+  x: number,
+  z: number,
+  y: number,
+  heightAt: (x: number, z: number) => number
+): number | null {
+  for (const station of SIERRA_METRO_STATIONS) {
+    const stairX = station.x + 5.8;
+    const startZ = station.z - 15.5;
+    const run = 31;
+    const count = 22;
+    const platformY = -12.15;
+    if (Math.abs(x - stairX) <= 2.5 && z >= startZ && z <= startZ + run) {
+      const index = Math.min(count - 1, Math.max(0, Math.floor((z - startZ) / (run / count))));
+      const surfaceY = heightAt(station.x, startZ);
+      const stepY = surfaceY - ((surfaceY - platformY) / count) * (index + 1);
+      if (Math.abs(y - stepY) <= 1.5) return stepY;
+    }
+    if (Math.abs(x - station.x) <= 9 && Math.abs(z - station.z) <= 17 && Math.abs(y - platformY) <= 1.5) {
+      return platformY;
+    }
+  }
+  return null;
+}
+
 /** Instante (dentro del ciclo) en que el tren llega a la estación i por primera vez. */
 export function sierraDwellStart(i: number): number {
   let t = 0;
@@ -45,7 +71,7 @@ export function sierraMetroState(time: number): SierraTrainState {
   for (const leg of legs) {
     const a = SIERRA_METRO_STATIONS[leg.from];
     const b = SIERRA_METRO_STATIONS[leg.to];
-    const yaw = Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2;
+    const yaw = Math.atan2(-(b.z - a.z), b.x - a.x);
     if (t < DWELL) return { x: a.x, z: a.z, yaw, station: leg.from, next: leg.to };
     t -= DWELL;
     if (t < leg.time) {
@@ -114,10 +140,36 @@ export function buildSierraMetro(
       lamp.position.set(st.x, -2.4, st.z + dz);
       scene.add(lamp);
     }
-    const y = heightAt(st.x, st.z);
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(18, 6, 12), concrete);
-    slab.position.set(st.x, y - 2.7, st.z);
-    scene.add(slab);
+    const y = heightAt(st.x, st.z - 15.5);
+    // Escalera física de superficie al andén: 22 peldaños, hueco central abierto
+    // y pasamanos laterales. La escalera queda fuera del eje del tren.
+    const stairX = st.x + 5.8;
+    const stairStartZ = st.z - 15.5;
+    const stairRun = 31;
+    const stairCount = 22;
+    const stairDepth = stairRun / stairCount;
+    const platformY = -12.15;
+    const rise = (y - platformY) / stairCount;
+    const stairWidth = 4.8;
+    for (let step = 0; step < stairCount; step++) {
+      const topY = y - rise * (step + 1);
+      const tread = new THREE.Mesh(
+        new THREE.BoxGeometry(stairWidth, Math.max(0.12, rise), stairDepth + 0.06),
+        concrete
+      );
+      tread.position.set(stairX, topY - rise * 0.5, stairStartZ + (step + 0.5) * stairDepth);
+      tread.receiveShadow = true;
+      tread.castShadow = true;
+      scene.add(tread);
+    }
+    const handrailLength = Math.hypot(stairRun, y - platformY);
+    const handrailAngle = Math.atan2(y - platformY, stairRun);
+    for (const side of [-1, 1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, handrailLength), teal);
+      rail.position.set(stairX + side * 2.65, (y + platformY) * 0.5 + 0.85, st.z);
+      rail.rotation.x = handrailAngle;
+      scene.add(rail);
+    }
     const roof = new THREE.Mesh(new THREE.BoxGeometry(18, 0.5, 12), teal);
     roof.position.set(st.x, y + 4.6, st.z);
     roof.castShadow = true;
