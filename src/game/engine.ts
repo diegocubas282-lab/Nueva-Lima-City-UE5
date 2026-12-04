@@ -1902,7 +1902,35 @@ export class NuevaLimaEngine {
         personalCar.y = groundHeightAt(personalCar.x, personalCar.z);
         personalCar.angle = personalCarNumber('angle', Math.PI / 2);
         personalCar.hp = THREE.MathUtils.clamp(personalCarNumber('hp', personalCar.maxHp), 0, personalCar.maxHp);
-        personalCar.isDestroyed = savedPersonalCar.isDestroyed === true || personalCar.hp <= 0;
+        personalCar.damageZones = Array.isArray(savedPersonalCar.damageZones)
+          ? savedPersonalCar.damageZones.slice(0, 6).map((value) => typeof value === 'number' ? THREE.MathUtils.clamp(value, 0, 1) : 0)
+          : [0, 0, 0, 0, 0, 0];
+        while (personalCar.damageZones.length < 6) personalCar.damageZones.push(0);
+        personalCar.glassStates = savedPersonalCar.glassStates && typeof savedPersonalCar.glassStates === 'object'
+          ? savedPersonalCar.glassStates as VehicleEntity['glassStates']
+          : {};
+        personalCar.detachedPartIds = [];
+        personalCar.isOnFire = savedPersonalCar.isOnFire === true;
+        personalCar.criticalFireTimer = personalCar.isOnFire
+          ? THREE.MathUtils.clamp(personalCarNumber('criticalFireTimer', 4), 0, 4)
+          : 0;
+        personalCar.criticalExplosionDone = savedPersonalCar.criticalExplosionDone === true;
+        personalCar.isDestroyed = savedPersonalCar.isDestroyed === true || personalCar.criticalExplosionDone;
+        personalCar.speed = 0;
+        this.applyVehicleZoneDeformation(personalCar);
+        const glassStates = personalCar.glassStates ?? {};
+        for (const [glassName, glassState] of Object.entries(glassStates)) {
+          if (glassState === 1) this.damageVehicleGlassByName(personalCar, glassName, 1);
+          else if (glassState === 2) this.damageVehicleGlassByName(personalCar, glassName, 2);
+        }
+        const detached = Array.isArray(savedPersonalCar.detachedPartIds)
+          ? savedPersonalCar.detachedPartIds.filter((name): name is string => typeof name === 'string')
+          : [];
+        for (const partName of detached) this.detachVehiclePart(personalCar, partName, 0);
+        if (personalCar.hp <= 0 && !personalCar.isDestroyed && !personalCar.isOnFire) {
+          personalCar.isOnFire = true;
+          personalCar.criticalFireTimer = 4;
+        }
         personalCar.speed = 0;
         personalCar.vx = 0;
         personalCar.vz = 0;
@@ -3315,6 +3343,26 @@ export class NuevaLimaEngine {
         this.detachedVehicleParts.splice(i, 1);
       }
     }
+  }
+
+  private damageVehicleGlassByName(v: VehicleEntity, glassName: string, state: 1 | 2) {
+    v.chassisGroup.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh || mesh.name !== glassName) return;
+      if (state === 1) {
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        materials.forEach((material) => {
+          const glass = material as THREE.MeshPhysicalMaterial;
+          glass.color?.setHex(0x94a3b8);
+          glass.opacity = 0.72;
+          glass.transparent = true;
+          glass.needsUpdate = true;
+        });
+        mesh.scale.set(0.985, 0.985, 0.985);
+      } else {
+        mesh.visible = false;
+      }
+    });
   }
 
   private damageVehicleGlass(v: VehicleEntity, amount: number) {
