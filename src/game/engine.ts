@@ -4670,12 +4670,12 @@ export class NuevaLimaEngine {
         this.activeSpikeStrip = null;
       }
     }
-    if (this.activeVehicle?.spikeSlowTimer && this.activeVehicle.spikeSlowTimer > 0) {
-      const car = this.activeVehicle;
-      car.spikeSlowTimer = Math.max(0, car.spikeSlowTimer - dt);
-      if (car.spikeSlowTimer === 0 && car.spikeOriginalMaxSpeed !== undefined) {
-        car.maxSpeed = car.spikeOriginalMaxSpeed;
-        car.spikeOriginalMaxSpeed = undefined;
+    const damagedCar = this.activeVehicle;
+    if (damagedCar && damagedCar.spikeSlowTimer !== undefined && damagedCar.spikeSlowTimer > 0) {
+      damagedCar.spikeSlowTimer = Math.max(0, damagedCar.spikeSlowTimer - dt);
+      if (damagedCar.spikeSlowTimer === 0 && damagedCar.spikeOriginalMaxSpeed !== undefined) {
+        damagedCar.maxSpeed = damagedCar.spikeOriginalMaxSpeed;
+        damagedCar.spikeOriginalMaxSpeed = undefined;
         this.showBanner('Neumáticos reparados', 2);
       }
     }
