@@ -65,6 +65,22 @@ import { CARJACK_DURATION, createDoor, disposeDoor, type Carjack } from './carja
 import { laneStart, nearestRoute, reverseRoute, steer, type Route } from './traffic';
 import { getMissionDefinition, type MissionDefinition } from './missions';
 
+interface SpikeStripState {
+  mesh: THREE.Mesh;
+  x: number;
+  z: number;
+  ttl: number;
+}
+
+interface ArmoredPursuerState {
+  mesh: THREE.Group;
+  x: number;
+  z: number;
+  angle: number;
+  speed: number;
+  route: Route;
+}
+
 interface Projectile {
   mesh: THREE.Mesh;
   x: number;
@@ -308,6 +324,9 @@ export class NuevaLimaEngine {
   private missionIdCounter = 1;
   private nextEntityId = 100;
   private policeSpawnTimer = 0;
+  private spikeStripTimer = 0;
+  private activeSpikeStrip: SpikeStripState | null = null;
+  private armoredPursuers: ArmoredPursuerState[] = [];
   private trafficPhase = 'Hora Punta · Congestión Media';
 
   // Shared Geometries for projectiles/particles (metric scale)
@@ -4589,14 +4608,26 @@ export class NuevaLimaEngine {
         this.spawnEnemy(kind, sx, sz);
 
         // Despliega varias patrullas según el nivel de búsqueda.
-        const desiredPatrols = this.wanted >= 5 ? 3 : this.wanted >= 3 ? 2 : 1;
+        const desiredPatrols = this.wanted >= 6 ? 6 : this.wanted >= 5 ? 4 : this.wanted >= 3 ? 3 : 1;
         const activePatrols = this.vehicles.filter((v) => v.type === 'police' && v.isPoliceChaser && !v.isDestroyed).length;
         const availablePatrols = this.vehicles
           .filter((v) => v.type === 'police' && !v.isDestroyed && v !== this.activeVehicle && !v.isPoliceChaser)
           .sort((a, b) => Math.hypot(a.x - this.px, a.z - this.pz) - Math.hypot(b.x - this.px, b.z - this.pz));
-        for (let patrol = activePatrols; patrol < desiredPatrols && availablePatrols.length; patrol++) {
-          const car = availablePatrols.shift()!;
+        for (let patrol = activePatrols; patrol < desiredPatrols; patrol++) {
+          let car = availablePatrols.shift();
+          if (!car) {
+            const spawnAngle = Math.random() * Math.PI * 2;
+            const spawnX = THREE.MathUtils.clamp(this.px + Math.cos(spawnAngle) * 82, -360, HILLS_MAX_X - 30);
+            const spawnZ = THREE.MathUtils.clamp(this.pz + Math.sin(spawnAngle) * 82, -880, 380);
+            const safe = this.resolveBuildingCollision(spawnX, groundHeightAt(spawnX, spawnZ), spawnZ, 2.1);
+            car = createVehicleModel(this.nextEntityId++, 'police', safe[0], groundHeightAt(safe[0], safe[1]), safe[1], spawnAngle, this.textures.contactShadow);
+            car.aiMode = 'grid';
+            this.scene.add(car.mesh);
+            this.vehicles.push(car);
+          }
           car.isPoliceChaser = true;
+          car.speed = Math.max(car.speed, 3);
+          this.emptied.delete(car.id);
           this.routes.set(car.id, nearestRoute(car.x, car.z, car.angle, false));
         }
         if (activePatrols === 0 && desiredPatrols > 0) {
