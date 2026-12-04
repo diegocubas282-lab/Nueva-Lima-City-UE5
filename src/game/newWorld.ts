@@ -33,6 +33,7 @@ function applyBuildingUVs(geometry: THREE.BoxGeometry, width: number, height: nu
 import { buildAirport } from './airport';
 import { buildSierraMetro } from './metroSierra';
 import { buildIsland } from './island';
+import { buildScrapyard } from './scrapyard';
 
 export function buildNuevaLimaWorld(
   scene: THREE.Scene,
@@ -937,6 +938,7 @@ export function buildNuevaLimaWorld(
 
   // Terminal aéreo y zona portuaria reconstruidos en el nuevo trazado.
   const updateAirport = buildAirport(scene, addCollider, { ground: groundMat, road: roadMat, sidewalk: sidewalkMat });
+  buildScrapyard(scene, addCollider, groundHeightAt);
   // Patio logístico del Callao: contenedores dentro de la manzana portuaria,
   // fuera de las avenidas x=-265/-130 y de la transversal z=-465.
   // Se ordenan en dos filas y no se colocan sobre la calzada ni sobre el almacén.
