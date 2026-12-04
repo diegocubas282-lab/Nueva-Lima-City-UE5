@@ -122,6 +122,10 @@ export interface VehicleEntity {
   rpm: number;
   shiftTimer: number;
   engineSmokeTimer: number;
+  /** Daño acumulado por seis zonas: frontal izq/der, central izq/der, trasera izq/der. */
+  damageZones?: number[];
+  criticalFireTimer?: number;
+  isOnFire?: boolean;
   steerVisual: number;
   pitchVisual: number;
   rollVisual: number;
