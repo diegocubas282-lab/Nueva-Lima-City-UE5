@@ -2985,6 +2985,11 @@ export class NuevaLimaEngine {
   }
 
   private clearPolicePursuit() {
+    for (const unit of this.armoredPursuers) this.scene.remove(unit.mesh);
+    this.armoredPursuers = [];
+    if (this.activeSpikeStrip) this.scene.remove(this.activeSpikeStrip.mesh);
+    this.activeSpikeStrip = null;
+    this.spikeStripTimer = 0;
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       if (this.enemies[i].kind === 'police' || this.enemies[i].kind === 'suat') {
         this.scene.remove(this.enemies[i].mesh);
@@ -4592,7 +4597,118 @@ export class NuevaLimaEngine {
     b.mesh.position.set(b.x, b.y, b.z);
   }
 
+  private spawnArmoredPursuer() {
+    const angle = Math.random() * Math.PI * 2;
+    const x = THREE.MathUtils.clamp(this.px + Math.cos(angle) * 105, -360, HILLS_MAX_X - 30);
+    const z = THREE.MathUtils.clamp(this.pz + Math.sin(angle) * 105, -880, 380);
+    const mesh = new THREE.Group();
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x46534a, roughness: 0.88, metalness: 0.24 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x202923, roughness: 0.92 });
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(3.1, 1.15, 5.2), hullMat);
+    hull.position.y = 1.05;
+    hull.castShadow = true;
+    mesh.add(hull);
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.7, 2.7), hullMat);
+    upper.position.set(0, 1.92, -0.15);
+    upper.castShadow = true;
+    mesh.add(upper);
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.82, 0.42, 12), darkMat);
+    turret.position.set(0, 2.38, 0.1);
+    mesh.add(turret);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.8, 10), darkMat);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 2.43, 1.18);
+    mesh.add(barrel);
+    for (const side of [-1, 1]) {
+      for (const axle of [-1.7, -0.55, 0.65, 1.72]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.34, 12), darkMat);
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(side * 1.62, 0.55, axle);
+        mesh.add(wheel);
+      }
+    }
+    mesh.position.set(x, groundHeightAt(x, z), z);
+    mesh.rotation.y = angle;
+    this.scene.add(mesh);
+    this.armoredPursuers.push({ mesh, x, z, angle, speed: 0, route: nearestRoute(x, z, angle, false) });
+  }
+
+  private updatePursuitSupport(dt: number, elapsed: number) {
+    // Banda de pinchos arcade: obstáculo temporal y daño de neumáticos simulado solo dentro del juego.
+    if (this.wanted >= 3 && this.activeVehicle && !this.activeSpikeStrip) {
+      this.spikeStripTimer -= dt;
+      if (this.spikeStripTimer <= 0) {
+        this.spikeStripTimer = 18;
+        const x = this.px + Math.sin(this.pAngle) * 26;
+        const z = this.pz + Math.cos(this.pAngle) * 26;
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(5.8, 0.12, 0.42),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.72, metalness: 0.65 })
+        );
+        mesh.position.set(x, groundHeightAt(x, z) + 0.12, z);
+        mesh.rotation.y = this.pAngle;
+        mesh.castShadow = true;
+        this.scene.add(mesh);
+        this.activeSpikeStrip = { mesh, x, z, ttl: 12 };
+        this.pushNotification('La policía desplegó una banda de pinchos', 'warning');
+      }
+    }
+    if (this.activeSpikeStrip) {
+      const strip = this.activeSpikeStrip;
+      strip.ttl -= dt;
+      if (this.activeVehicle && Math.hypot(this.activeVehicle.x - strip.x, this.activeVehicle.z - strip.z) < 3.1) {
+        const car = this.activeVehicle;
+        if (car.spikeOriginalMaxSpeed === undefined) car.spikeOriginalMaxSpeed = car.maxSpeed;
+        car.spikeSlowTimer = 9;
+        car.maxSpeed = Math.min(car.maxSpeed, car.spikeOriginalMaxSpeed * 0.48);
+        car.speed *= 0.42;
+        this.showBanner('¡Pinchos! Neumáticos dañados · velocidad reducida', 3);
+        this.scene.remove(strip.mesh);
+        this.activeSpikeStrip = null;
+      } else if (strip.ttl <= 0 || this.wanted < 3) {
+        this.scene.remove(strip.mesh);
+        this.activeSpikeStrip = null;
+      }
+    }
+    if (this.activeVehicle?.spikeSlowTimer && this.activeVehicle.spikeSlowTimer > 0) {
+      const car = this.activeVehicle;
+      car.spikeSlowTimer = Math.max(0, car.spikeSlowTimer - dt);
+      if (car.spikeSlowTimer === 0 && car.spikeOriginalMaxSpeed !== undefined) {
+        car.maxSpeed = car.spikeOriginalMaxSpeed;
+        car.spikeOriginalMaxSpeed = undefined;
+        this.showBanner('Neumáticos reparados', 2);
+      }
+    }
+
+    if (this.wanted >= 6) {
+      while (this.armoredPursuers.length < 2) this.spawnArmoredPursuer();
+    } else if (this.armoredPursuers.length) {
+      for (const unit of this.armoredPursuers) this.scene.remove(unit.mesh);
+      this.armoredPursuers = [];
+    }
+    for (const unit of this.armoredPursuers) {
+      const guide = steer(unit.route, unit.x, unit.z);
+      if (guide.lost) unit.route = nearestRoute(unit.x, unit.z, unit.angle, false);
+      let desired = guide.heading;
+      const distance = Math.hypot(this.px - unit.x, this.pz - unit.z);
+      if (distance < 28 && this.hasLineOfSight(unit.x, unit.z, this.px, this.pz)) {
+        desired = Math.atan2(this.px - unit.x, this.pz - unit.z);
+      }
+      let diff = desired - unit.angle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      unit.angle += THREE.MathUtils.clamp(diff * 1.5, -0.72, 0.72) * dt;
+      unit.speed = THREE.MathUtils.damp(unit.speed, distance > 24 ? 8.5 : 4.2, 1.8, dt);
+      unit.x += Math.sin(unit.angle) * unit.speed * dt;
+      unit.z += Math.cos(unit.angle) * unit.speed * dt;
+      unit.mesh.position.set(unit.x, groundHeightAt(unit.x, unit.z), unit.z);
+      unit.mesh.rotation.y = unit.angle;
+      unit.mesh.rotation.z = Math.sin(elapsed * 2 + unit.x) * 0.012;
+    }
+  }
+
   private updateEnemiesAndPolice(dt: number, elapsed: number) {
+    this.updatePursuitSupport(dt, elapsed);
     // Spawn escalating Police / SUAT forces based on Wanted Level (1..5)
     if (this.wanted > 0) {
       const targetUnits = this.wanted >= 6 ? 9 : this.wanted >= 4 ? 6 : this.wanted >= 2 ? 3 : 2;
