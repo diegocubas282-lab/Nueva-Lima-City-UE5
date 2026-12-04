@@ -9,6 +9,9 @@ class SoundEngine {
   private radioStation: RadioStationId = 'off';
   private radioIntervalId: number | null = null;
   private radioStep = 0;
+  private tireSquealSource: AudioBufferSourceNode | null = null;
+  private tireSquealGain: GainNode | null = null;
+  private tireSquealFilter: BiquadFilterNode | null = null;
   public muted = false;
 
   private ensureContext(): AudioContext | null {
@@ -367,6 +370,48 @@ class SoundEngine {
     const strength = Math.max(0.15, Math.min(1, intensity));
     this.playNoise(0.16, 780, 'lowpass', 0.28 * strength, 140);
     this.playTone(115, 38, 'triangle', 0.15, 0.24 * strength);
+  }
+
+  /** Continuous tire scrub loop. Intensity is normalized 0..1 and smoothed to avoid clicks. */
+  public setTireSqueal(intensity: number) {
+    const level = Math.max(0, Math.min(1, intensity));
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (level < 0.07) {
+      if (this.tireSquealGain) {
+        this.tireSquealGain.gain.setTargetAtTime(0, ctx.currentTime, 0.035);
+        const source = this.tireSquealSource;
+        this.tireSquealSource = null;
+        this.tireSquealGain = null;
+        this.tireSquealFilter = null;
+        if (source) {
+          try { source.stop(ctx.currentTime + 0.12); } catch { /* already stopped */ }
+        }
+      }
+      return;
+    }
+    if (!this.tireSquealSource && this.noiseBuffer && this.masterFilter) {
+      const source = ctx.createBufferSource();
+      source.buffer = this.noiseBuffer;
+      source.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1450, ctx.currentTime);
+      filter.Q.setValueAtTime(0.8, ctx.currentTime);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0, ctx.currentTime);
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.getOutputNode(ctx));
+      source.start();
+      this.tireSquealSource = source;
+      this.tireSquealFilter = filter;
+      this.tireSquealGain = gain;
+    }
+    if (this.tireSquealGain && this.tireSquealFilter) {
+      this.tireSquealGain.gain.setTargetAtTime(0.19 * level, ctx.currentTime, 0.045);
+      this.tireSquealFilter.frequency.setTargetAtTime(900 + level * 1900, ctx.currentTime, 0.06);
+    }
   }
 
   public playSplash() {
