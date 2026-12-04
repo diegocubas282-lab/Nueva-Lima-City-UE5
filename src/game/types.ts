@@ -113,6 +113,15 @@ export interface VehicleEntity {
   halfLength: number;
   hp: number;
   maxHp: number;
+  mass: number;
+  centerOfGravity: number;
+  suspensionStiffness: number;
+  lateralGrip: number;
+  handbrakeGrip: number;
+  gear: number;
+  rpm: number;
+  shiftTimer: number;
+  engineSmokeTimer: number;
   steerVisual: number;
   pitchVisual: number;
   rollVisual: number;
