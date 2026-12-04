@@ -660,6 +660,7 @@ export function createVehicleModel(
         createSculptedCarBody(width, height, length, 0.1),
         bodyMat
       );
+      lowerBody.name = 'vehicle-body-shell';
       lowerBody.position.y = height / 2 + groundClear;
       lowerBody.castShadow = true;
       lowerBody.receiveShadow = true;
