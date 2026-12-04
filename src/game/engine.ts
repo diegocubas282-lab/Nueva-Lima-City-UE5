@@ -565,22 +565,22 @@ export class NuevaLimaEngine {
     let dayFogHex = 0x9ba9ae;
     let fogDensity = 0.00118;
     let sunVisibility = false;
-    let roadRough = 0.28;
-    let roadMetal = 0.36;
+    let roadRough = 0.86;
+    let roadMetal = 0.02;
 
     if (mode === 'garua_nocturna') {
       daySkyHex = 0x5c697d;
       dayFogHex = 0x3b4659;
       fogDensity = 0.00185;
-      roadRough = 0.16;
-      roadMetal = 0.52;
+      roadRough = 0.5;
+      roadMetal = 0.06;
     } else if (mode === 'verano_costa_verde') {
       daySkyHex = 0xffffff;
       dayFogHex = 0x9db4c8;
       fogDensity = 0.00095;
       sunVisibility = daylight > 0.15;
-      roadRough = 0.68;
-      roadMetal = 0.14;
+      roadRough = 0.9;
+      roadMetal = 0.02;
     }
 
     const skyColor = nightSky.clone().lerp(new THREE.Color(daySkyHex), daylight);

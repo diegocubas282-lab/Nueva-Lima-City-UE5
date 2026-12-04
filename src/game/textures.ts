@@ -91,7 +91,7 @@ function buildNormalMapFromHeight(
     }
   }
   heights = soft;
-  strength *= 1.6;
+  strength *= 0.7;
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     const ym = (y - 1 + size) % size;
@@ -167,16 +167,16 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   rgCtx.fillRect(64, 90, 86, 68);
 
   const trackGrad1 = rgCtx.createLinearGradient(85, 0, 175, 0);
-  trackGrad1.addColorStop(0, '#c4c4c4');
-  trackGrad1.addColorStop(0.5, '#686868');
-  trackGrad1.addColorStop(1, '#c4c4c4');
+  trackGrad1.addColorStop(0, '#e2e2e2');
+  trackGrad1.addColorStop(0.5, '#b0b0b0');
+  trackGrad1.addColorStop(1, '#e2e2e2');
   rgCtx.fillStyle = trackGrad1;
   rgCtx.fillRect(85, 0, 90, 512);
 
   const trackGrad2 = rgCtx.createLinearGradient(335, 0, 425, 0);
-  trackGrad2.addColorStop(0, '#c4c4c4');
-  trackGrad2.addColorStop(0.5, '#626262');
-  trackGrad2.addColorStop(1, '#c4c4c4');
+  trackGrad2.addColorStop(0, '#e2e2e2');
+  trackGrad2.addColorStop(0.5, '#a8a8a8');
+  trackGrad2.addColorStop(1, '#e2e2e2');
   rgCtx.fillStyle = trackGrad2;
   rgCtx.fillRect(335, 0, 90, 512);
 

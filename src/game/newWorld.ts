@@ -114,7 +114,7 @@ export function buildNuevaLimaWorld(
   const urbanGroundUv = urbanGround.geometry.attributes.uv as THREE.BufferAttribute;
   const urbanGroundPos = urbanGround.geometry.attributes.position as THREE.BufferAttribute;
   for(let i=0;i<urbanGroundUv.count;i++){
-    urbanGroundUv.setXY(i,(urbanGroundPos.getX(i)+90)/18,(urbanGroundPos.getZ(i)-245)/18);
+    urbanGroundUv.setXY(i,(urbanGroundPos.getX(i)+90)/18,(-urbanGroundPos.getY(i)+245)/18);
   }
   urbanGroundUv.needsUpdate = true;
   urbanGround.receiveShadow = true;
@@ -283,8 +283,8 @@ export function buildNuevaLimaWorld(
   scene.add(ferryBoat);
 
   const roadMat = new THREE.MeshStandardMaterial({
-    map: textures.road, normalMap: textures.roadNormal, normalScale: new THREE.Vector2(0.52, 0.52),
-    roughnessMap: textures.roadRoughness, roughness: 0.74, metalness: 0.06,
+    map: textures.road, normalMap: textures.roadNormal, normalScale: new THREE.Vector2(0.35, 0.35),
+    roughnessMap: textures.roadRoughness, roughness: 1, metalness: 0, envMapIntensity: 0.4,
   });
   const sidewalkMat = new THREE.MeshStandardMaterial({
     color: 0x9a9a91, map: textures.concrete, normalMap: textures.concreteNormal,
