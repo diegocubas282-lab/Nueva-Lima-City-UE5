@@ -313,6 +313,7 @@ export class NuevaLimaEngine {
   private collisionCooldown = 0;
   private lastTireMarkPositions = new Map<number, { left: THREE.Vector3; right: THREE.Vector3 }>();
   private tireMarkLines: THREE.Line[] = [];
+  private detachedVehicleParts: Array<{ mesh: THREE.Object3D; vx: number; vy: number; vz: number; spin: number; life: number }> = [];
 
   // Input & Notifications
   private keys: Record<string, boolean> = {};
@@ -3210,6 +3211,12 @@ export class NuevaLimaEngine {
   private damageVehicle(v: VehicleEntity, dmg: number, hitX = v.x, hitZ = v.z) {
     if (v.isDestroyed) return;
     v.hp -= dmg;
+    this.damageVehicleGlass(v, dmg / Math.max(1, v.maxHp) * 2.2);
+    if (v.hp / Math.max(1, v.maxHp) < 0.38) {
+      this.detachVehiclePart(v, 'vehicle-part-front-bumper', 3.5);
+      if (v.hp / Math.max(1, v.maxHp) < 0.2) this.detachVehiclePart(v, 'vehicle-part-rear-bumper', 4.5);
+      if (v.hp / Math.max(1, v.maxHp) < 0.12) this.detachVehiclePart(v, 'vehicle-door-left', 5);
+    }
     const zone = v.damageZones ?? (v.damageZones = [0, 0, 0, 0, 0, 0]);
     const hitDx = hitX - v.x;
     const hitDz = hitZ - v.z;
@@ -3221,7 +3228,19 @@ export class NuevaLimaEngine {
     this.applyVehicleZoneDeformation(v);
     if (v.hp / Math.max(1, v.maxHp) < 0.6) v.engineSmokeTimer = Math.max(v.engineSmokeTimer, 0.8);
     this.hitMarkerAlpha = 1;
-    if (v.hp <= 0) {
+    if (v.hp <= 0 && !v.isOnFire && !v.criticalExplosionDone) {
+      v.isOnFire = true;
+      v.criticalFireTimer = 4.0;
+      v.speed = 0;
+      v.vx = 0;
+      v.vz = 0;
+      if (this.activeVehicle === v) soundEngine.setTireSqueal(0);
+    }
+    if (v.hp <= 0 && v.isOnFire) {
+      v.engineSmokeTimer = 4.0;
+    }
+    if (v.isDestroyed) return;
+    if (false) {
       v.isDestroyed = true;
       v.speed = 0;
       v.chassisGroup.traverse((c) => {
@@ -3239,6 +3258,132 @@ export class NuevaLimaEngine {
       this.triggerExplosion(v.x, v.y, v.z, 14, 110);
       this.score += 250;
       if (this.wanted < 4) this.raiseWanted(this.wanted + 1);
+    }
+  }
+
+  private detachVehiclePart(v: VehicleEntity, name: string, impulse = 5) {
+    const existing = v.detachedPartIds ?? (v.detachedPartIds = []);
+    if (existing.includes(name)) return;
+    let target: THREE.Object3D | null = null;
+    v.chassisGroup.traverse((object) => {
+      if (!target && object.name === name) target = object;
+    });
+    if (!target) return;
+    const part = target as THREE.Object3D;
+    const worldPosition = new THREE.Vector3();
+    const worldQuaternion = new THREE.Quaternion();
+    part.getWorldPosition(worldPosition);
+    part.getWorldQuaternion(worldQuaternion);
+    v.chassisGroup.remove(part);
+    this.scene.add(part);
+    part.position.copy(worldPosition);
+    part.quaternion.copy(worldQuaternion);
+    part.userData.detachedVehiclePart = true;
+    const side = Math.random() < 0.5 ? -1 : 1;
+    this.detachedVehicleParts.push({
+      mesh: part,
+      vx: v.vx + Math.sin(v.angle) * impulse + Math.cos(v.angle) * side * impulse * 0.35,
+      vy: 2.5 + Math.random() * 2.8,
+      vz: v.vz + Math.cos(v.angle) * impulse - Math.sin(v.angle) * side * impulse * 0.35,
+      spin: side * (2 + Math.random() * 5),
+      life: 14,
+    });
+    existing.push(name);
+  }
+
+  private detachVehiclePanels(v: VehicleEntity, impulse = 6) {
+    for (const name of ['vehicle-part-front-bumper', 'vehicle-part-rear-bumper', 'vehicle-door-left', 'vehicle-door-right']) {
+      this.detachVehiclePart(v, name, impulse);
+    }
+  }
+
+  private updateDetachedVehicleParts(dt: number) {
+    for (let i = this.detachedVehicleParts.length - 1; i >= 0; i--) {
+      const part = this.detachedVehicleParts[i];
+      part.life -= dt;
+      part.vy -= 18 * dt;
+      part.mesh.position.x += part.vx * dt;
+      part.mesh.position.y += part.vy * dt;
+      part.mesh.position.z += part.vz * dt;
+      part.mesh.rotation.x += part.spin * dt * 0.45;
+      part.mesh.rotation.z += part.spin * dt * 0.28;
+      const floor = groundHeightAt(part.mesh.position.x, part.mesh.position.z) + 0.08;
+      if (part.mesh.position.y < floor) {
+        part.mesh.position.y = floor;
+        part.vy = Math.abs(part.vy) * 0.22;
+        part.vx *= 0.72;
+        part.vz *= 0.72;
+        part.spin *= 0.58;
+      }
+      if (part.life <= 0) {
+        this.scene.remove(part.mesh);
+        part.mesh.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (mesh.isMesh) {
+            mesh.geometry.dispose();
+            const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            materials.forEach((material) => material.dispose());
+          }
+        });
+        this.detachedVehicleParts.splice(i, 1);
+      }
+    }
+  }
+
+  private damageVehicleGlass(v: VehicleEntity, amount: number) {
+    const states = v.glassStates ?? (v.glassStates = {});
+    v.chassisGroup.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.name.startsWith('vehicle-glass-')) return;
+      const state = states[mesh.name] ?? 0;
+      const next = amount > 0.24 ? 2 : Math.max(state, 1);
+      if (next === state) return;
+      states[mesh.name] = next as 1 | 2;
+      if (next === 1) {
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        materials.forEach((material) => {
+          const glass = material as THREE.MeshPhysicalMaterial;
+          glass.color?.setHex(0x94a3b8);
+          glass.opacity = 0.72;
+          glass.transparent = true;
+          glass.needsUpdate = true;
+        });
+        mesh.scale.set(0.985, 0.985, 0.985);
+      } else {
+        const world = new THREE.Vector3();
+        mesh.getWorldPosition(world);
+        this.spawnParticles(world.x, world.y, world.z, 0xb9d7e8, 5);
+        mesh.visible = false;
+      }
+    });
+  }
+
+  private updateCriticalVehicleDamage(dt: number) {
+    for (const v of this.vehicles) {
+      if (!v.isOnFire || v.criticalExplosionDone) continue;
+      v.criticalFireTimer = Math.max(0, (v.criticalFireTimer ?? 4) - dt);
+      if (Math.random() < 0.8) {
+        this.spawnParticles(
+          v.x + (Math.random() - 0.5) * v.halfWidth,
+          v.y + 0.7 + Math.random() * 0.8,
+          v.z + (Math.random() - 0.5) * v.halfLength,
+          Math.random() < 0.55 ? 0xff6b1a : 0x374151,
+          1
+        );
+      }
+      v.speed = 0;
+      v.vx *= 0.96;
+      v.vz *= 0.96;
+      if ((v.criticalFireTimer ?? 0) <= 0) {
+        v.criticalExplosionDone = true;
+        this.detachVehiclePanels(v, 9);
+        v.isDestroyed = true;
+        this.triggerExplosion(v.x, v.y, v.z, 12, 90);
+        if (this.activeVehicle === v) {
+          this.toggleVehicle();
+          this.damagePlayer(25);
+        }
+      }
     }
   }
 
@@ -3372,6 +3517,8 @@ export class NuevaLimaEngine {
     } else {
       this.updatePreviewCamera(dt);
     }
+    this.updateDetachedVehicleParts(dt);
+    this.updateCriticalVehicleDamage(dt);
     this.updateParticles(dt);
 
     this.followSun();
