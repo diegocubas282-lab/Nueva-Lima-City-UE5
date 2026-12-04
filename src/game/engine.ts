@@ -2493,7 +2493,7 @@ export class NuevaLimaEngine {
   }
 
   private interactInteriorOrDoor() {
-    if (this.freeCamera) return;
+    if (this.freeCamera || this.metroBoardingTimer > 0) return;
     if (this.metroRide && this.metroRideLine === 'sierra') {
       const st = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
       if (st.station < 0) {
