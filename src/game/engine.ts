@@ -4204,23 +4204,41 @@ export class NuevaLimaEngine {
     }
     v.speed = THREE.MathUtils.clamp(v.speed, -v.maxSpeed * 0.42, effectiveMax);
 
+    const speedAbs = Math.abs(v.speed);
+    const speedRatio = THREE.MathUtils.clamp(speedAbs / Math.max(1, v.maxSpeed), 0, 1);
     this.isDrifting =
-      (handbrake && Math.abs(v.speed) > 7 && Math.abs(steer) > 0.12) ||
-      (surface.gripMult < 0.78 && Math.abs(v.speed) > 11 && Math.abs(steer) > 0.12);
-    const turnMult = this.isDrifting ? 1.62 : 1.0;
-    const speedFactor = Math.min(1, Math.abs(v.speed) / 7);
-    if (Math.abs(v.speed) > 0.5) {
-      v.angle += steer * v.handling * turnMult * speedFactor * (v.speed >= 0 ? 1 : -1) * dt;
+      (handbrake && speedAbs > 6 && Math.abs(steer) > 0.12) ||
+      (surface.gripMult < 0.78 && speedAbs > 10 && Math.abs(steer) > 0.12);
+
+    // Dirección progresiva: más respuesta a baja velocidad y menos giro brusco
+    // a alta velocidad, como en un arcade de conducción con inercia.
+    const lowSpeedAgility = THREE.MathUtils.lerp(1.18, 0.62, speedRatio);
+    const driftSteering = this.isDrifting ? 1.28 : 1;
+    if (speedAbs > 0.35) {
+      v.angle += steer * v.handling * lowSpeedAgility * driftSteering *
+        (v.speed >= 0 ? 1 : -1) * dt;
     }
 
     const fwdX = Math.sin(v.angle);
     const fwdZ = Math.cos(v.angle);
-    // Menos agarre lateral con freno de mano: conserva inercia y permite corregir el derrape.
-    const baseGrip = this.isDrifting ? 2.35 : 9.6;
-    const grip = baseGrip * surface.gripMult * (handbrake ? 0.82 : 1);
-    v.vx = THREE.MathUtils.damp(v.vx, fwdX * v.speed, grip, dt);
-    v.vz = THREE.MathUtils.damp(v.vz, fwdZ * v.speed, grip, dt);
-    v.rollVisual = THREE.MathUtils.damp(v.rollVisual, this.isDrifting ? -steer * 0.16 : -steer * 0.035, 7, dt);
+    const rightX = Math.cos(v.angle);
+    const rightZ = -Math.sin(v.angle);
+    // Separar velocidad longitudinal y lateral conserva la inercia del chasis.
+    // El freno de mano y las superficies de poco agarre permiten deslizar el eje trasero.
+    const longitudinal = v.vx * fwdX + v.vz * fwdZ;
+    const lateral = v.vx * rightX + v.vz * rightZ;
+    const lateralTarget = steer * speedAbs * (this.isDrifting ? 0.19 : 0.035) *
+      (v.speed >= 0 ? 1 : -1);
+    const lateralGrip = (this.isDrifting ? 2.1 : 7.8) * surface.gripMult *
+      (handbrake ? 0.48 : 1);
+    const nextLateral = THREE.MathUtils.damp(lateral, lateralTarget, lateralGrip, dt);
+    const nextLongitudinal = THREE.MathUtils.damp(longitudinal, v.speed, 8.5 * surface.gripMult, dt);
+    v.vx = fwdX * nextLongitudinal + rightX * nextLateral;
+    v.vz = fwdZ * nextLongitudinal + rightZ * nextLateral;
+    v.driftFactor = THREE.MathUtils.damp(v.driftFactor,
+      THREE.MathUtils.clamp(Math.abs(nextLateral) / Math.max(5, speedAbs), 0, 1), 5, dt);
+    v.rollVisual = THREE.MathUtils.damp(v.rollVisual,
+      this.isDrifting ? -steer * 0.16 : -steer * (0.035 + speedRatio * 0.025), 7, dt);
     if (this.isDrifting && Math.random() < 0.72) {
       this.spawnParticles(v.x - fwdX * v.halfLength * 0.7, v.y + 0.2, v.z - fwdZ * v.halfLength * 0.7, 0xe2e8f0, 2);
     }
@@ -4247,10 +4265,19 @@ export class NuevaLimaEngine {
       v.z = rz;
       const vn = v.vx * nx + v.vz * nz;
       if (vn < 0) {
-        v.vx -= 1.38 * vn * nx;
-        v.vz -= 1.38 * vn * nz;
+        // Rebote corto en el eje de impacto; la fricción reduce el deslizamiento
+        // lateral después del choque sin anular toda la velocidad del vehículo.
+        v.vx -= 1.22 * vn * nx;
+        v.vz -= 1.22 * vn * nz;
+        const forwardX = Math.sin(v.angle);
+        const forwardZ = Math.cos(v.angle);
+        const postImpactForward = v.vx * forwardX + v.vz * forwardZ;
+        const postImpactSide = v.vx * Math.cos(v.angle) - v.vz * Math.sin(v.angle);
+        v.speed = THREE.MathUtils.clamp(postImpactForward * 0.82, -v.maxSpeed * 0.35, v.maxSpeed * 0.82);
+        v.vx = forwardX * v.speed + Math.cos(v.angle) * postImpactSide * 0.58;
+        v.vz = forwardZ * v.speed - Math.sin(v.angle) * postImpactSide * 0.58;
       }
-      v.speed *= impact > 12 ? -0.28 : 0.42;
+      v.driftFactor = Math.min(1, v.driftFactor + impact * 0.018);
       if (impact > 9 && this.collisionCooldown <= 0) {
         this.collisionCooldown = 0.25;
         this.camShake = Math.max(this.camShake, Math.min(0.6, impact / 40));
