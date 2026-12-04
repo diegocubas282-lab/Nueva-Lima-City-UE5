@@ -31,6 +31,7 @@ function applyBuildingUVs(geometry: THREE.BoxGeometry, width: number, height: nu
  * Su geometría de ciudad se descarta; la escena visible se construye aquí.
  */
 import { buildAirport } from './airport';
+import { buildSierraMetro } from './metroSierra';
 import { buildIsland } from './island';
 
 export function buildNuevaLimaWorld(
@@ -583,7 +584,7 @@ export function buildNuevaLimaWorld(
     { x:65, z:-621, w:34, d:34 },     // JATO de San Martín de Porres
     { x:284, z:-163, w:34, d:38 },    // Banco Metropolitano
     { x:-107, z:222, w:26, d:26 },    // Casa Familiar
-    { x:152, z:222, w:26, d:26 },
+    { x:215, z:222, w:26, d:26 },
     { x:130, z:-300, w:36, d:32 },    // Taller Lima     // Casa Urbana
   );
   const isRoadClearance = (x:number,z:number,w:number,d:number) => {
@@ -668,7 +669,7 @@ export function buildNuevaLimaWorld(
     { x:65, z:-621, w:19.1, d:19.1, h:3.8 },
     { x:284, z:-163, w:19.1, d:25.1, h:4.2 },
     { x:-107, z:222, w:15.1, d:15.1, h:3.8 },
-    { x:152, z:222, w:15.1, d:15.1, h:3.8 },
+    { x:215, z:222, w:15.1, d:15.1, h:3.8 },
   ];
   for (const interior of interiors) {
     const floor = new THREE.Mesh(new THREE.BoxGeometry(interior.w, 0.16, interior.d), interiorFloorMat);
@@ -695,7 +696,7 @@ export function buildNuevaLimaWorld(
   const homeRoofMat = new THREE.MeshStandardMaterial({ color: 0x9b4934, map: textures.cerroBrick, normalMap: textures.brickNormal, normalScale: new THREE.Vector2(0.48,0.48), roughness: 0.9 });
   const homeGlassMat = new THREE.MeshStandardMaterial({ color: 0x8bd4e8, transparent: true, opacity: 0.48, roughness: 0.18, metalness: 0.12 });
   const homeTrimMat = new THREE.MeshStandardMaterial({ color: 0xe8dcc5, roughness: 0.86 });
-  for (const home of [{x:-107,z:222},{x:152,z:222}]) {
+  for (const home of [{x:-107,z:222},{x:215,z:222}]) {
     // Techo a dos aguas, aleros, cumbrera y pequeño porche en la entrada sur.
     const leftRoof = new THREE.Mesh(new THREE.BoxGeometry(9.4,0.24,17.4),homeRoofMat);
     leftRoof.position.set(home.x-2.15,4.82,home.z); leftRoof.rotation.z=0.34; leftRoof.castShadow=true; leftRoof.receiveShadow=true; scene.add(leftRoof);
@@ -935,7 +936,7 @@ export function buildNuevaLimaWorld(
   }
 
   // Terminal aéreo y zona portuaria reconstruidos en el nuevo trazado.
-  const updateAirport = buildAirport(scene, addCollider, { ground: groundMat, road: roadMat, sidewalk: sidewalkMat });
+  const airport = buildAirport(scene, addCollider, { ground: groundMat, road: roadMat, sidewalk: sidewalkMat });
   // Patio logístico del Callao: contenedores dentro de la manzana portuaria,
   // fuera de las avenidas x=-265/-130 y de la transversal z=-465.
   // Se ordenan en dos filas y no se colocan sobre la calzada ni sobre el almacén.
@@ -1083,6 +1084,7 @@ export function buildNuevaLimaWorld(
       }
     }
   }
+  const sierraMetroTrain = buildSierraMetro(scene, addCollider, legacy.metroUndergroundTrain, groundHeightAt);
   legacy.metroTrain.name='metro-l1-tren-nuevo';
   legacy.metroUndergroundTrain.name='metro-l2-tren-nuevo';
 
@@ -1173,6 +1175,8 @@ export function buildNuevaLimaWorld(
     metroTrain: legacy.metroTrain,
     metroUndergroundTrain: legacy.metroUndergroundTrain,
     ferryBoat,
-    updateAirport,
+    updateAirport: airport.update,
+    airportPlanes: airport.planes,
+    sierraMetroTrain,
   };
 }

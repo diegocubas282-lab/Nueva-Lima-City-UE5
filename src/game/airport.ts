@@ -9,7 +9,7 @@ export function buildAirport(
   scene: THREE.Scene,
   addCollider: AddCollider,
   materials: { ground: THREE.Material; road: THREE.Material; sidewalk: THREE.Material }
-): (elapsed: number) => void {
+): { update: (elapsed: number) => void; planes: THREE.Group[] } {
   const mat = (color: number, roughness = 0.85, metalness = 0.02) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness });
   const concrete = mat(0x9b9d98);
@@ -130,8 +130,10 @@ export function buildAirport(
   box(26.4, 0.7, 14.4, red, 30, 6.2, -932);
 
   // Aviones estacionados y un vuelo que despega periódicamente
+  const planes: THREE.Group[] = [];
   for (const x of [-228, -162, -70]) {
     const plane = createAirliner();
+    planes.push(plane);
     plane.position.set(x, 3.2, AIRPORT.apronZ + (x === -70 ? 0 : 4));
     plane.rotation.y = x === -70 ? 0.5 : 0;
     scene.add(plane);
@@ -160,7 +162,7 @@ export function buildAirport(
   solid(4, 3, 4, wall, AIRPORT.gateX - 13, AIRPORT.south - 4, 'gatehouse');
   box(4.4, 0.3, 4.4, red, AIRPORT.gateX - 13, 3.1, AIRPORT.south - 4);
 
-  return (elapsed: number) => {
+  const update = (elapsed: number) => {
     // 26 s de ciclo: rueda por la pista, despega y reaparece
     const k = (elapsed % 26) / 26;
     const run = k * k;
@@ -169,4 +171,5 @@ export function buildAirport(
     flight.rotation.set(-Math.min(0.22, climb), Math.PI / 2, 0);
     flight.visible = flight.position.x < 700;
   };
+  return { update, planes };
 }

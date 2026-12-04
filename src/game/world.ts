@@ -192,12 +192,12 @@ export const INTERIOR_WALLS: InteriorWallDef[] = [
   { x: -107, y: 2.55, z: 230, w: 2.2, h: 1.25, d: 0.45 },
 
   // 5. Casa urbana Lima Centro: segundo interior residencial explorable.
-  { x: 152, y: 0, z: 214, w: 16, h: 3.8, d: 0.45 },
-  { x: 144, y: 0, z: 222, w: 0.45, h: 16, d: 0.45 },
-  { x: 160, y: 0, z: 222, w: 0.45, h: 16, d: 0.45 },
-  { x: 147.5, y: 0, z: 230, w: 7, h: 3.8, d: 0.45 },
-  { x: 156.5, y: 0, z: 230, w: 7, h: 3.8, d: 0.45 },
-  { x: 152, y: 2.55, z: 230, w: 2.2, h: 1.25, d: 0.45 },
+  { x: 215, y: 0, z: 214, w: 16, h: 3.8, d: 0.45 },
+  { x: 207, y: 0, z: 222, w: 0.45, h: 16, d: 0.45 },
+  { x: 223, y: 0, z: 222, w: 0.45, h: 16, d: 0.45 },
+  { x: 210.5, y: 0, z: 230, w: 7, h: 3.8, d: 0.45 },
+  { x: 219.5, y: 0, z: 230, w: 7, h: 3.8, d: 0.45 },
+  { x: 215, y: 2.55, z: 230, w: 2.2, h: 1.25, d: 0.45 },
 ];
 
 export type WorldPoiType = 'market' | 'home' | 'workshop' | 'bank';
@@ -214,8 +214,8 @@ export const INTERIOR_MARKER_LOCATIONS: Array<{
   { x: 65, z: -609, name: 'JATO · San Martín de Porres', type: 'home', symbol: 'H', color: '#38bdf8' },
   { x: 130, z: -300, name: 'Taller Lima · Reparación', type: 'workshop', symbol: 'T', color: '#a78bfa' },
   { x: 274, z: -163, name: 'Banco Metropolitano', type: 'bank', symbol: '$', color: '#34d399' },
-  { x: -115, z: 213, name: 'Casa Familiar · Miraflores', type: 'home', symbol: 'H', color: '#38bdf8' },
-  { x: 130, z: 213, name: 'Casa Urbana · Lima Centro', type: 'home', symbol: 'H', color: '#38bdf8' },
+  { x: -107, z: 230, name: 'Casa Familiar · Miraflores', type: 'home', symbol: 'H', color: '#38bdf8' },
+  { x: 215, z: 230, name: 'Casa Urbana · Lima Centro', type: 'home', symbol: 'H', color: '#38bdf8' },
 ];
 export interface SpeedBumpDef {
   x: number;
@@ -266,6 +266,29 @@ export function waterSurfaceAt(x: number, z: number): number | null {
  *   Walkable stepped descent down to -1.2 m concourse landing.
  * - Pacific Ocean seabed, Bajada Armendáriz ramp, Río Rímac channel, and Cerro stairs.
  */
+/**
+ * Superficies caminables de las estaciones de metro (escalones y andenes).
+ * Solo se usan si el jugador ya está a esa altura (±1.4 m): así un auto o un
+ * peatón en la avenida no "sube" a la estación que pasa por encima.
+ */
+export function metroFloorAt(x: number, z: number, y: number): number | null {
+  for (const x0 of [260, 130]) {
+    const elevated = x0 === 260;
+    for (const sz of [-430, -320, 230]) {
+      const dz = Math.abs(z - sz);
+      let best: number | null = null;
+      if (dz <= 2.4 && x >= x0 + 17 && x <= x0 + 36) {
+        const step = Math.min(13, Math.floor((x - (x0 + 17)) / (19 / 14)));
+        best = elevated ? 15.4 * (1 - step / 13) : -12.6 + 12.6 * ((step + 1) / 14);
+      } else if (Math.abs(x - x0) <= 17 && dz <= 17) {
+        best = elevated ? 15.8 : -12.2;
+      }
+      if (best !== null && Math.abs(best - y) <= 1.4) return best;
+    }
+  }
+  return null;
+}
+
 export function groundHeightAt(x: number, z: number): number {
   // Muelles transitables e isla nueva: alturas coherentes con sus mallas visibles.
   if (x >= -428 && x <= -386 && z >= -225 && z <= -215) return -22.9;
@@ -385,6 +408,8 @@ export interface WorldHandles {
   interiorLootSpots: InteriorLootSpot[];
   metroTrain: THREE.Group;
   updateAirport?: (elapsed: number) => void;
+  airportPlanes?: THREE.Group[];
+  sierraMetroTrain?: THREE.Group;
   metroUndergroundTrain: THREE.Group;
   ferryBoat?: THREE.Group;
 }
@@ -1992,13 +2017,13 @@ export function buildLimaWorld(
   casaMirafloresTable.position.set(-103, 0.39, 225);
   scene.add(casaMirafloresTable);
 
-  const casaCentroLight = buildInteriorShell(152, 222, 16, 16, 3.8, 0xdbeafe, interiorTileMat);
-  buildResidentialRoof(152, 222, 3.8);
+  const casaCentroLight = buildInteriorShell(215, 222, 16, 16, 3.8, 0xdbeafe, interiorTileMat);
+  buildResidentialRoof(215, 222, 3.8);
   const casaCentroSofa = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.85, 1.25), woodCounterMat);
-  casaCentroSofa.position.set(156, 0.43, 218);
+  casaCentroSofa.position.set(219, 0.43, 218);
   scene.add(casaCentroSofa);
   const casaCentroTable = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.72, 1.5), bankMarbleMat);
-  casaCentroTable.position.set(148, 0.36, 225);
+  casaCentroTable.position.set(211, 0.36, 225);
   scene.add(casaCentroTable);
 
   const interiorZones: InteriorZoneDef[] = [
@@ -2050,8 +2075,8 @@ export function buildLimaWorld(
       id: 'casa_centro',
       name: 'Casa Urbana · Lima Centro',
       kind: 'home',
-      minX: 144,
-      maxX: 160,
+      minX: 207,
+      maxX: 223,
       minZ: 214,
       maxZ: 230,
       roofY: 3.8,
@@ -2116,7 +2141,7 @@ export function buildLimaWorld(
     {
       id: 'door_casa_centro',
       interiorId: 'casa_centro',
-      hingeX: 150.9,
+      hingeX: 213.9,
       hingeY: 0,
       hingeZ: 230,
       baseAngle: 0,
@@ -2203,7 +2228,7 @@ export function buildLimaWorld(
       interiorId: 'casa_centro',
       kind: 'home',
       label: '[E] Casa Urbana: descansar, recuperar salud y guardar partida',
-      x: 156,
+      x: 219,
       y: 0,
       z: 222,
       rewardCash: 0,
