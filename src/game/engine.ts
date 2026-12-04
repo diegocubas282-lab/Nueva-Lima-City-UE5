@@ -3248,7 +3248,10 @@ export class NuevaLimaEngine {
     this.damageVehicleGlass(v, dmg / Math.max(1, v.maxHp) * 2.2);
     if (v.hp / Math.max(1, v.maxHp) < 0.38) {
       this.detachVehiclePart(v, 'vehicle-part-front-bumper', 3.5);
-      if (v.hp / Math.max(1, v.maxHp) < 0.2) this.detachVehiclePart(v, 'vehicle-part-rear-bumper', 4.5);
+      if (v.hp / Math.max(1, v.maxHp) < 0.2) {
+        this.detachVehiclePart(v, 'vehicle-part-rear-bumper', 4.5);
+        this.detachVehiclePart(v, 'vehicle-part-hood', 5.5);
+      }
       if (v.hp / Math.max(1, v.maxHp) < 0.12) this.detachVehiclePart(v, 'vehicle-door-left', 5);
     }
     const zone = v.damageZones ?? (v.damageZones = [0, 0, 0, 0, 0, 0]);
@@ -3307,7 +3310,7 @@ export class NuevaLimaEngine {
   }
 
   private detachVehiclePanels(v: VehicleEntity, impulse = 6) {
-    for (const name of ['vehicle-part-front-bumper', 'vehicle-part-rear-bumper', 'vehicle-door-left', 'vehicle-door-right']) {
+    for (const name of ['vehicle-part-front-bumper', 'vehicle-part-rear-bumper', 'vehicle-part-hood', 'vehicle-door-left', 'vehicle-door-right']) {
       this.detachVehiclePart(v, name, impulse);
     }
   }
