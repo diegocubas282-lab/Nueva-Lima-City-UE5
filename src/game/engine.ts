@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Ferry } from './ferry';
-import { SIERRA_METRO_STATIONS, sierraMetroFloorAt, sierraMetroState, sierraSecondsUntilDock } from './metroSierra';
+import { SIERRA_METRO_STATIONS, sierraMetroFloorAt, sierraMetroState, sierraSecondsUntilDock, sierraEntrance, sierraStationIsDeep } from './metroSierra';
 import { ISLAND_CRATES, ISLAND_PEOPLE } from './island';
 import { AIRPORT } from './airportLayout';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -257,6 +257,10 @@ export class NuevaLimaEngine {
   private metroRide = false;
   private metroRideLine: 'elevated' | 'underground' | 'sierra' = 'elevated';
   private sierraPhase = 0;
+  private liftTimer = 0;
+  private liftDur = 3;
+  private liftFrom = new THREE.Vector3();
+  private liftTo = new THREE.Vector3();
   private metroBoardingTimer = 0;
   private metroBoardingDuration = 1.25;
   private metroBoardingStart = new THREE.Vector3();
@@ -2564,7 +2568,7 @@ export class NuevaLimaEngine {
   }
 
   /** Entradas peatonales al metro subterráneo (calle ⇄ andén). Las escaleras quedan tapadas por la calle, así que se baja con [E]. */
-  private metroEntranceAt(): { kind: 'down' | 'up' | 'wait'; label: string; tx: number; ty: number; tz: number; sz: number; line: 2 | 3 } | null {
+  private metroEntranceAt(): { kind: 'down' | 'up' | 'wait'; label: string; tx: number; ty: number; tz: number; sz: number; line: 2 | 3; lift?: boolean } | null {
     if (this.activeVehicle || this.metroRide || this.flyingAircraft) return null;
     for (const sz of [-430, -320, 230]) {
       if (this.py > -3 && Math.hypot(this.px - 172, this.pz - sz) < 8) return { kind: 'down', label: 'Línea 2', tx: 146, ty: -12.2, tz: sz + 8, sz, line: 2 };
@@ -2576,13 +2580,19 @@ export class NuevaLimaEngine {
     }
     for (let i = 1; i < SIERRA_METRO_STATIONS.length; i++) {
       const st = SIERRA_METRO_STATIONS[i];
-      if (this.py > -3 && Math.hypot(this.px - (st.x + 5.8), this.pz - (st.z - 19)) < 8) return { kind: 'down', label: 'Línea 3 · ' + st.name, tx: st.x + 5.8, ty: -12.15, tz: st.z + 9, sz: i, line: 3 };
+      const en = sierraEntrance(i);
+      if (sierraStationIsDeep(i)) {
+        if (this.py > -3 && Math.hypot(this.px - en.x, this.pz - en.z) < 6) return { kind: 'down', label: 'Línea 3 · ' + st.name + ' (ascensor)', tx: en.x, ty: -12.15, tz: en.z + 2, sz: i, line: 3, lift: true };
+        if (this.py < -9 && Math.abs(this.px - st.x) < 10 && Math.abs(this.pz - st.z) < 18 && Math.hypot(this.px - en.x, this.pz - en.z) < 6) return { kind: 'up', label: 'Línea 3 · ' + st.name + ' (ascensor)', tx: en.x, ty: groundHeightAt(en.x, en.z), tz: en.z, sz: i, line: 3, lift: true };
+      } else if (this.py > -3 && Math.hypot(this.px - en.x, this.pz - en.z) < 8) {
+        return { kind: 'down', label: 'Línea 3 · ' + st.name, tx: st.x + 5.8, ty: -12.15, tz: st.z + 9, sz: i, line: 3 };
+      }
     }
     return null;
   }
 
   private interactInteriorOrDoor() {
-    if (this.freeCamera || this.metroBoardingTimer > 0) return;
+    if (this.freeCamera || this.metroBoardingTimer > 0 || this.liftTimer > 0) return;
     if (this.metroRide && this.metroRideLine === 'sierra') {
       const st = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
       if (st.station < 0) {
@@ -2597,7 +2607,7 @@ export class NuevaLimaEngine {
       this.pz = station.z + 12;
       this.py = -12.15;
       this.pvx = this.pvy = this.pvz = 0;
-      this.showBanner('Estación ' + station.name + ' · Metro L3' + (st.station === 0 ? ' · Combinación con L2 por el pasillo oeste' : ' · Escaleras al norte'), 3.5);
+      this.showBanner('Estación ' + station.name + ' · Metro L3' + (st.station === 0 ? ' · Combinación con L2 por el pasillo oeste' : (sierraStationIsDeep(st.station) ? ' · Ascensor a la superficie en el extremo norte del andén' : ' · Escaleras al norte')), 3.5);
       this.pushHUD(true);
       return;
     }
@@ -2647,6 +2657,15 @@ export class NuevaLimaEngine {
       if (entrance) {
         if (entrance.kind === 'wait') {
           this.showBanner('Metro L2 · espera el tren en el andén', 1.8);
+          return;
+        }
+        if (entrance.lift) {
+          this.liftFrom.set(this.px, this.py, this.pz);
+          this.liftTo.set(entrance.tx, entrance.ty, entrance.tz);
+          this.liftDur = Math.min(5, 1.2 + Math.abs(entrance.ty - this.py) * 0.035);
+          this.liftTimer = this.liftDur;
+          this.pvx = this.pvy = this.pvz = 0;
+          this.showBanner(entrance.kind === 'down' ? 'Ascensor · bajando al andén...' : 'Ascensor · subiendo a la superficie...', Math.min(4, this.liftDur));
           return;
         }
         this.px = entrance.tx; this.py = entrance.ty; this.pz = entrance.tz;
@@ -3766,6 +3785,15 @@ export class NuevaLimaEngine {
     this.updateFerry(dt, elapsed);
     this.updateIslandCrates(elapsed);
     this.world.updateAirport?.(elapsed);
+    if (this.liftTimer > 0) {
+      this.liftTimer = Math.max(0, this.liftTimer - dt);
+      const k = 1 - this.liftTimer / this.liftDur;
+      const sm = k * k * (3 - 2 * k);
+      this.px = THREE.MathUtils.lerp(this.liftFrom.x, this.liftTo.x, sm);
+      this.py = THREE.MathUtils.lerp(this.liftFrom.y, this.liftTo.y, sm);
+      this.pz = THREE.MathUtils.lerp(this.liftFrom.z, this.liftTo.z, sm);
+      this.playerRig.group.position.set(this.px, this.py, this.pz);
+    }
     if (this.metroBoardingTimer > 0) {
       this.metroBoardingTimer = Math.max(0, this.metroBoardingTimer - dt);
       const t = 1 - this.metroBoardingTimer / this.metroBoardingDuration;
@@ -4013,7 +4041,7 @@ export class NuevaLimaEngine {
       this.updateCamera(dt);
       return;
     }
-    if (this.metroBoardingTimer > 0 || this.ferry.passenger) {
+    if (this.metroBoardingTimer > 0 || this.liftTimer > 0 || this.ferry.passenger) {
       this.pvx = this.pvy = this.pvz = 0;
       this.updateCamera(dt);
       return;
@@ -5810,12 +5838,12 @@ export class NuevaLimaEngine {
     if (this.metroRide && this.metroRideLine === 'sierra') {
       const st = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
       return st.station >= 0
-        ? '[E] Bajar · ' + SIERRA_METRO_STATIONS[st.station].name
-        : 'Metro L3 · Próxima estación: ' + SIERRA_METRO_STATIONS[st.next].name;
+        ? '[E] Bajar aquí · ' + SIERRA_METRO_STATIONS[st.station].name + ' (o espera para seguir a ' + SIERRA_METRO_STATIONS[st.next].name + ')'
+        : 'Metro L3 · en marcha → ' + SIERRA_METRO_STATIONS[st.next].name + ' (sigue a bordo para ir a la Sierra)';
     }
     const entrancePrompt = this.metroEntranceAt();
     if (entrancePrompt) {
-      return entrancePrompt.kind === 'down' ? '[E] Bajar al Metro ' + entrancePrompt.label : entrancePrompt.kind === 'up' ? '[E] Subir a la calle · Metro L2 (tren en camino)' : 'Metro L2 · esperando el tren en el andén';
+      return entrancePrompt.kind === 'down' ? '[E] ' + (entrancePrompt.lift ? 'Bajar en ascensor al Metro ' : 'Bajar al Metro ') + entrancePrompt.label : entrancePrompt.kind === 'up' ? (entrancePrompt.lift ? '[E] Subir en ascensor a la superficie' : '[E] Subir a la calle · Metro L2 (tren en camino)') : 'Metro L2 · esperando el tren en el andén';
     }
     if (!this.activeVehicle && !this.metroRide && this.py < -9 && this.px >= 150 && this.px < 200 && this.pz > -340 && this.pz < -296 && !(this.px > 180 && this.pz > -300)) {
       return 'Estación Central · Combinación Línea 2 ↔ Línea 3';

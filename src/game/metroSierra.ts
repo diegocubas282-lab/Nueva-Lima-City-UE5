@@ -12,6 +12,16 @@ export const SIERRA_METRO_STATIONS = [
 ];
 
 // 0 Central · 1 Lima Este · 2 San Pedro · 3 Santa Rosa · 4 La Huerta
+/** Si la superficie está a más de esto sobre el andén, no hay escalera caminable: se usa ascensor. */
+const DEEP_LIMIT = 20;
+const deepFlags: boolean[] = [];
+export const sierraStationIsDeep = (i: number) => !!deepFlags[i];
+/** Punto de entrada peatonal en superficie (y cabina del ascensor en el andén) de la estación i. */
+export const sierraEntrance = (i: number) => {
+  const st = SIERRA_METRO_STATIONS[i];
+  return deepFlags[i] ? { x: st.x - 6, z: st.z - 16 } : { x: st.x + 5.8, z: st.z - 19 };
+};
+
 const SEQUENCE = [0, 1, 2, 3, 4, 3, 2, 1];
 const DWELL = 7;
 const SPEED = 70;
@@ -62,7 +72,7 @@ export function sierraMetroFloorAt(
     const run = 31;
     const count = 22;
     const platformY = -12.15;
-    if (station !== SIERRA_METRO_STATIONS[0] && Math.abs(x - stairX) <= 2.5 && z >= startZ && z <= startZ + run) {
+    if (station !== SIERRA_METRO_STATIONS[0] && heightAt(station.x, startZ) <= DEEP_LIMIT && Math.abs(x - stairX) <= 2.5 && z >= startZ && z <= startZ + run) {
       const index = Math.min(count - 1, Math.max(0, Math.floor((z - startZ) / (run / count))));
       const surfaceY = heightAt(station.x, startZ);
       const stepY = surfaceY - ((surfaceY - platformY) / count) * (index + 1);
@@ -206,6 +216,43 @@ export function buildSierraMetro(
       return;
     }
     const y = heightAt(st.x, st.z - 15.5);
+    deepFlags[index] = y > DEEP_LIMIT;
+    if (deepFlags[index]) {
+      // Estación profunda: pozo de ascensor acristalado + quiosco en superficie + cabina en el andén.
+      const sx = st.x - 6;
+      const sz = st.z - 16;
+      const gy = heightAt(sx, sz);
+      const glass = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.3, roughness: 0.1 });
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(4, gy + 12.4, 4), glass);
+      shaft.position.set(sx, (gy - 12.4) / 2, sz);
+      scene.add(shaft);
+      const kiosk = new THREE.Mesh(new THREE.BoxGeometry(6, 3.6, 6), teal);
+      kiosk.position.set(sx, gy + 1.8, sz);
+      kiosk.castShadow = true;
+      scene.add(kiosk);
+      addCollider(sx, gy + 1.8, sz - 3.6, 6, 3.6, 1.2, 'metro_sierra_kiosk');
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.4, 3.4), glass);
+      cabin.position.set(sx, -10.4, sz);
+      scene.add(cabin);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(3.6, 3.6, 0.2), teal);
+      frame.position.set(sx, -10.4, sz + 1.8);
+      scene.add(frame);
+      const c2 = document.createElement('canvas');
+      c2.width = 512; c2.height = 96;
+      const g2 = c2.getContext('2d')!;
+      g2.fillStyle = '#0f766e'; g2.fillRect(0, 0, 512, 96);
+      g2.fillStyle = '#fff'; g2.font = 'bold 34px sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
+      g2.fillText('ASCENSOR ▲ SUPERFICIE', 256, 50, 490);
+      const t2 = new THREE.CanvasTexture(c2);
+      t2.colorSpace = THREE.SRGBColorSpace;
+      const lbl = new THREE.Mesh(new THREE.PlaneGeometry(5, 0.95), new THREE.MeshBasicMaterial({ map: t2, side: THREE.DoubleSide }));
+      lbl.position.set(sx, -8.3, sz + 2);
+      scene.add(lbl);
+      const sign2 = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.9), new THREE.MeshBasicMaterial({ map: t2, side: THREE.DoubleSide }));
+      sign2.position.set(sx, gy + 4.8, sz + 3.1);
+      scene.add(sign2);
+      return;
+    }
     // Escalera física de superficie al andén: 22 peldaños, hueco central abierto
     // y pasamanos laterales. La escalera queda fuera del eje del tren.
     const stairX = st.x + 5.8;
@@ -326,10 +373,69 @@ export function buildSierraMetro(
     }
   }
 
+  // Boca de escalera visible: rampa oscura con peldaños pintados y barandas (la calle tapa la escalera real)
+  const stairDecal = (x0: number, x1: number, z0: number, z1: number, along: 'x' | 'z', color: number) => {
+    const segs = 14;
+    const cv = document.createElement('canvas');
+    cv.width = 128; cv.height = 512;
+    const g = cv.getContext('2d')!;
+    g.fillStyle = '#0b0f14'; g.fillRect(0, 0, 128, 512);
+    for (let i = 0; i < 16; i++) {
+      g.fillStyle = `rgba(${200 - i * 9},${205 - i * 9},${210 - i * 9},1)`;
+      g.fillRect(8, i * 32 + 2, 112, 5);
+    }
+    g.fillStyle = '#fbbf24';
+    g.fillRect(0, 0, 8, 512); g.fillRect(120, 0, 8, 512);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const w = along === 'z' ? x1 - x0 : z1 - z0;
+    const len = along === 'z' ? z1 - z0 : x1 - x0;
+    const geo = new THREE.PlaneGeometry(w, len, 1, segs).rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    const cx = (x0 + x1) / 2;
+    const cz = (z0 + z1) / 2;
+    for (let i = 0; i < pos.count; i++) {
+      const wx = along === 'z' ? cx + pos.getX(i) : cx - pos.getZ(i);
+      const wz = along === 'z' ? cz + pos.getZ(i) : cz + pos.getX(i);
+      pos.setY(i, heightAt(wx, wz) + 0.22);
+    }
+    if (along === 'x') {
+      // la textura corre a lo largo de X (de la calle hacia abajo = hacia -X)
+      geo.rotateY(Math.PI / 2);
+      const p2 = geo.attributes.position;
+      for (let i = 0; i < p2.count; i++) p2.setY(i, heightAt(cx + p2.getX(i), cz + p2.getZ(i)) + 0.22);
+    }
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    m.position.set(cx, 0, cz);
+    scene.add(m);
+    const railMat = new THREE.MeshStandardMaterial({ color: color, metalness: 0.4, roughness: 0.4 });
+    for (const side of [-1, 1]) {
+      const rl = along === 'z' ? len : len;
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(along === 'z' ? 0.12 : rl, 0.12, along === 'z' ? rl : 0.12), railMat);
+      const rx = along === 'z' ? cx + side * (w / 2 + 0.1) : cx;
+      const rz = along === 'z' ? cz : cz + side * (w / 2 + 0.1);
+      rail.position.set(rx, heightAt(rx, rz) + 1.0, rz);
+      scene.add(rail);
+      for (let k = 0; k <= 6; k++) {
+        const t = k / 6 - 0.5;
+        const px = along === 'z' ? rx : cx + t * len;
+        const pz = along === 'z' ? cz + t * len : rz;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1, 0.1), railMat);
+        post.position.set(px, heightAt(px, pz) + 0.5, pz);
+        scene.add(post);
+      }
+    }
+  };
+  for (const z of [-430, -320, 230]) stairDecal(147, 166, z - 2.4, z + 2.4, 'x', 0xc084fc);
+  SIERRA_METRO_STATIONS.forEach((st, i) => {
+    if (i === 0 || deepFlags[i]) return;
+    stairDecal(st.x + 5.8 - 2.4, st.x + 5.8 + 2.4, st.z - 15.5, st.z + 15.5, 'z', 0x2dd4bf);
+  });
+
   // Señalización de entradas al metro: baliza luminosa + cartel "BAJAR" (las escaleras quedan bajo la calle)
   const entrances: Array<{ x: number; z: number; label: string; color: number; css: string }> = [
     ...[-430, -320, 230].map((z) => ({ x: 172, z, label: 'METRO L2 · BAJAR [E]', color: 0xc084fc, css: '#7e22ce' })),
-    ...SIERRA_METRO_STATIONS.slice(1).map((st) => ({ x: st.x + 5.8, z: st.z - 19, label: 'METRO L3 · BAJAR [E]', color: 0x2dd4bf, css: '#0f766e' })),
+    ...SIERRA_METRO_STATIONS.slice(1).map((st, k) => ({ ...sierraEntrance(k + 1), label: deepFlags[k + 1] ? 'METRO L3 · ASCENSOR [E]' : 'METRO L3 · BAJAR [E]', color: 0x2dd4bf, css: '#0f766e' })),
   ];
   for (const en of entrances) {
     const gy = heightAt(en.x, en.z);
