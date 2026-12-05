@@ -189,6 +189,7 @@ export class NuevaLimaEngine {
   private trafficAiAccumulator = 0;
   private policeAiAccumulator = 0;
   private buildingCollisionGrid = new Map<string, number[]>();
+  private propCollisionGrid = new Map<string, number[]>();
 
   private missionBeacon!: THREE.Mesh;
   private missionRing!: THREE.Mesh;
@@ -5060,7 +5061,17 @@ export class NuevaLimaEngine {
 
       // 2. Vehicles vs Destructible Barrels & Props
       if (Math.abs(a.speed) > 8) {
-        for (const prop of this.world.props) {
+        const cellX = Math.floor(a.x / 32);
+        const cellZ = Math.floor(a.z / 32);
+        const nearbyProps = new Set<number>();
+        for (let ox = -1; ox <= 1; ox++) {
+          for (let oz = -1; oz <= 1; oz++) {
+            const bucket = this.propCollisionGrid.get(`${cellX + ox},${cellZ + oz}`);
+            if (bucket) for (const propIndex of bucket) nearbyProps.add(propIndex);
+          }
+        }
+        for (const propIndex of nearbyProps) {
+          const prop = this.world.props[propIndex];
           if (prop.hp <= 0) continue;
           const dist = Math.hypot(a.x - prop.x, a.z - prop.z);
           if (dist < a.halfWidth + prop.radius + 0.7 && Math.abs(a.y - prop.y) < 3.0) {
@@ -5596,6 +5607,22 @@ export class NuevaLimaEngine {
         }
       }
     }
+    for (let index = 0; index < this.world.props.length; index++) {
+      const prop = this.world.props[index];
+      const radius = Math.max(0.5, prop.radius ?? 1);
+      const minX = Math.floor((prop.x - radius) / cellSize);
+      const maxX = Math.floor((prop.x + radius) / cellSize);
+      const minZ = Math.floor((prop.z - radius) / cellSize);
+      const maxZ = Math.floor((prop.z + radius) / cellSize);
+      for (let x = minX; x <= maxX; x++) {
+        for (let z = minZ; z <= maxZ; z++) {
+          const key = `${x},${z}`;
+          const bucket = this.propCollisionGrid.get(key);
+          if (bucket) bucket.push(index);
+          else this.propCollisionGrid.set(key, [index]);
+        }
+      }
+    }
   }
 
   private updateProjectiles(dt: number) {
@@ -5701,7 +5728,9 @@ export class NuevaLimaEngine {
           }
         }
         if (!hit && !p.isThrowable) {
-          for (const prop of this.world.props) {
+          const nearbyProps = this.propCollisionGrid.get(`${Math.floor(p.x / 32)},${Math.floor(p.z / 32)}`) ?? [];
+          for (const propIndex of nearbyProps) {
+            const prop = this.world.props[propIndex];
             if (prop.hp <= 0) continue;
             if (Math.hypot(p.x - prop.x, p.z - prop.z) < prop.radius + 0.45 && p.y <= prop.y + 1.2) {
               hit = true;
