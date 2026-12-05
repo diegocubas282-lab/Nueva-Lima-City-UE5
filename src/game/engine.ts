@@ -2571,10 +2571,11 @@ export class NuevaLimaEngine {
   private metroEntranceAt(): { kind: 'down' | 'up' | 'wait'; label: string; tx: number; ty: number; tz: number; sz: number; line: 2 | 3; lift?: boolean } | null {
     if (this.activeVehicle || this.metroRide || this.flyingAircraft) return null;
     for (const sz of [-430, -320, 230]) {
-      if (this.py > -3 && Math.hypot(this.px - 172, this.pz - sz) < 8) return { kind: 'down', label: 'Línea 2', tx: 146, ty: -12.2, tz: sz + 8, sz, line: 2 };
+      const ez = sz === -320 ? -337 : sz;
+      if (this.py > -3 && Math.hypot(this.px - 172, this.pz - ez) < 8) return { kind: 'down', label: 'Línea 2', tx: 146, ty: -12.2, tz: sz === -320 ? -330 : sz + 8, sz, line: 2 };
       if (this.py < -9 && this.px >= 100 && this.px <= 150 && Math.abs(this.pz - sz) < 17) {
         if (this.l2TrainDocked(sz)) return null;
-        if (this.px >= 140) return { kind: 'up', label: 'Línea 2', tx: 172, ty: groundHeightAt(172, sz), tz: sz, sz, line: 2 };
+        if (this.px >= 140) return { kind: 'up', label: 'Línea 2', tx: 172, ty: groundHeightAt(172, ez), tz: ez, sz, line: 2 };
         return { kind: 'wait', label: 'Línea 2', tx: 0, ty: 0, tz: 0, sz, line: 2 };
       }
     }
@@ -4486,7 +4487,7 @@ export class NuevaLimaEngine {
       const stairStations = [-430, -320, 230];
       const onMetroStairs =
         ((this.px >= 147 && this.px <= 168) || (this.px >= 277 && this.px <= 298)) &&
-        stairStations.some((z) => Math.abs(this.pz - z) <= 3.2);
+        stairStations.some((z) => Math.abs(this.pz - (z === -320 ? -337 : z)) <= 3.2);
       const targetBodyY = this.inCover ? -0.44 : (movingOnFoot ? Math.abs(Math.sin(this.walkCycle * 2)) * (sprinting ? 0.055 : onMetroStairs ? 0.065 : 0.025) : 0);
       this.playerRig.bodyPivot.position.y = THREE.MathUtils.damp(this.playerRig.bodyPivot.position.y, targetBodyY, 7.5, dt);
       const targetPitch = this.dashTimer > 0 ? -0.16 : this.inCover ? 0.24 : onMetroStairs && movingOnFoot ? -0.13 : movingOnFoot ? -Math.min(0.12, horizSpeed * 0.009) : 0;

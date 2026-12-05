@@ -276,11 +276,12 @@ export function metroFloorAt(x: number, z: number, y: number): number | null {
     const elevated = x0 === 260;
     for (const sz of [-430, -320, 230]) {
       const dz = Math.abs(z - sz);
+      const stairDz = Math.abs(z - (sz === -320 ? -337 : sz));
       let best: number | null = null;
-      if (dz <= 2.4 && x >= x0 + 17 && x <= x0 + 36) {
+      if (stairDz <= 2.4 && x >= x0 + 17 && x <= x0 + 36) {
         const step = Math.min(13, Math.floor((x - (x0 + 17)) / (19 / 14)));
         best = elevated ? 15.4 * (1 - step / 13) : -12.6 + 12.6 * ((step + 1) / 14);
-      } else if (Math.abs(x - x0) <= 17 && dz <= 17) {
+      } else if (Math.abs(x - x0) <= 17 && (dz <= 17 || (sz === -320 && z >= -343 && z <= -337))) {
         best = elevated ? 15.8 : -12.2;
       }
       if (best !== null && Math.abs(best - y) <= 1.4) return best;

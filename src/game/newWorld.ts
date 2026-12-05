@@ -1036,20 +1036,23 @@ export function buildNuevaLimaWorld(
     for(const z of [-430,-320,230]){
       const isElevated=x===260;
       // Entrada desplazada a la vereda exterior; deja libre el eje de la avenida.
+      const sz=z===-320?-337:z;
       const entranceX=x+42;
       const groundEntrance=new THREE.Mesh(new THREE.BoxGeometry(10,0.35,8),metroConcrete);
-      groundEntrance.position.set(entranceX,0.18,z); scene.add(groundEntrance);
+      groundEntrance.position.set(entranceX,0.18,sz); scene.add(groundEntrance);
       const entranceRoof=new THREE.Mesh(new THREE.BoxGeometry(13,0.45,9),new THREE.MeshStandardMaterial({color:0x0f766e,metalness:0.32,roughness:0.42}));
-      entranceRoof.position.set(entranceX,4.2,z); entranceRoof.castShadow=true; scene.add(entranceRoof);
+      entranceRoof.position.set(entranceX,4.2,sz); entranceRoof.castShadow=true; scene.add(entranceRoof);
       // Columnas reales bajo el techo, en vez de una placa turquesa suspendida.
       for(const dx of [-5.6,5.6]) for(const dz of [-3.7,3.7]){
         const support=new THREE.Mesh(new THREE.BoxGeometry(0.42,4.0,0.42),metroConcrete);
-        support.position.set(entranceX+dx,2.0,z+dz);
+        support.position.set(entranceX+dx,2.0,sz+dz);
         support.castShadow=true; support.receiveShadow=true; scene.add(support);
       }
       // Andén alineado con el tren y con ancho suficiente para recibir la escalera.
       const platform=new THREE.Mesh(new THREE.BoxGeometry(34,0.5,34),metroConcrete);
       platform.position.set(x,isElevated?15.55:-12.45,z); platform.receiveShadow=true; scene.add(platform);
+      if(!isElevated&&z===-320){const ext=new THREE.Mesh(new THREE.BoxGeometry(34,0.5,6),metroConcrete);ext.position.set(x,-12.45,-340);scene.add(ext);}
+      if(isElevated&&z===-320){const ext=new THREE.Mesh(new THREE.BoxGeometry(34,0.5,6),metroConcrete);ext.position.set(x,15.55,-340);scene.add(ext);}
       // Escalera modelada con peldaños individuales; no más bloque macizo que
       // atraviese la avenida. La rampa de peldaños conecta el borde del andén
       // con la entrada de superficie a lo largo de 19 m.
@@ -1071,7 +1074,7 @@ export function buildNuevaLimaWorld(
         tread.position.set(
           stairStartX+(step+0.5)*(stairRun/stairSteps),
           stairBaseY+height*0.5,
-          z
+          sz
         );
         tread.receiveShadow=true; tread.castShadow=true; scene.add(tread);
       }
@@ -1080,7 +1083,7 @@ export function buildNuevaLimaWorld(
       const railAngle=Math.atan2(isElevated?-stairRise:stairRise,stairRun);
       for(const side of [-1,1]){
         const handrail=new THREE.Mesh(new THREE.BoxGeometry(railLength,0.16,0.16),railMat);
-        handrail.position.set(x+26.5,isElevated?7.9:-6.3,z+side*2.7);
+        handrail.position.set(x+26.5,isElevated?7.9:-6.3,sz+side*2.7);
         handrail.rotation.z=railAngle;
         scene.add(handrail);
       }

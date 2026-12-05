@@ -15,11 +15,16 @@ export const SIERRA_METRO_STATIONS = [
 /** Si la superficie está a más de esto sobre el andén, no hay escalera caminable: se usa ascensor. */
 const DEEP_LIMIT = 20;
 const deepFlags: boolean[] = [];
+const LIFT_OFFSET: Record<number, [number, number]> = { 3: [-6, 12] };
 export const sierraStationIsDeep = (i: number) => !!deepFlags[i];
 /** Punto de entrada peatonal en superficie (y cabina del ascensor en el andén) de la estación i. */
 export const sierraEntrance = (i: number) => {
   const st = SIERRA_METRO_STATIONS[i];
-  return deepFlags[i] ? { x: st.x - 6, z: st.z - 16 } : { x: st.x + 5.8, z: st.z - 19 };
+  if (deepFlags[i]) {
+    const off = LIFT_OFFSET[i] ?? [-6, -16]; // se aleja de caminos y aldeas
+    return { x: st.x + off[0], z: st.z + off[1] };
+  }
+  return { x: st.x + 5.8, z: st.z - 19 };
 };
 
 const SEQUENCE = [0, 1, 2, 3, 4, 3, 2, 1];
@@ -219,8 +224,9 @@ export function buildSierraMetro(
     deepFlags[index] = y > DEEP_LIMIT;
     if (deepFlags[index]) {
       // Estación profunda: pozo de ascensor acristalado + quiosco en superficie + cabina en el andén.
-      const sx = st.x - 6;
-      const sz = st.z - 16;
+      const en = sierraEntrance(index);
+      const sx = en.x;
+      const sz = en.z;
       const gy = heightAt(sx, sz);
       const glass = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.3, roughness: 0.1 });
       const shaft = new THREE.Mesh(new THREE.BoxGeometry(4, gy + 12.4, 4), glass);
@@ -426,7 +432,7 @@ export function buildSierraMetro(
       }
     }
   };
-  for (const z of [-430, -320, 230]) stairDecal(147, 166, z - 2.4, z + 2.4, 'x', 0xc084fc);
+  for (const z of [-430, -337, 230]) stairDecal(147, 166, z - 2.4, z + 2.4, 'x', 0xc084fc);
   SIERRA_METRO_STATIONS.forEach((st, i) => {
     if (i === 0 || deepFlags[i]) return;
     stairDecal(st.x + 5.8 - 2.4, st.x + 5.8 + 2.4, st.z - 15.5, st.z + 15.5, 'z', 0x2dd4bf);
@@ -434,7 +440,7 @@ export function buildSierraMetro(
 
   // Señalización de entradas al metro: baliza luminosa + cartel "BAJAR" (las escaleras quedan bajo la calle)
   const entrances: Array<{ x: number; z: number; label: string; color: number; css: string }> = [
-    ...[-430, -320, 230].map((z) => ({ x: 172, z, label: 'METRO L2 · BAJAR [E]', color: 0xc084fc, css: '#7e22ce' })),
+    ...[-430, -337, 230].map((z) => ({ x: 172, z, label: 'METRO L2 · BAJAR [E]', color: 0xc084fc, css: '#7e22ce' })),
     ...SIERRA_METRO_STATIONS.slice(1).map((st, k) => ({ ...sierraEntrance(k + 1), label: deepFlags[k + 1] ? 'METRO L3 · ASCENSOR [E]' : 'METRO L3 · BAJAR [E]', color: 0x2dd4bf, css: '#0f766e' })),
   ];
   for (const en of entrances) {
