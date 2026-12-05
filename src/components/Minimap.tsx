@@ -92,9 +92,12 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
   ctx.strokeStyle='#080808';ctx.lineWidth=7;ctx.strokeRect(2,2,w-4,h-4);
  },[playerX,playerZ,playerYaw,camYaw,wanted,mission,waypoint,blips]);
  const hp=Math.max(0,Math.min(100,health/maxHealth*100)),ap=Math.max(0,Math.min(100,armor/maxArmor*100)),sp=Math.max(0,Math.min(100,inVehicle?nitro:stamina));
- return <div className="w-[min(420px,42vw)] min-w-[250px] overflow-hidden border-[5px] border-black bg-black p-1.5 shadow-[0_12px_34px_rgba(0,0,0,.55)]">
-  <canvas ref={canvasRef} width={420} height={224} className="block h-auto w-full"/>
-  <div className="mt-1.5 grid grid-cols-3 gap-1.5 px-0.5 pb-0.5">
+ return <div className="w-[min(230px,34vw)] min-w-[170px] p-1.5 drop-shadow-[0_8px_18px_rgba(0,0,0,.6)]">
+  <div className="relative mx-auto aspect-square w-full overflow-hidden rounded-full border-[6px] border-fuchsia-400 bg-black shadow-[0_0_0_2px_#000,inset_0_0_0_3px_#000]">
+   <canvas ref={canvasRef} width={420} height={224} className="absolute left-1/2 top-0 block h-full w-auto max-w-none -translate-x-1/2"/>
+   <div className="absolute left-1/2 top-0 -translate-x-1/2 rounded-full bg-black px-1.5 text-[11px] font-black leading-4 text-white">N</div>
+  </div>
+  <div className="mt-2 grid grid-cols-3 gap-1.5 px-0.5 pb-0.5">
    <div className="h-2.5 bg-[#222]"><div className="h-full bg-[#438c4a]" style={{width:`${hp}%`}}/></div>
    <div className="h-2.5 bg-[#222]"><div className="h-full bg-[#347da5]" style={{width:`${ap}%`}}/></div>
    <div className="h-2.5 bg-[#222]"><div className="h-full bg-[#b18a2b]" style={{width:`${sp}%`}}/></div>

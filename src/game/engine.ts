@@ -595,9 +595,9 @@ export class NuevaLimaEngine {
     this.world.sunMesh.position.set(sunX * 1.15, sunY * 1.1 + 40, sunZ);
     this.world.sunMesh.lookAt(0, 0, 0);
 
-    const nightSky = new THREE.Color(0x0b1220);
-    const nightFog = new THREE.Color(0x0f172a);
-    const dawnTint = new THREE.Color(0xf59e0b);
+    const nightSky = new THREE.Color(0x1a1033);
+    const nightFog = new THREE.Color(0x2a1a47);
+    const dawnTint = new THREE.Color(0xff8a5c);
 
     let daySkyHex = 0xb9c5cb;
     let dayFogHex = 0x9ba9ae;
@@ -623,9 +623,8 @@ export class NuevaLimaEngine {
 
     const skyColor = nightSky.clone().lerp(new THREE.Color(daySkyHex), daylight);
     const fogColor = nightFog.clone().lerp(new THREE.Color(dayFogHex), daylight);
-    if (mode === 'verano_costa_verde') {
-      fogColor.lerp(dawnTint, goldenHour * 0.22);
-    }
+    // Atardeceres cálidos y noches violetas, estilo costa neón.
+    fogColor.lerp(dawnTint, goldenHour * (mode === 'garua_nocturna' ? 0.18 : 0.45));
 
     this.scene.background = fogColor.clone();
     this.scene.fog = new THREE.FogExp2(fogColor.getHex(), THREE.MathUtils.lerp(0.00082, fogDensity * 0.78, daylight));
@@ -640,9 +639,7 @@ export class NuevaLimaEngine {
 
     const dirNightCol = new THREE.Color(0xfde68a); // Sodio / LED urbano nocturno
     const dirDayCol = new THREE.Color(mode === 'verano_costa_verde' ? 0xfff5e8 : 0xf0e9df);
-    if (mode === 'verano_costa_verde') {
-      dirDayCol.lerp(new THREE.Color(0xfdba74), goldenHour * 0.45);
-    }
+    dirDayCol.lerp(new THREE.Color(0xfdba74), goldenHour * (mode === 'garua_nocturna' ? 0.2 : 0.6));
     this.dirLight.color.copy(dirNightCol).lerp(dirDayCol, daylight);
     this.dirLight.intensity = THREE.MathUtils.lerp(0.58, mode === 'verano_costa_verde' ? 1.68 : 1.08, daylight);
 

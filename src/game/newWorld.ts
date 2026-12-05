@@ -32,6 +32,7 @@ function applyBuildingUVs(geometry: THREE.BoxGeometry, width: number, height: nu
  */
 import { buildAirport } from './airport';
 import { buildSierraMetro } from './metroSierra';
+import { buildPalmTrees } from './palms';
 import { buildIsland } from './island';
 import { buildScrapyard } from './scrapyard';
 
@@ -1163,6 +1164,8 @@ export function buildNuevaLimaWorld(
   // Transferidos y funcionales: props rompibles, pickups, puertas, botín, gatos y trenes.
   const lighthouseTop = legacy.lighthouseTop;
   const cats = legacy.cats;
+  buildPalmTrees(scene);
+
   return {
     oceanMesh,
     oceanMat: legacy.oceanMat,
