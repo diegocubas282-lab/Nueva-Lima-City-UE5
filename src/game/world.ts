@@ -39,7 +39,7 @@ export const WORLD_COLLIDERS: WorldColliderDef[] = [];
  * brick, and concrete textures maintain crisp, unstretched texel density
  * regardless of building width, height, or depth.
  */
-function applyWorldBoxUVs(
+export function applyWorldBoxUVs(
   geo: THREE.BoxGeometry,
   w: number,
   h: number,
@@ -69,68 +69,67 @@ function applyWorldBoxUVs(
 
 export const LIMA_BUILDINGS: BuildingDef[] = [
   // Zona 2: Centro Histórico + Gamarra / La Victoria (Casonas Republicanas & Galerías Comerciales)
-  { x: 195, z: -260, w: 58, d: 52, h: 34, color: 0xd97706, neon: 0xf59e0b, style: 'colonial' },
-  { x: 195, z: -130, w: 62, d: 48, h: 38, color: 0xb45309, neon: 0xfef3c7, style: 'colonial' },
-  { x: 325, z: -260, w: 54, d: 54, h: 36, color: 0xca8a04, neon: 0xfacc15, style: 'colonial' },
-  { x: 325, z: -130, w: 56, d: 56, h: 42, color: 0xb45309, neon: 0xf59e0b, style: 'gamarra' },
-  { x: 325, z: 0, w: 54, d: 58, h: 44, color: 0xd97706, neon: 0x0284c7, style: 'gamarra' },
+  { x: 195, z: -260, w: 58, d: 52, h: 16, color: 0xd8bd91, neon: 0xf59e0b, style: 'colonial' },
+  { x: 195, z: -130, w: 62, d: 48, h: 16, color: 0xd8bd91, neon: 0xfef3c7, style: 'colonial' },
+  { x: 325, z: -260, w: 54, d: 54, h: 16, color: 0xd8bd91, neon: 0xfacc15, style: 'colonial' },
+  { x: 325, z: -130, w: 46, d: 56, h: 18, color: 0xb58a5a, neon: 0xf59e0b, style: 'gamarra' },
+  { x: 325, z: 0, w: 54, d: 58, h: 18, color: 0xb58a5a, neon: 0x0284c7, style: 'gamarra' },
 
   // Zona 1: Miraflores / Malecón Cisneros (Edificios residenciales y corporativos)
-  { x: -195, z: -130, w: 52, d: 52, h: 85, color: 0x1e293b, neon: 0x38bdf8, style: 'modern' },
-  { x: -195, z: 0, w: 54, d: 54, h: 98, color: 0x1e293b, neon: 0xe2e8f0, style: 'modern' },
-  { x: -195, z: 130, w: 50, d: 52, h: 74, color: 0x0f172a, neon: 0x94a3b8, style: 'modern' },
-  { x: -195, z: 260, w: 54, d: 50, h: 68, color: 0x1e293b, neon: 0x38bdf8, style: 'modern' },
+  { x: -195, z: -130, w: 52, d: 52, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
+  { x: -195, z: 0, w: 54, d: 54, h: 31, color: 0xc5c0b5, neon: 0xe2e8f0, style: 'modern' },
+  { x: -195, z: 130, w: 50, d: 52, h: 31, color: 0xc5c0b5, neon: 0x94a3b8, style: 'modern' },
+  { x: -195, z: 260, w: 54, d: 50, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
 
   // San Isidro Financiero / Eje Vía Expresa - Javier Prado
-  { x: -65, z: -260, w: 56, d: 56, h: 120, color: 0x0f172a, neon: 0x38bdf8, style: 'modern' },
-  { x: -65, z: -130, w: 58, d: 58, h: 148, color: 0x0f172a, neon: 0xe2e8f0, style: 'modern' },
-  { x: -65, z: 0, w: 54, d: 54, h: 108, color: 0x1e293b, neon: 0xfacc15, style: 'modern' },
-  { x: -65, z: 130, w: 56, d: 56, h: 92, color: 0x0f172a, neon: 0x38bdf8, style: 'modern' },
-  { x: -65, z: 260, w: 58, d: 54, h: 112, color: 0x1e293b, neon: 0xe2e8f0, style: 'modern' },
+  { x: -65, z: -260, w: 56, d: 56, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
+  { x: -65, z: -130, w: 58, d: 58, h: 31, color: 0xc5c0b5, neon: 0xe2e8f0, style: 'modern' },
+  { x: -65, z: 0, w: 54, d: 54, h: 31, color: 0xc5c0b5, neon: 0xfacc15, style: 'modern' },
+  { x: -65, z: 130, w: 56, d: 56, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
+  { x: -65, z: 260, w: 58, d: 54, h: 31, color: 0xc5c0b5, neon: 0xe2e8f0, style: 'modern' },
 
   // Zona Parque Kennedy / Barranco / La Victoria Galerías
-  { x: 65, z: -260, w: 56, d: 52, h: 95, color: 0x111827, neon: 0xe2e8f0, style: 'modern' },
-  { x: 65, z: -130, w: 56, d: 56, h: 114, color: 0x0f172a, neon: 0x38bdf8, style: 'modern' },
-  { x: 65, z: 130, w: 54, d: 54, h: 64, color: 0x1e293b, neon: 0xf59e0b, style: 'modern' },
-  { x: 65, z: 260, w: 58, d: 52, h: 76, color: 0x0f172a, neon: 0xe2e8f0, style: 'modern' },
-  { x: 195, z: 0, w: 56, d: 54, h: 56, color: 0x334155, neon: 0xf59e0b, style: 'gamarra' },
-  { x: 195, z: 130, w: 54, d: 52, h: 46, color: 0xb45309, neon: 0xfacc15, style: 'colonial' },
-  { x: 195, z: 260, w: 58, d: 54, h: 62, color: 0x1e293b, neon: 0x38bdf8, style: 'modern' },
-  { x: 325, z: 130, w: 52, d: 56, h: 48, color: 0xca8a04, neon: 0xf97316, style: 'gamarra' },
-  { x: -195, z: -260, w: 60, d: 60, h: 90, color: 0x0f172a, neon: 0x38bdf8, style: 'modern' },
+  { x: 65, z: -260, w: 56, d: 52, h: 31, color: 0xc5c0b5, neon: 0xe2e8f0, style: 'modern' },
+  { x: 65, z: -130, w: 46, d: 56, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
+  { x: 65, z: 130, w: 54, d: 54, h: 31, color: 0xc5c0b5, neon: 0xf59e0b, style: 'modern' },
+  { x: 65, z: 260, w: 58, d: 52, h: 31, color: 0xc5c0b5, neon: 0xe2e8f0, style: 'modern' },
+  { x: 195, z: 0, w: 56, d: 54, h: 18, color: 0xb58a5a, neon: 0xf59e0b, style: 'gamarra' },
+  { x: 195, z: 130, w: 54, d: 52, h: 16, color: 0xd8bd91, neon: 0xfacc15, style: 'colonial' },
+  { x: 195, z: 260, w: 58, d: 54, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
+  { x: 325, z: 130, w: 52, d: 56, h: 18, color: 0xb58a5a, neon: 0xf97316, style: 'gamarra' },
+  { x: -195, z: -260, w: 60, d: 60, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
 
   // Zona 3b: Cerros y Laderas (Autoconstrucción progresiva de ladrillo y concreto)
-  { x: 432, z: -228, w: 22, d: 24, h: 16, color: 0x9a3412, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
-  { x: 432, z: -120, w: 24, d: 26, h: 18, color: 0x9a3412, neon: 0x38bdf8, style: 'cerro', baseY: 5 },
-  { x: 432, z: 20, w: 24, d: 24, h: 16, color: 0x9a3412, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
-  { x: 432, z: 150, w: 22, d: 26, h: 17, color: 0x9a3412, neon: 0xfacc15, style: 'cerro', baseY: 5 },
-  { x: 472, z: -160, w: 26, d: 28, h: 19, color: 0x9a3412, neon: 0x38bdf8, style: 'cerro', baseY: 12 },
-  { x: 472, z: -40, w: 26, d: 28, h: 21, color: 0x9a3412, neon: 0xf97316, style: 'cerro', baseY: 12 },
-  { x: 472, z: 95, w: 26, d: 28, h: 18, color: 0x9a3412, neon: 0xfacc15, style: 'cerro', baseY: 12 },
-  { x: 432, z: -540, w: 24, d: 24, h: 16, color: 0x9a3412, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
-  { x: 432, z: -690, w: 24, d: 26, h: 18, color: 0x9a3412, neon: 0x38bdf8, style: 'cerro', baseY: 5 },
+  { x: 432, z: -228, w: 22, d: 24, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
+  { x: 432, z: -120, w: 24, d: 26, h: 14, color: 0xa84e32, neon: 0x38bdf8, style: 'cerro', baseY: 5 },
+  { x: 432, z: 20, w: 24, d: 24, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
+  { x: 432, z: 150, w: 22, d: 26, h: 14, color: 0xa84e32, neon: 0xfacc15, style: 'cerro', baseY: 5 },
+  { x: 472, z: -160, w: 26, d: 28, h: 14, color: 0xa84e32, neon: 0x38bdf8, style: 'cerro', baseY: 12 },
+  { x: 472, z: -40, w: 26, d: 28, h: 14, color: 0xa84e32, neon: 0xf97316, style: 'cerro', baseY: 12 },
+  { x: 472, z: 95, w: 26, d: 28, h: 14, color: 0xa84e32, neon: 0xfacc15, style: 'cerro', baseY: 12 },
+  { x: 432, z: -540, w: 24, d: 24, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
+  { x: 432, z: -690, w: 24, d: 26, h: 14, color: 0xa84e32, neon: 0x38bdf8, style: 'cerro', baseY: 5 },
 
   // Zona 4: Callao Puerto & Nuevo Terminal Jorge Chávez (Noroeste)
-  { x: -195, z: -530, w: 54, d: 50, h: 22, color: 0x1e3a5f, neon: 0xf97316, style: 'port' },
-  { x: -195, z: -660, w: 58, d: 52, h: 24, color: 0x1e3a5f, neon: 0x38bdf8, style: 'port' },
-  { x: -195, z: -790, w: 68, d: 58, h: 32, color: 0x1e293b, neon: 0x38bdf8, style: 'airport' },
+  { x: -195, z: -530, w: 54, d: 50, h: 14, color: 0x9ca7ad, neon: 0xf97316, style: 'port' },
+  { x: -195, z: -660, w: 58, d: 52, h: 14, color: 0x9ca7ad, neon: 0x38bdf8, style: 'port' },
 
   // Zona 3: Lima Norte / S.M.P. / Independencia (Av. Perú, Habich, Tomás Valle y Plaza Norte)
-  { x: -65, z: -530, w: 56, d: 52, h: 28, color: 0x0284c7, neon: 0x38bdf8, style: 'smp' },
-  { x: 195, z: -530, w: 54, d: 50, h: 26, color: 0x0284c7, neon: 0xf59e0b, style: 'smp' },
-  { x: 325, z: -530, w: 52, d: 52, h: 22, color: 0x9a3412, neon: 0xfacc15, style: 'cerro' },
+  { x: -65, z: -530, w: 56, d: 52, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
+  { x: 195, z: -530, w: 54, d: 50, h: 13, color: 0xc7b79b, neon: 0xf59e0b, style: 'smp' },
+  { x: 325, z: -530, w: 52, d: 52, h: 14, color: 0xa84e32, neon: 0xfacc15, style: 'cerro' },
 
   // Corredor Av. José Granda / Habich
-  { x: -65, z: -660, w: 54, d: 52, h: 34, color: 0x0284c7, neon: 0xf97316, style: 'smp' },
-  { x: 65, z: -660, w: 54, d: 50, h: 28, color: 0x0ea5e9, neon: 0xfacc15, style: 'smp' },
-  { x: 195, z: -660, w: 56, d: 54, h: 32, color: 0x0284c7, neon: 0x38bdf8, style: 'smp' },
-  { x: 325, z: -660, w: 54, d: 52, h: 24, color: 0x9a3412, neon: 0xf59e0b, style: 'cerro' },
+  { x: -65, z: -660, w: 54, d: 52, h: 13, color: 0xc7b79b, neon: 0xf97316, style: 'smp' },
+  { x: 65, z: -660, w: 54, d: 42, h: 13, color: 0xc7b79b, neon: 0xfacc15, style: 'smp' },
+  { x: 195, z: -660, w: 56, d: 54, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
+  { x: 325, z: -660, w: 54, d: 52, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro' },
 
   // Hub Comercial Lima Norte (Plaza Norte / Panamericana Norte / Túpac Amaru)
-  { x: -65, z: -790, w: 84, d: 68, h: 42, color: 0x0f172a, neon: 0xfacc15, style: 'modern' },
-  { x: 65, z: -790, w: 56, d: 54, h: 32, color: 0x0ea5e9, neon: 0x38bdf8, style: 'smp' },
-  { x: 195, z: -790, w: 56, d: 54, h: 29, color: 0x0284c7, neon: 0x38bdf8, style: 'smp' },
-  { x: 325, z: -790, w: 54, d: 54, h: 26, color: 0x9a3412, neon: 0xf97316, style: 'cerro' },
+  { x: -65, z: -790, w: 84, d: 68, h: 18, color: 0xc5c0b5, neon: 0xfacc15, style: 'modern' },
+  { x: 65, z: -790, w: 56, d: 54, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
+  { x: 195, z: -790, w: 56, d: 54, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
+  { x: 325, z: -790, w: 54, d: 54, h: 14, color: 0xa84e32, neon: 0xf97316, style: 'cerro' },
 ];
 
 export interface CoverWallDef {
@@ -146,8 +145,8 @@ export interface CoverWallDef {
 export const COVER_WALLS: CoverWallDef[] = [
   { x: 35, y: 0, z: -38, w: 9.5, h: 1.32, d: 0.9 },
   { x: 95, y: 0, z: 38, w: 9.5, h: 1.32, d: 0.9 },
-  { x: -130, y: 0, z: -90, w: 0.9, h: 1.32, d: 10.5 },
-  { x: 130, y: 0, z: 95, w: 10.5, h: 1.32, d: 0.9 },
+  { x: -141, y: 0, z: -90, w: 0.9, h: 1.32, d: 10.5 },
+  { x: 141, y: 0, z: 95, w: 0.9, h: 1.32, d: 10.5 },
   { x: 416, y: 5, z: -40, w: 0.9, h: 1.32, d: 11.5 },
   { x: 454, y: 12, z: -95, w: 0.9, h: 1.32, d: 10.5 },
   { x: -20, y: 0, z: -505, w: 10.5, h: 1.32, d: 0.9 },
@@ -185,31 +184,39 @@ export const INTERIOR_WALLS: InteriorWallDef[] = [
   { x: 274, y: 2.65, z: -163, w: 0.5, h: 1.55, d: 2.2 },
 
   // 4. Casa familiar Miraflores: puerta sur con vano de 2.2 m.
-  { x: -115, y: 0, z: 197, w: 16, h: 3.8, d: 0.45 },
-  { x: -123, y: 0, z: 205, w: 0.45, h: 16, d: 0.45 },
-  { x: -107, y: 0, z: 205, w: 0.45, h: 16, d: 0.45 },
-  { x: -120.5, y: 0, z: 213, w: 9, h: 3.8, d: 0.45 },
-  { x: -109.5, y: 0, z: 213, w: 9, h: 3.8, d: 0.45 },
-  { x: -115, y: 2.55, z: 213, w: 2.2, h: 1.25, d: 0.45 },
+  { x: -107, y: 0, z: 214, w: 16, h: 3.8, d: 0.45 },
+  { x: -115, y: 0, z: 222, w: 0.45, h: 16, d: 0.45 },
+  { x: -99, y: 0, z: 222, w: 0.45, h: 16, d: 0.45 },
+  { x: -112.5, y: 0, z: 230, w: 9, h: 3.8, d: 0.45 },
+  { x: -101.5, y: 0, z: 230, w: 9, h: 3.8, d: 0.45 },
+  { x: -107, y: 2.55, z: 230, w: 2.2, h: 1.25, d: 0.45 },
 
   // 5. Casa urbana Lima Centro: segundo interior residencial explorable.
-  { x: 130, y: 0, z: 197, w: 16, h: 3.8, d: 0.45 },
-  { x: 122, y: 0, z: 205, w: 0.45, h: 16, d: 0.45 },
-  { x: 138, y: 0, z: 205, w: 0.45, h: 16, d: 0.45 },
-  { x: 125.5, y: 0, z: 213, w: 7, h: 3.8, d: 0.45 },
-  { x: 134.5, y: 0, z: 213, w: 7, h: 3.8, d: 0.45 },
-  { x: 130, y: 2.55, z: 213, w: 2.2, h: 1.25, d: 0.45 },
+  { x: 215, y: 0, z: 214, w: 16, h: 3.8, d: 0.45 },
+  { x: 207, y: 0, z: 222, w: 0.45, h: 16, d: 0.45 },
+  { x: 223, y: 0, z: 222, w: 0.45, h: 16, d: 0.45 },
+  { x: 210.5, y: 0, z: 230, w: 7, h: 3.8, d: 0.45 },
+  { x: 219.5, y: 0, z: 230, w: 7, h: 3.8, d: 0.45 },
+  { x: 215, y: 2.55, z: 230, w: 2.2, h: 1.25, d: 0.45 },
 ];
 
-export const INTERIOR_MARKER_LOCATIONS: Array<{ x: number; z: number; name: string }> = [
-  { x: 24, z: -86, name: 'Pollería Don Lucho' },
-  { x: 65, z: -609, name: 'JATO · San Martín de Porres' },
-  { x: 130, z: -300, name: 'Taller Lima · Reparación' },
-  { x: 274, z: -163, name: 'Banco Metropolitano' },
-  { x: -115, z: 213, name: 'Casa Familiar · Miraflores' },
-  { x: 130, z: 213, name: 'Casa Urbana · Lima Centro' },
-];
+export type WorldPoiType = 'market' | 'home' | 'workshop' | 'bank';
 
+export const INTERIOR_MARKER_LOCATIONS: Array<{
+  x: number;
+  z: number;
+  name: string;
+  type: WorldPoiType;
+  symbol: string;
+  color: string;
+}> = [
+  { x: 24, z: -86, name: 'Mercado Don Lucho', type: 'market', symbol: 'M', color: '#f59e0b' },
+  { x: 65, z: -609, name: 'JATO · San Martín de Porres', type: 'home', symbol: 'H', color: '#38bdf8' },
+  { x: 130, z: -300, name: 'Taller Lima · Reparación', type: 'workshop', symbol: 'T', color: '#a78bfa' },
+  { x: 274, z: -163, name: 'Banco Metropolitano', type: 'bank', symbol: '$', color: '#34d399' },
+  { x: -107, z: 230, name: 'Casa Familiar · Miraflores', type: 'home', symbol: 'H', color: '#38bdf8' },
+  { x: 215, z: 230, name: 'Casa Urbana · Lima Centro', type: 'home', symbol: 'H', color: '#38bdf8' },
+];
 export interface SpeedBumpDef {
   x: number;
   z: number;
@@ -234,15 +241,19 @@ export const RIMAC_BRIDGE_XS = [-130, 0, 130, 260];
 
 export function isOnBridge(x: number, z: number): boolean {
   if (z < -416 || z > -344) return false;
-  return RIMAC_BRIDGE_XS.some((bx) => Math.abs(x - bx) < 16);
+  // El tablero del puente mide 34 m de ancho (±17 m desde el eje).
+  // La exclusión de agua y el suelo deben cubrir todo el tablero, no solo 32 m.
+  return RIMAC_BRIDGE_XS.some((bx) => Math.abs(x - bx) < 17);
 }
 
 export function waterSurfaceAt(x: number, z: number): number | null {
   if (x < -386) {
     return -24.6;
   }
-  if (x >= -290 && x <= 405 && z >= -402 && z <= -358 && !isOnBridge(x, z)) {
-    return -3.2;
+  // Superficie real del cauce urbano: coincide con la malla del río (-0.10 m).
+  // La zona de desembocadura al oeste conserva su caída escalonada anterior.
+  if (x >= -337 && x <= 405 && z >= -409 && z <= -351 && !isOnBridge(x, z)) {
+    return -0.1;
   }
   return null;
 }
@@ -255,30 +266,68 @@ export function waterSurfaceAt(x: number, z: number): number | null {
  *   Walkable stepped descent down to -1.2 m concourse landing.
  * - Pacific Ocean seabed, Bajada Armendáriz ramp, Río Rímac channel, and Cerro stairs.
  */
+/**
+ * Superficies caminables de las estaciones de metro (escalones y andenes).
+ * Solo se usan si el jugador ya está a esa altura (±1.4 m): así un auto o un
+ * peatón en la avenida no "sube" a la estación que pasa por encima.
+ */
+export function metroFloorAt(x: number, z: number, y: number): number | null {
+  for (const x0 of [260, 130]) {
+    const elevated = x0 === 260;
+    for (const sz of [-430, -320, 230]) {
+      const dz = Math.abs(z - sz);
+      let best: number | null = null;
+      if (dz <= 2.4 && x >= x0 + 17 && x <= x0 + 36) {
+        const step = Math.min(13, Math.floor((x - (x0 + 17)) / (19 / 14)));
+        best = elevated ? 15.4 * (1 - step / 13) : -12.6 + 12.6 * ((step + 1) / 14);
+      } else if (Math.abs(x - x0) <= 17 && dz <= 17) {
+        best = elevated ? 15.8 : -12.2;
+      }
+      if (best !== null && Math.abs(best - y) <= 1.4) return best;
+    }
+  }
+  return null;
+}
+
 export function groundHeightAt(x: number, z: number): number {
+  // Muelles transitables e isla nueva: alturas coherentes con sus mallas visibles.
+  if (x >= -428 && x <= -386 && z >= -225 && z <= -215) return -22.9;
+  if (x >= -662 && x <= -638 && z >= -225 && z <= -215) return -22.9;
+  const islandBeachR = Math.hypot((x + 760) / 100, (z + 220) / 66);
+  if (islandBeachR <= 1) {
+    const islandHillR = Math.hypot((x + 760) / 72, (z + 220) / 50);
+    return islandHillR < 1 ? -22.9 + 4.2 * Math.sqrt(Math.max(0, 1 - islandHillR * islandHillR)) : -22.9;
+  }
+  // Lecho sumergido del Rímac. La altura queda por debajo de la lámina
+  // de agua para activar natación, salvo en los puentes transitables.
+  if (x >= -337 && x <= 405 && z >= -409 && z <= -351 && !isOnBridge(x, z)) return -5.2;
+
+  // Corredor de la Bajada Armendáriz: se conserva por encima del suelo de playa
+  // para que la rampa conecte exactamente con sus dos vías de acceso.
+  const rampT = THREE.MathUtils.clamp((z - 55) / 170, 0, 1);
+  const rampCenterX = -265 - 70 * rampT;
+  // La colisión sigue la misma cota lineal de la malla de la rampa
+  // (0.12 m en el empalme urbano y -23.68 m en el paseo de playa).
+  // El semiancho en X es 20 m proyectados sobre el eje perpendicular de la rampa.
+  if (z >= 55 && z <= 225 && Math.abs(x - rampCenterX) <= 19) {
+    return THREE.MathUtils.lerp(0.12, -23.68, rampT);
+  }
+
+  // La malla de arena ocupa x=-398..-310 y z=-880..440. Mantener la misma
+  // cota en la colisión evita que el jugador caiga al lecho marino bajo la playa.
+  if (x >= -398 && x <= -310 && z >= -880 && z <= 440) return -23.8;
+
+  // Fondo marino únicamente fuera de la plataforma de arena transitable.
   if (x < -386) {
     const seaT = THREE.MathUtils.clamp((-386 - x) / 60, 0, 1);
     return -24 - seaT * 8;
   }
-  if (x < -290) {
-    if (x >= -338 && z >= 55 && z <= 225) {
-      const t = THREE.MathUtils.clamp((z - 55) / (225 - 55), 0, 1);
-      return -24 * t;
-    }
-    return -24;
-  }
+  if (x < -290) return -24;
   if (x > 490) return hillHeightAt(x, z);
   if (x > 405) {
     const t = THREE.MathUtils.clamp((x - 405) / 85, 0, 1);
     return t * 14;
   }
-  if (z >= -414 && z <= -346 && !isOnBridge(x, z)) {
-    const distFromCenter = Math.abs(z + 380);
-    if (distFromCenter <= 20) return -7.2;
-    const bankT = THREE.MathUtils.clamp((34 - distFromCenter) / 14, 0, 1);
-    return -7.2 * bankT;
-  }
-
   // Metropolitano Station Platforms (x in [-2.6, 2.6], z around -125 and 115)
   if (Math.abs(x) <= 2.6) {
     for (const sz of [-125, 115]) {
@@ -297,6 +346,7 @@ export function groundHeightAt(x: number, z: number): number {
 }
 
 export function getDistrictName(x: number, z: number): string {
+  if (Math.hypot((x + 760) / 100, (z + 220) / 66) <= 1) return 'Isla Costa Verde';
   if (x < -386) return 'Océano Pacífico · Costa Verde';
   const village = SIERRA_VILLAGES.find((v) => Math.hypot(v.x - x, v.z - z) < 60);
   if (village) return village.name;
@@ -307,7 +357,8 @@ export function getDistrictName(x: number, z: number): string {
     return isOnBridge(x, z) ? 'Puente Evitamiento · Río Rímac' : 'Río Rímac · Ribera';
   }
   if (z < -404) {
-    if (x < -140 && z < -695) return 'Nuevo Jorge Chávez · Callao';
+    if (z < -875 && x < 195) return 'Aeropuerto Jorge Chávez · Callao';
+    if (x < -140 && z < -695) return 'Av. Faucett · Callao';
     if (x < -140) return 'Puerto del Callao · Zona Logística';
     if (Math.abs(x - 65) < 55 && Math.abs(z + 530) < 55) {
       return 'Parque Mayta Cápac · S.M.P.';
@@ -356,7 +407,10 @@ export interface WorldHandles {
   interiorDoors: InteractiveDoorState[];
   interiorLootSpots: InteriorLootSpot[];
   metroTrain: THREE.Group;
+  updateAirport?: (elapsed: number) => void;
+  sierraMetroTrain?: THREE.Group;
   metroUndergroundTrain: THREE.Group;
+  ferryBoat?: THREE.Group;
 }
 
 function createPalmTree(
@@ -1880,6 +1934,31 @@ export function buildLimaWorld(
     return light;
   };
 
+  // Techo residencial a dos aguas: faldones inclinados, alero y cumbrera visibles desde la calle.
+  const buildResidentialRoof = (cx: number, cz: number, wallHeight: number) => {
+    const tileMat = new THREE.MeshStandardMaterial({ color: 0x9b4b32, roughness: 0.86, metalness: 0.02 });
+    const roofWidth = 8.8;
+    const roofDepth = 17.1;
+    const pitch = 0.24;
+    for (const side of [-1, 1]) {
+      const panelGeo = new THREE.BoxGeometry(roofWidth, 0.22, roofDepth);
+      applyWorldBoxUVs(panelGeo, roofWidth, 0.22, roofDepth, 5, 8);
+      const panel = new THREE.Mesh(panelGeo, tileMat);
+      panel.position.set(cx + side * 4.25, wallHeight + 1.05, cz);
+      panel.rotation.z = side === -1 ? pitch : -pitch;
+      panel.castShadow = true;
+      panel.receiveShadow = true;
+      scene.add(panel);
+    }
+    const ridge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.38, 0.3, roofDepth + 0.35),
+      new THREE.MeshStandardMaterial({ color: 0x71351f, roughness: 0.78 })
+    );
+    ridge.position.set(cx, wallHeight + 2.1, cz);
+    ridge.castShadow = true;
+    scene.add(ridge);
+  };
+
   // A) Pollería & Bodega "Don Lucho" (1.05 m metric counter, h = 3.8 m)
   const bodegaLight = buildInteriorShell(24, -96, 20, 20, 3.8, 0xfef3c7, interiorTileMat);
   const bodegaCounter = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.05, 1.1), woodCounterMat);
@@ -1892,6 +1971,7 @@ export function buildLimaWorld(
   );
   bodegaSign.position.set(24, 3.25, -85.6);
   scene.add(bodegaSign);
+
 
   // B) JATO de San Martín de Porres, zona Av. Habich / José Granda (h = 3.8 m)
   const refugioLight = buildInteriorShell(65, -621, 20, 20, 3.8, 0xe0f2fe, woodCounterMat);
@@ -1927,26 +2007,28 @@ export function buildLimaWorld(
   scene.add(bancoSign);
 
   // Dos viviendas con interiores completos y accesibles a pie.
-  const casaMirafloresLight = buildInteriorShell(-115, 205, 16, 16, 3.8, 0xfef3c7, woodCounterMat);
+  const casaMirafloresLight = buildInteriorShell(-107, 222, 16, 16, 3.8, 0xfef3c7, woodCounterMat);
+  buildResidentialRoof(-107, 222, 3.8);
   const casaMirafloresBed = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.55, 2.3), bankMarbleMat);
-  casaMirafloresBed.position.set(-119, 0.35, 201);
+  casaMirafloresBed.position.set(-111, 0.35, 218);
   scene.add(casaMirafloresBed);
   const casaMirafloresTable = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.78, 1.4), woodCounterMat);
-  casaMirafloresTable.position.set(-111, 0.39, 208);
+  casaMirafloresTable.position.set(-103, 0.39, 225);
   scene.add(casaMirafloresTable);
 
-  const casaCentroLight = buildInteriorShell(130, 205, 16, 16, 3.8, 0xdbeafe, interiorTileMat);
+  const casaCentroLight = buildInteriorShell(215, 222, 16, 16, 3.8, 0xdbeafe, interiorTileMat);
+  buildResidentialRoof(215, 222, 3.8);
   const casaCentroSofa = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.85, 1.25), woodCounterMat);
-  casaCentroSofa.position.set(134, 0.43, 201);
+  casaCentroSofa.position.set(219, 0.43, 218);
   scene.add(casaCentroSofa);
   const casaCentroTable = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.72, 1.5), bankMarbleMat);
-  casaCentroTable.position.set(126, 0.36, 208);
+  casaCentroTable.position.set(211, 0.36, 225);
   scene.add(casaCentroTable);
 
   const interiorZones: InteriorZoneDef[] = [
     {
       id: 'bodega_lucho',
-      name: 'Bodega y Pollería Don Lucho',
+      name: 'Mercado Don Lucho · Bodega y Comidas',
       kind: 'bodega',
       minX: 14,
       maxX: 34,
@@ -1980,22 +2062,22 @@ export function buildLimaWorld(
     {
       id: 'casa_miraflores',
       name: 'Casa Familiar · Miraflores',
-      kind: 'bodega',
-      minX: -123,
-      maxX: -107,
-      minZ: 197,
-      maxZ: 213,
+      kind: 'home',
+      minX: -115,
+      maxX: -99,
+      minZ: 214,
+      maxZ: 230,
       roofY: 3.8,
       light: casaMirafloresLight,
     },
     {
       id: 'casa_centro',
       name: 'Casa Urbana · Lima Centro',
-      kind: 'bodega',
-      minX: 122,
-      maxX: 138,
-      minZ: 197,
-      maxZ: 213,
+      kind: 'home',
+      minX: 207,
+      maxX: 223,
+      minZ: 214,
+      maxZ: 230,
       roofY: 3.8,
       light: casaCentroLight,
     },
@@ -2045,9 +2127,9 @@ export function buildLimaWorld(
     {
       id: 'door_casa_miraflores',
       interiorId: 'casa_miraflores',
-      hingeX: -116.1,
+      hingeX: -108.1,
       hingeY: 0,
-      hingeZ: 213,
+      hingeZ: 230,
       baseAngle: 0,
       width: 2.2,
       height: 2.55,
@@ -2058,9 +2140,9 @@ export function buildLimaWorld(
     {
       id: 'door_casa_centro',
       interiorId: 'casa_centro',
-      hingeX: 128.9,
+      hingeX: 213.9,
       hingeY: 0,
-      hingeZ: 213,
+      hingeZ: 230,
       baseAngle: 0,
       width: 2.2,
       height: 2.55,
@@ -2130,6 +2212,28 @@ export function buildLimaWorld(
       wantedIncrease: 0,
     },
     {
+      id: 'loot_casa_familiar',
+      interiorId: 'casa_miraflores',
+      kind: 'home',
+      label: '[E] Casa Familiar: descansar, recuperar salud y guardar partida',
+      x: -103,
+      y: 0,
+      z: 222,
+      rewardCash: 0,
+      wantedIncrease: 0,
+    },
+    {
+      id: 'loot_casa_centro',
+      interiorId: 'casa_centro',
+      kind: 'home',
+      label: '[E] Casa Urbana: descansar, recuperar salud y guardar partida',
+      x: 219,
+      y: 0,
+      z: 222,
+      rewardCash: 0,
+      wantedIncrease: 0,
+    },
+    {
       id: 'loot_banco_vault',
       interiorId: 'banco_centro',
       kind: 'vault',
@@ -2143,7 +2247,7 @@ export function buildLimaWorld(
   ];
 
   const interiorLootSpots: InteriorLootSpot[] = lootDefs.map((ld) => {
-    const markerColor = ld.kind === 'stash' ? 0x38bdf8 : 0xfacc15;
+    const markerColor = ld.kind === 'stash' || ld.kind === 'home' ? 0x38bdf8 : 0xfacc15;
     const markerMesh = new THREE.Mesh(
       new THREE.RingGeometry(0.65, 0.95, 24),
       new THREE.MeshBasicMaterial({ color: markerColor, side: THREE.DoubleSide })

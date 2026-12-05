@@ -79,6 +79,19 @@ function buildNormalMapFromHeight(
   strength: number,
   aniso: number
 ): THREE.DataTexture {
+  // Suaviza el relieve: el ruido por píxel producía destellos blancos al alejarse
+  const soft = new Float32Array(heights.length);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let sum = 0;
+      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+        sum += heights[((y + oy + size) % size) * size + ((x + ox + size) % size)];
+      }
+      soft[y * size + x] = sum / 9;
+    }
+  }
+  heights = soft;
+  strength *= 0.7;
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     const ym = (y - 1 + size) % size;
@@ -105,6 +118,9 @@ function buildNormalMapFromHeight(
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = aniso;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
 }
@@ -134,12 +150,13 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     roadHeights[i] = (Math.random() - 0.5) * 0.4;
   }
 
-  for (let i = 0; i < 18000; i++) {
+  // Asphalt aggregate should read as a fine surface, not white pixel noise at gameplay distance.
+  for (let i = 0; i < 7200; i++) {
     const v = 26 + Math.floor(Math.random() * 24);
     const x = Math.random() * 512;
     const y = Math.random() * 512;
     rCtx.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
-    rCtx.fillRect(x, y, 2, 2);
+    rCtx.fillRect(x, y, 1.35, 1.35);
   }
 
   // Asphalt patches & subtle aggregate cracks
@@ -150,16 +167,16 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   rgCtx.fillRect(64, 90, 86, 68);
 
   const trackGrad1 = rgCtx.createLinearGradient(85, 0, 175, 0);
-  trackGrad1.addColorStop(0, '#c4c4c4');
-  trackGrad1.addColorStop(0.5, '#686868');
-  trackGrad1.addColorStop(1, '#c4c4c4');
+  trackGrad1.addColorStop(0, '#e2e2e2');
+  trackGrad1.addColorStop(0.5, '#b0b0b0');
+  trackGrad1.addColorStop(1, '#e2e2e2');
   rgCtx.fillStyle = trackGrad1;
   rgCtx.fillRect(85, 0, 90, 512);
 
   const trackGrad2 = rgCtx.createLinearGradient(335, 0, 425, 0);
-  trackGrad2.addColorStop(0, '#c4c4c4');
-  trackGrad2.addColorStop(0.5, '#626262');
-  trackGrad2.addColorStop(1, '#c4c4c4');
+  trackGrad2.addColorStop(0, '#e2e2e2');
+  trackGrad2.addColorStop(0.5, '#a8a8a8');
+  trackGrad2.addColorStop(1, '#e2e2e2');
   rgCtx.fillStyle = trackGrad2;
   rgCtx.fillRect(335, 0, 90, 512);
 

@@ -5,6 +5,13 @@ export interface PlayerRig {
   group: THREE.Group;
   bodyPivot: THREE.Group;
   torso: THREE.Mesh;
+  outfitMaterials: {
+    jacket: THREE.MeshStandardMaterial;
+    pants: THREE.MeshStandardMaterial;
+    shoes: THREE.MeshStandardMaterial;
+  };
+  skinMaterial: THREE.MeshStandardMaterial;
+  hairMaterial: THREE.MeshStandardMaterial;
   headGroup: THREE.Group;
   leftArmPivot: THREE.Group;
   rightArmPivot: THREE.Group;
@@ -207,9 +214,41 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   hair.rotation.x = -0.18;
   headGroup.add(hair);
 
-  const shades = new THREE.Mesh(createBeveledBoxGeometry(0.22, 0.055, 0.045, 0.015, 2), shadeMat);
-  shades.position.set(0, 0.175, 0.12);
-  headGroup.add(shades);
+  // Rasgos faciales del protagonista: ojos, cejas, nariz, boca y orejas.
+  // Se conserva la personalización de tono de piel y cabello del menú.
+  const playerEyeWhite = new THREE.MeshStandardMaterial({ color: 0xf5eee5, roughness: 0.42 });
+  const playerIris = new THREE.MeshStandardMaterial({ color: 0x35251b, roughness: 0.35 });
+  const playerPupil = new THREE.MeshBasicMaterial({ color: 0x090909 });
+  const playerBrow = new THREE.MeshStandardMaterial({ color: 0x211a16, roughness: 0.88 });
+  const playerMouth = new THREE.MeshStandardMaterial({ color: 0x78443b, roughness: 0.84 });
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.021, 12, 8), playerEyeWhite);
+    eye.scale.set(1.08, 0.8, 0.48);
+    eye.position.set(side * 0.046, 0.176, 0.116);
+    headGroup.add(eye);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.010, 9, 7), playerIris);
+    iris.position.set(side * 0.046, 0.176, 0.128);
+    headGroup.add(iris);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 8, 6), playerPupil);
+    pupil.position.set(side * 0.046, 0.176, 0.133);
+    headGroup.add(pupil);
+    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.035, 3, 7), playerBrow);
+    brow.position.set(side * 0.046, 0.207, 0.116);
+    brow.rotation.z = side * -0.08;
+    headGroup.add(brow);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), skinMat);
+    ear.scale.set(0.62, 1.0, 0.55);
+    ear.position.set(side * 0.126, 0.165, 0);
+    headGroup.add(ear);
+  }
+  const playerNose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), skinMat);
+  playerNose.scale.set(0.72, 1.2, 0.82);
+  playerNose.position.set(0, 0.14, 0.137);
+  headGroup.add(playerNose);
+  const playerMouthMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.035, 3, 7), playerMouth);
+  playerMouthMesh.scale.set(1.0, 0.65, 0.45);
+  playerMouthMesh.position.set(0, 0.09, 0.123);
+  headGroup.add(playerMouthMesh);
 
   // Smooth Capsule Arms (shoulder at y = 1.40 m)
   const leftArmPivot = new THREE.Group();
@@ -291,6 +330,9 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
     group,
     bodyPivot,
     torso,
+    outfitMaterials: { jacket: jacketMat, pants: pantsMat, shoes: shoeMat },
+    skinMaterial: skinMat,
+    hairMaterial: hairMat,
     headGroup,
     leftArmPivot,
     rightArmPivot,
@@ -331,14 +373,25 @@ export function createVehicleModel(
   let handling = 2.6;
   let maxHp = 180;
   let name = 'Sedán Particular 2026';
+  // Ajustes arcade: masa relativa, centro de gravedad, suspensión y agarre.
+  let mass = 1.15;
+  let centerOfGravity = 0.42;
+  let suspensionStiffness = 8.5;
+  let lateralGrip = 7.8;
+  let handbrakeGrip = 0.48;
 
-  if (type === 'taxi') {
+  if (type === 'sports') {
+    mass = 1.05; centerOfGravity = 0.34; suspensionStiffness = 10.5;
+    lateralGrip = 8.4; handbrakeGrip = 0.34;
+    maxSpeed = 42; accel = 23; handling = 3.15; maxHp = 175;
+    name = 'Deportivo Ochentero';
+  } else if (type === 'taxi') {
     bodyColor = 0xeab308;
     name = 'Taxi Formal Lima';
     maxSpeed = 30;
     accel = 16;
     handling = 2.45;
-    maxHp = 210;
+    maxHp = 210; mass = 1.22; centerOfGravity = 0.43; suspensionStiffness = 7.8; lateralGrip = 7.2;
   } else if (type === 'combi') {
     bodyColor = 0xf1f5f9;
     width = 2.18;
@@ -348,7 +401,7 @@ export function createVehicleModel(
     maxSpeed = 24;
     accel = 13;
     handling = 2.1;
-    maxHp = 280;
+    maxHp = 280; mass = 2.1; centerOfGravity = 0.58; suspensionStiffness = 6.2; lateralGrip = 6.2;
   } else if (type === 'metropolitano') {
     bodyColor = 0xb91c1c;
     width = 2.55;
@@ -358,7 +411,7 @@ export function createVehicleModel(
     maxSpeed = 23;
     accel = 11;
     handling = 1.75;
-    maxHp = 440;
+    maxHp = 440; mass = 4.2; centerOfGravity = 0.72; suspensionStiffness = 5.0; lateralGrip = 5.4;
   } else if (type === 'police') {
     bodyColor = 0x0f172a;
     name = 'Patrullero PNP 2026';
@@ -607,18 +660,45 @@ export function createVehicleModel(
         createSculptedCarBody(width, height, length, 0.1),
         bodyMat
       );
+      lowerBody.name = 'vehicle-body-shell';
       lowerBody.position.y = height / 2 + groundClear;
       lowerBody.castShadow = true;
       lowerBody.receiveShadow = true;
       chassisGroup.add(lowerBody);
+      const hood = new THREE.Mesh(
+        createBeveledBoxGeometry(width * 0.78, 0.075, length * 0.32, 0.035, 2),
+        bodyMat
+      );
+      hood.name = 'vehicle-part-hood';
+      hood.position.set(0, groundClear + height * 0.79, length * 0.29);
+      hood.castShadow = true;
+      chassisGroup.add(hood);
 
       const cabin = new THREE.Mesh(
         createSculptedCabin(width * 0.84, 0.52, length * 0.54, 0.08),
         glassMat
       );
+      cabin.name = 'vehicle-glass-windshield';
       cabin.position.set(0, groundClear + height + 0.21, -0.2);
       cabin.castShadow = true;
       chassisGroup.add(cabin);
+      for (const side of [-1, 1]) {
+        const door = new THREE.Mesh(
+          createBeveledBoxGeometry(0.055, height * 0.66, length * 0.36, 0.025, 2),
+          bodyMat
+        );
+        door.name = side < 0 ? 'vehicle-door-left' : 'vehicle-door-right';
+        door.position.set(side * (width * 0.48), groundClear + height * 0.53, -0.02);
+        door.castShadow = true;
+        chassisGroup.add(door);
+        const sideWindow = new THREE.Mesh(
+          createBeveledBoxGeometry(0.035, 0.34, length * 0.34, 0.015, 2),
+          glassMat.clone()
+        );
+        sideWindow.name = side < 0 ? 'vehicle-glass-left' : 'vehicle-glass-right';
+        sideWindow.position.set(side * (width * 0.48), groundClear + height + 0.19, -0.2);
+        chassisGroup.add(sideWindow);
+      }
 
       const roof = new THREE.Mesh(
         createBeveledBoxGeometry(width * 0.78, 0.08, length * 0.34, 0.03, 2),
@@ -681,6 +761,7 @@ export function createVehicleModel(
         createBeveledBoxGeometry(width + 0.03, 0.76, length * 0.88, 0.04, 2),
         glassMat
       );
+      sideGlass.name = 'vehicle-glass-side';
       sideGlass.position.set(0, groundClear + height + 0.48, 0);
       chassisGroup.add(sideGlass);
 
@@ -688,6 +769,7 @@ export function createVehicleModel(
         createBeveledBoxGeometry(width * 0.88, 1.02, 0.1, 0.04, 2),
         glassMat
       );
+      windshield.name = 'vehicle-glass-windshield';
       windshield.position.set(0, groundClear + height + 0.36, length / 2 + 0.02);
       chassisGroup.add(windshield);
 
@@ -709,6 +791,7 @@ export function createVehicleModel(
         createBeveledBoxGeometry(width * 0.88, 0.72, 0.09, 0.03, 2),
         glassMat
       );
+      windshield.name = 'vehicle-glass-windshield';
       windshield.position.set(0, groundClear + height * 0.72, length / 2 + 0.02);
       chassisGroup.add(windshield);
 
@@ -716,6 +799,7 @@ export function createVehicleModel(
         createBeveledBoxGeometry(width + 0.03, 0.6, length * 0.74, 0.03, 2),
         glassMat
       );
+      sideGlass.name = 'vehicle-glass-side';
       sideGlass.position.set(0, groundClear + height * 0.72, -0.2);
       chassisGroup.add(sideGlass);
 
@@ -805,6 +889,33 @@ export function createVehicleModel(
       chassisGroup.add(tl);
     });
 
+    // Detalles realistas: placas, parachoques, espejos, manijas y parrilla
+    const plateMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x1b1f24, roughness: 0.7, metalness: 0.2 });
+    for (const dir of [1, -1]) {
+      const plate = new THREE.Mesh(createBeveledBoxGeometry(0.46, 0.14, 0.03, 0.01, 1), plateMat);
+      plate.position.set(0, groundClear + 0.3, dir * (length / 2 + 0.03));
+      chassisGroup.add(plate);
+      const bumper = new THREE.Mesh(createBeveledBoxGeometry(width * 0.98, 0.15, 0.14, 0.05, 2), trimMat);
+      bumper.position.set(0, groundClear + 0.2, dir * (length / 2 + 0.02));
+      chassisGroup.add(bumper);
+    }
+    if (type !== 'metropolitano') {
+      const grille = new THREE.Mesh(createBeveledBoxGeometry(width * 0.36, 0.1, 0.06, 0.02, 1), trimMat);
+      grille.position.set(0, groundClear + 0.42, length / 2 + 0.03);
+      chassisGroup.add(grille);
+      for (const side of [-1, 1]) {
+        const mirror = new THREE.Mesh(createBeveledBoxGeometry(0.2, 0.12, 0.1, 0.03, 2), trimMat);
+        mirror.position.set(side * (width / 2 + 0.1), groundClear + height * 0.8, length * 0.17);
+        chassisGroup.add(mirror);
+        for (const dz of [-0.35, length * 0.05]) {
+          const handle = new THREE.Mesh(createBeveledBoxGeometry(0.02, 0.04, 0.2, 0.01, 1), chromeMat);
+          handle.position.set(side * (width / 2 + 0.015), groundClear + height * 0.62, dz);
+          chassisGroup.add(handle);
+        }
+      }
+    }
+
     const tireWidth = type === 'metropolitano' ? 0.32 : 0.24;
     const wheelGeo = new THREE.CylinderGeometry(wheelRadius, wheelRadius, tireWidth, 20);
     const rimGeo = new THREE.CylinderGeometry(wheelRadius * 0.58, wheelRadius * 0.58, tireWidth + 0.02, 14);
@@ -827,6 +938,14 @@ export function createVehicleModel(
       const rim = new THREE.Mesh(rimGeo, chromeMat);
       rim.rotation.z = Math.PI / 2;
       spinGroup.add(rim);
+      // Radios y disco de freno visibles al girar
+      const side = wx < 0 ? -1 : 1;
+      for (let k = 0; k < 5; k++) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.02, wheelRadius * 1.0, 0.05), trimMat);
+        spoke.position.x = side * (tireWidth / 2 + 0.012);
+        spoke.rotation.x = (k / 5) * Math.PI;
+        spinGroup.add(spoke);
+      }
 
       steerPivot.add(spinGroup);
       group.add(steerPivot);
@@ -864,6 +983,15 @@ export function createVehicleModel(
     halfLength: length / 2,
     hp: maxHp,
     maxHp,
+    mass,
+    centerOfGravity,
+    suspensionStiffness,
+    lateralGrip,
+    handbrakeGrip,
+    gear: 1,
+    rpm: 900,
+    shiftTimer: 0,
+    engineSmokeTimer: 0,
     steerVisual: 0,
     pitchVisual: 0,
     rollVisual: 0,
@@ -905,21 +1033,75 @@ export function createEnemyModel(
       ? 0xd97706
       : citizenPalette[Math.floor(Math.random() * citizenPalette.length)];
   const pantsColor = kind === 'suat' ? 0x111827 : kind === 'police' ? 0x0f172a : 0x1e293b;
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xe5a97c, roughness: 0.65 });
+  const skinPalette = [0xf0c49d, 0xdca47d, 0xc98d68, 0xa96f50, 0x87583f, 0x704832];
+  const hairPalette = [0x171311, 0x2b211c, 0x49352b, 0x5a4638, 0x171b22];
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: skinPalette[Math.floor(Math.random() * skinPalette.length)],
+    roughness: 0.68,
+  });
   const torsoMat = new THREE.MeshStandardMaterial({ color: torsoColor, roughness: 0.56 });
   const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.72 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x181512, roughness: 0.85 });
+  const hairMat = new THREE.MeshStandardMaterial({
+    color: hairPalette[Math.floor(Math.random() * hairPalette.length)],
+    roughness: 0.86,
+  });
+  const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf4eee4, roughness: 0.42 });
+  const irisMat = new THREE.MeshStandardMaterial({ color: [0x3b2418, 0x4b3424, 0x253b49, 0x171717][Math.floor(Math.random() * 4)], roughness: 0.35 });
+  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x08090b });
+  const browMat = new THREE.MeshStandardMaterial({ color: hairMat.color, roughness: 0.9 });
+  const mouthMat = new THREE.MeshStandardMaterial({ color: 0x713f3a, roughness: 0.82 });
 
   const torso = new THREE.Mesh(createBeveledBoxGeometry(0.44, 0.56, 0.25, 0.06, 3), torsoMat);
   torso.position.y = 1.15;
   torso.castShadow = true;
   mesh.add(torso);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.132, 14, 12), skinMat);
-  head.scale.set(0.92, 1.08, 0.96);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.132, 20, 16), skinMat);
+  head.scale.set(0.92 + Math.random() * 0.12, 1.04 + Math.random() * 0.1, 0.96);
   head.position.y = 1.61;
   head.castShadow = true;
   mesh.add(head);
+
+  // Rostro 3D orientado hacia el frente del NPC (+Z), con pequeñas variaciones
+  // por individuo para evitar la repetición de cabezas lisas.
+  const eyeY = 1.638 + (Math.random() - 0.5) * 0.012;
+  const eyeSpacing = 0.043 + Math.random() * 0.012;
+  const eyeScale = 0.82 + Math.random() * 0.34;
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022 * eyeScale, 10, 8), eyeWhiteMat);
+    eye.scale.set(1.08, 0.78, 0.48);
+    eye.position.set(side * eyeSpacing, eyeY, 0.116);
+    mesh.add(eye);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.010, 8, 6), irisMat);
+    iris.position.set(side * eyeSpacing, eyeY - 0.001, 0.128);
+    mesh.add(iris);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 7, 5), pupilMat);
+    pupil.position.set(side * eyeSpacing, eyeY - 0.001, 0.133);
+    mesh.add(pupil);
+    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.035, 3, 6), browMat);
+    brow.position.set(side * eyeSpacing, eyeY + 0.027, 0.119);
+    brow.rotation.z = side * (Math.random() * 0.12);
+    mesh.add(brow);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.026, 9, 7), skinMat);
+    ear.scale.set(0.62, 1.0, 0.55);
+    ear.position.set(side * 0.124, 1.605, 0);
+    mesh.add(ear);
+  }
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 9, 7), skinMat);
+  nose.scale.set(0.72, 1.22, 0.82);
+  nose.position.set(0, 1.602, 0.137);
+  mesh.add(nose);
+  const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.035, 3, 7), mouthMat);
+  mouth.scale.set(1.0, 0.65, 0.45);
+  mouth.position.set(0, 1.565, 0.123);
+  mouth.rotation.z = (Math.random() - 0.5) * 0.12;
+  mesh.add(mouth);
+  if (Math.random() < 0.32 && kind !== 'suat') {
+    const beard = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 8, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.32), hairMat);
+    beard.scale.set(0.95, 0.72, 0.55);
+    beard.position.set(0, 1.555, 0.075);
+    mesh.add(beard);
+  }
 
   if (kind === 'suat') {
     const helmet = new THREE.Mesh(
@@ -950,12 +1132,24 @@ export function createEnemyModel(
     bandana.position.y = 1.71;
     mesh.add(bandana);
   } else {
+    const hairStyle = Math.floor(Math.random() * 4);
     const hair = new THREE.Mesh(
-      new THREE.SphereGeometry(0.138, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
+      hairStyle === 0
+        ? new THREE.SphereGeometry(0.142, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58)
+        : hairStyle === 1
+        ? new THREE.SphereGeometry(0.139, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.42)
+        : new THREE.SphereGeometry(0.145, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.66),
       hairMat
     );
+    hair.scale.set(hairStyle === 2 ? 1.04 : 1, hairStyle === 3 ? 0.82 : 1, 1.02);
     hair.position.set(0, 1.63, -0.01);
     mesh.add(hair);
+    if (hairStyle === 2) {
+      const sidePart = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), hairMat);
+      sidePart.scale.set(0.55, 0.7, 0.7);
+      sidePart.position.set(-0.105, 1.64, 0.01);
+      mesh.add(sidePart);
+    }
   }
 
   const leftArm = new THREE.Group();
