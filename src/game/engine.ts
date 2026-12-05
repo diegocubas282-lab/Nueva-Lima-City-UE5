@@ -2559,6 +2559,28 @@ export class NuevaLimaEngine {
     }
   }
 
+  private l2TrainDocked(sz: number): boolean {
+    return Math.abs(this.world.metroUndergroundTrain.position.z - sz) < 70;
+  }
+
+  /** Entradas peatonales al metro subterráneo (calle ⇄ andén). Las escaleras quedan tapadas por la calle, así que se baja con [E]. */
+  private metroEntranceAt(): { kind: 'down' | 'up' | 'wait'; label: string; tx: number; ty: number; tz: number; sz: number; line: 2 | 3 } | null {
+    if (this.activeVehicle || this.metroRide || this.flyingAircraft) return null;
+    for (const sz of [-430, -320, 230]) {
+      if (this.py > -3 && Math.hypot(this.px - 172, this.pz - sz) < 8) return { kind: 'down', label: 'Línea 2', tx: 146, ty: -12.2, tz: sz + 8, sz, line: 2 };
+      if (this.py < -9 && this.px >= 100 && this.px <= 150 && Math.abs(this.pz - sz) < 17) {
+        if (this.l2TrainDocked(sz)) return null;
+        if (this.px >= 140) return { kind: 'up', label: 'Línea 2', tx: 172, ty: groundHeightAt(172, sz), tz: sz, sz, line: 2 };
+        return { kind: 'wait', label: 'Línea 2', tx: 0, ty: 0, tz: 0, sz, line: 2 };
+      }
+    }
+    for (let i = 1; i < SIERRA_METRO_STATIONS.length; i++) {
+      const st = SIERRA_METRO_STATIONS[i];
+      if (this.py > -3 && Math.hypot(this.px - (st.x + 5.8), this.pz - (st.z - 19)) < 8) return { kind: 'down', label: 'Línea 3 · ' + st.name, tx: st.x + 5.8, ty: -12.15, tz: st.z + 9, sz: i, line: 3 };
+    }
+    return null;
+  }
+
   private interactInteriorOrDoor() {
     if (this.freeCamera || this.metroBoardingTimer > 0) return;
     if (this.metroRide && this.metroRideLine === 'sierra') {
@@ -2605,9 +2627,9 @@ export class NuevaLimaEngine {
       const towardNorth = train.position.z < -100;
       this.metroRide = false;
       this.playerRig.group.visible = true;
-      this.px = this.metroRideLine === 'elevated' ? 260 : 130;
+      this.px = this.metroRideLine === 'elevated' ? 260 : 140;
       this.pz = towardNorth ? 230 : -430;
-      this.py = groundHeightAt(this.px, this.pz);
+      this.py = this.metroRideLine === 'elevated' ? groundHeightAt(this.px, this.pz) : -12.2; // L2: se baja al andén
       this.pvx = this.pvy = this.pvz = 0;
       this.showBanner((this.metroRideLine === 'elevated' ? 'Línea elevada' : 'Línea subterránea') + ' · Estación ' + (towardNorth ? 'Norte' : 'Sur'), 3.0);
       this.pushHUD(true);
@@ -2621,9 +2643,21 @@ export class NuevaLimaEngine {
         this.pushHUD(true);
         return;
       }
+      const entrance = this.metroEntranceAt();
+      if (entrance) {
+        if (entrance.kind === 'wait') {
+          this.showBanner('Metro L2 · espera el tren en el andén', 1.8);
+          return;
+        }
+        this.px = entrance.tx; this.py = entrance.ty; this.pz = entrance.tz;
+        this.pvx = this.pvy = this.pvz = 0;
+        this.showBanner(entrance.kind === 'down' ? 'Metro ' + entrance.label + ' · andén subterráneo' : 'Calle · salida del Metro ' + entrance.label, 2.4);
+        this.pushHUD(true);
+        return;
+      }
       const stationZs = [-430, -320, 230];
       const elevatedNear = stationZs.some((z) => Math.hypot(this.px - 260, this.pz - z) < 22);
-      const undergroundNear = stationZs.some((z) => Math.hypot(this.px - 130, this.pz - z) < 22);
+      const undergroundNear = this.py < -9 && stationZs.some((z) => Math.abs(this.pz - z) < 17 && this.px > 100 && this.px < 150 && this.l2TrainDocked(z));
       if (elevatedNear || undergroundNear) {
         this.metroRideLine = elevatedNear ? 'elevated' : 'underground';
         const stationZ = stationZs.reduce((best,z) =>
@@ -5779,6 +5813,10 @@ export class NuevaLimaEngine {
         ? '[E] Bajar · ' + SIERRA_METRO_STATIONS[st.station].name
         : 'Metro L3 · Próxima estación: ' + SIERRA_METRO_STATIONS[st.next].name;
     }
+    const entrancePrompt = this.metroEntranceAt();
+    if (entrancePrompt) {
+      return entrancePrompt.kind === 'down' ? '[E] Bajar al Metro ' + entrancePrompt.label : entrancePrompt.kind === 'up' ? '[E] Subir a la calle · Metro L2 (tren en camino)' : 'Metro L2 · esperando el tren en el andén';
+    }
     if (!this.activeVehicle && !this.metroRide && this.py < -9 && this.px >= 150 && this.px < 200 && this.pz > -340 && this.pz < -296 && !(this.px > 180 && this.pz > -300)) {
       return 'Estación Central · Combinación Línea 2 ↔ Línea 3';
     }
@@ -5800,7 +5838,7 @@ export class NuevaLimaEngine {
     if (this.metroBoardingTimer > 0) return 'Embarcando al tren...';
     const stationZs = [-430, -320, 230];
     if (!this.activeVehicle && stationZs.some((z) => Math.hypot(this.px - 260, this.pz - z) < 22)) return '[E] Subir al Metro elevado · Línea 1';
-    if (!this.activeVehicle && stationZs.some((z) => Math.hypot(this.px - 130, this.pz - z) < 22)) return '[E] Subir al Metro subterráneo · Línea 2';
+    if (!this.activeVehicle && this.py < -9 && stationZs.some((z) => Math.abs(this.pz - z) < 17 && this.px > 100 && this.px < 150 && this.l2TrainDocked(z))) return '[E] Subir al Metro subterráneo · Línea 2';
     if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) <= 24) {
       return '[E] Reparar vehículo en Taller Lima';
     }

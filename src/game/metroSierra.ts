@@ -326,6 +326,38 @@ export function buildSierraMetro(
     }
   }
 
+  // Señalización de entradas al metro: baliza luminosa + cartel "BAJAR" (las escaleras quedan bajo la calle)
+  const entrances: Array<{ x: number; z: number; label: string; color: number; css: string }> = [
+    ...[-430, -320, 230].map((z) => ({ x: 172, z, label: 'METRO L2 · BAJAR [E]', color: 0xc084fc, css: '#7e22ce' })),
+    ...SIERRA_METRO_STATIONS.slice(1).map((st) => ({ x: st.x + 5.8, z: st.z - 19, label: 'METRO L3 · BAJAR [E]', color: 0x2dd4bf, css: '#0f766e' })),
+  ];
+  for (const en of entrances) {
+    const gy = heightAt(en.x, en.z);
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.9, 0.9, 40, 12, 1, true),
+      new THREE.MeshBasicMaterial({ color: en.color, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide })
+    );
+    beam.position.set(en.x, gy + 20, en.z);
+    scene.add(beam);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 3.2, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: en.color, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
+    ring.position.set(en.x, gy + 0.08, en.z);
+    scene.add(ring);
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 96;
+    const g = c.getContext('2d')!;
+    g.fillStyle = en.css; g.fillRect(0, 0, 512, 96);
+    g.fillStyle = '#fff'; g.font = 'bold 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(en.label, 256, 50, 490);
+    const tx = new THREE.CanvasTexture(c);
+    tx.colorSpace = THREE.SRGBColorSpace;
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.3), new THREE.MeshBasicMaterial({ map: tx, side: THREE.DoubleSide }));
+    sg.position.set(en.x, gy + 5, en.z);
+    scene.add(sg);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 5, 0.2), concrete);
+    post.position.set(en.x, gy + 2.5, en.z);
+    scene.add(post);
+  }
+
   const train = templateTrain.clone(true);
   train.name = 'metro-l3-sierra';
   scene.add(train);
