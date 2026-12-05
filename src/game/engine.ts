@@ -342,6 +342,7 @@ export class NuevaLimaEngine {
   private missionIdCounter = 1;
   private nextEntityId = 100;
   private policeSpawnTimer = 0;
+  private steerInput = 0;
   private spikeStripTimer = 0;
   private activeSpikeStrip: SpikeStripState | null = null;
   private armoredPursuers: ArmoredPursuerState[] = [];
@@ -4550,7 +4551,10 @@ export class NuevaLimaEngine {
       return;
     }
     const throttle = (this.keys['KeyW'] || this.keys['ArrowUp'] ? 1 : 0) - (this.keys['KeyS'] || this.keys['ArrowDown'] ? 1 : 0);
-    const steer = (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0) - (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0);
+    const steerRaw = (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0) - (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0);
+    // Volante con inercia estilo GTA Vice City: gira rápido hacia el tope y vuelve al centro más rápido.
+    this.steerInput = THREE.MathUtils.damp(this.steerInput, steerRaw, steerRaw === 0 ? 15 : 9, dt);
+    const steer = Math.abs(this.steerInput) < 0.01 ? 0 : this.steerInput;
     const handbrake = !!this.keys['Space'];
     const boosting = (this.keys['ShiftLeft'] || this.keys['ShiftRight']) && this.nitro > 4 && throttle > 0;
 
@@ -4579,15 +4583,18 @@ export class NuevaLimaEngine {
       // S frena primero mientras avanzas; solo entra la marcha atrás al casi detenerse.
       const brakingAgainstMotion = Math.abs(v.speed) > 1.5 && Math.sign(throttle) !== Math.sign(v.speed);
       if (brakingAgainstMotion) {
-        v.speed = THREE.MathUtils.damp(v.speed, 0, (handbrake ? 8.5 : 5.8) * surface.gripMult, dt);
+        v.speed = THREE.MathUtils.damp(v.speed, 0, (handbrake ? 9.5 : 8) * surface.gripMult, dt);
       } else {
-        v.speed += throttle * effectiveAccel * (throttle < 0 ? 0.68 : 1) * dt;
+        // Arranque con mucho empuje y caída suave cerca de la punta (aceleración estilo Vice City).
+        const ratio = THREE.MathUtils.clamp(Math.abs(v.speed) / Math.max(1, effectiveMax), 0, 1);
+        const punch = throttle > 0 ? 1.3 - 0.9 * ratio * ratio : 0.9;
+        v.speed += throttle * effectiveAccel * punch * dt;
       }
     } else {
-      v.speed = THREE.MathUtils.damp(v.speed, 0, 2.7 * surface.drag, dt);
+      v.speed = THREE.MathUtils.damp(v.speed, 0, 1.6 * surface.drag, dt);
     }
     if (handbrake) {
-      v.speed = THREE.MathUtils.damp(v.speed, 0, 1.15, dt);
+      v.speed = THREE.MathUtils.damp(v.speed, 0, 0.9, dt);
     }
     v.speed = THREE.MathUtils.clamp(v.speed, -v.maxSpeed * 0.42, effectiveMax);
     // Caja automática arcade con breve caída de RPM al subir de marcha.
@@ -4610,13 +4617,13 @@ export class NuevaLimaEngine {
     const speedAbs = Math.abs(v.speed);
     const speedRatio = THREE.MathUtils.clamp(speedAbs / Math.max(1, v.maxSpeed), 0, 1);
     this.isDrifting =
-      (handbrake && speedAbs > 6 && Math.abs(steer) > 0.12) ||
+      (handbrake && speedAbs > 5) ||
       (surface.gripMult < 0.78 && speedAbs > 10 && Math.abs(steer) > 0.12);
 
     // Dirección progresiva: más respuesta a baja velocidad y menos giro brusco
     // a alta velocidad, como en un arcade de conducción con inercia.
-    const lowSpeedAgility = THREE.MathUtils.lerp(1.18, 0.62, speedRatio);
-    const driftSteering = this.isDrifting ? 1.28 : 1;
+    const lowSpeedAgility = THREE.MathUtils.lerp(1.3, 0.8, speedRatio);
+    const driftSteering = handbrake ? 1.6 : this.isDrifting ? 1.3 : 1;
     if (speedAbs > 0.35) {
       v.angle += steer * v.handling * lowSpeedAgility * driftSteering *
         (v.speed >= 0 ? 1 : -1) * dt;
@@ -4630,9 +4637,10 @@ export class NuevaLimaEngine {
     // El freno de mano y las superficies de poco agarre permiten deslizar el eje trasero.
     const longitudinal = v.vx * fwdX + v.vz * fwdZ;
     const lateral = v.vx * rightX + v.vz * rightZ;
-    const lateralTarget = steer * speedAbs * (this.isDrifting ? 0.19 : 0.035) *
+    const lateralTarget = steer * speedAbs * (this.isDrifting ? 0.24 : 0.045) *
       (v.speed >= 0 ? 1 : -1);
-    const lateralGrip = (this.isDrifting ? 2.1 : v.lateralGrip) * surface.gripMult *
+    const powerSlide = throttle > 0.5 && Math.abs(steer) > 0.6 && speedAbs > 14 ? 0.7 : 1; // cola suelta al acelerar girando
+    const lateralGrip = (this.isDrifting ? 1.4 : v.lateralGrip) * surface.gripMult * powerSlide *
       (handbrake ? v.handbrakeGrip : 1);
     const nextLateral = THREE.MathUtils.damp(lateral, lateralTarget, lateralGrip, dt);
     const nextLongitudinal = THREE.MathUtils.damp(longitudinal, v.speed, 8.5 * surface.gripMult, dt);
@@ -4749,8 +4757,8 @@ export class NuevaLimaEngine {
     }
 
     v.steerVisual = THREE.MathUtils.damp(v.steerVisual, steer * 0.45, 14, dt);
-    v.pitchVisual = THREE.MathUtils.damp(v.pitchVisual, -throttle * 0.075 - (handbrake ? 0.045 : 0), v.suspensionStiffness, dt);
-    const targetRoll = (steer * Math.abs(v.speed) / v.maxSpeed) * (v.type === 'moto' || v.type === 'mototaxi' ? 0.34 : 0.17) * (1.18 - v.centerOfGravity * 0.35);
+    v.pitchVisual = THREE.MathUtils.damp(v.pitchVisual, -throttle * 0.11 - (handbrake ? 0.06 : 0), v.suspensionStiffness, dt);
+    const targetRoll = (steer * Math.abs(v.speed) / v.maxSpeed) * (v.type === 'moto' || v.type === 'mototaxi' ? 0.38 : 0.23) * (1.18 - v.centerOfGravity * 0.35);
     v.rollVisual = THREE.MathUtils.damp(v.rollVisual, targetRoll, 10, dt);
 
     v.mesh.position.set(v.x, v.y, v.z);
