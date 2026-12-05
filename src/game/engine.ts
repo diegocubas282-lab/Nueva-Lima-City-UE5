@@ -5061,15 +5061,7 @@ export class NuevaLimaEngine {
 
       // 2. Vehicles vs Destructible Barrels & Props
       if (Math.abs(a.speed) > 8) {
-        const cellX = Math.floor(a.x / 32);
-        const cellZ = Math.floor(a.z / 32);
-        const nearbyProps = new Set<number>();
-        for (let ox = -1; ox <= 1; ox++) {
-          for (let oz = -1; oz <= 1; oz++) {
-            const bucket = this.propCollisionGrid.get(`${cellX + ox},${cellZ + oz}`);
-            if (bucket) for (const propIndex of bucket) nearbyProps.add(propIndex);
-          }
-        }
+        const nearbyProps = this.propCollisionGrid.get(`${Math.floor(a.x / 32)},${Math.floor(a.z / 32)}`) ?? [];
         for (const propIndex of nearbyProps) {
           const prop = this.world.props[propIndex];
           if (prop.hp <= 0) continue;
@@ -5609,7 +5601,8 @@ export class NuevaLimaEngine {
     }
     for (let index = 0; index < this.world.props.length; index++) {
       const prop = this.world.props[index];
-      const radius = Math.max(0.5, prop.radius ?? 1);
+      // Margen adicional para vehículos: permite consultar solo la celda ocupada.
+      const radius = Math.max(0.5, prop.radius ?? 1) + 8;
       const minX = Math.floor((prop.x - radius) / cellSize);
       const maxX = Math.floor((prop.x + radius) / cellSize);
       const minZ = Math.floor((prop.z - radius) / cellSize);
