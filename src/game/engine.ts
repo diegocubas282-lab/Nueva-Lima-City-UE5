@@ -4862,20 +4862,40 @@ export class NuevaLimaEngine {
           this.routes.set(v.id, chaseRoute);
           chaseGuide = steer(chaseRoute, v.x, v.z);
         }
-        const dist = Math.hypot(this.px - v.x, this.pz - v.z);
-        let chaseHeading = chaseGuide.heading;
-        // Solo en proximidad y con línea de visión permite cerrar el último tramo.
-        if (dist < 24 && this.hasLineOfSight(v.x, v.z, this.px, this.pz)) {
-          chaseHeading = Math.atan2(this.px - v.x, this.pz - v.z);
+        let dist = Math.hypot(this.px - v.x, this.pz - v.z);
+        // Nunca se quedan atrás: si la patrulla se pierde muy lejos, reaparece en un anillo cercano.
+        if (dist > 170 && !this.activeVehicle?.isDestroyed) {
+          const a = Math.random() * Math.PI * 2;
+          const rx = THREE.MathUtils.clamp(this.px + Math.cos(a) * 95, -360, HILLS_MAX_X - 30);
+          const rz = THREE.MathUtils.clamp(this.pz + Math.sin(a) * 95, -880, 380);
+          const safe = this.resolveBuildingCollision(rx, groundHeightAt(rx, rz), rz, v.halfWidth + 1);
+          v.x = safe[0]; v.z = safe[1]; v.y = groundHeightAt(v.x, v.z);
+          v.angle = Math.atan2(this.px - v.x, this.pz - v.z);
+          v.speed = Math.max(v.speed, 14);
+          this.routes.set(v.id, nearestRoute(v.x, v.z, v.angle, false));
+          dist = Math.hypot(this.px - v.x, this.pz - v.z);
         }
+        // Persecución agresiva: apunta al punto de intercepción (donde estará el jugador)
+        // y, cerca, embiste directamente contra su vehículo.
+        const tvx = this.activeVehicle ? this.activeVehicle.vx : this.pvx;
+        const tvz = this.activeVehicle ? this.activeVehicle.vz : this.pvz;
+        const lead = THREE.MathUtils.clamp(dist / Math.max(12, v.maxSpeed), 0, 1.6);
+        const aimX = this.px + tvx * lead;
+        const aimZ = this.pz + tvz * lead;
+        let chaseHeading = chaseGuide.heading;
+        const ramming = dist < 38 || (dist < 70 && this.hasLineOfSight(v.x, v.z, this.px, this.pz));
+        if (ramming) chaseHeading = Math.atan2(aimX - v.x, aimZ - v.z);
         v.aiTargetAngle = chaseHeading;
         let diff = chaseHeading - v.angle;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        const turnRate = chaseGuide.turning ? 1.65 : 2.15;
-        v.angle += THREE.MathUtils.clamp(diff * 2.2, -turnRate, turnRate) * dt;
-        const chaseSpeed = dist > 75 ? v.maxSpeed * 0.9 : dist > 24 ? v.maxSpeed * 0.78 : dist > 10 ? v.maxSpeed * 0.52 : 4;
-        v.speed = THREE.MathUtils.damp(v.speed, chaseSpeed, 2.8, dt);
+        const turnRate = ramming ? 3.4 : chaseGuide.turning ? 2.1 : 2.6;
+        v.angle += THREE.MathUtils.clamp(diff * 3, -turnRate, turnRate) * dt;
+        const onFoot = !this.activeVehicle;
+        let chaseSpeed = dist > 90 ? v.maxSpeed * 1.25 : dist > 40 ? v.maxSpeed * 1.08 : v.maxSpeed * 1.0;
+        if (onFoot && dist < 9) chaseSpeed = 7;
+        if (ramming && Math.abs(diff) > 1.2) chaseSpeed *= 0.6; // frena solo para girar, luego vuelve a acelerar
+        v.speed = THREE.MathUtils.damp(v.speed, chaseSpeed, 3.6, dt);
 
         if (v.sirenRed && v.sirenBlue && v.sirenLight) {
           const flash = Math.sin(elapsed * 16 + v.id) > 0;
@@ -5231,19 +5251,21 @@ export class NuevaLimaEngine {
     if (this.wanted > 0) {
       const targetUnits = this.wanted >= 6 ? 9 : this.wanted >= 4 ? 6 : this.wanted >= 2 ? 3 : 2;
       const activeCops = this.enemies.filter((e) => e.kind === 'police' || e.kind === 'suat').length;
+      const desiredPatrols = this.wanted >= 6 ? 8 : this.wanted >= 5 ? 6 : this.wanted >= 4 ? 5 : this.wanted >= 3 ? 4 : this.wanted >= 2 ? 3 : 2;
+      const activePatrols = this.vehicles.filter((v) => v.type === 'police' && v.isPoliceChaser && !v.isDestroyed).length;
       this.policeSpawnTimer -= dt;
-      if (activeCops < targetUnits && this.policeSpawnTimer <= 0) {
-        this.policeSpawnTimer = 3.2;
-        const ang = Math.random() * Math.PI * 2;
-        const sx = THREE.MathUtils.clamp(this.px + Math.cos(ang) * 65, -360, HILLS_MAX_X - 30);
-        const sz = THREE.MathUtils.clamp(this.pz + Math.sin(ang) * 65, -380, 380);
-        const kind = this.wanted >= 4 ? 'suat' : 'police';
-        if (this.wanted >= 6 && activeCops === 0) this.pushNotification('Despliegue militar en la zona', 'warning');
-        this.spawnEnemy(kind, sx, sz);
+      if ((activeCops < targetUnits || activePatrols < desiredPatrols) && this.policeSpawnTimer <= 0) {
+        this.policeSpawnTimer = 2.2;
+        if (activeCops < targetUnits) {
+          const ang = Math.random() * Math.PI * 2;
+          const sx = THREE.MathUtils.clamp(this.px + Math.cos(ang) * 65, -360, HILLS_MAX_X - 30);
+          const sz = THREE.MathUtils.clamp(this.pz + Math.sin(ang) * 65, -380, 380);
+          const kind = this.wanted >= 4 ? 'suat' : 'police';
+          if (this.wanted >= 6 && activeCops === 0) this.pushNotification('Despliegue militar en la zona', 'warning');
+          this.spawnEnemy(kind, sx, sz);
+        }
 
         // Despliega varias patrullas según el nivel de búsqueda.
-        const desiredPatrols = this.wanted >= 6 ? 6 : this.wanted >= 5 ? 4 : this.wanted >= 3 ? 3 : 1;
-        const activePatrols = this.vehicles.filter((v) => v.type === 'police' && v.isPoliceChaser && !v.isDestroyed).length;
         const availablePatrols = this.vehicles
           .filter((v) => v.type === 'police' && !v.isDestroyed && v !== this.activeVehicle && !v.isPoliceChaser)
           .sort((a, b) => Math.hypot(a.x - this.px, a.z - this.pz) - Math.hypot(b.x - this.px, b.z - this.pz));
@@ -5446,10 +5468,12 @@ export class NuevaLimaEngine {
       }
     }
 
+    // Una patrulla pegada a ti cuenta como contacto aunque haya una esquina de por medio.
+    if (this.wanted > 0 && this.vehicles.some((v) => v.type === 'police' && v.isPoliceChaser && !v.isDestroyed && Math.hypot(v.x - this.px, v.z - this.pz) < 55)) anyPoliceLoS = true;
     this.hasPoliceLoS = anyPoliceLoS;
     if (this.wanted > 0) {
       if (!anyPoliceLoS) {
-        this.wantedCooldown += dt / 12;
+        this.wantedCooldown += dt / 30;
         if (this.wantedCooldown >= 1) {
           this.wanted = 0;
           this.wantedCooldown = 0;
