@@ -159,7 +159,7 @@ export function buildSierraMetro(
     const yaw = Math.atan2(b.x - a.x, b.z - a.z);
     const cx = (a.x + b.x) / 2;
     const cz = (a.z + b.z) / 2;
-    const tunnel = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, len, 16, 1, true).rotateX(Math.PI / 2), tunnelMat);
+    const tunnel = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, len, 20, 1, true).rotateX(Math.PI / 2), tunnelMat);
     tunnel.position.set(cx, -7.2, cz);
     tunnel.rotation.y = yaw;
     scene.add(tunnel);
@@ -446,7 +446,7 @@ export function buildSierraMetro(
   for (const en of entrances) {
     const gy = heightAt(en.x, en.z);
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.9, 0.9, 40, 12, 1, true),
+      new THREE.CylinderGeometry(0.9, 0.9, 40, 20, 1, true),
       new THREE.MeshBasicMaterial({ color: en.color, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide })
     );
     beam.position.set(en.x, gy + 20, en.z);

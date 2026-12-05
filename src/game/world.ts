@@ -447,7 +447,7 @@ function createPalmTree(
   group.add(trunk);
 
   // Curved arched palm fronds
-  const frondGeo = new THREE.CylinderGeometry(0.06, 0.55, 4.4, 8, 5);
+  const frondGeo = new THREE.CylinderGeometry(0.06, 0.55, 4.4, 20, 5);
   const fPos = frondGeo.attributes.position;
   for (let i = 0; i < fPos.count; i++) {
     const fy = Math.max(0, fPos.getY(i) + 2.2); // 0..4.4
@@ -481,7 +481,7 @@ function createKennedyCat(x: number, z: number, colorHex: number): THREE.Group {
   body.rotation.x = Math.PI / 2;
   body.position.y = 0.16;
   cat.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), mat);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 24, 16), mat);
   head.position.set(0, 0.28, 0.23);
   cat.add(head);
   [-0.055, 0.055].forEach((ex) => {
@@ -747,7 +747,7 @@ export function buildLimaWorld(
   for (let z = 65; z <= 215; z += 30) {
     const y = groundHeightAt(-314, z);
     [-335, -293].forEach((bx) => {
-      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 1.05, 8), bollardMat);
+      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 1.05, 20), bollardMat);
       bollard.position.set(bx, y + 0.52, z);
       scene.add(bollard);
       addCollider(bx, y, z, 0.45, 1.1, 0.45, 'bollard');
@@ -1037,7 +1037,7 @@ export function buildLimaWorld(
   const bumpMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.65 });
   SPEED_BUMPS.forEach((sb) => {
     const by = groundHeightAt(sb.x, sb.z);
-    const bump = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 24, 8), bumpMat);
+    const bump = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 24, 20), bumpMat);
     bump.rotation.z = Math.PI / 2;
     bump.position.set(sb.x, by + 0.08, sb.z);
     scene.add(bump);
@@ -1083,7 +1083,7 @@ export function buildLimaWorld(
     if (z > -415 && z < -345) continue;
     [-145, -15, 115, 245].forEach((x) => {
       const lamp = new THREE.Group();
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.20, 6.2, 8), poleMat);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.20, 6.2, 20), poleMat);
       pole.position.y = 3.1;
       pole.castShadow = true;
       lamp.add(pole);
@@ -1148,7 +1148,7 @@ export function buildLimaWorld(
   scene.add(fountainWater);
 
   const fountainTier = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.0, 2.7, 2.6, 16),
+    new THREE.CylinderGeometry(2.0, 2.7, 2.6, 20),
     new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.42 })
   );
   fountainTier.position.set(65, 1.85, 0);
@@ -1204,7 +1204,7 @@ export function buildLimaWorld(
   addCollider(0, 0, -595, 21.0, 14.0, 21.0, 'ovalo_habich');
 
   const ovaloPillar = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.3, 2.0, 11.5, 12),
+    new THREE.CylinderGeometry(1.3, 2.0, 11.5, 20),
     new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.38, metalness: 0.55 })
   );
   ovaloPillar.position.set(0, 6.2, -595);
@@ -1221,7 +1221,7 @@ export function buildLimaWorld(
   // 10. Faro de Miraflores
   const lighthouseGroup = new THREE.Group();
   const lhBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(3.2, 4.4, 24, 16),
+    new THREE.CylinderGeometry(3.2, 4.4, 24, 20),
     new THREE.MeshStandardMaterial({ color: 0x1e3a8a, normalMap: textures.concreteNormal, roughness: 0.45 })
   );
   lhBase.position.y = 12;
@@ -1229,7 +1229,7 @@ export function buildLimaWorld(
   lighthouseGroup.add(lhBase);
 
   const lhStripe = new THREE.Mesh(
-    new THREE.CylinderGeometry(3.55, 3.9, 7, 16),
+    new THREE.CylinderGeometry(3.55, 3.9, 7, 20),
     new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42 })
   );
   lhStripe.position.y = 12;
@@ -1238,7 +1238,7 @@ export function buildLimaWorld(
   const lighthouseTop = new THREE.Group();
   lighthouseTop.position.y = 25.8;
   const lhBulb = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.8, 2.8, 3.6, 16),
+    new THREE.CylinderGeometry(2.8, 2.8, 3.6, 20),
     new THREE.MeshBasicMaterial({ color: 0xfef08a })
   );
   lighthouseTop.add(lhBulb);
@@ -1352,7 +1352,7 @@ export function buildLimaWorld(
 
     if (b.style === 'cerro' || b.style === 'smp') {
       const tank = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.95, 0.95, 1.85, 10),
+        new THREE.CylinderGeometry(0.95, 0.95, 1.85, 20),
         new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 })
       );
       tank.position.set(b.x + 3, baseY + b.h + 0.92, b.z - 2);
@@ -1373,11 +1373,11 @@ export function buildLimaWorld(
       scene.add(hvac);
 
       if (b.h >= 100) {
-        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.65, 14, 6), hvacMat);
+        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.65, 14, 20), hvacMat);
         spire.position.set(b.x + b.w * 0.2, baseY + b.h + 7, b.z - b.d * 0.18);
         scene.add(spire);
         const beacon = new THREE.Mesh(
-          new THREE.SphereGeometry(0.5, 8, 8),
+          new THREE.SphereGeometry(0.5, 24, 16),
           new THREE.MeshBasicMaterial({ color: 0xef4444 })
         );
         beacon.position.set(b.x + b.w * 0.2, baseY + b.h + 14.2, b.z - b.d * 0.18);
@@ -1456,7 +1456,7 @@ export function buildLimaWorld(
 
     // Central structural columns & turnstile pillars (with colliders)
     [-12, 0, 12].forEach((pz) => {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.20, 3.6, 10), poleMat);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.20, 3.6, 20), poleMat);
       post.position.set(0, 0.85 + 1.8, sz + pz);
       post.castShadow = true;
       scene.add(post);
@@ -1598,7 +1598,7 @@ export function buildLimaWorld(
   trainFront.position.set(10.55, 1.6, 0);
   metroTrain.add(trainFront);
   for (const z of [-1.05, 1.05]) {
-    const light = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfef3c7 }));
+    const light = new THREE.Mesh(new THREE.SphereGeometry(0.22, 24, 16), new THREE.MeshBasicMaterial({ color: 0xfef3c7 }));
     light.position.set(10.68, 1.15, z);
     metroTrain.add(light);
   }
@@ -1672,14 +1672,14 @@ export function buildLimaWorld(
     scene.add(boom);
   });
 
-  const atcTower = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3.4, 48, 12), concreteMat);
+  const atcTower = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3.4, 48, 20), concreteMat);
   atcTower.position.set(-238, 24, -805);
   atcTower.castShadow = true;
   scene.add(atcTower);
   addCollider(-238, 0, -805, 6.8, 48, 6.8, 'atc_tower');
 
   const atcCab = new THREE.Mesh(
-    new THREE.CylinderGeometry(5.2, 4.0, 5.2, 12),
+    new THREE.CylinderGeometry(5.2, 4.0, 5.2, 20),
     new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.15, metalness: 0.8 })
   );
   atcCab.position.set(-238, 49, -805);
@@ -1728,7 +1728,7 @@ export function buildLimaWorld(
   const runwayLightMat = new THREE.MeshBasicMaterial({ color: 0xbfdbfe });
   for (let z = -970; z <= -730; z += 24) {
     for (const x of [-149, -111]) {
-      const light = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), runwayLightMat);
+      const light = new THREE.Mesh(new THREE.SphereGeometry(0.22, 24, 16), runwayLightMat);
       light.position.set(x, 0.42, z);
       scene.add(light);
     }
@@ -1738,7 +1738,7 @@ export function buildLimaWorld(
   const airportPlane = new THREE.Group();
   const aircraftBodyMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.34, metalness: 0.32 });
   const aircraftAccentMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.42, metalness: 0.28 });
-  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 28, 14), aircraftBodyMat);
+  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 28, 20), aircraftBodyMat);
   fuselage.rotation.x = Math.PI / 2;
   fuselage.position.y = 2.15;
   airportPlane.add(fuselage);
@@ -1757,7 +1757,7 @@ export function buildLimaWorld(
   airportPlane.add(fin);
   const engineMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.72, roughness: 0.32 });
   for (const side of [-1, 1]) {
-    const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 3.2, 12), engineMat);
+    const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 3.2, 20), engineMat);
     engine.rotation.x = Math.PI / 2;
     engine.position.set(side * 8.5, 1.35, -1.5);
     airportPlane.add(engine);

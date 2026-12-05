@@ -349,8 +349,8 @@ export class NuevaLimaEngine {
   private trafficPhase = 'Hora Punta · Congestión Media';
 
   // Shared Geometries for projectiles/particles (metric scale)
-  private bulletGeo = new THREE.SphereGeometry(0.08, 6, 6);
-  private rocketGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.42, 8);
+  private bulletGeo = new THREE.SphereGeometry(0.08, 24, 16);
+  private rocketGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.42, 20);
   private particleGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
 
   constructor(container: HTMLElement, onHUDUpdate: (state: HUDState) => void) {
@@ -425,6 +425,18 @@ export class NuevaLimaEngine {
     this.scene.add(this.dirLight);
 
     this.world = buildNuevaLimaWorld(this.scene, this.textures, this.isSoftwareGl);
+    // Menos "plástico": superficies más mates y con poco brillo especular de entorno.
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        const sm = m as THREE.MeshStandardMaterial;
+        if (!sm || !sm.isMeshStandardMaterial || sm.transparent) continue;
+        sm.roughness = Math.max(sm.roughness, 0.62);
+        sm.metalness = Math.min(sm.metalness, 0.45);
+      }
+    });
     this.controllableAircraft = createControllableAircraft(this.scene);
     buildRooftopDetail(this.scene);
     mergeStaticMeshes(this.scene, this.world);
@@ -515,16 +527,16 @@ export class NuevaLimaEngine {
     this.helicopterGroup.add(cockpit);
     const skidMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.72, roughness: 0.38 });
     for (const side of [-1, 1]) {
-      const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 7.8, 8), skidMat);
+      const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 7.8, 20), skidMat);
       skid.rotation.x = Math.PI / 2;
       skid.position.set(side * 1.25, -1.45, 0.1);
       this.helicopterGroup.add(skid);
-      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.0, 8), skidMat);
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.0, 20), skidMat);
       strut.position.set(side * 1.25, -0.92, 1.4);
       this.helicopterGroup.add(strut);
     }
-    const navRed = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true }));
-    const navGreen = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true }));
+    const navRed = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 16), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true }));
+    const navGreen = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 16), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true }));
     navRed.position.set(-1.72, 0.2, 0);
     navGreen.position.set(1.72, 0.2, 0);
     this.helicopterGroup.add(navRed, navGreen);
@@ -2873,7 +2885,7 @@ export class NuevaLimaEngine {
       const dirY = Math.sin(basePitch);
       const dirZ = Math.cos(baseYaw) * Math.cos(basePitch);
       const mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.14, 10, 8),
+        new THREE.SphereGeometry(0.14, 24, 16),
         new THREE.MeshBasicMaterial({ color: spec.tracerColor })
       );
       mesh.position.set(spawnX, spawnY, spawnZ);
@@ -3273,11 +3285,11 @@ export class NuevaLimaEngine {
 
   private spawnExplosionVisual(x: number, y: number, z: number, radius: number) {
     const core = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 18, 14),
+      new THREE.SphereGeometry(1, 24, 16),
       new THREE.MeshBasicMaterial({ color: 0xff6a00, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false })
     );
     const shell = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 20, 16),
+      new THREE.SphereGeometry(1, 24, 16),
       new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.48, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide })
     );
     const shockwave = new THREE.Mesh(
@@ -5155,16 +5167,16 @@ export class NuevaLimaEngine {
     upper.position.set(0, 1.92, -0.15);
     upper.castShadow = true;
     mesh.add(upper);
-    const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.82, 0.42, 12), darkMat);
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.82, 0.42, 20), darkMat);
     turret.position.set(0, 2.38, 0.1);
     mesh.add(turret);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.8, 10), darkMat);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.8, 20), darkMat);
     barrel.rotation.x = Math.PI / 2;
     barrel.position.set(0, 2.43, 1.18);
     mesh.add(barrel);
     for (const side of [-1, 1]) {
       for (const axle of [-1.7, -0.55, 0.65, 1.72]) {
-        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.34, 12), darkMat);
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.34, 20), darkMat);
         wheel.rotation.z = Math.PI / 2;
         wheel.position.set(side * 1.62, 0.55, axle);
         mesh.add(wheel);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { NpcRole, PickupKind, VehicleEntity, VehicleType } from './types';
 
 export interface PlayerRig {
@@ -183,7 +184,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   bodyPivot.add(tee);
 
   const belt = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.18, 0.19, 0.07, 14),
+    new THREE.CylinderGeometry(0.18, 0.19, 0.07, 20),
     new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.46, metalness: 0.34 })
   );
   belt.scale.set(1.25, 1, 0.8);
@@ -195,18 +196,18 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   headGroup.position.set(0, 1.46, 0);
   bodyPivot.add(headGroup);
 
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.12, 12), skinMat);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.12, 20), skinMat);
   neck.position.y = 0.02;
   headGroup.add(neck);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.138, 16, 14), skinMat);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.138, 24, 16), skinMat);
   head.scale.set(0.92, 1.08, 0.98);
   head.position.y = 0.165;
   head.castShadow = true;
   headGroup.add(head);
 
   const hair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.144, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.54),
+    new THREE.SphereGeometry(0.144, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.54),
     hairMat
   );
   hair.scale.set(0.95, 1.0, 1.02);
@@ -222,26 +223,26 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   const playerBrow = new THREE.MeshStandardMaterial({ color: 0x211a16, roughness: 0.88 });
   const playerMouth = new THREE.MeshStandardMaterial({ color: 0x78443b, roughness: 0.84 });
   for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.021, 12, 8), playerEyeWhite);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.021, 24, 16), playerEyeWhite);
     eye.scale.set(1.08, 0.8, 0.48);
     eye.position.set(side * 0.046, 0.176, 0.116);
     headGroup.add(eye);
-    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.010, 9, 7), playerIris);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.010, 24, 16), playerIris);
     iris.position.set(side * 0.046, 0.176, 0.128);
     headGroup.add(iris);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 8, 6), playerPupil);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 24, 16), playerPupil);
     pupil.position.set(side * 0.046, 0.176, 0.133);
     headGroup.add(pupil);
     const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.035, 3, 7), playerBrow);
     brow.position.set(side * 0.046, 0.207, 0.116);
     brow.rotation.z = side * -0.08;
     headGroup.add(brow);
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), skinMat);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.026, 24, 16), skinMat);
     ear.scale.set(0.62, 1.0, 0.55);
     ear.position.set(side * 0.126, 0.165, 0);
     headGroup.add(ear);
   }
-  const playerNose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), skinMat);
+  const playerNose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 24, 16), skinMat);
   playerNose.scale.set(0.72, 1.2, 0.82);
   playerNose.position.set(0, 0.14, 0.137);
   headGroup.add(playerNose);
@@ -255,7 +256,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   leftArmPivot.position.set(-0.31, 1.4, 0);
   bodyPivot.add(leftArmPivot);
 
-  const leftShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.082, 12, 10), jacketMat);
+  const leftShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.082, 24, 16), jacketMat);
   leftArmPivot.add(leftShoulder);
 
   const leftSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.18, 6, 12), jacketMat);
@@ -272,7 +273,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   rightArmPivot.position.set(0.31, 1.4, 0);
   bodyPivot.add(rightArmPivot);
 
-  const rightShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.082, 12, 10), jacketMat);
+  const rightShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.082, 24, 16), jacketMat);
   rightArmPivot.add(rightShoulder);
 
   const rightSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.18, 6, 12), jacketMat);
@@ -351,6 +352,14 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
  * - Moto / Delivery: 0.84 m × 2.15 m × ~1.22 m
  * - Mototaxi: 1.45 m × 2.75 m × ~1.88 m
  */
+
+/** Caja con bordes suavizados para carrocerías: evita el aspecto de bloque poligonal. */
+function roundBox(w: number, h: number, d: number): THREE.BufferGeometry {
+  const r = Math.min(w, h, d) * 0.22;
+  if (r < 0.025) return new THREE.BoxGeometry(w, h, d);
+  return new RoundedBoxGeometry(w, h, d, 3, Math.min(r, 0.28));
+}
+
 export function createVehicleModel(
   id: number,
   type: VehicleType,
@@ -478,8 +487,8 @@ export function createVehicleModel(
       color: bodyColor,
       metalness: 0.55,
       roughness: 0.25,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.16,
+      clearcoat: 0.3,
+      clearcoatRoughness: 0.35,
     });
 
     const frame = new THREE.Mesh(createBeveledBoxGeometry(0.36, 0.42, 1.45, 0.08, 3), paintMat);
@@ -497,7 +506,7 @@ export function createVehicleModel(
     windshield.rotation.x = -0.45;
     chassisGroup.add(windshield);
 
-    const handlebar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.78, 12), chromeMat);
+    const handlebar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.78, 20), chromeMat);
     handlebar.rotation.z = Math.PI / 2;
     handlebar.position.set(0, 0.96, 0.56);
     chassisGroup.add(handlebar);
@@ -520,7 +529,7 @@ export function createVehicleModel(
     }
 
     const headlight = new THREE.Mesh(
-      new THREE.SphereGeometry(0.1, 10, 8),
+      new THREE.SphereGeometry(0.1, 24, 16),
       new THREE.MeshBasicMaterial({ color: 0xfef9c3 })
     );
     headlight.scale.set(1.2, 0.8, 0.5);
@@ -541,7 +550,7 @@ export function createVehicleModel(
       const tire = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.09, 10, 20), tireMat);
       tire.rotation.y = Math.PI / 2;
       wheelGroup.add(tire);
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 14), chromeMat);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 20), chromeMat);
       rim.rotation.z = Math.PI / 2;
       wheelGroup.add(rim);
       pivot.add(wheelGroup);
@@ -596,7 +605,7 @@ export function createVehicleModel(
       [-width * 0.44, 0.54],
       [width * 0.44, 0.54],
     ].forEach(([px, pz]) => {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.0, 10), chromeMat);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.0, 20), chromeMat);
       post.position.set(px, 1.25, pz);
       chassisGroup.add(post);
     });
@@ -624,10 +633,10 @@ export function createVehicleModel(
       const pivot = new THREE.Group();
       pivot.position.set(wx, 0.3, wz);
       const wheelGroup = new THREE.Group();
-      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.18, 18), tireMat);
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.18, 20), tireMat);
       tire.rotation.z = Math.PI / 2;
       wheelGroup.add(tire);
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.2, 12), chromeMat);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.2, 20), chromeMat);
       rim.rotation.z = Math.PI / 2;
       wheelGroup.add(rim);
       pivot.add(wheelGroup);
@@ -642,8 +651,8 @@ export function createVehicleModel(
             color: bodyColor,
             roughness: 0.2,
             metalness: 0.68,
-            clearcoat: 0.92,
-            clearcoatRoughness: 0.12,
+            clearcoat: 0.3,
+            clearcoatRoughness: 0.35,
           })
         : new THREE.MeshStandardMaterial({
             color: bodyColor,
@@ -735,7 +744,7 @@ export function createVehicleModel(
     chassisGroup.add(rearBumper);
 
     [-width * 0.28, width * 0.28].forEach((ex) => {
-      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.28, 12), chromeMat);
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.28, 20), chromeMat);
       pipe.rotation.x = Math.PI / 2;
       pipe.position.set(ex, groundClear + 0.04, -length / 2 - 0.08);
       chassisGroup.add(pipe);
@@ -918,7 +927,7 @@ export function createVehicleModel(
 
     const tireWidth = type === 'metropolitano' ? 0.32 : 0.24;
     const wheelGeo = new THREE.CylinderGeometry(wheelRadius, wheelRadius, tireWidth, 20);
-    const rimGeo = new THREE.CylinderGeometry(wheelRadius * 0.58, wheelRadius * 0.58, tireWidth + 0.02, 14);
+    const rimGeo = new THREE.CylinderGeometry(wheelRadius * 0.58, wheelRadius * 0.58, tireWidth + 0.02, 20);
 
     const wheelPositions: Array<[number, number, number, boolean]> = [
       [-width / 2 - 0.02, wheelRadius, length * 0.32, true],
@@ -941,7 +950,7 @@ export function createVehicleModel(
       // Radios y disco de freno visibles al girar
       const side = wx < 0 ? -1 : 1;
       for (let k = 0; k < 5; k++) {
-        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.02, wheelRadius * 1.0, 0.05), trimMat);
+        const spoke = new THREE.Mesh(roundBox(0.02, wheelRadius * 1.0, 0.05), trimMat);
         spoke.position.x = side * (tireWidth / 2 + 0.012);
         spoke.rotation.x = (k / 5) * Math.PI;
         spinGroup.add(spoke);
@@ -1056,7 +1065,7 @@ export function createEnemyModel(
   torso.castShadow = true;
   mesh.add(torso);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.132, 20, 16), skinMat);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.132, 24, 16), skinMat);
   head.scale.set(0.92 + Math.random() * 0.12, 1.04 + Math.random() * 0.1, 0.96);
   head.position.y = 1.61;
   head.castShadow = true;
@@ -1068,26 +1077,26 @@ export function createEnemyModel(
   const eyeSpacing = 0.043 + Math.random() * 0.012;
   const eyeScale = 0.82 + Math.random() * 0.34;
   for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022 * eyeScale, 10, 8), eyeWhiteMat);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022 * eyeScale, 24, 16), eyeWhiteMat);
     eye.scale.set(1.08, 0.78, 0.48);
     eye.position.set(side * eyeSpacing, eyeY, 0.116);
     mesh.add(eye);
-    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.010, 8, 6), irisMat);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.010, 24, 16), irisMat);
     iris.position.set(side * eyeSpacing, eyeY - 0.001, 0.128);
     mesh.add(iris);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 7, 5), pupilMat);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 24, 16), pupilMat);
     pupil.position.set(side * eyeSpacing, eyeY - 0.001, 0.133);
     mesh.add(pupil);
     const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.035, 3, 6), browMat);
     brow.position.set(side * eyeSpacing, eyeY + 0.027, 0.119);
     brow.rotation.z = side * (Math.random() * 0.12);
     mesh.add(brow);
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.026, 9, 7), skinMat);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.026, 24, 16), skinMat);
     ear.scale.set(0.62, 1.0, 0.55);
     ear.position.set(side * 0.124, 1.605, 0);
     mesh.add(ear);
   }
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 9, 7), skinMat);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 24, 16), skinMat);
   nose.scale.set(0.72, 1.22, 0.82);
   nose.position.set(0, 1.602, 0.137);
   mesh.add(nose);
@@ -1097,7 +1106,7 @@ export function createEnemyModel(
   mouth.rotation.z = (Math.random() - 0.5) * 0.12;
   mesh.add(mouth);
   if (Math.random() < 0.32 && kind !== 'suat') {
-    const beard = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 8, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.32), hairMat);
+    const beard = new THREE.Mesh(new THREE.SphereGeometry(0.085, 24, 16, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.32), hairMat);
     beard.scale.set(0.95, 0.72, 0.55);
     beard.position.set(0, 1.555, 0.075);
     mesh.add(beard);
@@ -1105,7 +1114,7 @@ export function createEnemyModel(
 
   if (kind === 'suat') {
     const helmet = new THREE.Mesh(
-      new THREE.SphereGeometry(0.155, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      new THREE.SphereGeometry(0.155, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.56),
       new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.45 })
     );
     helmet.position.set(0, 1.63, 0);
@@ -1119,14 +1128,14 @@ export function createEnemyModel(
     mesh.add(visor);
   } else if (kind === 'police') {
     const cap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.145, 0.155, 0.08, 14),
+      new THREE.CylinderGeometry(0.145, 0.155, 0.08, 20),
       new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.52 })
     );
     cap.position.set(0, 1.74, 0.01);
     mesh.add(cap);
   } else if (kind === 'gang') {
     const bandana = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.138, 0.142, 0.08, 14),
+      new THREE.CylinderGeometry(0.138, 0.142, 0.08, 20),
       new THREE.MeshStandardMaterial({ color: 0xbe123c, roughness: 0.7 })
     );
     bandana.position.y = 1.71;
@@ -1135,17 +1144,17 @@ export function createEnemyModel(
     const hairStyle = Math.floor(Math.random() * 4);
     const hair = new THREE.Mesh(
       hairStyle === 0
-        ? new THREE.SphereGeometry(0.142, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58)
+        ? new THREE.SphereGeometry(0.142, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.58)
         : hairStyle === 1
-        ? new THREE.SphereGeometry(0.139, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.42)
-        : new THREE.SphereGeometry(0.145, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.66),
+        ? new THREE.SphereGeometry(0.139, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.42)
+        : new THREE.SphereGeometry(0.145, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.66),
       hairMat
     );
     hair.scale.set(hairStyle === 2 ? 1.04 : 1, hairStyle === 3 ? 0.82 : 1, 1.02);
     hair.position.set(0, 1.63, -0.01);
     mesh.add(hair);
     if (hairStyle === 2) {
-      const sidePart = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), hairMat);
+      const sidePart = new THREE.Mesh(new THREE.SphereGeometry(0.09, 24, 16), hairMat);
       sidePart.scale.set(0.55, 0.7, 0.7);
       sidePart.position.set(-0.105, 1.64, 0.01);
       mesh.add(sidePart);
@@ -1228,7 +1237,7 @@ export function createPickupModel(kind: PickupKind): THREE.Group {
 export function createBarrelModel(explosive: boolean): THREE.Group {
   const group = new THREE.Group();
   const body = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.36, 0.36, 0.96, 16),
+    new THREE.CylinderGeometry(0.36, 0.36, 0.96, 20),
     new THREE.MeshStandardMaterial({
       color: explosive ? 0xb91c1c : 0x0369a1,
       roughness: 0.48,
@@ -1240,7 +1249,7 @@ export function createBarrelModel(explosive: boolean): THREE.Group {
   group.add(body);
 
   const stripe = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.37, 0.37, 0.16, 16),
+    new THREE.CylinderGeometry(0.37, 0.37, 0.16, 20),
     new THREE.MeshStandardMaterial({ color: explosive ? 0xeab308 : 0x38bdf8, roughness: 0.45 })
   );
   stripe.position.y = 0.5;

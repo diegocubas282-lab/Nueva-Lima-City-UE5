@@ -111,7 +111,7 @@ export function buildAirport(
 
   // Torre de control, hangares y mantenimiento
   solid(6, 26, 6, wall, -135, -940, 'control_tower');
-  const cab = new THREE.Mesh(new THREE.CylinderGeometry(6, 4.6, 4.5, 8), glass);
+  const cab = new THREE.Mesh(new THREE.CylinderGeometry(6, 4.6, 4.5, 20), glass);
   cab.position.set(-135, 28.2, -940);
   scene.add(cab);
   box(13, 0.6, 13, steel, -135, 30.8, -940, true);

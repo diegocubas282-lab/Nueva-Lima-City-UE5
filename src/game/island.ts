@@ -156,7 +156,7 @@ export function buildIsland(scene: THREE.Scene, addCollider: AddCollider, height
     if (lots.some(([lx, lz]) => Math.hypot(x - lx, z - lz) < 9) || (x > -705 && Math.abs(z + 220) < 8)) continue;
     const y = heightAt(x, z);
     const h = 4 + random() * 2.5;
-    mesh(new THREE.CylinderGeometry(0.16, 0.3, h, 7), trunk, x, y + h / 2, z);
+    mesh(new THREE.CylinderGeometry(0.16, 0.3, h, 20), trunk, x, y + h / 2, z);
     for (let k = 0; k < 6; k++) {
       const m = mesh(frond, leaf, x, y + h, z, (k / 6) * Math.PI * 2 + i);
       m.rotation.z = -0.28;

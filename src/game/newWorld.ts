@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { applyWorldBoxUVs, buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, COVER_WALLS, WORLD_COLLIDERS, groundHeightAt, type WorldHandles } from './world';
 import { buildHills, HILL_LINKS, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
 import { buildSierra } from './sierra';
@@ -6,6 +7,21 @@ import { buildRiverSource } from './river';
 import type { ProceduralTextures } from './textures';
 
 /** Repite las fachadas por metros para evitar estirar una sola imagen sobre todo el edificio. */
+function applyRoundedUVs(geometry: THREE.BufferGeometry, width: number, height: number, depth: number, tile = 14) {
+  // Mapeo por normal dominante: sirve igual para cajas con bordes redondeados.
+  const pos = geometry.attributes.position as THREE.BufferAttribute;
+  const nor = geometry.attributes.normal as THREE.BufferAttribute;
+  const uv = geometry.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const ax = Math.abs(nor.getX(i)), ay = Math.abs(nor.getY(i)), az = Math.abs(nor.getZ(i));
+    const x = pos.getX(i) + width / 2, y = pos.getY(i) + height / 2, z = pos.getZ(i) + depth / 2;
+    if (ax >= ay && ax >= az) uv.setXY(i, z / tile, y / tile);
+    else if (ay >= az) uv.setXY(i, x / tile, z / tile);
+    else uv.setXY(i, x / tile, y / tile);
+  }
+  uv.needsUpdate = true;
+}
+
 function applyBuildingUVs(geometry: THREE.BoxGeometry, width: number, height: number, depth: number, tile = 14) {
   const uv = geometry.attributes.uv as THREE.BufferAttribute;
   const faces: Array<[number, number]> = [
@@ -32,7 +48,6 @@ function applyBuildingUVs(geometry: THREE.BoxGeometry, width: number, height: nu
  */
 import { buildAirport } from './airport';
 import { buildSierraMetro } from './metroSierra';
-import { buildPalmTrees } from './palms';
 import { buildIsland } from './island';
 import { buildScrapyard } from './scrapyard';
 
@@ -246,7 +261,7 @@ export function buildNuevaLimaWorld(
   islandBeach.position.set(-760,-24.1,-220);
   islandBeach.receiveShadow=true;
   scene.add(islandBeach);
-  const islandInterior = new THREE.Mesh(new THREE.SphereGeometry(1,40,24),islandGrass);
+  const islandInterior = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24),islandGrass);
   islandInterior.scale.set(72,4.2,50);
   islandInterior.position.set(-760,-22.9,-220);
   islandInterior.receiveShadow=true;
@@ -263,7 +278,7 @@ export function buildNuevaLimaWorld(
   islandPier.position.set(-650,-23.5,-220); scene.add(islandPier);
   for(const [cx,length] of [[-407,42],[-650,22]] as Array<[number,number]>){
     for(const side of [-1,1]) for(let n=0;n<Math.floor(length/12);n++){
-      const post=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.4,3.6,8),dockMat);
+      const post=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.4,3.6, 20),dockMat);
       post.position.set(cx-length/2+8+n*12,-25.5,-220+side*3.2); scene.add(post);
     }
   }
@@ -518,8 +533,10 @@ export function buildNuevaLimaWorld(
       });
       facadeMaterials.set(materialKey, material);
     }
-    const bodyGeometry = new THREE.BoxGeometry(b.w, b.h, b.d);
-    applyBuildingUVs(bodyGeometry, b.w, b.h, b.d, 14);
+    // Bordes redondeados: menos aspecto de caja poligonal, mejor lectura de luz en las esquinas.
+    const cornerR = THREE.MathUtils.clamp(Math.min(b.w, b.d) * 0.05, 0.3, b.style === 'modern' ? 1.6 : 0.9);
+    const bodyGeometry = new RoundedBoxGeometry(b.w, b.h, b.d, 3, cornerR);
+    applyRoundedUVs(bodyGeometry, b.w, b.h, b.d, 14);
     const body = new THREE.Mesh(bodyGeometry, material);
     body.position.set(b.x, baseY + b.h / 2, b.z);
     body.castShadow = true;
@@ -555,7 +572,7 @@ export function buildNuevaLimaWorld(
 
     // Tanques, cuartos técnicos y paneles solares en azoteas.
     if (b.h > 24) {
-      const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,2.8,10), trimMat);
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,2.8, 20), trimMat);
       tank.position.set(b.x + b.w*0.23, baseY + b.h + 1.7, b.z - b.d*0.18);
       tank.castShadow = true;
       scene.add(tank);
@@ -638,7 +655,7 @@ export function buildNuevaLimaWorld(
       fillerRoof.castShadow = true;
       fillerRoof.receiveShadow = true;
       scene.add(fillerRoof);
-      const roofTank = new THREE.Mesh(new THREE.CylinderGeometry(0.9,1.1,1.8,8),trimMat);
+      const roofTank = new THREE.Mesh(new THREE.CylinderGeometry(0.9,1.1,1.8, 20),trimMat);
       roofTank.position.set(x+w*0.22,terrainY+h+1.1,z-d*0.18);
       roofTank.castShadow = true;
       scene.add(roofTank);
@@ -811,7 +828,7 @@ export function buildNuevaLimaWorld(
     const produceCrate = new THREE.Mesh(new THREE.BoxGeometry(1.35,0.72,1.15), marketCounterMat);
     produceCrate.position.set(x,0.36,-88.4); produceCrate.castShadow=true; scene.add(produceCrate);
     for(let item=0;item<5;item++){
-      const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.17,8,7),new THREE.MeshStandardMaterial({color:[0xdc6b38,0xeabf42,0x4f9b67][item%3],roughness:0.7}));
+      const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 16),new THREE.MeshStandardMaterial({color:[0xdc6b38,0xeabf42,0x4f9b67][item%3],roughness:0.7}));
       fruit.position.set(x-0.42+(item%3)*0.4,0.86,-88.65+Math.floor(item/3)*0.4); fruit.castShadow=true; scene.add(fruit);
     }
   }
@@ -833,7 +850,7 @@ export function buildNuevaLimaWorld(
   }
   for(const z of [-171,-155]){
     for(const x of [279.2,282.2]){
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.07,0.9,10),bankCounterMat);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.07,0.9, 20),bankCounterMat);
       post.position.set(x,0.45,z); scene.add(post);
     }
     const queueBelt = new THREE.Mesh(new THREE.BoxGeometry(3.0,0.07,0.07),new THREE.MeshStandardMaterial({color:0x1e293b,roughness:0.72}));
@@ -842,7 +859,7 @@ export function buildNuevaLimaWorld(
   const vault = new THREE.Mesh(new THREE.BoxGeometry(2.2,2.6,2.8),new THREE.MeshStandardMaterial({color:0x475569,metalness:0.82,roughness:0.3}));
   vault.position.set(291.5,1.3,-163); vault.castShadow=true; vault.receiveShadow=true; scene.add(vault);
   addCollider(291.5,1.3,-163,2.3,2.7,2.9,'bank_vault');
-  const vaultDoor = new THREE.Mesh(new THREE.CylinderGeometry(0.82,0.82,0.12,16),new THREE.MeshStandardMaterial({color:0x94a3b8,metalness:0.9,roughness:0.22}));
+  const vaultDoor = new THREE.Mesh(new THREE.CylinderGeometry(0.82,0.82,0.12, 20),new THREE.MeshStandardMaterial({color:0x94a3b8,metalness:0.9,roughness:0.22}));
   vaultDoor.rotation.z=Math.PI/2; vaultDoor.position.set(290.34,1.48,-163); scene.add(vaultDoor);
   const atm = new THREE.Mesh(new THREE.BoxGeometry(0.85,1.9,0.58),bankCounterMat);
   atm.position.set(270.9,0.95,-171.5); atm.castShadow=true; scene.add(atm);
@@ -910,9 +927,9 @@ export function buildNuevaLimaWorld(
     });
     for(let i=0;i<14;i++){
       const x=cx+(random()-0.5)*(w-12), z=cz+(random()-0.5)*(d-12);
-      const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.38,3.2,7),new THREE.MeshStandardMaterial({color:0x694b32}));
+      const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.38,3.2, 20),new THREE.MeshStandardMaterial({color:0x694b32}));
       trunk.position.set(x,1.6,z); scene.add(trunk);
-      const crown=new THREE.Mesh(new THREE.SphereGeometry(2.4,8,7),new THREE.MeshStandardMaterial({color:i%2?0x477c4e:0x5b8750,roughness:1}));
+      const crown=new THREE.Mesh(new THREE.SphereGeometry(2.4, 24, 16),new THREE.MeshStandardMaterial({color:i%2?0x477c4e:0x5b8750,roughness:1}));
       crown.position.set(x,4.0,z); crown.castShadow=true; scene.add(crown);
     }
     for(const side of [-1,1]){
@@ -928,7 +945,7 @@ export function buildNuevaLimaWorld(
   const lampMat = new THREE.MeshStandardMaterial({color:0xfff0c2,emissive:0xffd98a,emissiveIntensity:0.8});
   for(const x of [-265,-130,0,130,260,390]){
     for(const z of [-725,-595,-465,-325,-195,-65,65,195,325]){
-      const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.17,7.8,8),poleMat);
+      const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.17,7.8, 20),poleMat);
       pole.position.set(x+12,3.9,z+12); scene.add(pole);
       const arm=new THREE.Mesh(new THREE.BoxGeometry(2.8,0.13,0.13),poleMat);
       arm.position.set(x+13.2,7.5,z+12); scene.add(arm);
@@ -1152,11 +1169,11 @@ export function buildNuevaLimaWorld(
 
   // Faro del Malecón de Miraflores, conservando la baliza animada del juego.
   const lighthouseBaseMat = new THREE.MeshStandardMaterial({color:0x1e3a8a,map:textures.concrete,roughness:0.55});
-  const lighthouseBody = new THREE.Mesh(new THREE.CylinderGeometry(3.5,4.4,24,18),lighthouseBaseMat);
+  const lighthouseBody = new THREE.Mesh(new THREE.CylinderGeometry(3.5,4.4,24, 20),lighthouseBaseMat);
   lighthouseBody.position.set(-285,12,-25);
   lighthouseBody.castShadow=true;
   scene.add(lighthouseBody);
-  const lighthouseStripe = new THREE.Mesh(new THREE.CylinderGeometry(3.7,3.9,6.5,18),new THREE.MeshStandardMaterial({color:0xf8fafc,roughness:0.48}));
+  const lighthouseStripe = new THREE.Mesh(new THREE.CylinderGeometry(3.7,3.9,6.5, 20),new THREE.MeshStandardMaterial({color:0xf8fafc,roughness:0.48}));
   lighthouseStripe.position.set(-285,12,-25);
   scene.add(lighthouseStripe);
   addCollider(-285,12,-25,8.8,24,8.8,'new_lighthouse');
@@ -1164,8 +1181,6 @@ export function buildNuevaLimaWorld(
   // Transferidos y funcionales: props rompibles, pickups, puertas, botín, gatos y trenes.
   const lighthouseTop = legacy.lighthouseTop;
   const cats = legacy.cats;
-  buildPalmTrees(scene);
-
   return {
     oceanMesh,
     oceanMat: legacy.oceanMat,
