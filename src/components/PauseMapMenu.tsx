@@ -1,3 +1,4 @@
+import { ControlsTable } from './ControlsTable';
 import { SIERRA_METRO_STATIONS } from '../game/metroSierra';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -937,6 +938,7 @@ export function PauseMapMenu({
 
           {tab === 'settings' && (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="md:col-span-2"><ControlsTable /></div>
               <div className="rounded-xl border border-white/10 bg-[#111726] p-4">
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-2 text-sm font-semibold text-white">

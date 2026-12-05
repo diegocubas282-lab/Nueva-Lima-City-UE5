@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ControlsTable } from './ControlsTable';
 import {
   Camera,
   ChevronDown,
@@ -207,7 +208,7 @@ export function GameHUD({
               <div className="mt-4 space-y-3 text-xs">
                 <div className="flex items-center justify-between border-b border-white/10 pb-2"><span className="text-white/65">Gráficos</span><span className="font-semibold text-white">Automático</span></div>
                 <div className="flex items-center justify-between border-b border-white/10 pb-2"><span className="text-white/65">Pantalla</span><span className="font-semibold text-white">Ventana adaptable</span></div>
-                <div className="border-b border-white/10 pb-3"><p className="mb-2 font-semibold text-white">Controles</p><p className="leading-5 text-white/60">WASD: mover · Espacio: saltar · F: vehículo · M: mapa · Tab: rueda · Esc: pausa</p></div>
+                <ControlsTable compact />
               </div>
               <p className="mt-3 text-[10px] leading-5 text-white/40">Los ajustes avanzados de audio, vídeo y controles estarán disponibles en una próxima actualización.</p>
               <button type="button" onClick={() => setMenuScreen('main')} className={backButton + ' mt-5'}>← Volver</button>
