@@ -185,6 +185,10 @@ export class NuevaLimaEngine {
   private enemies: EnemyEntity[] = [];
   private projectiles: Projectile[] = [];
   private particles: Particle[] = [];
+  private particleMaterials = new Map<number, THREE.MeshBasicMaterial>();
+  private trafficAiAccumulator = 0;
+  private policeAiAccumulator = 0;
+  private buildingCollisionGrid = new Map<string, number[]>();
 
   private missionBeacon!: THREE.Mesh;
   private missionRing!: THREE.Mesh;
@@ -382,12 +386,12 @@ export class NuevaLimaEngine {
     this.renderer.setSize(w, h);
     // Balanced browser preset: cap DPR to avoid rendering millions of unnecessary pixels.
     // High-fidelity desktop preset: sharper native resolution and denser shadows.
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isSoftwareGl ? 1 : 1.6));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isSoftwareGl ? 0.85 : 1.3));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.container.innerHTML = '';
     this.container.appendChild(this.renderer.domElement);
@@ -398,7 +402,7 @@ export class NuevaLimaEngine {
     pmrem.dispose();
 
     this.textures = createProceduralTextures(
-      Math.min(this.renderer.capabilities.getMaxAnisotropy(), 16)
+      Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8)
     );
 
     // 3-Point Outdoor Lighting
@@ -408,7 +412,7 @@ export class NuevaLimaEngine {
     this.dirLight = new THREE.DirectionalLight(0xffead5, 1.02);
     this.dirLight.position.set(-280, 340, 180);
     this.dirLight.castShadow = !this.isSoftwareGl;
-    this.dirLight.shadow.mapSize.set(this.isSoftwareGl ? 2048 : 4096, this.isSoftwareGl ? 2048 : 4096);
+    this.dirLight.shadow.mapSize.set(this.isSoftwareGl ? 512 : 2048, this.isSoftwareGl ? 512 : 2048);
     // Frustum más ajustado alrededor del jugador: más texeles útiles y menos sombras lavadas.
     this.dirLight.shadow.camera.near = 10;
     this.dirLight.shadow.camera.far = 680;
@@ -425,6 +429,7 @@ export class NuevaLimaEngine {
     this.scene.add(this.dirLight);
 
     this.world = buildNuevaLimaWorld(this.scene, this.textures, this.isSoftwareGl);
+    this.buildProjectileBuildingIndex();
     // Menos "plástico": superficies más mates y con poco brillo especular de entorno.
     this.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
@@ -2291,6 +2296,8 @@ export class NuevaLimaEngine {
     this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored);
     this.timer.dispose();
+    this.particleMaterials.forEach((material) => material.dispose());
+    this.particleMaterials.clear();
     this.renderer.dispose();
   }
 
@@ -3676,8 +3683,17 @@ export class NuevaLimaEngine {
   }
 
   private spawnParticles(x: number, y: number, z: number, colorHex: number, count: number) {
-    const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+    const maxParticles = this.isSoftwareGl ? 120 : 420;
+    let mat = this.particleMaterials.get(colorHex);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      this.particleMaterials.set(colorHex, mat);
+    }
     for (let i = 0; i < count; i++) {
+      if (this.particles.length >= maxParticles) {
+        const oldest = this.particles.shift();
+        if (oldest) this.scene.remove(oldest.mesh);
+      }
       const m = new THREE.Mesh(this.particleGeo, mat);
       m.position.set(x, y, z);
       this.scene.add(m);
@@ -3746,16 +3762,16 @@ export class NuevaLimaEngine {
 
   /** Baja la resolución si el equipo no da abasto y la recupera cuando puede. */
   private adaptQuality(dt: number) {
-    if (this.isSoftwareGl || dt <= 0) return;
+    if (dt <= 0) return;
     this.frameAvg += (dt - this.frameAvg) * 0.05;
     this.qualityTimer += dt;
     if (this.qualityTimer < 3) return;
     this.qualityTimer = 0;
-    const max = Math.min(window.devicePixelRatio || 1, 1.5);
+    const max = Math.min(window.devicePixelRatio || 1, this.isSoftwareGl ? 0.85 : 1.3);
     const current = this.renderer.getPixelRatio();
     let next = current;
-    if (this.frameAvg > 1 / 45) next = Math.max(Math.min(0.75, max), current - 0.15);
-    else if (this.frameAvg < 1 / 57) next = Math.min(max, current + 0.1);
+    if (this.frameAvg > 1 / 48) next = Math.max(Math.min(0.65, max), current - 0.15);
+    else if (this.frameAvg < 1 / 58) next = Math.min(max, current + 0.08);
     if (next !== current) {
       this.renderer.setPixelRatio(next);
       this.onResize();
@@ -4127,9 +4143,19 @@ export class NuevaLimaEngine {
     this.updateTowRecovery(dt);
     this.updateInteriorsAndDoors(dt);
     this.updateRobbery(dt);
-    this.updateTrafficAI(simDt, elapsed);
+    this.trafficAiAccumulator += simDt;
+    if (this.trafficAiAccumulator >= 1 / 30) {
+      const trafficDt = Math.min(this.trafficAiAccumulator, 0.1);
+      this.trafficAiAccumulator = 0;
+      this.updateTrafficAI(trafficDt, elapsed);
+    }
     this.resolveAllVehicleCollisions();
-    this.updateEnemiesAndPolice(simDt, elapsed);
+    this.policeAiAccumulator += simDt;
+    if (this.policeAiAccumulator >= 1 / 30) {
+      const policeDt = Math.min(this.policeAiAccumulator, 0.1);
+      this.policeAiAccumulator = 0;
+      this.updateEnemiesAndPolice(policeDt, elapsed);
+    }
     this.updateHelicopter(simDt, elapsed);
     this.updateProjectiles(simDt);
     this.checkPickupsAndMissions();
@@ -5553,6 +5579,25 @@ export class NuevaLimaEngine {
     }
   }
 
+  private buildProjectileBuildingIndex() {
+    const cellSize = 32;
+    for (let index = 0; index < LIMA_BUILDINGS.length; index++) {
+      const building = LIMA_BUILDINGS[index];
+      const minX = Math.floor((building.x - building.w / 2) / cellSize);
+      const maxX = Math.floor((building.x + building.w / 2) / cellSize);
+      const minZ = Math.floor((building.z - building.d / 2) / cellSize);
+      const maxZ = Math.floor((building.z + building.d / 2) / cellSize);
+      for (let x = minX; x <= maxX; x++) {
+        for (let z = minZ; z <= maxZ; z++) {
+          const key = `${x},${z}`;
+          const bucket = this.buildingCollisionGrid.get(key);
+          if (bucket) bucket.push(index);
+          else this.buildingCollisionGrid.set(key, [index]);
+        }
+      }
+    }
+  }
+
   private updateProjectiles(dt: number) {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
@@ -5590,7 +5635,9 @@ export class NuevaLimaEngine {
 
       // Building & interior wall hit
       if (!hit) {
-        for (const b of LIMA_BUILDINGS) {
+        const buildingCell = this.buildingCollisionGrid.get(`${Math.floor(p.x / 32)},${Math.floor(p.z / 32)}`) ?? [];
+        for (const buildingIndex of buildingCell) {
+          const b = LIMA_BUILDINGS[buildingIndex];
           const baseY = b.baseY ?? 0;
           if (
             p.y >= baseY &&
