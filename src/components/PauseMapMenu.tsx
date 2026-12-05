@@ -1,3 +1,4 @@
+import { SIERRA_METRO_STATIONS } from '../game/metroSierra';
 import { useEffect, useRef, useState } from 'react';
 import {
   Briefcase,
@@ -331,6 +332,34 @@ export function PauseMapMenu({
       ctx.stroke();
     });
     ctx.restore();
+
+    // Línea 3 (teal) desde la Estación Central hasta la sierra + combinación con L2
+    {
+      const l3 = SIERRA_METRO_STATIONS.map((st) => [st.x, st.z] as [number, number]);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(20, 184, 166, 0.95)';
+      ctx.lineWidth = Math.max(2, 3.2 * zoom);
+      ctx.setLineDash([9, 6]);
+      ctx.beginPath();
+      [[130, -320] as [number, number], ...l3.slice(0, 4), l3[4]].forEach(([x, z], i) => {
+        const p = toPx(x, z);
+        if (i) ctx.lineTo(p.x, p.y);
+        else ctx.moveTo(p.x, p.y);
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+      l3.forEach(([x, z]) => {
+        const p = toPx(x, z);
+        ctx.fillStyle = '#ccfbf1';
+        ctx.strokeStyle = '#0f766e';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(3, 4.2 * zoom), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
 
     // Roadworks
     for (const rw of ROADWORK_ZONES) {
@@ -764,6 +793,7 @@ export function PauseMapMenu({
                 <div className="border-t border-white/10 pt-3 text-[11px] text-slate-400">
                   <div>Línea Roja: Metropolitano BRT</div>
                   <div>Línea Punteada Celeste: Metro L1</div>
+                  <div>Violeta: Metro L2 · Verde azulado: Metro L3 (Estación Central → Sierra)</div>
                   <div>Puntos Naranja: Desvíos Obras L2</div>
                 </div>
               </div>
