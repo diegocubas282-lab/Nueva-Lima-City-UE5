@@ -142,7 +142,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   roughCanvas.height = 1024;
   const rgCtx = roughCanvas.getContext('2d')!;
   rgCtx.scale(2, 2);
-  rgCtx.fillStyle = '#b8b8b8';
+  rgCtx.fillStyle = '#e4e4e4';
   rgCtx.fillRect(0, 0, 512, 512);
 
   const roadHeights = new Float32Array(256 * 256);
@@ -160,23 +160,25 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
 
   // Asphalt patches & subtle aggregate cracks
-  rCtx.fillStyle = 'rgba(18, 20, 26, 0.52)';
-  rCtx.fillRect(64, 90, 86, 68);
-  rCtx.fillRect(340, 290, 96, 82);
-  rgCtx.fillStyle = '#909090';
-  rgCtx.fillRect(64, 90, 86, 68);
+  for (const [px, py, pw, ph] of [[64, 90, 86, 68], [340, 290, 96, 82]]) {
+    const g = rCtx.createRadialGradient(px + pw / 2, py + ph / 2, 4, px + pw / 2, py + ph / 2, Math.max(pw, ph) * 0.8);
+    g.addColorStop(0, 'rgba(18, 20, 26, 0.26)');
+    g.addColorStop(1, 'rgba(18, 20, 26, 0)');
+    rCtx.fillStyle = g;
+    rCtx.fillRect(px - 40, py - 40, pw + 80, ph + 80);
+  }
 
   const trackGrad1 = rgCtx.createLinearGradient(85, 0, 175, 0);
-  trackGrad1.addColorStop(0, '#e2e2e2');
-  trackGrad1.addColorStop(0.5, '#b0b0b0');
-  trackGrad1.addColorStop(1, '#e2e2e2');
+  trackGrad1.addColorStop(0, '#e4e4e4');
+  trackGrad1.addColorStop(0.5, '#d6d6d6');
+  trackGrad1.addColorStop(1, '#e4e4e4');
   rgCtx.fillStyle = trackGrad1;
   rgCtx.fillRect(85, 0, 90, 512);
 
   const trackGrad2 = rgCtx.createLinearGradient(335, 0, 425, 0);
-  trackGrad2.addColorStop(0, '#e2e2e2');
-  trackGrad2.addColorStop(0.5, '#a8a8a8');
-  trackGrad2.addColorStop(1, '#e2e2e2');
+  trackGrad2.addColorStop(0, '#e4e4e4');
+  trackGrad2.addColorStop(0.5, '#d6d6d6');
+  trackGrad2.addColorStop(1, '#e4e4e4');
   rgCtx.fillStyle = trackGrad2;
   rgCtx.fillRect(335, 0, 90, 512);
 
