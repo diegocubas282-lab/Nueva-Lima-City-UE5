@@ -1,3 +1,4 @@
+import { armendarizPath } from './armendariz';
 import { HILL_LINKS, HILL_LOOP, HILL_VILLAGE_LINKS } from './terrain';
 
 /** Red vial: cada vehículo avanza por su carril de un nodo al siguiente. */
@@ -41,9 +42,10 @@ coast.slice(1).forEach((n, i) => link(coast[i], n));
 
 // Conexión de tráfico por la rampa diagonal real: Lima (-265, 55)
 // hasta el circuito de playas (-335, 225), sin teletransportes ni atajos.
-const armendarizTop = addNode(-265, 55);
-link(armendarizTop, grid[0][ZS.indexOf(65)]);
-link(armendarizTop, coast[4]);
+const armendarizPts = armendarizPath(8).map(([x, z]) => addNode(x, z));
+link(armendarizPts[0], grid[0][ZS.indexOf(65)]);
+armendarizPts.slice(1).forEach((n, i) => link(armendarizPts[i], n));
+link(armendarizPts[armendarizPts.length - 1], coast[4]);
 
 // Carreteras de los cerros
 const loop = HILL_LOOP.map(([x, z]) => addNode(x, z));

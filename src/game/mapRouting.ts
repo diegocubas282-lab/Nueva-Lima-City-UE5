@@ -1,4 +1,5 @@
 /** GPS: camino más corto sobre las vías que realmente existen en el mapa. */
+import { armendarizPath } from './armendariz';
 import { AIRPORT_ROADS } from './airportLayout';
 import { HILL_LINKS, HILL_LOOP, HILL_VILLAGE_LINKS } from './terrain';
 
@@ -51,7 +52,7 @@ for (const z of Z_ROADS) {
 }
 // Costa Verde, bajada Armendáriz, muelle, ferry e isla
 road([[-335, -855], [-335, -500], [-335, -220], [-335, -150], [-335, 150], [-335, 225], [-335, 325]]);
-road([[-265, 55], [-335, 225]]);
+road(armendarizPath(8));
 road([[-335, -220], [-386, -220], [-428, -220]]);
 road([[-428, -220], [-639, -220]], 1.5);
 road([[-639, -220], [-661, -220], [-702, -220]]);

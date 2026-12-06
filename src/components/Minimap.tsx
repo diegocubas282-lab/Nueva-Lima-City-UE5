@@ -1,3 +1,4 @@
+import { armendarizPath } from '../game/armendariz';
 import { useEffect, useRef } from 'react';
 import type { MapWaypoint, MinimapBlip, MissionState } from '../game/types';
 import { buildWaypointRoute } from '../game/mapRouting';
@@ -63,7 +64,7 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
   road([[-250,AIRPORT.apronZ],[30,AIRPORT.apronZ]],12,'#8b9097');
   AIRPORT.taxiwaysX.forEach(x=>road([[x,AIRPORT.apronZ],[x,AIRPORT.runwayZ]],5,'#8b9097'));
   // Bajada Armendáriz y carretera costera.
-  road([[-265,55],[-335,225]],8,'#e2e0d8');
+  road(armendarizPath(10),8,'#e2e0d8');
   road([[-335,225],[-335,325]],7);
   // Carreteras serranas y accesos que llegan a los pórticos de los pueblos.
   [[...HILL_LOOP,HILL_LOOP[0]],...HILL_LINKS.map(l=>[[405,l.cityZ] as [number,number],...l.points,HILL_LOOP[l.loopIndex]]),...HILL_VILLAGE_LINKS.map(l=>l.points)].forEach(line=>road(line,7,'#b7a58b'));

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ARM, armendarizCenterX, armendarizHeight } from './armendariz';
 import { buildSierra, SIERRA_VILLAGES } from './sierra';
 import { buildRiverSource } from './river';
 import { buildHills, hillHeightAt, HILL_VILLAGE_LINKS } from './terrain';
@@ -306,13 +307,9 @@ export function groundHeightAt(x: number, z: number): number {
 
   // Corredor de la Bajada Armendáriz: se conserva por encima del suelo de playa
   // para que la rampa conecte exactamente con sus dos vías de acceso.
-  const rampT = THREE.MathUtils.clamp((z - 55) / 170, 0, 1);
-  const rampCenterX = -265 - 70 * rampT;
-  // La colisión sigue la misma cota lineal de la malla de la rampa
-  // (0.12 m en el empalme urbano y -23.68 m en el paseo de playa).
-  // El semiancho en X es 20 m proyectados sobre el eje perpendicular de la rampa.
-  if (z >= 55 && z <= 225 && Math.abs(x - rampCenterX) <= 19) {
-    return THREE.MathUtils.lerp(0.12, -23.68, rampT);
+  // La calzada es una curva (armendarizCenterX) de 26 m de ancho; la cota coincide con la malla.
+  if (z >= ARM.z0 && z <= ARM.z1 && Math.abs(x - armendarizCenterX(z)) <= ARM.halfRoad + 0.4) {
+    return armendarizHeight(z);
   }
 
   // La malla de arena ocupa x=-398..-310 y z=-880..440. Mantener la misma
