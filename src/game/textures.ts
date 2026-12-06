@@ -353,14 +353,14 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       const x = padX + c * (winW + padX);
       const y = padY + r * (winH + padY);
       const lit = Math.random();
-      if (lit > 0.74) {
-        mCtx.fillStyle = lit > 0.9 ? '#dbeafe' : '#fef3c7';
-      } else if (lit > 0.34) {
-        mCtx.fillStyle = '#334155';
-      } else {
-        mCtx.fillStyle = '#1e293b';
-      }
+      const g = mCtx.createLinearGradient(x, y, x, y + winH);
+      if (lit > 0.9) { g.addColorStop(0, '#f6e7b4'); g.addColorStop(1, '#e2c680'); }
+      else if (lit > 0.4) { g.addColorStop(0, '#46607c'); g.addColorStop(1, '#2c3f55'); }
+      else { g.addColorStop(0, '#34485f'); g.addColorStop(1, '#202d3e'); }
+      mCtx.fillStyle = g;
       mCtx.fillRect(x, y, winW, winH);
+      mCtx.fillStyle = 'rgba(255,255,255,0.10)';
+      mCtx.fillRect(x, y, winW, 1.5);
     }
   }
   const modernBuilding = new THREE.CanvasTexture(modCanvas);
