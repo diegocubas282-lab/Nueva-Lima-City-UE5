@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARM, armendarizCenterX, armendarizHeight } from './armendariz';
+import { ARM, armendarizNearest } from './armendariz';
 import { buildSierra, SIERRA_VILLAGES } from './sierra';
 import { buildRiverSource } from './river';
 import { buildHills, hillHeightAt, HILL_VILLAGE_LINKS } from './terrain';
@@ -307,10 +307,9 @@ export function groundHeightAt(x: number, z: number): number {
 
   // Corredor de la Bajada Armendáriz: se conserva por encima del suelo de playa
   // para que la rampa conecte exactamente con sus dos vías de acceso.
-  // La calzada es una curva (armendarizCenterX) de 26 m de ancho; la cota coincide con la malla.
-  if (z >= ARM.z0 && z <= ARM.z1 && Math.abs(x - armendarizCenterX(z)) <= ARM.halfRoad + 0.4) {
-    return armendarizHeight(z);
-  }
+  // Calzada curva de la bajada: la cota sigue la misma curva que la malla.
+  const arm = armendarizNearest(x, z, ARM.halfRoad + 0.4);
+  if (arm) return arm.y;
 
   // La malla de arena ocupa x=-398..-310 y z=-880..440. Mantener la misma
   // cota en la colisión evita que el jugador caiga al lecho marino bajo la playa.

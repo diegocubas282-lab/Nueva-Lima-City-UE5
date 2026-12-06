@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARM, armendarizCenterX, armendarizHeight } from './armendariz';
+import { ARM, armendarizNearest, armendarizSamples } from './armendariz';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { applyWorldBoxUVs, buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, COVER_WALLS, WORLD_COLLIDERS, groundHeightAt, type WorldHandles } from './world';
 import { buildHills, HILL_LINKS, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
@@ -139,16 +139,17 @@ export function buildNuevaLimaWorld(
     }
     gIdx.push(base, base + 3, base + 1, base + 1, base + 3, base + 2);
   };
-  const CUT_Z0 = ARM.z0 + 3, CUT_Z1 = ARM.z1;
-  gQuad(GROUND_X0, GROUND_X1, GROUND_Z0, CUT_Z0);
-  for (let z = CUT_Z0; z < CUT_Z1; z += 2) {
-    const zc = Math.min(z + 2, CUT_Z1);
-    const half = ARM.halfRoad + 0.9;
-    const cL = armendarizCenterX(z) - half, cR = armendarizCenterX(z) + half;
-    gQuad(GROUND_X0, Math.min(cL, GROUND_X1), z, zc);
-    gQuad(Math.max(cR, GROUND_X0), GROUND_X1, z, zc);
+  // Región de la boca de la bajada (x -290..-236, z 52..118): celdas de 2 m, omitiendo las que pisa la calzada.
+  const RX0 = GROUND_X0, RX1 = -236, RZ0 = 52, RZ1 = 118;
+  gQuad(GROUND_X0, GROUND_X1, GROUND_Z0, RZ0);
+  gQuad(GROUND_X0, GROUND_X1, RZ1, GROUND_Z1);
+  gQuad(RX1, GROUND_X1, RZ0, RZ1);
+  for (let x = RX0; x < RX1; x += 2) {
+    for (let z = RZ0; z < RZ1; z += 2) {
+      const near = armendarizNearest(x + 1, z + 1, ARM.halfRoad + 2.2);
+      if (!near) gQuad(x, x + 2, z, z + 2);
+    }
   }
-  gQuad(GROUND_X0, GROUND_X1, CUT_Z1, GROUND_Z1);
   const gGeo = new THREE.BufferGeometry();
   gGeo.setAttribute('position', new THREE.Float32BufferAttribute(gPos, 3));
   gGeo.setAttribute('uv', new THREE.Float32BufferAttribute(gUv, 2));
@@ -197,19 +198,18 @@ export function buildNuevaLimaWorld(
     const sections: Array<[number, number]> = [];
     // La abertura existe solo en el tramo real de la bajada; fuera de él
     // el acantilado se cierra por completo, sin huecos en los extremos.
-    if (zc < ARM.z0 || zc > ARM.z1) {
+    let gapMinX = 1e9, gapMaxX = -1e9;
+    for (const sm of armendarizSamples) {
+      if (Math.abs(sm.z - zc) <= segmentDepth * 0.5 + 1.5) {
+        gapMinX = Math.min(gapMinX, sm.x - ARM.halfRoad - 2);
+        gapMaxX = Math.max(gapMaxX, sm.x + ARM.halfRoad + 2);
+      }
+    }
+    if (gapMinX > gapMaxX || gapMaxX <= cliffMinX || gapMinX >= cliffMaxX) {
       sections.push([cliffMinX, cliffMaxX]);
     } else {
-      const rampCenterX = armendarizCenterX(zc);
-      const rampHalfWidth = ARM.halfRoad + 2;
-      const gapMinX = rampCenterX - rampHalfWidth;
-      const gapMaxX = rampCenterX + rampHalfWidth;
-      if (gapMaxX <= cliffMinX || gapMinX >= cliffMaxX) {
-        sections.push([cliffMinX, cliffMaxX]);
-      } else {
-        if (gapMinX > cliffMinX) sections.push([cliffMinX, Math.min(gapMinX, cliffMaxX)]);
-        if (gapMaxX < cliffMaxX) sections.push([Math.max(gapMaxX, cliffMinX), cliffMaxX]);
-      }
+      if (gapMinX > cliffMinX) sections.push([cliffMinX, Math.min(gapMinX, cliffMaxX)]);
+      if (gapMaxX < cliffMaxX) sections.push([Math.max(gapMaxX, cliffMinX), cliffMaxX]);
     }
     for (const [minX, maxX] of sections) {
       const sectionWidth = maxX - minX;
@@ -1007,75 +1007,66 @@ export function buildNuevaLimaWorld(
   });
   roadMaterials.push(coastRampMat);
 
-  // Calzada curva de 26 m con dos sentidos; cada fila es un corte a z constante, así la cota coincide con groundHeightAt().
-  const rampHalfWidth = ARM.halfRoad;
-  const rampSteps = 85;
-  const rampPositions: number[] = [];
-  const rampUvs: number[] = [];
-  const rampIndices: number[] = [];
-  const rampZ = (i: number) => ARM.z0 + ((ARM.z1 - ARM.z0) * i) / rampSteps;
-  let rampLen = 0;
-  for (let i = 0; i <= rampSteps; i++) {
-    const z = rampZ(i);
-    const x = armendarizCenterX(z);
-    const y = armendarizHeight(z);
-    if (i > 0) rampLen += Math.hypot(x - armendarizCenterX(rampZ(i - 1)), z - rampZ(i - 1));
-    rampPositions.push(x - rampHalfWidth, y, z, x + rampHalfWidth, y, z);
-    rampUvs.push(0, rampLen / 9.5, 1, rampLen / 9.5);
-    if (i < rampSteps) {
-      const a0 = i * 2;
-      rampIndices.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2);
-    }
-  }
-  const rampGeometry = new THREE.BufferGeometry();
-  rampGeometry.setAttribute('position', new THREE.Float32BufferAttribute(rampPositions, 3));
-  rampGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(rampUvs, 2));
-  rampGeometry.setIndex(rampIndices);
-  rampGeometry.computeVertexNormals();
+  // Calzada curva de 26 m: cada fila sale de una muestra del eje desplazada ±13 m por la normal.
+  const HW = ARM.halfRoad;
+  const SM = armendarizSamples;
+  const ribbon = (offA: number, offB: number, lift: number, uvScale: number, vRepeat: number) => {
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    let run = 0;
+    SM.forEach((q, i) => {
+      if (i > 0) run += Math.hypot(q.x - SM[i - 1].x, q.z - SM[i - 1].z);
+      pos.push(q.x + q.nx * offA, q.y + lift, q.z + q.nz * offA, q.x + q.nx * offB, q.y + lift, q.z + q.nz * offB);
+      uv.push(0, (run / vRepeat) * uvScale, 1, (run / vRepeat) * uvScale);
+      if (i < SM.length - 1) { const a0 = i * 2; idx.push(a0, a0 + 2, a0 + 1, a0 + 1, a0 + 2, a0 + 3); }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  };
   rampTexture.repeat.set(1, 1);
-  const coastRamp = new THREE.Mesh(rampGeometry, coastRampMat);
+  const coastRamp = new THREE.Mesh(ribbon(-HW, HW, 0, 1, 9.5), coastRampMat);
   coastRamp.name = 'bajada-armendariz-curva';
   coastRamp.receiveShadow = true;
   scene.add(coastRamp);
+  // separador central amarillo
+  scene.add(new THREE.Mesh(ribbon(-0.45, 0.45, 0.04, 1, 9.5), new THREE.MeshStandardMaterial({ color: 0xe6b422, roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+  // bordillos blancos laterales
+  for (const side of [-1, 1]) {
+    const lo = side < 0 ? -HW : HW - 0.7, hi = side < 0 ? -HW + 0.7 : HW;
+    scene.add(new THREE.Mesh(ribbon(lo, hi, 0.04, 1, 9.5), new THREE.MeshStandardMaterial({ color: 0xe5e5e0, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+  }
 
-  // Muros de contención de concreto a ambos lados + barandas y postes en el borde superior.
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xb9b4a8, map: textures.concrete, roughness: 0.9, side: THREE.DoubleSide });
-  const railMetal = new THREE.MeshStandardMaterial({ color: 0xc7cbd0, metalness: 0.55, roughness: 0.4, side: THREE.DoubleSide });
-  const WALL_TOP = 0.0;
-  const wallSides: Array<-1 | 1> = [-1, 1];
+  // Muros de contención de concreto + baranda. Solo donde hay terreno al otro lado (ciudad o acantilado).
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xaaa79f, roughness: 0.92, side: THREE.DoubleSide });
+  const railMetal = new THREE.MeshStandardMaterial({ color: 0xc7cbd0, metalness: 0.5, roughness: 0.4, side: THREE.DoubleSide });
+  const WALL_TOP = 0.35;
   const postMatrices: THREE.Matrix4[] = [];
   const postDummy = new THREE.Object3D();
-  for (const side of wallSides) {
-    const wp: number[] = [], wu: number[] = [], wi: number[] = [];
+  for (const side of [-1, 1] as const) {
+    const wp: number[] = [], wi: number[] = [], wu: number[] = [];
     const rp: number[] = [], ri: number[] = [];
-    let run = 0, prevX = 0, prevZ = 0, w = 0, r = 0;
-    for (let i = 0; i <= rampSteps; i++) {
-      const z = rampZ(i);
-      const xe = armendarizCenterX(z) + side * (rampHalfWidth + 0.15);
-      const y = armendarizHeight(z);
-      if (i > 0) run += Math.hypot(xe - prevX, z - prevZ);
-      prevX = xe; prevZ = z;
-      const visible = y < -0.35 && xe > -327;
-      if (!visible) { w = -1; r = -1; continue; }
-      const top = WALL_TOP;
-      wp.push(xe, y, z, xe, top, z);
-      wu.push(run / 8, 0, run / 8, (top - y) / 8);
-      rp.push(xe, top + 0.95, z, xe, top + 1.12, z);
-      const n = wp.length / 3;
-      if (w !== -1 && n >= 4 && i > 0) {
-        wi.push(n - 4, n - 3, n - 2, n - 3, n - 1, n - 2);
-        ri.push(n - 4, n - 3, n - 2, n - 3, n - 1, n - 2);
-      }
-      w = 1; r = 1;
-      if (i % 5 === 0) {
-        postDummy.position.set(xe, top + 0.5, z);
-        postDummy.rotation.set(0, 0, 0);
+    let run = 0, prevVisible = false;
+    SM.forEach((q, i) => {
+      if (i > 0) run += Math.hypot(q.x - SM[i - 1].x, q.z - SM[i - 1].z);
+      const xe = q.x + q.nx * side * (HW + 0.2), ze = q.z + q.nz * side * (HW + 0.2);
+      const visible = q.y < -0.4 && xe > -327.5 && (xe > -296 ? true : ze > 70);
+      if (!visible) { prevVisible = false; return; }
+      const n0 = wp.length / 3;
+      wp.push(xe, q.y, ze, xe, WALL_TOP, ze);
+      wu.push(run / 8, 0, run / 8, (WALL_TOP - q.y) / 8);
+      rp.push(xe, WALL_TOP + 0.95, ze, xe, WALL_TOP + 1.12, ze);
+      if (prevVisible) { wi.push(n0 - 2, n0, n0 - 1, n0 - 1, n0, n0 + 1); ri.push(n0 - 2, n0, n0 - 1, n0 - 1, n0, n0 + 1); }
+      prevVisible = true;
+      if (i % 6 === 0) {
+        postDummy.position.set(xe, WALL_TOP + 0.5, ze);
         postDummy.updateMatrix();
         postMatrices.push(postDummy.matrix.clone());
+        addCollider(xe + q.nx * side * 0.5, (WALL_TOP - 24) * 0.5, ze + q.nz * side * 0.5, 1.4, WALL_TOP + 24, 3.2, 'armendariz_wall');
       }
-      // colisión del muro cada 3 pasos (~6 m): la calzada queda encajonada
-      if (i % 3 === 0) addCollider(xe + side * 0.4, (top - 24) * 0.5 + 0.6, z + 3, 1.2, top + 24 + 1.2, 6.5, 'armendariz_wall');
-    }
+    });
     if (wp.length) {
       const wg = new THREE.BufferGeometry();
       wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3));
@@ -1100,20 +1091,6 @@ export function buildNuevaLimaWorld(
     posts.name = 'armendariz-postes';
     scene.add(posts);
   }
-  // Isla central pintada: separador de sentidos (franja amarilla doble) sobre la calzada.
-  const medianPts: number[] = [], medianIdx: number[] = [];
-  for (let i = 0; i <= rampSteps; i++) {
-    const z = rampZ(i);
-    const x = armendarizCenterX(z);
-    const y = armendarizHeight(z) + 0.05;
-    medianPts.push(x - 0.5, y, z, x + 0.5, y, z);
-    if (i < rampSteps) { const a0 = i * 2; medianIdx.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2); }
-  }
-  const mg = new THREE.BufferGeometry();
-  mg.setAttribute('position', new THREE.Float32BufferAttribute(medianPts, 3));
-  mg.setIndex(medianIdx);
-  mg.computeVertexNormals();
-  scene.add(new THREE.Mesh(mg, new THREE.MeshStandardMaterial({ color: 0xe6b422, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
 
   // Metro: se reutilizan trenes y sistemas de embarque, con nuevos viaductos y estaciones.
   const metroConcrete = new THREE.MeshStandardMaterial({color:0x8a8d8b,map:textures.concrete,roughness:0.86});
