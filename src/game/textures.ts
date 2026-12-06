@@ -287,28 +287,47 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const concreteNormal = buildNormalMapFromHeight(concHeights, 256, 1.4, aniso);
 
   // 1c. Cerro Dry Soil & Coastal Cliff Rock (World-Aligned Anti-Stretching)
+  // Tierra/roca de acantilado: ruido de valor tileable en 3 octavas + estratos, sin ruido por píxel.
+  const SOIL = 256;
   const soilCanvas = document.createElement('canvas');
-  soilCanvas.width = 256;
-  soilCanvas.height = 256;
+  soilCanvas.width = SOIL;
+  soilCanvas.height = SOIL;
   const soCtx = soilCanvas.getContext('2d')!;
-  soCtx.fillStyle = '#5c4b3b';
-  soCtx.fillRect(0, 0, 256, 256);
-  const soilHeights = new Float32Array(256 * 256);
-  for (let i = 0; i < 256 * 256; i++) {
-    const n = Math.random();
-    soilHeights[i] = (n - 0.5) * 0.8;
-    if (n > 0.72) {
-      const x = i % 256;
-      const y = (i / 256) | 0;
-      soCtx.fillStyle = n > 0.88 ? '#6f5b48' : '#4a3c2f';
-      soCtx.fillRect(x, y, 3, 2);
+  let soilSeed = 9127;
+  const rnd = () => { soilSeed = (soilSeed * 1664525 + 1013904223) >>> 0; return soilSeed / 0x100000000; };
+  const grids = [8, 16, 32].map((n) => ({ n, v: Float32Array.from({ length: n * n }, () => rnd()) }));
+  const smooth = (t: number) => t * t * (3 - 2 * t);
+  const vnoise = (g: { n: number; v: Float32Array }, x: number, y: number) => {
+    const fx = (x / SOIL) * g.n, fy = (y / SOIL) * g.n;
+    const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = smooth(fx - x0), ty = smooth(fy - y0);
+    const at = (i: number, j: number) => g.v[((j % g.n) * g.n) + (i % g.n)];
+    const a = at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx;
+    const b2 = at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx;
+    return a * (1 - ty) + b2 * ty;
+  };
+  const img = soCtx.createImageData(SOIL, SOIL);
+  const soilHeights = new Float32Array(SOIL * SOIL);
+  for (let y = 0; y < SOIL; y++) {
+    for (let x = 0; x < SOIL; x++) {
+      const h = vnoise(grids[0], x, y) * 0.5 + vnoise(grids[1], x, y) * 0.3 + vnoise(grids[2], x, y) * 0.2;
+      const strata = Math.sin((y / SOIL) * Math.PI * 2 * 6 + h * 4) * 0.5 + 0.5;
+      const k = 0.72 + h * 0.34 + strata * 0.1;
+      const i = (y * SOIL + x) * 4;
+      img.data[i] = Math.min(255, 118 * k);
+      img.data[i + 1] = Math.min(255, 96 * k);
+      img.data[i + 2] = Math.min(255, 74 * k);
+      img.data[i + 3] = 255;
+      soilHeights[y * SOIL + x] = (h - 0.5) * 0.9;
     }
   }
+  soCtx.putImageData(img, 0, 0);
   const cerroSoil = new THREE.CanvasTexture(soilCanvas);
   cerroSoil.colorSpace = THREE.SRGBColorSpace;
   cerroSoil.wrapS = THREE.RepeatWrapping;
   cerroSoil.wrapT = THREE.RepeatWrapping;
   cerroSoil.anisotropy = aniso;
+  cerroSoil.generateMipmaps = true;
+  cerroSoil.minFilter = THREE.LinearMipmapLinearFilter;
   const cerroSoilNormal = buildNormalMapFromHeight(soilHeights, 256, 1.9, aniso);
 
   // 2. Modern Corporate Glass Tower (San Isidro / Miraflores 2026)

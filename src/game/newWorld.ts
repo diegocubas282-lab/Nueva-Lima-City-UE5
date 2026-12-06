@@ -993,16 +993,30 @@ export function buildNuevaLimaWorld(
 
   // Bajada Armendáriz: una sola rampa continua, recta y transitable.
   // La superficie sigue exactamente la misma línea que groundHeightAt().
-  const rampTexture = textures.road.clone();
+  // Asfalto liso dedicado (sin las marcas viales del mosaico de calles): grano fino y tono parejo.
+  const asphaltCanvas = document.createElement('canvas');
+  asphaltCanvas.width = 256;
+  asphaltCanvas.height = 256;
+  {
+    const c = asphaltCanvas.getContext('2d')!;
+    c.fillStyle = '#383a3e';
+    c.fillRect(0, 0, 256, 256);
+    let sd = 4242;
+    for (let i = 0; i < 9000; i++) {
+      sd = (sd * 1664525 + 1013904223) >>> 0; const x = sd % 256;
+      sd = (sd * 1664525 + 1013904223) >>> 0; const y = sd % 256;
+      c.fillStyle = (sd & 1) ? 'rgba(210,210,215,0.07)' : 'rgba(10,10,14,0.10)';
+      c.fillRect(x, y, 1, 1);
+    }
+  }
+  const rampTexture = new THREE.CanvasTexture(asphaltCanvas);
+  rampTexture.colorSpace = THREE.SRGBColorSpace;
   rampTexture.wrapS = THREE.RepeatWrapping;
   rampTexture.wrapT = THREE.RepeatWrapping;
-  rampTexture.repeat.set(2, 18);
-  rampTexture.needsUpdate = true;
+  rampTexture.anisotropy = 8;
   const coastRampMat = new THREE.MeshStandardMaterial({
     map: rampTexture,
-    normalMap: textures.roadNormal,
-    normalScale: new THREE.Vector2(0.35, 0.35),
-    roughness: 0.82,
+    roughness: 0.88,
     side: THREE.DoubleSide,
   });
   roadMaterials.push(coastRampMat);
@@ -1016,7 +1030,7 @@ export function buildNuevaLimaWorld(
     SM.forEach((q, i) => {
       if (i > 0) run += Math.hypot(q.x - SM[i - 1].x, q.z - SM[i - 1].z);
       pos.push(q.x + q.nx * offA, q.y + lift, q.z + q.nz * offA, q.x + q.nx * offB, q.y + lift, q.z + q.nz * offB);
-      uv.push(0, (run / vRepeat) * uvScale, 1, (run / vRepeat) * uvScale);
+      uv.push(0, (run / vRepeat) * uvScale, (HW * 2 / vRepeat) * uvScale, (run / vRepeat) * uvScale);
       if (i < SM.length - 1) { const a0 = i * 2; idx.push(a0, a0 + 2, a0 + 1, a0 + 1, a0 + 2, a0 + 3); }
     });
     const g = new THREE.BufferGeometry();
@@ -1026,13 +1040,21 @@ export function buildNuevaLimaWorld(
     g.computeVertexNormals();
     return g;
   };
-  rampTexture.repeat.set(1, 1);
-  const coastRamp = new THREE.Mesh(ribbon(-HW, HW, 0, 1, 9.5), coastRampMat);
+  const coastRamp = new THREE.Mesh(ribbon(-HW, HW, 0, 1, 6), coastRampMat);
   coastRamp.name = 'bajada-armendariz-curva';
   coastRamp.receiveShadow = true;
   scene.add(coastRamp);
   // separador central amarillo
   scene.add(new THREE.Mesh(ribbon(-0.45, 0.45, 0.04, 1, 9.5), new THREE.MeshStandardMaterial({ color: 0xe6b422, roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+  // líneas blancas discontinuas entre carriles (textura con alfa, 1 tile = 9 m de recorrido)
+  const dashCanvas = document.createElement('canvas');
+  dashCanvas.width = 8; dashCanvas.height = 64;
+  { const c = dashCanvas.getContext('2d')!; c.fillStyle = '#f2f2ee'; c.fillRect(0, 0, 8, 28); }
+  const dashTex = new THREE.CanvasTexture(dashCanvas);
+  dashTex.wrapS = dashTex.wrapT = THREE.RepeatWrapping;
+  dashTex.colorSpace = THREE.SRGBColorSpace;
+  const dashMat = new THREE.MeshStandardMaterial({ map: dashTex, transparent: true, alphaTest: 0.5, roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  for (const c of [-6.5, 6.5]) scene.add(new THREE.Mesh(ribbon(c - 0.12, c + 0.12, 0.04, 1, 9), dashMat));
   // bordillos blancos laterales
   for (const side of [-1, 1]) {
     const lo = side < 0 ? -HW : HW - 0.7, hi = side < 0 ? -HW + 0.7 : HW;
