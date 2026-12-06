@@ -135,7 +135,7 @@ export function buildCityDetail(scene: THREE.Scene): void {
  * navegación, interiores ni física de los vehículos.
  */
 export function buildStreetInfrastructure(scene: THREE.Scene): void {
-  const poleGeometry = new THREE.CylinderGeometry(0.105, 0.19, 7.2, 8);
+  const poleGeometry = new THREE.CylinderGeometry(0.105, 0.19, 7.2, 20);
   const armGeometry = new THREE.BoxGeometry(1.55, 0.13, 0.16);
   const lampGeometry = new THREE.BoxGeometry(0.72, 0.2, 0.34);
   const metal = new THREE.MeshStandardMaterial({ color: 0x38434b, metalness: 0.78, roughness: 0.42 });
@@ -207,7 +207,7 @@ export function buildStreetInfrastructure(scene: THREE.Scene): void {
   makeInstances('city-streetlight-lamps', lampGeometry, lamp, lampMatrices);
 
   // Postes de concreto y cables aéreos en el tejido residencial de SMP.
-  const utilityPoleGeometry = new THREE.CylinderGeometry(0.16, 0.22, 9.4, 7);
+  const utilityPoleGeometry = new THREE.CylinderGeometry(0.16, 0.22, 9.4, 20);
   const utilityPoleMaterial = new THREE.MeshStandardMaterial({ color: 0x8b8174, roughness: 0.94 });
   const utilityPoles: THREE.Vector3[] = [];
   const poleX = [-125, 5, 135, 265, 395];
@@ -252,8 +252,8 @@ export function buildRooftopDetail(scene: THREE.Scene): void {
   const tankBases: THREE.Matrix4[] = [];
   const acUnits: THREE.Matrix4[] = [];
   const dummy = new THREE.Object3D();
-  const tankGeometry = new THREE.CylinderGeometry(1.05, 1.05, 2.35, 12);
-  const baseGeometry = new THREE.CylinderGeometry(1.12, 1.12, 0.16, 12);
+  const tankGeometry = new THREE.CylinderGeometry(1.05, 1.05, 2.35, 20);
+  const baseGeometry = new THREE.CylinderGeometry(1.12, 1.12, 0.16, 20);
   const acGeometry = new THREE.BoxGeometry(2.4, 1.25, 1.8);
   const tankMaterial = new THREE.MeshStandardMaterial({ color: 0xd8e0e4, roughness: 0.38, metalness: 0.24 });
   const baseMaterial = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.76, metalness: 0.52 });

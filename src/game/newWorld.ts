@@ -1,9 +1,44 @@
 import * as THREE from 'three';
-import { buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, WORLD_COLLIDERS, groundHeightAt, type WorldHandles } from './world';
+import { ARM, armendarizCenterX, armendarizHeight } from './armendariz';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { applyWorldBoxUVs, buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, COVER_WALLS, WORLD_COLLIDERS, groundHeightAt, type WorldHandles } from './world';
 import { buildHills, HILL_LINKS, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
 import { buildSierra } from './sierra';
 import { buildRiverSource } from './river';
 import type { ProceduralTextures } from './textures';
+
+/** Repite las fachadas por metros para evitar estirar una sola imagen sobre todo el edificio. */
+function applyRoundedUVs(geometry: THREE.BufferGeometry, width: number, height: number, depth: number, tile = 14) {
+  // Mapeo por normal dominante: sirve igual para cajas con bordes redondeados.
+  const pos = geometry.attributes.position as THREE.BufferAttribute;
+  const nor = geometry.attributes.normal as THREE.BufferAttribute;
+  const uv = geometry.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const ax = Math.abs(nor.getX(i)), ay = Math.abs(nor.getY(i)), az = Math.abs(nor.getZ(i));
+    const x = pos.getX(i) + width / 2, y = pos.getY(i) + height / 2, z = pos.getZ(i) + depth / 2;
+    if (ax >= ay && ax >= az) uv.setXY(i, z / tile, y / tile);
+    else if (ay >= az) uv.setXY(i, x / tile, z / tile);
+    else uv.setXY(i, x / tile, y / tile);
+  }
+  uv.needsUpdate = true;
+}
+
+function applyBuildingUVs(geometry: THREE.BoxGeometry, width: number, height: number, depth: number, tile = 14) {
+  const uv = geometry.attributes.uv as THREE.BufferAttribute;
+  const faces: Array<[number, number]> = [
+    [depth / tile, height / tile], [depth / tile, height / tile],
+    [width / tile, depth / tile], [width / tile, depth / tile],
+    [width / tile, height / tile], [width / tile, height / tile],
+  ];
+  for (let face = 0; face < 6; face++) {
+    const [uScale, vScale] = faces[face];
+    for (let vertex = 0; vertex < 4; vertex++) {
+      const index = face * 4 + vertex;
+      uv.setXY(index, uv.getX(index) * uScale, uv.getY(index) * vScale);
+    }
+  }
+  uv.needsUpdate = true;
+}
 
 /**
  * NUEVO MAPA: Lima metropolitana reconstruida.
@@ -12,6 +47,12 @@ import type { ProceduralTextures } from './textures';
  * interactivos ya conectados al motor (puertas, botín, pickups, trenes y props).
  * Su geometría de ciudad se descarta; la escena visible se construye aquí.
  */
+import { buildAirport } from './airport';
+import { buildSierraMetro } from './metroSierra';
+import { buildIsland } from './island';
+import { buildScrapyard } from './scrapyard';
+import { buildMall, MALL } from './mall';
+
 export function buildNuevaLimaWorld(
   scene: THREE.Scene,
   textures: ProceduralTextures,
@@ -57,12 +98,13 @@ export function buildNuevaLimaWorld(
   staging.clear();
   WORLD_COLLIDERS.length = 0;
 
+  // Aquí se pasa el centro de la caja; las colisiones del motor esperan la base.
   const addCollider = (x: number, y: number, z: number, w: number, h: number, d: number, tag: string) => {
-    WORLD_COLLIDERS.push({ x, y, z, w, h, d, tag });
+    WORLD_COLLIDERS.push({ x, y: y - h / 2, z, w, h, d, tag });
   };
 
   // Lima Norte y la sierra conservan su continuidad topográfica y los accesos exteriores.
-  buildHills(scene, textures.grass, groundHeightAt);
+  const mountainRoadMaterial = buildHills(scene, textures.grass, groundHeightAt, textures.road);
   buildSierra(scene, addCollider);
   buildRiverSource(scene, textures.ocean, groundHeightAt);
 
@@ -71,54 +113,215 @@ export function buildNuevaLimaWorld(
   sky.name = 'nuevo-cielo-lima';
   scene.add(sky);
 
+  const urbanGrassTexture = textures.grass.clone();
+  urbanGrassTexture.wrapS = THREE.RepeatWrapping;
+  urbanGrassTexture.wrapT = THREE.RepeatWrapping;
+  urbanGrassTexture.repeat.set(1, 1);
+  urbanGrassTexture.needsUpdate = true;
   const groundMat = new THREE.MeshStandardMaterial({
     color: 0x77786f,
-    map: textures.grass,
+    map: urbanGrassTexture,
     normalMap: textures.cerroSoilNormal,
     normalScale: new THREE.Vector2(0.28, 0.28),
     roughness: 0.98,
   });
-  const urbanGround = new THREE.Mesh(new THREE.PlaneGeometry(760, 1260, 64, 96), groundMat);
-  urbanGround.rotation.x = -Math.PI / 2;
-  urbanGround.position.set(90, -0.34, -245);
-  const groundVertices = urbanGround.geometry.attributes.position;
-  for (let i = 0; i < groundVertices.count; i++) {
-    const worldZ = groundVertices.getZ(i) - 245;
-    const bank = THREE.MathUtils.smoothstep(Math.abs(worldZ + 380), 25, 42);
-    groundVertices.setY(i, -5.2 * (1 - bank));
+  // Piso urbano continuo con la misma escala de textura que las laderas serranas.
+  // Piso urbano en bandas de 4 m en la zona de la bajada, con un corte siguiendo la calzada curva
+  // (antes un solo plano tapaba la rampa y el jugador se hundía visualmente en el suelo).
+  const GROUND_X0 = -290, GROUND_X1 = 470, GROUND_Z0 = -875, GROUND_Z1 = 385, GROUND_Y = -0.34;
+  const gPos: number[] = [], gUv: number[] = [], gIdx: number[] = [];
+  const gQuad = (x0: number, x1: number, z0: number, z1: number) => {
+    if (x1 - x0 < 0.05 || z1 - z0 < 0.05) return;
+    const base = gPos.length / 3;
+    for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) {
+      gPos.push(x, GROUND_Y, z);
+      gUv.push((x - 90 + 90) / 18, (z + 245) / 18);
+    }
+    gIdx.push(base, base + 3, base + 1, base + 1, base + 3, base + 2);
+  };
+  const CUT_Z0 = ARM.z0 + 3, CUT_Z1 = ARM.z1;
+  gQuad(GROUND_X0, GROUND_X1, GROUND_Z0, CUT_Z0);
+  for (let z = CUT_Z0; z < CUT_Z1; z += 2) {
+    const zc = Math.min(z + 2, CUT_Z1);
+    const half = ARM.halfRoad + 0.9;
+    const cL = armendarizCenterX(z) - half, cR = armendarizCenterX(z) + half;
+    gQuad(GROUND_X0, Math.min(cL, GROUND_X1), z, zc);
+    gQuad(Math.max(cR, GROUND_X0), GROUND_X1, z, zc);
   }
-  groundVertices.needsUpdate = true;
-  urbanGround.geometry.computeVertexNormals();
+  gQuad(GROUND_X0, GROUND_X1, CUT_Z1, GROUND_Z1);
+  const gGeo = new THREE.BufferGeometry();
+  gGeo.setAttribute('position', new THREE.Float32BufferAttribute(gPos, 3));
+  gGeo.setAttribute('uv', new THREE.Float32BufferAttribute(gUv, 2));
+  gGeo.setIndex(gIdx);
+  gGeo.computeVertexNormals();
+  const urbanGround = new THREE.Mesh(gGeo, groundMat);
   urbanGround.receiveShadow = true;
-  urbanGround.name = 'nuevo-suelo-metropolitano';
+  urbanGround.name = 'nuevo-suelo-metropolitano-continuo';
   scene.add(urbanGround);
+
+  // Franja topográfica de transición: une el piso de Lima con el primer vértice de la sierra.
+  // Antes quedaban 20 m sin malla entre el borde del suelo urbano (x=470) y los cerros (x=490),
+  // mientras la altura lógica del jugador ya subía de 0 a 14 m.
+  const transitionGeometry = new THREE.PlaneGeometry(85, 1320, 17, 264);
+  transitionGeometry.rotateX(-Math.PI / 2);
+  transitionGeometry.translate(447.5, 0, -230);
+  const transitionPositions = transitionGeometry.attributes.position as THREE.BufferAttribute;
+  const transitionUv = transitionGeometry.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < transitionPositions.count; i++) {
+    const x = transitionPositions.getX(i);
+    const z = transitionPositions.getZ(i);
+    transitionPositions.setY(i, groundHeightAt(x, z) + 0.015);
+    transitionUv.setXY(i,x/18,z/18);
+  }
+  transitionUv.needsUpdate = true;
+  transitionGeometry.computeVertexNormals();
+  const sierraTransition = new THREE.Mesh(transitionGeometry, groundMat);
+  sierraTransition.name = 'transicion-continua-lima-sierra';
+  sierraTransition.receiveShadow = true;
+  scene.add(sierraTransition);
 
   // Malecón y océano Pacífico: nueva plataforma costera, paseo y bajada a playas.
   const coastRock = new THREE.MeshStandardMaterial({
     color: 0x9d8b78, map: textures.cerroSoil, normalMap: textures.cerroSoilNormal,
-    normalScale: new THREE.Vector2(1.15, 1.15), roughness: 0.96,
+    normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.96,
   });
-  const cliff = new THREE.Mesh(new THREE.BoxGeometry(34, 24, 1320), coastRock);
-  cliff.position.set(-310, -11.8, -220);
-  cliff.receiveShadow = true;
-  scene.add(cliff);
+  // Acantilado físico y visual por tramos. Se deja una abertura únicamente
+  // donde cruza la Bajada Armendáriz; el resto de la Costa Verde queda cerrado.
+  const cliffMinX = -327;
+  const cliffMaxX = -293;
+  const cliffStartZ = -880;
+  const cliffEndZ = 440;
+  for (let z0 = cliffStartZ; z0 < cliffEndZ; z0 += (z0 >= 40 && z0 < 240 ? 2.5 : 20)) {
+    const segmentDepth = Math.min(z0 >= 40 && z0 < 240 ? 2.5 : 20, cliffEndZ - z0);
+    const zc = z0 + segmentDepth * 0.5;
+    const sections: Array<[number, number]> = [];
+    // La abertura existe solo en el tramo real de la bajada; fuera de él
+    // el acantilado se cierra por completo, sin huecos en los extremos.
+    if (zc < ARM.z0 || zc > ARM.z1) {
+      sections.push([cliffMinX, cliffMaxX]);
+    } else {
+      const rampCenterX = armendarizCenterX(zc);
+      const rampHalfWidth = ARM.halfRoad + 2;
+      const gapMinX = rampCenterX - rampHalfWidth;
+      const gapMaxX = rampCenterX + rampHalfWidth;
+      if (gapMaxX <= cliffMinX || gapMinX >= cliffMaxX) {
+        sections.push([cliffMinX, cliffMaxX]);
+      } else {
+        if (gapMinX > cliffMinX) sections.push([cliffMinX, Math.min(gapMinX, cliffMaxX)]);
+        if (gapMaxX < cliffMaxX) sections.push([Math.max(gapMaxX, cliffMinX), cliffMaxX]);
+      }
+    }
+    for (const [minX, maxX] of sections) {
+      const sectionWidth = maxX - minX;
+      if (sectionWidth < 0.25) continue;
+      const sectionGeo = new THREE.BoxGeometry(sectionWidth, 28, segmentDepth);
+      applyWorldBoxUVs(sectionGeo, sectionWidth, 28, segmentDepth, 9, 9);
+      const section = new THREE.Mesh(sectionGeo, coastRock);
+      section.position.set((minX + maxX) * 0.5, -12.8, zc);
+      section.receiveShadow = true;
+      section.castShadow = true;
+      section.name = 'acantilado-costa-verde-colisionable';
+      scene.add(section);
+      addCollider((minX + maxX) * 0.5, -12.8, zc, sectionWidth, 28, segmentDepth, 'costa_verde_cliff');
+    }
+  }
+  // Arena clara de playa: grano fino y tonos cálidos, sin el mapa de tierra del cerro.
+  const sandCanvas = document.createElement('canvas');
+  sandCanvas.width = 256;
+  sandCanvas.height = 256;
+  const sandContext = sandCanvas.getContext('2d');
+  if (sandContext) {
+    sandContext.fillStyle = '#d9c391';
+    sandContext.fillRect(0, 0, 256, 256);
+    let sandSeed = 173;
+    for (let i = 0; i < 5200; i++) {
+      sandSeed = (sandSeed * 1664525 + 1013904223) >>> 0;
+      const x = sandSeed % 256;
+      sandSeed = (sandSeed * 1664525 + 1013904223) >>> 0;
+      const y = sandSeed % 256;
+      const light = (sandSeed & 1) === 0;
+      sandContext.fillStyle = light ? 'rgba(255,246,220,0.32)' : 'rgba(137,112,72,0.16)';
+      sandContext.fillRect(x, y, 1 + (sandSeed % 2), 1);
+    }
+  }
+  const sandTexture = new THREE.CanvasTexture(sandCanvas);
+  sandTexture.wrapS = THREE.RepeatWrapping;
+  sandTexture.wrapT = THREE.RepeatWrapping;
+  sandTexture.repeat.set(12, 180);
+  sandTexture.colorSpace = THREE.SRGBColorSpace;
+  sandTexture.anisotropy = 8;
   const beach = new THREE.Mesh(
     new THREE.PlaneGeometry(88, 1320),
-    new THREE.MeshStandardMaterial({ color: 0xc4ad83, map: textures.cerroSoil, roughness: 0.94 })
+    new THREE.MeshStandardMaterial({ color: 0xe0c994, map: sandTexture, roughness: 1 })
   );
   beach.rotation.x = -Math.PI / 2;
   beach.position.set(-354, -23.8, -220);
   beach.receiveShadow = true;
   scene.add(beach);
-  const oceanMesh = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1600, 48, 64), legacy.oceanMat);
+  const coastalWaterMat = new THREE.MeshStandardMaterial({
+    color: 0x3989a5,
+    map: textures.ocean,
+    roughness: 0.28,
+    metalness: 0.12,
+    emissive: 0x063c55,
+    emissiveIntensity: 0.08,
+    side: THREE.DoubleSide,
+  });
+  const oceanMesh = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1600, 48, 64), coastalWaterMat);
   oceanMesh.rotation.x = -Math.PI / 2;
   oceanMesh.position.set(-860, -24.2, -220);
   oceanMesh.name = 'nuevo-oceano-pacifico';
   scene.add(oceanMesh);
 
+  // Isla nueva frente a la Costa Verde, conectada por un muelle y un ferry navegable.
+  const islandSand = new THREE.MeshStandardMaterial({color:0xe0c994,roughness:1});
+  const islandGrass = new THREE.MeshStandardMaterial({color:0x667d50,map:textures.grass,roughness:0.98});
+  const islandRock = new THREE.MeshStandardMaterial({color:0x756d61,map:textures.cerroSoil,roughness:1});
+  const islandBeach = new THREE.Mesh(new THREE.CylinderGeometry(72,78,2.4,48,1),islandSand);
+  islandBeach.scale.set(1.4,1,0.92);
+  islandBeach.position.set(-760,-24.1,-220);
+  islandBeach.receiveShadow=true;
+  scene.add(islandBeach);
+  const islandInterior = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24),islandGrass);
+  islandInterior.scale.set(72,4.2,50);
+  islandInterior.position.set(-760,-22.9,-220);
+  islandInterior.receiveShadow=true;
+  scene.add(islandInterior);
+  const islandPeak = new THREE.Mesh(new THREE.ConeGeometry(34,15,24),islandRock);
+  islandPeak.position.set(-770,groundHeightAt(-770,-232)+7.5,-232);
+  islandPeak.castShadow=true;
+  scene.add(islandPeak);
+  buildIsland(scene, addCollider, groundHeightAt);
+  const dockMat=new THREE.MeshStandardMaterial({color:0x766b5c,map:textures.concrete,roughness:0.88});
+  const mainlandPier=new THREE.Mesh(new THREE.BoxGeometry(42,1.2,8),dockMat);
+  mainlandPier.position.set(-407,-23.5,-220); scene.add(mainlandPier);
+  const islandPier=new THREE.Mesh(new THREE.BoxGeometry(22,1.2,8),dockMat);
+  islandPier.position.set(-650,-23.5,-220); scene.add(islandPier);
+  for(const [cx,length] of [[-407,42],[-650,22]] as Array<[number,number]>){
+    for(const side of [-1,1]) for(let n=0;n<Math.floor(length/12);n++){
+      const post=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.4,3.6, 20),dockMat);
+      post.position.set(cx-length/2+8+n*12,-25.5,-220+side*3.2); scene.add(post);
+    }
+  }
+  const ferryBoat=new THREE.Group();
+  const hullMat=new THREE.MeshStandardMaterial({color:0x263b4b,metalness:0.42,roughness:0.38});
+  const cabinMat=new THREE.MeshStandardMaterial({color:0xe5e7eb,roughness:0.56});
+  const hull=new THREE.Mesh(new THREE.BoxGeometry(18,2.2,6.8),hullMat);
+  hull.position.y=-0.2; ferryBoat.add(hull);
+  const cabin=new THREE.Mesh(new THREE.BoxGeometry(7.5,3.2,5.1),cabinMat);
+  cabin.position.set(-1,2.1,0); ferryBoat.add(cabin);
+  const islandWindowMat=new THREE.MeshStandardMaterial({color:0x7dd3fc,metalness:0.48,roughness:0.2,transparent:true,opacity:0.82});
+  const windows=new THREE.Mesh(new THREE.BoxGeometry(7.7,1.15,5.25),islandWindowMat);
+  windows.position.set(-1,2.5,0); ferryBoat.add(windows);
+  const bow=new THREE.Mesh(new THREE.ConeGeometry(3.5,7,4),hullMat);
+  bow.rotation.z=-Math.PI/2; bow.rotation.y=Math.PI/4; bow.position.set(9,-0.15,0); ferryBoat.add(bow);
+  ferryBoat.position.set(-407,-22.9,-220);
+  ferryBoat.name='ferry-isla-costa-verde';
+  scene.add(ferryBoat);
+
   const roadMat = new THREE.MeshStandardMaterial({
-    map: textures.road, normalMap: textures.roadNormal, normalScale: new THREE.Vector2(0.52, 0.52),
-    roughnessMap: textures.roadRoughness, roughness: 0.74, metalness: 0.06,
+    map: textures.road, normalMap: textures.roadNormal, normalScale: new THREE.Vector2(0.35, 0.35),
+    roughnessMap: textures.roadRoughness, roughness: 1, metalness: 0, envMapIntensity: 0.4,
   });
   const sidewalkMat = new THREE.MeshStandardMaterial({
     color: 0x9a9a91, map: textures.concrete, normalMap: textures.concreteNormal,
@@ -126,7 +329,7 @@ export function buildNuevaLimaWorld(
   });
   const curbMat = new THREE.MeshStandardMaterial({ color: 0xb8b7ad, roughness: 0.9 });
   const laneWhite = new THREE.MeshBasicMaterial({ color: 0xe9e6d8 });
-  const roadMaterials = [roadMat, sidewalkMat];
+  const roadMaterials = [roadMat, sidewalkMat, mountainRoadMaterial];
 
   const addRoadSegment = (
     a: THREE.Vector3, b: THREE.Vector3, width = 18, elevated = 0.12,
@@ -137,112 +340,121 @@ export function buildNuevaLimaWorld(
     const length = Math.hypot(dx, dz);
     if (length < 1) return;
     const mx = (a.x + b.x) * 0.5;
-    const mz = (a.z + b.z) * 0.5;
-    const angle = Math.atan2(dx, dz);
-    const baseHeight = mx >= 490 ? hillHeightAt(mx, mz) : groundHeightAt(mx, mz);
-    const y = baseHeight + elevated;
-    if (shoulder) {
-      const pavement = new THREE.Mesh(new THREE.BoxGeometry(width + 7, 0.2, length + 1.5), sidewalkMat);
-      pavement.position.set(mx, y - 0.035, mz);
-      pavement.rotation.y = angle;
-      pavement.receiveShadow = true;
-      scene.add(pavement);
-    }
-    const asphalt = new THREE.Mesh(new THREE.BoxGeometry(width, 0.16, length), roadMat);
-    asphalt.position.set(mx, y + 0.06, mz);
-    asphalt.rotation.y = angle;
-    asphalt.receiveShadow = true;
-    asphalt.name = 'nuevo-trazado-vial';
-    scene.add(asphalt);
+    // Mantener la calzada continua. Los edificios que invadan el corredor vial
+    // se filtran al colocar las parcelas, nunca borrando trozos de carretera.
+    const pieceCount = Math.max(1, Math.ceil(length / 10));
+    for (let piece = 0; piece < pieceCount; piece++) {
+      const t0 = piece / pieceCount;
+      const t1 = (piece + 1) / pieceCount;
+      const p0x = THREE.MathUtils.lerp(a.x, b.x, t0);
+      const p0z = THREE.MathUtils.lerp(a.z, b.z, t0);
+      const p1x = THREE.MathUtils.lerp(a.x, b.x, t1);
+      const p1z = THREE.MathUtils.lerp(a.z, b.z, t1);
+      const pieceLength = Math.hypot(p1x - p0x, p1z - p0z);
+      const pmx = (p0x + p1x) * 0.5;
+      const pmz = (p0z + p1z) * 0.5;
+      // El tablero ocupa todo el tramo z=-421..-339. Elevar solo la pieza
+      // central dejaba los extremos del puente hundidos en el cauce.
+      const bridgePiece = Math.abs(dx) < 1 && bridgeXs.has(Math.round(mx)) &&
+        Math.min(p0z, p1z) >= -421 && Math.max(p0z, p1z) <= -339;
+      // El tablero tiene su cara superior en y=0.05; compensamos el offset
+      // normal de la calzada (+0.14) para que el asfalto quede a ras del puente.
+      const sampleGround = (sx: number, sz: number) =>
+        sx >= 490 ? hillHeightAt(sx, sz) : (bridgePiece ? -0.21 : groundHeightAt(sx, sz));
+      const y0 = sampleGround(p0x, p0z) + elevated;
+      const y1 = sampleGround(p1x, p1z) + elevated;
+      const centerY = (y0 + y1) * 0.5;
+      const pieceDir = new THREE.Vector3(p1x - p0x, y1 - y0, p1z - p0z).normalize();
+      const pieceRotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), pieceDir);
+      const pieceCenter = new THREE.Vector3(pmx, centerY, pmz);
+      if (shoulder) {
+        const pavementLength = pieceLength + 0.65;
+        const pavementGeometry = new THREE.BoxGeometry(width + 7, 0.2, pavementLength);
+        applyBuildingUVs(pavementGeometry, width + 7, 0.2, pavementLength, 12);
+        const pavement = new THREE.Mesh(pavementGeometry, sidewalkMat);
+        pavement.position.copy(pieceCenter).add(new THREE.Vector3(0, -0.035, 0));
+        pavement.quaternion.copy(pieceRotation);
+        pavement.receiveShadow = true;
+        scene.add(pavement);
+      }
+      const asphaltGeometry = new THREE.BoxGeometry(width, 0.16, pieceLength + 0.35);
+      applyBuildingUVs(asphaltGeometry, width, 0.16, pieceLength + 0.35, 10);
+      const asphalt = new THREE.Mesh(asphaltGeometry, roadMat);
+      asphalt.position.copy(pieceCenter).add(new THREE.Vector3(0, 0.06, 0));
+      asphalt.quaternion.copy(pieceRotation);
+      asphalt.receiveShadow = true;
+      asphalt.name = 'nuevo-trazado-vial-ajustado-al-terreno';
+      scene.add(asphalt);
 
-    // Marcas discontinuas centradas, con escala realista y orientación de tramo.
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.035, Math.min(8, length * 0.42)), laneWhite);
-    dash.position.set(mx, y + 0.16, mz);
-    dash.rotation.y = angle;
-    scene.add(dash);
+      const dashLength = Math.min(4.5, pieceLength * 0.55);
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.035, dashLength), laneWhite);
+      dash.position.copy(pieceCenter).add(new THREE.Vector3(0, 0.16, 0));
+      dash.quaternion.copy(pieceRotation);
+      scene.add(dash);
+    }
   };
 
-  // Nueva jerarquía vial: arterias diagonales, avenidas de borde y conexiones radiales.
-  const avenues: Array<{ name: string; points: Array<[number, number]>; width: number }> = [
-    { name: 'Panamericana Norte', width: 25, points: [[-280,-875],[-160,-835],[-30,-795],[110,-755],[250,-715],[410,-665]] },
-    { name: 'Av. Universitaria', width: 21, points: [[-250,-875],[-205,-690],[-155,-500],[-105,-300],[-55,-100],[-5,105],[35,340]] },
-    { name: 'Av. Túpac Amaru', width: 22, points: [[360,-880],[330,-700],[300,-510],[270,-320],[240,-130],[210,70],[180,350]] },
-    { name: 'Av. Habich / José Granda', width: 20, points: [[-180,-625],[-60,-610],[65,-595],[190,-580],[320,-560],[430,-535]] },
-    { name: 'Vía Expresa', width: 24, points: [[-230,320],[-170,225],[-95,125],[-15,20],[70,-85],[155,-190],[245,-300],[360,-405]] },
-    { name: 'Circuito de Playas', width: 22, points: [[-335,-890],[-335,-600],[-335,-300],[-335,0],[-335,430]] },
-    { name: 'Eje Centro - Gamarra', width: 18, points: [[-120,-350],[0,-300],[125,-250],[250,-195],[390,-135]] },
-    { name: 'Corredor Callao - Centro', width: 18, points: [[-280,-780],[-170,-620],[-65,-465],[55,-305],[175,-145],[300,20]] },
-    { name: 'Bypass Lima Norte', width: 19, points: [[-285,-480],[-180,-390],[-65,-315],[70,-245],[210,-175],[380,-105]] },
-    { name: 'Anillo Metropolitano', width: 16, points: [[-265,300],[-5,350],[255,300],[405,120],[420,-180],[360,-490],[160,-850],[-100,-875],[-265,-700],[-265,300]] },
-  ];
-
-  avenues.forEach((avenue) => {
-    const points = avenue.points.map(([x,z]) => new THREE.Vector3(x, 0, z));
-    const curve = new THREE.CatmullRomCurve3(points);
-    const divisions = Math.max(10, Math.ceil(curve.getLength() / 28));
-    let previous = curve.getPointAt(0);
-    for (let i = 1; i <= divisions; i++) {
-      const current = curve.getPointAt(i / divisions);
-      addRoadSegment(previous, current, avenue.width, 0.16, true);
-      previous = current;
-    }
-  });
-
-  // Calles locales curvadas que forman manzanas irregulares en vez de una cuadrícula rígida.
-  const localStreets: Array<[number, number, number, number]> = [
-    [-265,-735,390,-690],[-260,-520,390,-470],[-260,-360,390,-315],
-    [-250,-205,390,-160],[-250,-35,390,5],[-250,145,390,190],
-    [-220,-855,-180,320],[-90,-850,-45,320],[45,-850,85,320],
-    [175,-850,210,320],[300,-850,325,320],
-  ];
-  localStreets.forEach(([ax,az,bx,bz], index) => {
-    const curve = new THREE.QuadraticBezierCurve3(
-      new THREE.Vector3(ax, 0, az),
-      new THREE.Vector3((ax+bx)*0.5 + (index%2 ? 18 : -18), 0, (az+bz)*0.5),
-      new THREE.Vector3(bx, 0, bz)
-    );
-    const steps = Math.ceil(curve.getLength() / 32);
-    let last = curve.getPointAt(0);
-    for (let i = 1; i <= steps; i++) {
-      const next = curve.getPointAt(i / steps);
-      addRoadSegment(last, next, 13, 0.12, true);
-      last = next;
-    }
-  });
-
-  // Red local compatible con el tráfico y el GPS: calles secundarias entre arterias.
+  // NUEVO TRAZADO URBANO: manzanas ortogonales y calles alineadas con el GPS/tráfico.
+  // Las casas quedan en el centro de las manzanas; ninguna avenida diagonal atraviesa sus lotes.
   const trafficX = [-265, -130, 0, 130, 260, 390];
   const trafficZ = [-855, -725, -595, -465, -325, -195, -65, 65, 195, 325];
+  const bridgeXs = new Set([-130, 0, 130, 260]);
+  const verticalWidth = (x:number) => x === 0 ? 26 : (x === -130 || x === 260 ? 19 : 14);
+  const horizontalWidth = (z:number) => z === -855 ? 22 : (z === -595 || z === -195 ? 19 : 14);
+
+  // Avenidas norte-sur y conexiones de barrio.
   trafficX.forEach((x) => {
     for (let i = 0; i < trafficZ.length - 1; i++) {
       const aZ = trafficZ[i], bZ = trafficZ[i + 1];
-      if (aZ === -465 && ![-130, 0, 130, 260].includes(x)) continue;
-      addRoadSegment(new THREE.Vector3(x,0,aZ), new THREE.Vector3(x,0,bZ), x === 0 ? 26 : 13, 0.12, true);
+      // El cauce solo se cruza por los cuatro puentes construidos.
+      if (aZ === -465 && !bridgeXs.has(x)) continue;
+      addRoadSegment(new THREE.Vector3(x,0,aZ), new THREE.Vector3(x,0,bZ), verticalWidth(x), 0.12, true);
     }
   });
+
+  // Avenidas este-oeste y calles transversales que cierran las manzanas.
   trafficZ.forEach((z) => {
     for (let i = 0; i < trafficX.length - 1; i++) {
       addRoadSegment(
         new THREE.Vector3(trafficX[i],0,z),
         new THREE.Vector3(trafficX[i+1],0,z),
-        13, 0.12, true
+        horizontalWidth(z), 0.12, true
       );
     }
   });
 
+  // Tapas de intersección: evitan pequeñas juntas triangulares entre los
+  // segmentos ortogonales y mantienen continua la superficie de rodadura.
+  trafficX.forEach((x) => trafficZ.forEach((z) => {
+    const y = groundHeightAt(x, z) + 0.12;
+    const asphaltJunction = new THREE.Mesh(
+      new THREE.BoxGeometry(verticalWidth(x) + 0.12, 0.16, horizontalWidth(z) + 0.12),
+      roadMat
+    );
+    asphaltJunction.position.set(x, y + 0.06, z);
+    asphaltJunction.receiveShadow = true;
+    asphaltJunction.name = 'empalme-asfaltado-continuo';
+    scene.add(asphaltJunction);
+  }));
+
+  // Vía costera independiente, pegada al acantilado y fuera de los barrios residenciales.
+  const coastRoadZ = [-855,-500,-150,150,325];
+  for(let i=0;i<coastRoadZ.length-1;i++){
+    const from=coastRoadZ[i],to=coastRoadZ[i+1];
+    const pieces=Math.max(1,Math.ceil((to-from)/8));
+    for(let j=0;j<pieces;j++){
+      const z0=THREE.MathUtils.lerp(from,to,j/pieces);
+      const z1=THREE.MathUtils.lerp(from,to,(j+1)/pieces);
+      addRoadSegment(new THREE.Vector3(-335,0,z0),new THREE.Vector3(-335,0,z1),18,0.12,true);
+    }
+  }
+
   // Corredor exclusivo del Metropolitano: carril central protegido y estaciones laterales.
-  const brtBarrierMat = new THREE.MeshStandardMaterial({color:0x64748b,metalness:0.42,roughness:0.62});
   const brtAccentMat = new THREE.MeshStandardMaterial({color:0x0f766e,metalness:0.32,roughness:0.44});
   const brtPlatformMat = new THREE.MeshStandardMaterial({color:0x9ca3af,map:textures.concrete,roughness:0.84});
   const brtPostMat = new THREE.MeshStandardMaterial({color:0x475569,metalness:0.7,roughness:0.45});
+  // Corredor BRT abierto, sin barreras físicas entre los carriles.
   for(const side of [-1,1]){
-    for(let z=-455;z<=255;z+=42){
-      if([-250,-65,65,255].some(stop=>Math.abs(stop-z)<20)) continue;
-      const barrier=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.8,34),brtBarrierMat);
-      barrier.position.set(side*5.6,0.48,z);
-      scene.add(barrier);
-      addCollider(side*5.6,0.45,z,0.5,0.9,34,'brt_barrier');
-    }
     for(const stop of [-250,-65,65,255]){
       const platform=new THREE.Mesh(new THREE.BoxGeometry(5.2,0.34,22),brtPlatformMat);
       platform.position.set(side*16,0.17,stop);
@@ -262,16 +474,16 @@ export function buildNuevaLimaWorld(
   // Puentes sobre el Rímac, con tablero y barandas; las bocas permanecen despejadas.
   const bridgeMat = new THREE.MeshStandardMaterial({ color: 0x777e83, map: textures.concrete, roughness: 0.82 });
   for (const x of [-130, 0, 130, 260]) {
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(25, 1.25, 82), bridgeMat);
-    deck.position.set(x, -0.15, -380);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(34, 0.6, 82), bridgeMat);
+    deck.position.set(x, -0.25, -380);
     deck.receiveShadow = true;
     deck.castShadow = true;
     scene.add(deck);
     for (const side of [-1, 1]) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.15, 78), curbMat);
-      rail.position.set(x + side * 12.3, 0.78, -380);
+      rail.position.set(x + side * 16.8, 0.78, -380);
       scene.add(rail);
-      addCollider(x + side * 12.3, 0.6, -380, 0.7, 1.2, 78, 'new_bridge_rail');
+      addCollider(x + side * 16.8, 0.6, -380, 0.7, 1.2, 78, 'new_bridge_rail');
     }
   }
 
@@ -279,10 +491,12 @@ export function buildNuevaLimaWorld(
   const riverBed = new THREE.Mesh(new THREE.BoxGeometry(790, 5.5, 66), sidewalkMat);
   riverBed.position.set(58, -5.2, -380);
   scene.add(riverBed);
-  const riverWater = new THREE.Mesh(new THREE.PlaneGeometry(790, 58, 48, 8), legacy.oceanMat);
+  const riverWater = new THREE.Mesh(new THREE.PlaneGeometry(790, 58, 48, 8), coastalWaterMat);
   riverWater.rotation.x = -Math.PI / 2;
-  riverWater.position.set(58, -2.35, -380);
+  riverWater.position.set(58, -0.10, -380);
   scene.add(riverWater);
+
+  // El Rímac termina en el acantilado (sin cascada): el agua llega hasta la pared de la Costa Verde.
   const riverWallMat = new THREE.MeshStandardMaterial({ color: 0x747b80, map: textures.concrete, roughness: 0.88 });
   const riverBankRanges: Array<[number,number]> = [
     [-337,-145],[-115,-15],[15,115],[145,245],[275,453],
@@ -291,61 +505,84 @@ export function buildNuevaLimaWorld(
     riverBankRanges.forEach(([from,to]) => {
       const width = to - from;
       const wall = new THREE.Mesh(new THREE.BoxGeometry(width, 5.2, 2.4), riverWallMat);
-      wall.position.set((from+to)/2, -2.94, z);
+      wall.position.set((from+to)/2, -2.45, z);
       wall.receiveShadow = true;
       scene.add(wall);
     });
   }
 
   // Urbanizaciones y distritos: arquitectura nueva usando las huellas funcionales conocidas.
-  const facadeMaterials = new Map<number, THREE.MeshStandardMaterial>();
-  const windowMat = new THREE.MeshStandardMaterial({
-    color: 0x8bb7c8, emissive: 0x243d4a, emissiveIntensity: 0.16,
-    metalness: 0.38, roughness: 0.3,
-  });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0xd5d0c5, roughness: 0.82 });
-  const windowMatrices: THREE.Matrix4[] = [];
-  const windowGeo = new THREE.BoxGeometry(2.8, 2.1, 0.16);
+  const facadeMaterials = new Map<string, THREE.MeshStandardMaterial>();
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xd5d0c5, map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.88 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0xb8b3a8, map: textures.concrete, normalMap: textures.concreteNormal, normalScale: new THREE.Vector2(0.34, 0.34), roughness: 0.92 });
+  const balconySlabMatrices: THREE.Matrix4[] = [];
+  const balconyRailMatrices: THREE.Matrix4[] = [];
+  const balconyMat = new THREE.MeshStandardMaterial({ color: 0xb8b4aa, map: textures.concrete, roughness: 0.88 });
+  const balconyRailMat = new THREE.MeshStandardMaterial({ color: 0x565d60, metalness: 0.62, roughness: 0.48 });
+  const balconySlabGeo = new THREE.BoxGeometry(4.8, 0.18, 1.15);
+  const balconyRailGeo = new THREE.BoxGeometry(4.8, 0.82, 0.09);
+  // Objeto auxiliar para construir matrices de los balcones instanciados.
   const dummy = new THREE.Object3D();
 
   for (const b of LIMA_BUILDINGS) {
-    const baseY = b.baseY ?? 0;
-    let material = facadeMaterials.get(b.color);
+    // Ninguna parcela fija puede ocupar la huella de una avenida o calle.
+    // Se conserva la vía y se omite únicamente el edificio que la invadiría.
+    const blocksStreet = trafficX.some((x) =>
+      Math.abs(b.x - x) < (b.w + verticalWidth(x)) * 0.5 + 3
+    ) || trafficZ.some((z) =>
+      Math.abs(b.z - z) < (b.d + horizontalWidth(z)) * 0.5 + 3
+    );
+    if (blocksStreet) continue;
+    // Alinea la base con la cota real para evitar edificios flotantes o enterrados en laderas.
+    const baseY = Math.max(b.baseY ?? 0, groundHeightAt(b.x, b.z));
+    const materialKey = b.style + ':' + b.color;
+    let material = facadeMaterials.get(materialKey);
     if (!material) {
+      const facadeTexture = b.style === 'modern' ? textures.modernBuilding
+        : b.style === 'colonial' ? textures.colonialBuilding
+        : b.style === 'gamarra' ? textures.gamarraBuilding
+        : b.style === 'smp' ? textures.smpBuilding
+        : b.style === 'cerro' ? textures.cerroBrick
+        : b.style === 'port' ? textures.portContainer
+        : textures.concrete;
       material = new THREE.MeshStandardMaterial({
-        color: b.color, map: textures.concrete, normalMap: textures.concreteNormal,
-        roughness: b.style === 'modern' ? 0.62 : 0.88,
-        metalness: b.style === 'modern' ? 0.18 : 0.035,
+        color: 0xffffff, map: facadeTexture,
+        normalMap: b.style === 'cerro' ? textures.brickNormal : (b.style === 'smp' || b.style === 'colonial' || b.style === 'gamarra' ? textures.concreteNormal : undefined),
+        normalScale: new THREE.Vector2(b.style === 'cerro' ? 0.72 : 0.28, b.style === 'cerro' ? 0.72 : 0.28),
+        roughness: b.style === 'modern' ? 0.58 : 0.86,
+        metalness: b.style === 'modern' ? 0.16 : 0.035,
       });
-      facadeMaterials.set(b.color, material);
+      facadeMaterials.set(materialKey, material);
     }
-    const body = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), material);
+    // Bordes redondeados: menos aspecto de caja poligonal, mejor lectura de luz en las esquinas.
+    const cornerR = THREE.MathUtils.clamp(Math.min(b.w, b.d) * 0.05, 0.3, b.style === 'modern' ? 1.6 : 0.9);
+    const bodyGeometry = new RoundedBoxGeometry(b.w, b.h, b.d, 2, cornerR);
+    applyRoundedUVs(bodyGeometry, b.w, b.h, b.d, 14);
+    const body = new THREE.Mesh(bodyGeometry, material);
     body.position.set(b.x, baseY + b.h / 2, b.z);
     body.castShadow = true;
     body.receiveShadow = true;
     body.name = 'nuevo-edificio-' + b.style;
     scene.add(body);
     addCollider(b.x, baseY + b.h / 2, b.z, b.w, b.h, b.d, 'new_building');
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(b.w + 1.2, 0.6, b.d + 1.2), trimMat);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(b.w + 1.2, 0.6, b.d + 1.2), roofMat);
     roof.position.set(b.x, baseY + b.h + 0.2, b.z);
     roof.castShadow = true;
     scene.add(roof);
 
     if (b.style !== 'cerro' && b.style !== 'port' && b.style !== 'airport') {
-      const floors = Math.max(1, Math.floor(b.h / 5.2));
-      const columns = Math.max(2, Math.floor(b.w / 7));
-      for (let floor = 0; floor < floors; floor++) {
-        for (let col = 0; col < columns; col++) {
-          for (const side of [-1, 1]) {
-            dummy.position.set(
-              b.x - b.w/2 + 4 + col * ((b.w-8)/Math.max(1,columns-1)),
-              baseY + 3.2 + floor * 5.2,
-              b.z + side * (b.d/2 + 0.09)
-            );
-            dummy.rotation.set(0, 0, 0);
-            dummy.updateMatrix();
-            windowMatrices.push(dummy.matrix.clone());
-          }
+      // Balcones de concreto y barandas metálicas: detalle común en edificios residenciales limeños.
+      if (b.h >= 12 && b.style !== 'gamarra') {
+        const balconyFloors = Math.min(5, Math.floor(b.h / 6.2));
+        for (let floor = 1; floor <= balconyFloors; floor += 2) {
+          const y = baseY + floor * 3.1 + 0.25;
+          dummy.position.set(b.x, y, b.z + b.d/2 + 0.68);
+          dummy.rotation.set(0, 0, 0);
+          dummy.updateMatrix();
+          balconySlabMatrices.push(dummy.matrix.clone());
+          dummy.position.set(b.x, y + 0.48, b.z + b.d/2 + 1.22);
+          dummy.updateMatrix();
+          balconyRailMatrices.push(dummy.matrix.clone());
         }
       }
     } else {
@@ -356,28 +593,57 @@ export function buildNuevaLimaWorld(
 
     // Tanques, cuartos técnicos y paneles solares en azoteas.
     if (b.h > 24) {
-      const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,2.8,10), trimMat);
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,2.8, 20), trimMat);
       tank.position.set(b.x + b.w*0.23, baseY + b.h + 1.7, b.z - b.d*0.18);
       tank.castShadow = true;
       scene.add(tank);
     }
   }
 
-  const windowInstances = new THREE.InstancedMesh(windowGeo, windowMat, windowMatrices.length);
-  windowMatrices.forEach((matrix, index) => windowInstances.setMatrixAt(index, matrix));
-  windowInstances.instanceMatrix.needsUpdate = true;
-  windowInstances.name = 'ventanas-fachadas-instanciadas';
-  scene.add(windowInstances);
+  const balconySlabs = new THREE.InstancedMesh(balconySlabGeo, balconyMat, balconySlabMatrices.length);
+  balconySlabMatrices.forEach((matrix, index) => balconySlabs.setMatrixAt(index, matrix));
+  balconySlabs.instanceMatrix.needsUpdate = true;
+  balconySlabs.name = 'balcones-concreto-lima';
+  balconySlabs.castShadow = true;
+  balconySlabs.receiveShadow = true;
+  scene.add(balconySlabs);
+  const balconyRails = new THREE.InstancedMesh(balconyRailGeo, balconyRailMat, balconyRailMatrices.length);
+  balconyRailMatrices.forEach((matrix, index) => balconyRails.setMatrixAt(index, matrix));
+  balconyRails.instanceMatrix.needsUpdate = true;
+  balconyRails.name = 'barandas-balcones-lima';
+  balconyRails.castShadow = true;
+  scene.add(balconyRails);
 
   // Relleno de manzanas: casas de dos a cuatro pisos, con variación determinista.
   let seed = 20261129;
   const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const occupied = LIMA_BUILDINGS.map((b) => ({ x:b.x, z:b.z, w:b.w+18, d:b.d+18 }));
+  // Reservar las parcelas de viviendas y comercios: el relleno procedural no puede invadirlas.
+  occupied.push(
+    { x:24, z:-96, w:34, d:34 },       // Mercado Don Lucho
+    { x:65, z:-621, w:34, d:34 },     // JATO de San Martín de Porres
+    { x:284, z:-163, w:34, d:38 },    // Banco Metropolitano
+    { x:-107, z:222, w:26, d:26 },    // Casa Familiar
+    { x:215, z:222, w:26, d:26 },
+    { x:130, z:-300, w:36, d:32 },    // Taller Lima     // Casa Urbana
+    { x:MALL.x, z:MALL.z, w:MALL.w+16, d:MALL.d+16 }, // Gran Mall Nueva Lima
+  );
+  const isRoadClearance = (x:number,z:number,w:number,d:number) => {
+    for(const roadX of trafficX){
+      const halfRoad = verticalWidth(roadX) * 0.5 + w * 0.5 + 5;
+      if(Math.abs(x-roadX) < halfRoad) return false;
+    }
+    for(const roadZ of trafficZ){
+      const halfRoad = horizontalWidth(roadZ) * 0.5 + d * 0.5 + 5;
+      if(Math.abs(z-roadZ) < halfRoad) return false;
+    }
+    return true;
+  };
   const fillerZones = [
-    { minX:-245, maxX:-120, minZ:-250, maxZ:300, count:22, style:'miraflores' },
-    { minX:-45, maxX:165, minZ:-330, maxZ:300, count:28, style:'centro' },
-    { minX:-245, maxX:-110, minZ:-850, maxZ:-490, count:16, style:'callao' },
-    { minX:-45, maxX:390, minZ:-850, maxZ:-480, count:38, style:'smp' },
+    { minX:-245, maxX:-120, minZ:-250, maxZ:300, count:34, style:'miraflores' },
+    { minX:-45, maxX:165, minZ:-330, maxZ:300, count:40, style:'centro' },
+    { minX:-245, maxX:-110, minZ:-850, maxZ:-490, count:26, style:'callao' },
+    { minX:-45, maxX:390, minZ:-850, maxZ:-480, count:50, style:'smp' },
   ];
   for (const zone of fillerZones) {
     let placed = 0;
@@ -386,21 +652,34 @@ export function buildNuevaLimaWorld(
       const z = zone.minZ + random() * (zone.maxZ-zone.minZ);
       const w = 18 + random() * 16;
       const d = 18 + random() * 18;
+      if (!isRoadClearance(x,z,w,d)) continue;
       if (occupied.some((p) => Math.abs(p.x-x) < (p.w+w)/2 && Math.abs(p.z-z) < (p.d+d)/2)) continue;
       if (Math.abs(z + 380) < 50) continue;
       occupied.push({x,z,w:w+8,d:d+8});
-      const floors = zone.style === 'miraflores' ? 5 + Math.floor(random()*8) : 2 + Math.floor(random()*3);
+      const floors = zone.style === 'miraflores' ? 4 + Math.floor(random()*4) : 2 + Math.floor(random()*3);
       const h = floors * 3.1;
-      const color = zone.style === 'smp' ? 0xc9b99d : zone.style === 'callao' ? 0x9ca3af : 0xaaa69a;
-      const mat = new THREE.MeshStandardMaterial({ color, map:textures.concrete, roughness:0.86 });
+      const color = zone.style === 'smp' ? 0xc7b79b : zone.style === 'callao' ? 0x9ca7ad : 0xc5c0b5;
+      const fillerTexture = zone.style === 'miraflores' ? textures.modernBuilding
+        : zone.style === 'centro' ? textures.colonialBuilding
+        : zone.style === 'smp' ? textures.smpBuilding
+        : textures.portContainer;
+      const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, map:fillerTexture, roughness:0.86 });
+      const terrainY = groundHeightAt(x, z);
       const block = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
-      block.position.set(x,h/2,z);
+      block.position.set(x,terrainY+h/2,z);
       block.castShadow = true;
       block.receiveShadow = true;
+      block.name = 'edificio-relleno-alineado';
       scene.add(block);
-      addCollider(x,h/2,z,w,h,d,'new_residential_building');
-      const roofTank = new THREE.Mesh(new THREE.CylinderGeometry(0.9,1.1,1.8,8),trimMat);
-      roofTank.position.set(x+w*0.22,h+0.9,z-d*0.18);
+      addCollider(x,terrainY+h/2,z,w,h,d,'new_residential_building');
+      const fillerRoof = new THREE.Mesh(new THREE.BoxGeometry(w+0.65,0.32,d+0.65),roofMat);
+      fillerRoof.position.set(x,terrainY+h+0.12,z);
+      fillerRoof.castShadow = true;
+      fillerRoof.receiveShadow = true;
+      scene.add(fillerRoof);
+      const roofTank = new THREE.Mesh(new THREE.CylinderGeometry(0.9,1.1,1.8, 20),trimMat);
+      roofTank.position.set(x+w*0.22,terrainY+h+1.1,z-d*0.18);
+      roofTank.castShadow = true;
       scene.add(roofTank);
       placed++;
     }
@@ -422,6 +701,226 @@ export function buildNuevaLimaWorld(
     segment.name = 'nuevo-muro-interior';
     scene.add(segment);
   });
+
+  // Suelos y falsos techos para que los interiores no parezcan cajas vacías.
+  const interiorFloorMat = new THREE.MeshStandardMaterial({ color: 0xc2b9a8, map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.9 });
+  const interiorCeilingMat = new THREE.MeshStandardMaterial({ color: 0xe6e0d5, roughness: 0.94 });
+  const interiors = [
+    { x:24, z:-96, w:19.1, d:19.1, h:3.8 },
+    { x:65, z:-621, w:19.1, d:19.1, h:3.8 },
+    { x:284, z:-163, w:19.1, d:25.1, h:4.2 },
+    { x:-107, z:222, w:15.1, d:15.1, h:3.8 },
+    { x:215, z:222, w:15.1, d:15.1, h:3.8 },
+  ];
+  for (const interior of interiors) {
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(interior.w, 0.16, interior.d), interiorFloorMat);
+    floor.position.set(interior.x, -0.08, interior.z);
+    floor.receiveShadow = true;
+    scene.add(floor);
+    const ceiling = new THREE.Mesh(new THREE.BoxGeometry(interior.w, 0.12, interior.d), interiorCeilingMat);
+    ceiling.position.set(interior.x, interior.h - 0.06, interior.z);
+    ceiling.receiveShadow = true;
+    scene.add(ceiling);
+  }
+
+  for (const wall of COVER_WALLS) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(wall.w, wall.h, wall.d), new THREE.MeshStandardMaterial({ color: 0xa9a49a, map: textures.concrete, roughness: 0.9 }));
+    mesh.position.set(wall.x, wall.y + wall.h / 2, wall.z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
+
+  // Mobiliario residencial básico con colisión: cama, mesa y armario en cada casa.
+  const furnitureWood = new THREE.MeshStandardMaterial({ color: 0x79543a, map: textures.cerroBrick, roughness: 0.84 });
+  const furnitureFabric = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92 });
+  const homeRoofMat = new THREE.MeshStandardMaterial({ color: 0x9b4934, map: textures.cerroBrick, normalMap: textures.brickNormal, normalScale: new THREE.Vector2(0.48,0.48), roughness: 0.9 });
+  const homeGlassMat = new THREE.MeshStandardMaterial({ color: 0x8bd4e8, transparent: true, opacity: 0.48, roughness: 0.18, metalness: 0.12 });
+  const homeTrimMat = new THREE.MeshStandardMaterial({ color: 0xe8dcc5, roughness: 0.86 });
+  for (const home of [{x:-107,z:222},{x:215,z:222}]) {
+    // Techo a dos aguas, aleros, cumbrera y pequeño porche en la entrada sur.
+    const leftRoof = new THREE.Mesh(new THREE.BoxGeometry(9.4,0.24,17.4),homeRoofMat);
+    leftRoof.position.set(home.x-2.15,4.82,home.z); leftRoof.rotation.z=0.34; leftRoof.castShadow=true; leftRoof.receiveShadow=true; scene.add(leftRoof);
+    const rightRoof = new THREE.Mesh(new THREE.BoxGeometry(9.4,0.24,17.4),homeRoofMat);
+    rightRoof.position.set(home.x+2.15,4.82,home.z); rightRoof.rotation.z=-0.34; rightRoof.castShadow=true; rightRoof.receiveShadow=true; scene.add(rightRoof);
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.42,0.36,17.8),homeTrimMat);
+    ridge.position.set(home.x,5.55,home.z); ridge.castShadow=true; scene.add(ridge);
+    for(const side of [-1,1]){
+      const gutter = new THREE.Mesh(new THREE.BoxGeometry(0.16,0.18,17.6),homeTrimMat);
+      gutter.position.set(home.x+side*4.35,3.95,home.z); scene.add(gutter);
+    }
+    const porch = new THREE.Mesh(new THREE.BoxGeometry(5.2,0.18,3.4),homeTrimMat);
+    porch.position.set(home.x,0.16,home.z-9.4); porch.receiveShadow=true; scene.add(porch);
+    const porchStep = new THREE.Mesh(new THREE.BoxGeometry(4.2,0.16,0.8),homeTrimMat);
+    porchStep.position.set(home.x,0.08,home.z-11.35); scene.add(porchStep);
+    for(const side of [-1,1]){
+      const window = new THREE.Mesh(new THREE.BoxGeometry(0.12,1.55,2.25),homeGlassMat);
+      window.position.set(home.x+side*7.78,2.0,home.z+2.4); scene.add(window);
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(0.28,0.14,2.55),homeTrimMat);
+      sill.position.set(home.x+side*7.72,1.18,home.z+2.4); scene.add(sill);
+    }
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(2.1,0.42,3.2), furnitureFabric);
+    bed.position.set(home.x-3.8,0.24,home.z-3.5);
+    bed.castShadow = true; bed.receiveShadow = true; scene.add(bed);
+    addCollider(home.x-3.8,0.25,home.z-3.5,2.1,0.55,3.2,'interior_bed');
+    const headboard = new THREE.Mesh(new THREE.BoxGeometry(2.2,1.05,0.16), furnitureWood);
+    headboard.position.set(home.x-3.8,0.55,home.z-5.05);
+    headboard.castShadow = true; scene.add(headboard);
+    const table = new THREE.Mesh(new THREE.BoxGeometry(1.5,0.12,1.1), furnitureWood);
+    table.position.set(home.x+3.2,0.82,home.z-2.2);
+    table.castShadow = true; scene.add(table);
+    for (const dx of [-0.58,0.58]) for (const dz of [-0.4,0.4]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.78,0.12), furnitureWood);
+      leg.position.set(home.x+3.2+dx,0.39,home.z-2.2+dz);
+      scene.add(leg);
+    }
+    const wardrobe = new THREE.Mesh(new THREE.BoxGeometry(1.8,2.35,0.72), furnitureWood);
+    wardrobe.position.set(home.x+5.4,1.18,home.z+4.1);
+    wardrobe.castShadow = true; scene.add(wardrobe);
+    addCollider(home.x+5.4,1.18,home.z+4.1,1.85,2.4,0.76,'interior_wardrobe');
+  }
+  // Mercado Don Lucho: estanterías, productos y refrigerador visibles en el nuevo mundo.
+  const marketShelfMat = new THREE.MeshStandardMaterial({ color: 0x8b5a35, roughness: 0.78 });
+  const marketProductMats = [0xdc6b38, 0xeabf42, 0x4f9b67, 0x477ca8].map(
+    (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.62 })
+  );
+  for (const sx of [16.8, 31.2]) {
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.25, 2.5, 5.8), marketShelfMat);
+    shelf.position.set(sx, 1.25, -95.2);
+    shelf.castShadow = true;
+    scene.add(shelf);
+    addCollider(sx, 1.25, -95.2, 1.3, 2.5, 5.9, 'market_shelf');
+    for (const level of [0.62, 1.28, 1.94]) {
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.09, 5.9), marketShelfMat);
+      plank.position.set(sx, level, -95.2);
+      scene.add(plank);
+      for (let item = 0; item < 5; item++) {
+        const product = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.38, 0.34),
+          marketProductMats[(item + Math.round(level * 3)) % marketProductMats.length]
+        );
+        product.position.set(sx + (item % 2 ? 0.18 : -0.18), level + 0.23, -97.2 + item * 0.9);
+        scene.add(product);
+      }
+    }
+  }
+  const marketFridge = new THREE.Mesh(
+    new THREE.BoxGeometry(1.5, 2.65, 1.35),
+    new THREE.MeshStandardMaterial({ color: 0xdbe4e8, metalness: 0.22, roughness: 0.3 })
+  );
+  marketFridge.position.set(19.1, 1.325, -103.3);
+  scene.add(marketFridge);
+  addCollider(19.1, 1.32, -103.3, 1.55, 2.65, 1.4, 'market_fridge');
+  const fridgeGlass = new THREE.Mesh(
+    new THREE.BoxGeometry(1.28, 2.25, 0.035),
+    new THREE.MeshStandardMaterial({ color: 0x9dd7e8, transparent: true, opacity: 0.38, roughness: 0.12 })
+  );
+  fridgeGlass.position.set(19.1, 1.4, -102.61);
+  scene.add(fridgeGlass);
+
+  // Mostrador real del mercado, caja, vitrinas y señalética interior.
+  const marketCounterMat = new THREE.MeshStandardMaterial({ color: 0x80502f, roughness: 0.76, map: textures.cerroBrick });
+  const marketStoneMat = new THREE.MeshStandardMaterial({ color: 0xe8dcc5, roughness: 0.72 });
+  const marketCounter = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.05, 1.1), marketCounterMat);
+  marketCounter.position.set(24, 0.525, -100);
+  marketCounter.castShadow = true; marketCounter.receiveShadow = true; scene.add(marketCounter);
+  addCollider(24, 0.55, -100, 9.2, 1.1, 1.1, 'market_counter');
+  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(9.35, 0.12, 1.2), marketStoneMat);
+  counterTop.position.set(24, 1.1, -100); counterTop.castShadow = true; scene.add(counterTop);
+  const cashRegister = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.38, 0.52), new THREE.MeshStandardMaterial({ color: 0x202a35, metalness: 0.45, roughness: 0.38 }));
+  cashRegister.position.set(20.7, 1.34, -99.85); cashRegister.castShadow = true; scene.add(cashRegister);
+  const registerScreen = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.23, 0.035), new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x0c4a6e, emissiveIntensity: 0.35, roughness: 0.2 }));
+  registerScreen.position.set(20.7, 1.57, -99.58); scene.add(registerScreen);
+  const marketMenuBoardMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.82 });
+  for (let i=0;i<3;i++) {
+    const board = new THREE.Mesh(new THREE.BoxGeometry(3.1, 1.15, 0.12), marketMenuBoardMat);
+    board.position.set(19.5+i*4.5, 3.05, -105.65); board.castShadow = true; scene.add(board);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.12, 0.035), new THREE.MeshStandardMaterial({ color: [0xf59e0b,0x22c55e,0x38bdf8][i], emissive: [0x78350f,0x14532d,0x0c4a6e][i], emissiveIntensity: 0.25 }));
+    stripe.position.set(19.5+i*4.5, 3.28, -105.56); scene.add(stripe);
+  }
+  const marketExteriorSign = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.9, 0.22), new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.48, metalness: 0.12 }));
+  marketExteriorSign.position.set(24, 3.35, -85.72); marketExteriorSign.castShadow = true; scene.add(marketExteriorSign);
+  const marketAwning = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.22, 1.35), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.72 }));
+  marketAwning.position.set(24, 2.82, -85.15); marketAwning.castShadow = true; scene.add(marketAwning);
+  for (let i=0;i<8;i++) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.27,0.025,1.36), new THREE.MeshStandardMaterial({ color: i%2 ? 0xfef3c7 : 0xb45309, roughness: 0.85 }));
+    stripe.position.set(19.55+i*1.27,2.69,-85.15); scene.add(stripe);
+  }
+  for (const x of [17.2,30.8]) {
+    const produceCrate = new THREE.Mesh(new THREE.BoxGeometry(1.35,0.72,1.15), marketCounterMat);
+    produceCrate.position.set(x,0.36,-88.4); produceCrate.castShadow=true; scene.add(produceCrate);
+    for(let item=0;item<5;item++){
+      const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 16),new THREE.MeshStandardMaterial({color:[0xdc6b38,0xeabf42,0x4f9b67][item%3],roughness:0.7}));
+      fruit.position.set(x-0.42+(item%3)*0.4,0.86,-88.65+Math.floor(item/3)*0.4); fruit.castShadow=true; scene.add(fruit);
+    }
+  }
+
+  // Banco: ventanillas de atención, separadores de fila, caja fuerte y cajero exterior.
+  const bankCounterMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.42, metalness: 0.32 });
+  const bankMarbleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.28 });
+  const bankCounter = new THREE.Mesh(new THREE.BoxGeometry(1.15,1.08,12),bankCounterMat);
+  bankCounter.position.set(285,0.54,-163); bankCounter.castShadow=true; scene.add(bankCounter);
+  addCollider(285,0.54,-163,1.2,1.1,12,'bank_teller_counter');
+  const bankCounterTop = new THREE.Mesh(new THREE.BoxGeometry(1.35,0.12,12.2),bankMarbleMat);
+  bankCounterTop.position.set(284.85,1.12,-163); bankCounterTop.castShadow=true; scene.add(bankCounterTop);
+  const tellerGlassMat = new THREE.MeshStandardMaterial({color:0x9dd7e8,transparent:true,opacity:0.32,roughness:0.12,metalness:0.12});
+  for(const z of [-167,-163,-159]){
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.07,1.05,2.7),tellerGlassMat);
+    glass.position.set(284.35,1.75,z); scene.add(glass);
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.09,0.08,0.62),bankCounterMat);
+    slot.position.set(284.3,1.28,z); scene.add(slot);
+  }
+  for(const z of [-171,-155]){
+    for(const x of [279.2,282.2]){
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.07,0.9, 20),bankCounterMat);
+      post.position.set(x,0.45,z); scene.add(post);
+    }
+    const queueBelt = new THREE.Mesh(new THREE.BoxGeometry(3.0,0.07,0.07),new THREE.MeshStandardMaterial({color:0x1e293b,roughness:0.72}));
+    queueBelt.position.set(280.7,0.82,z); scene.add(queueBelt);
+  }
+  const vault = new THREE.Mesh(new THREE.BoxGeometry(2.2,2.6,2.8),new THREE.MeshStandardMaterial({color:0x475569,metalness:0.82,roughness:0.3}));
+  vault.position.set(291.5,1.3,-163); vault.castShadow=true; vault.receiveShadow=true; scene.add(vault);
+  addCollider(291.5,1.3,-163,2.3,2.7,2.9,'bank_vault');
+  const vaultDoor = new THREE.Mesh(new THREE.CylinderGeometry(0.82,0.82,0.12, 20),new THREE.MeshStandardMaterial({color:0x94a3b8,metalness:0.9,roughness:0.22}));
+  vaultDoor.rotation.z=Math.PI/2; vaultDoor.position.set(290.34,1.48,-163); scene.add(vaultDoor);
+  const atm = new THREE.Mesh(new THREE.BoxGeometry(0.85,1.9,0.58),bankCounterMat);
+  atm.position.set(270.9,0.95,-171.5); atm.castShadow=true; scene.add(atm);
+  const atmScreen = new THREE.Mesh(new THREE.BoxGeometry(0.48,0.34,0.045),new THREE.MeshStandardMaterial({color:0x67e8f9,emissive:0x155e75,emissiveIntensity:0.38,roughness:0.2}));
+  atmScreen.position.set(270.43,1.32,-171.5); scene.add(atmScreen);
+  const atmKeypad = new THREE.Mesh(new THREE.BoxGeometry(0.34,0.22,0.05),new THREE.MeshStandardMaterial({color:0x111827,metalness:0.3,roughness:0.45}));
+  atmKeypad.position.set(270.42,0.92,-171.5); scene.add(atmKeypad);
+  const bankExteriorSign = new THREE.Mesh(new THREE.BoxGeometry(0.2,0.75,5.4),new THREE.MeshStandardMaterial({color:0x15803d,roughness:0.38,metalness:0.25}));
+  bankExteriorSign.position.set(273.55,3.48,-163); bankExteriorSign.castShadow=true; scene.add(bankExteriorSign);
+
+  // Tiendas de barrio en Gamarra: escaparates, puertas, marquesinas y rótulos propios.
+  const shopFrameMat = new THREE.MeshStandardMaterial({color:0x374151,metalness:0.55,roughness:0.42});
+  const shopGlassMat = new THREE.MeshStandardMaterial({color:0x7dd3fc,transparent:true,opacity:0.36,metalness:0.28,roughness:0.16});
+  const shopSignMats = [0x0f766e,0x9a3412,0x1d4ed8].map(color=>new THREE.MeshStandardMaterial({color,roughness:0.5,metalness:0.16}));
+  const shopFronts = [{x:325,z:29.1,label:0},{x:325,z:159.1,label:1},{x:195,z:28.1,label:2}];
+  for(const shop of shopFronts){
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(12.5,0.92,0.24),shopSignMats[shop.label]);
+    sign.position.set(shop.x,3.35,shop.z); sign.castShadow=true; scene.add(sign);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(13.2,0.18,1.15),shopFrameMat);
+    awning.position.set(shop.x,2.72,shop.z+0.48); awning.castShadow=true; scene.add(awning);
+    for(const side of [-1,1]){
+      const window = new THREE.Mesh(new THREE.BoxGeometry(4.15,1.8,0.055),shopGlassMat);
+      window.position.set(shop.x+side*3.55,1.25,shop.z-0.04); scene.add(window);
+      const frameX = shop.x+side*3.55;
+      for(const dx of [-2.18,2.18]){
+        const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.14,2.15,0.16),shopFrameMat);
+        jamb.position.set(frameX+dx,1.25,shop.z-0.12); scene.add(jamb);
+      }
+      for(const y of [0.2,2.3]){
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(4.5,0.14,0.16),shopFrameMat);
+        rail.position.set(frameX,y,shop.z-0.12); scene.add(rail);
+      }
+    }
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.55,2.45,0.14),shopFrameMat);
+    door.position.set(shop.x,1.23,shop.z-0.02); scene.add(door);
+    const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(1.25,1.95,0.035),shopGlassMat);
+    doorGlass.position.set(shop.x,1.3,shop.z+0.06); scene.add(doorGlass);
+  }
+
   // El JATO conserva su parcela original dentro de la manzana de SMP.
   const jatoYard = new THREE.Mesh(
     new THREE.BoxGeometry(23,0.12,25),
@@ -429,14 +928,10 @@ export function buildNuevaLimaWorld(
   );
   jatoYard.position.set(65,0.04,-619);
   scene.add(jatoYard);
-  const yardWallMat = new THREE.MeshStandardMaterial({color:0xb9b4a8,roughness:0.9});
-  for(const side of [-1,1]){
-    const fence=new THREE.Mesh(new THREE.BoxGeometry(0.35,1.45,11),yardWallMat);
-    fence.position.set(65+side*11.2,0.72,-600.5);
-    scene.add(fence);
-  }
-  const jatoSign = new THREE.Mesh(new THREE.BoxGeometry(5.2,0.8,0.16),new THREE.MeshStandardMaterial({color:0x2563eb,metalness:0.22,roughness:0.5}));
-  jatoSign.position.set(65,3.35,-610.65);
+  // Frente del JATO despejado: se quitan las vallas que estrechaban la salida.
+  // El letrero queda sobre el paño izquierdo y no tapa la puerta ni el paso inicial.
+  const jatoSign = new THREE.Mesh(new THREE.BoxGeometry(4.6,0.8,0.16),new THREE.MeshStandardMaterial({color:0x2563eb,metalness:0.22,roughness:0.5}));
+  jatoSign.position.set(59.45,3.35,-610.65);
   scene.add(jatoSign);
 
   // Parques nuevos: Kennedy y Mayta Cápac con senderos, césped y arbolado.
@@ -454,9 +949,9 @@ export function buildNuevaLimaWorld(
     });
     for(let i=0;i<14;i++){
       const x=cx+(random()-0.5)*(w-12), z=cz+(random()-0.5)*(d-12);
-      const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.38,3.2,7),new THREE.MeshStandardMaterial({color:0x694b32}));
+      const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.38,3.2, 20),new THREE.MeshStandardMaterial({color:0x694b32}));
       trunk.position.set(x,1.6,z); scene.add(trunk);
-      const crown=new THREE.Mesh(new THREE.SphereGeometry(2.4,8,7),new THREE.MeshStandardMaterial({color:i%2?0x477c4e:0x5b8750,roughness:1}));
+      const crown=new THREE.Mesh(new THREE.SphereGeometry(2.4, 24, 16),new THREE.MeshStandardMaterial({color:i%2?0x477c4e:0x5b8750,roughness:1}));
       crown.position.set(x,4.0,z); crown.castShadow=true; scene.add(crown);
     }
     for(const side of [-1,1]){
@@ -472,7 +967,7 @@ export function buildNuevaLimaWorld(
   const lampMat = new THREE.MeshStandardMaterial({color:0xfff0c2,emissive:0xffd98a,emissiveIntensity:0.8});
   for(const x of [-265,-130,0,130,260,390]){
     for(const z of [-725,-595,-465,-325,-195,-65,65,195,325]){
-      const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.17,7.8,8),poleMat);
+      const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.17,7.8, 20),poleMat);
       pole.position.set(x+12,3.9,z+12); scene.add(pole);
       const arm=new THREE.Mesh(new THREE.BoxGeometry(2.8,0.13,0.13),poleMat);
       arm.position.set(x+13.2,7.5,z+12); scene.add(arm);
@@ -482,30 +977,161 @@ export function buildNuevaLimaWorld(
   }
 
   // Terminal aéreo y zona portuaria reconstruidos en el nuevo trazado.
-  const terminalMat = new THREE.MeshStandardMaterial({color:0x9ca3af,map:textures.concrete,roughness:0.72,metalness:0.08});
-  const glassMat = new THREE.MeshStandardMaterial({color:0x4b9bb4,metalness:0.62,roughness:0.22,transparent:true,opacity:0.78});
-  const terminal = new THREE.Mesh(new THREE.BoxGeometry(92,13,34),terminalMat);
-  terminal.position.set(-195,6.5,-790); terminal.castShadow=true; scene.add(terminal);
-  const terminalGlass = new THREE.Mesh(new THREE.BoxGeometry(88,8,0.45),glassMat);
-  terminalGlass.position.set(-195,6.8,-772.7); scene.add(terminalGlass);
-  const runway = new THREE.Mesh(new THREE.BoxGeometry(190,0.2,38),roadMat);
-  runway.position.set(-80,0.05,-865); scene.add(runway);
-  for(let i=0;i<36;i++){
-    const mark=new THREE.Mesh(new THREE.BoxGeometry(0.35,0.04,4.5),laneWhite);
-    mark.position.set(-172+i*5.3,0.18,-865); scene.add(mark);
-  }
+  const updateAirport = buildAirport(scene, addCollider, { ground: groundMat, road: roadMat, sidewalk: sidewalkMat });
+  buildScrapyard(scene, addCollider, groundHeightAt);
+  buildMall(scene, addCollider);
+  // Patio logístico del Callao: contenedores dentro de la manzana portuaria,
+  // fuera de las avenidas x=-265/-130 y de la transversal z=-465.
+  // Se ordenan en dos filas y no se colocan sobre la calzada ni sobre el almacén.
   for(let i=0;i<8;i++){
     const container=new THREE.Mesh(new THREE.BoxGeometry(18,5.5,7.5),new THREE.MeshStandardMaterial({color:[0x2563eb,0xdc6b35,0x64748b,0x15803d][i%4],roughness:0.82}));
-    container.position.set(-195+(i%4)*21,2.75,-535+Math.floor(i/4)*12);
+    container.position.set(-235+(i%4)*20,2.75,-490-Math.floor(i/4)*10);
+    container.name='contenedor-patio-portuario';
     scene.add(container);
     addCollider(container.position.x,2.75,container.position.z,18,5.5,7.5,'port_container');
   }
+
+  // Bajada Armendáriz: una sola rampa continua, recta y transitable.
+  // La superficie sigue exactamente la misma línea que groundHeightAt().
+  const rampTexture = textures.road.clone();
+  rampTexture.wrapS = THREE.RepeatWrapping;
+  rampTexture.wrapT = THREE.RepeatWrapping;
+  rampTexture.repeat.set(2, 18);
+  rampTexture.needsUpdate = true;
+  const coastRampMat = new THREE.MeshStandardMaterial({
+    map: rampTexture,
+    normalMap: textures.roadNormal,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughness: 0.82,
+    side: THREE.DoubleSide,
+  });
+  roadMaterials.push(coastRampMat);
+
+  // Calzada curva de 26 m con dos sentidos; cada fila es un corte a z constante, así la cota coincide con groundHeightAt().
+  const rampHalfWidth = ARM.halfRoad;
+  const rampSteps = 85;
+  const rampPositions: number[] = [];
+  const rampUvs: number[] = [];
+  const rampIndices: number[] = [];
+  const rampZ = (i: number) => ARM.z0 + ((ARM.z1 - ARM.z0) * i) / rampSteps;
+  let rampLen = 0;
+  for (let i = 0; i <= rampSteps; i++) {
+    const z = rampZ(i);
+    const x = armendarizCenterX(z);
+    const y = armendarizHeight(z);
+    if (i > 0) rampLen += Math.hypot(x - armendarizCenterX(rampZ(i - 1)), z - rampZ(i - 1));
+    rampPositions.push(x - rampHalfWidth, y, z, x + rampHalfWidth, y, z);
+    rampUvs.push(0, rampLen / 9.5, 1, rampLen / 9.5);
+    if (i < rampSteps) {
+      const a0 = i * 2;
+      rampIndices.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2);
+    }
+  }
+  const rampGeometry = new THREE.BufferGeometry();
+  rampGeometry.setAttribute('position', new THREE.Float32BufferAttribute(rampPositions, 3));
+  rampGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(rampUvs, 2));
+  rampGeometry.setIndex(rampIndices);
+  rampGeometry.computeVertexNormals();
+  rampTexture.repeat.set(1, 1);
+  const coastRamp = new THREE.Mesh(rampGeometry, coastRampMat);
+  coastRamp.name = 'bajada-armendariz-curva';
+  coastRamp.receiveShadow = true;
+  scene.add(coastRamp);
+
+  // Muros de contención de concreto a ambos lados + barandas y postes en el borde superior.
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xb9b4a8, map: textures.concrete, roughness: 0.9, side: THREE.DoubleSide });
+  const railMetal = new THREE.MeshStandardMaterial({ color: 0xc7cbd0, metalness: 0.55, roughness: 0.4, side: THREE.DoubleSide });
+  const WALL_TOP = 0.0;
+  const wallSides: Array<-1 | 1> = [-1, 1];
+  const postMatrices: THREE.Matrix4[] = [];
+  const postDummy = new THREE.Object3D();
+  for (const side of wallSides) {
+    const wp: number[] = [], wu: number[] = [], wi: number[] = [];
+    const rp: number[] = [], ri: number[] = [];
+    let run = 0, prevX = 0, prevZ = 0, w = 0, r = 0;
+    for (let i = 0; i <= rampSteps; i++) {
+      const z = rampZ(i);
+      const xe = armendarizCenterX(z) + side * (rampHalfWidth + 0.15);
+      const y = armendarizHeight(z);
+      if (i > 0) run += Math.hypot(xe - prevX, z - prevZ);
+      prevX = xe; prevZ = z;
+      const visible = y < -0.35 && xe > -327;
+      if (!visible) { w = -1; r = -1; continue; }
+      const top = WALL_TOP;
+      wp.push(xe, y, z, xe, top, z);
+      wu.push(run / 8, 0, run / 8, (top - y) / 8);
+      rp.push(xe, top + 0.95, z, xe, top + 1.12, z);
+      const n = wp.length / 3;
+      if (w !== -1 && n >= 4 && i > 0) {
+        wi.push(n - 4, n - 3, n - 2, n - 3, n - 1, n - 2);
+        ri.push(n - 4, n - 3, n - 2, n - 3, n - 1, n - 2);
+      }
+      w = 1; r = 1;
+      if (i % 5 === 0) {
+        postDummy.position.set(xe, top + 0.5, z);
+        postDummy.rotation.set(0, 0, 0);
+        postDummy.updateMatrix();
+        postMatrices.push(postDummy.matrix.clone());
+      }
+      // colisión del muro cada 3 pasos (~6 m): la calzada queda encajonada
+      if (i % 3 === 0) addCollider(xe + side * 0.4, (top - 24) * 0.5 + 0.6, z + 3, 1.2, top + 24 + 1.2, 6.5, 'armendariz_wall');
+    }
+    if (wp.length) {
+      const wg = new THREE.BufferGeometry();
+      wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3));
+      wg.setAttribute('uv', new THREE.Float32BufferAttribute(wu, 2));
+      wg.setIndex(wi);
+      wg.computeVertexNormals();
+      const wm = new THREE.Mesh(wg, wallMat);
+      wm.name = 'armendariz-muro';
+      wm.receiveShadow = true;
+      scene.add(wm);
+      const rg = new THREE.BufferGeometry();
+      rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3));
+      rg.setIndex(ri);
+      const rm = new THREE.Mesh(rg, railMetal);
+      rm.name = 'armendariz-baranda';
+      scene.add(rm);
+    }
+  }
+  if (postMatrices.length) {
+    const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.07, 1.1, 8), railMetal, postMatrices.length);
+    postMatrices.forEach((m, i) => posts.setMatrixAt(i, m));
+    posts.name = 'armendariz-postes';
+    scene.add(posts);
+  }
+  // Isla central pintada: separador de sentidos (franja amarilla doble) sobre la calzada.
+  const medianPts: number[] = [], medianIdx: number[] = [];
+  for (let i = 0; i <= rampSteps; i++) {
+    const z = rampZ(i);
+    const x = armendarizCenterX(z);
+    const y = armendarizHeight(z) + 0.05;
+    medianPts.push(x - 0.5, y, z, x + 0.5, y, z);
+    if (i < rampSteps) { const a0 = i * 2; medianIdx.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2); }
+  }
+  const mg = new THREE.BufferGeometry();
+  mg.setAttribute('position', new THREE.Float32BufferAttribute(medianPts, 3));
+  mg.setIndex(medianIdx);
+  mg.computeVertexNormals();
+  scene.add(new THREE.Mesh(mg, new THREE.MeshStandardMaterial({ color: 0xe6b422, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
 
   // Metro: se reutilizan trenes y sistemas de embarque, con nuevos viaductos y estaciones.
   const metroConcrete = new THREE.MeshStandardMaterial({color:0x8a8d8b,map:textures.concrete,roughness:0.86});
   const railMat = new THREE.MeshStandardMaterial({color:0x9ca3af,metalness:0.82,roughness:0.28});
   const elevated = new THREE.Mesh(new THREE.BoxGeometry(7.8,0.75,760),metroConcrete);
   elevated.position.set(260,15.5,-100); scene.add(elevated);
+  // Pilas y cabezales visibles que sostienen el viaducto en todo el recorrido.
+  for(let base=-455;base<=255;base+=52){
+    const z=trafficZ.some((road)=>Math.abs(base-road)<14) ? base+22 : base;
+    if(z>-412&&z<-348) continue;
+    for(const side of [-1,1]){
+      const pier=new THREE.Mesh(new THREE.BoxGeometry(1.6,14.8,2.2),metroConcrete);
+      pier.position.set(260+side*11.2,7.35,z); pier.castShadow=true; pier.receiveShadow=true; scene.add(pier);
+      addCollider(260+side*11.2,7.4,z,1.6,14.8,2.2,'metro_l1_support');
+    }
+    const cap=new THREE.Mesh(new THREE.BoxGeometry(24,0.85,2.4),metroConcrete);
+    cap.position.set(260,14.95,z); cap.castShadow=true; scene.add(cap);
+  }
   for(const offset of [-1.35,1.35]){
     const rail=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.18,750),railMat);
     rail.position.set(260+offset,16,-100); scene.add(rail);
@@ -515,13 +1141,63 @@ export function buildNuevaLimaWorld(
   const undergroundBed=new THREE.Mesh(new THREE.BoxGeometry(7.2,0.8,760),metroConcrete);
   undergroundBed.position.set(130,-12.1,-100); scene.add(undergroundBed);
   for(const x of [260,130]){
-    for(const z of [-460,-320,230]){
-      const station=new THREE.Mesh(new THREE.BoxGeometry(24,0.35,12),metroConcrete);
-      station.position.set(x,0.18,z); scene.add(station);
-      const canopy=new THREE.Mesh(new THREE.BoxGeometry(18,0.4,8),new THREE.MeshStandardMaterial({color:0x0f766e,metalness:0.32,roughness:0.42}));
-      canopy.position.set(x,4.2,z); scene.add(canopy);
+    for(const z of [-430,-320,230]){
+      const isElevated=x===260;
+      // Entrada desplazada a la vereda exterior; deja libre el eje de la avenida.
+      const sz=z===-320?-337:z;
+      const entranceX=x+42;
+      const groundEntrance=new THREE.Mesh(new THREE.BoxGeometry(10,0.35,8),metroConcrete);
+      groundEntrance.position.set(entranceX,0.18,sz); scene.add(groundEntrance);
+      const entranceRoof=new THREE.Mesh(new THREE.BoxGeometry(13,0.45,9),new THREE.MeshStandardMaterial({color:0x0f766e,metalness:0.32,roughness:0.42}));
+      entranceRoof.position.set(entranceX,4.2,sz); entranceRoof.castShadow=true; scene.add(entranceRoof);
+      // Columnas reales bajo el techo, en vez de una placa turquesa suspendida.
+      for(const dx of [-5.6,5.6]) for(const dz of [-3.7,3.7]){
+        const support=new THREE.Mesh(new THREE.BoxGeometry(0.42,4.0,0.42),metroConcrete);
+        support.position.set(entranceX+dx,2.0,sz+dz);
+        support.castShadow=true; support.receiveShadow=true; scene.add(support);
+      }
+      // Andén alineado con el tren y con ancho suficiente para recibir la escalera.
+      const platform=new THREE.Mesh(new THREE.BoxGeometry(34,0.5,34),metroConcrete);
+      platform.position.set(x,isElevated?15.55:-12.45,z); platform.receiveShadow=true; scene.add(platform);
+      if(!isElevated&&z===-320){const ext=new THREE.Mesh(new THREE.BoxGeometry(34,0.5,6),metroConcrete);ext.position.set(x,-12.45,-340);scene.add(ext);}
+      if(isElevated&&z===-320){const ext=new THREE.Mesh(new THREE.BoxGeometry(34,0.5,6),metroConcrete);ext.position.set(x,15.55,-340);scene.add(ext);}
+      // Escalera modelada con peldaños individuales; no más bloque macizo que
+      // atraviese la avenida. La rampa de peldaños conecta el borde del andén
+      // con la entrada de superficie a lo largo de 19 m.
+      const stairRun=19;
+      const stairSteps=14;
+      const stairWidth=4.8;
+      const stairStartX=x+17;
+      const stairBaseY=isElevated?0:-12.6;
+      const stairRise=isElevated?15.4:12.6;
+      for(let step=0;step<stairSteps;step++){
+        const progress=isElevated?step/(stairSteps-1):(step+1)/stairSteps;
+        const topY=isElevated?stairRise*(1-progress):stairBaseY+stairRise*progress;
+        const height=isElevated?topY:topY-stairBaseY;
+        if(height<0.05) continue;
+        const tread=new THREE.Mesh(
+          new THREE.BoxGeometry(stairRun/stairSteps+0.06,height,stairWidth),
+          metroConcrete
+        );
+        tread.position.set(
+          stairStartX+(step+0.5)*(stairRun/stairSteps),
+          stairBaseY+height*0.5,
+          sz
+        );
+        tread.receiveShadow=true; tread.castShadow=true; scene.add(tread);
+      }
+      // Pasamanos laterales siguiendo la pendiente.
+      const railLength=Math.hypot(stairRun,stairRise);
+      const railAngle=Math.atan2(isElevated?-stairRise:stairRise,stairRun);
+      for(const side of [-1,1]){
+        const handrail=new THREE.Mesh(new THREE.BoxGeometry(railLength,0.16,0.16),railMat);
+        handrail.position.set(x+26.5,isElevated?7.9:-6.3,sz+side*2.7);
+        handrail.rotation.z=railAngle;
+        scene.add(handrail);
+      }
     }
   }
+  const sierraMetroTrain = buildSierraMetro(scene, addCollider, legacy.metroUndergroundTrain, groundHeightAt);
   legacy.metroTrain.name='metro-l1-tren-nuevo';
   legacy.metroUndergroundTrain.name='metro-l2-tren-nuevo';
 
@@ -534,23 +1210,60 @@ export function buildNuevaLimaWorld(
     );
   });
 
-  // Conexiones a los pueblos: carretera serrana llega a los pórticos, nunca a la iglesia.
-  const mountainRoadMat = new THREE.MeshStandardMaterial({color:0x575b5d,map:textures.road,roughness:0.86});
-  roadMaterials.push(mountainRoadMat);
-  HILL_VILLAGE_LINKS.forEach((link) => {
-    for(let i=0;i<link.points.length-1;i++){
-      const [ax,az]=link.points[i], [bx,bz]=link.points[i+1];
-      addRoadSegment(new THREE.Vector3(ax,0,az),new THREE.Vector3(bx,0,bz),12,0.14,true);
+  // Las carreteras de los pueblos se dibujan como cintas continuas ajustadas a la topografía y terminan en sus pórticos.
+
+  // Taller Lima: bahía de servicio visible dentro del nuevo mundo.
+  const workshopX = 130;
+  const workshopZ = -300;
+  const workshopY = groundHeightAt(workshopX, workshopZ);
+  const workshopConcrete = new THREE.MeshStandardMaterial({ color: 0x475569, map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.82 });
+  const workshopFloor = new THREE.Mesh(new THREE.BoxGeometry(25, 0.22, 21), workshopConcrete);
+  workshopFloor.position.set(workshopX, workshopY + 0.11, workshopZ);
+  workshopFloor.receiveShadow = true;
+  scene.add(workshopFloor);
+  const workshopDark = new THREE.MeshStandardMaterial({ color: 0x172033, metalness: 0.58, roughness: 0.42 });
+  const workshopRoof = new THREE.Mesh(new THREE.BoxGeometry(23, 0.7, 18), workshopDark);
+  workshopRoof.position.set(workshopX, workshopY + 6.1, workshopZ);
+  workshopRoof.castShadow = true;
+  scene.add(workshopRoof);
+  const workshopPillarMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.32, roughness: 0.62 });
+  for (const dx of [-10.2, 10.2]) {
+    for (const dz of [-7.8, 7.8]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.65, 5.8, 0.65), workshopPillarMat);
+      pillar.position.set(workshopX + dx, workshopY + 2.9, workshopZ + dz);
+      pillar.castShadow = true;
+      scene.add(pillar);
     }
-  });
+  }
+  const liftMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.52, roughness: 0.38, emissive: 0x075985, emissiveIntensity: 0.18 });
+  for (const dx of [-4.2, 4.2]) {
+    const lift = new THREE.Mesh(new THREE.BoxGeometry(0.55, 3.6, 0.55), liftMat);
+    lift.position.set(workshopX + dx, workshopY + 1.8, workshopZ);
+    lift.castShadow = true;
+    scene.add(lift);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.18, 0.42), workshopPillarMat);
+    arm.position.set(workshopX + dx * 0.55, workshopY + 0.65, workshopZ);
+    scene.add(arm);
+  }
+  const workshopSign = new THREE.Mesh(new THREE.BoxGeometry(13, 1.7, 0.32), new THREE.MeshStandardMaterial({ color: 0x075985, emissive: 0x0284c7, emissiveIntensity: 0.75, metalness: 0.25, roughness: 0.42 }));
+  workshopSign.position.set(workshopX, workshopY + 6.2, workshopZ + 9.25);
+  scene.add(workshopSign);
+  const workshopPad = new THREE.Mesh(new THREE.RingGeometry(7.5, 8.3, 48), new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }));
+  workshopPad.rotation.x = -Math.PI / 2;
+  workshopPad.position.set(workshopX, workshopY + 0.24, workshopZ);
+  scene.add(workshopPad);
+  const workshopDrive = new THREE.Mesh(new THREE.BoxGeometry(18, 0.12, 13), workshopConcrete);
+  workshopDrive.position.set(workshopX, workshopY + 0.04, workshopZ + 16);
+  workshopDrive.receiveShadow = true;
+  scene.add(workshopDrive);
 
   // Faro del Malecón de Miraflores, conservando la baliza animada del juego.
   const lighthouseBaseMat = new THREE.MeshStandardMaterial({color:0x1e3a8a,map:textures.concrete,roughness:0.55});
-  const lighthouseBody = new THREE.Mesh(new THREE.CylinderGeometry(3.5,4.4,24,18),lighthouseBaseMat);
+  const lighthouseBody = new THREE.Mesh(new THREE.CylinderGeometry(3.5,4.4,24, 20),lighthouseBaseMat);
   lighthouseBody.position.set(-285,12,-25);
   lighthouseBody.castShadow=true;
   scene.add(lighthouseBody);
-  const lighthouseStripe = new THREE.Mesh(new THREE.CylinderGeometry(3.7,3.9,6.5,18),new THREE.MeshStandardMaterial({color:0xf8fafc,roughness:0.48}));
+  const lighthouseStripe = new THREE.Mesh(new THREE.CylinderGeometry(3.7,3.9,6.5, 20),new THREE.MeshStandardMaterial({color:0xf8fafc,roughness:0.48}));
   lighthouseStripe.position.set(-285,12,-25);
   scene.add(lighthouseStripe);
   addCollider(-285,12,-25,8.8,24,8.8,'new_lighthouse');
@@ -574,5 +1287,8 @@ export function buildNuevaLimaWorld(
     interiorLootSpots: legacy.interiorLootSpots,
     metroTrain: legacy.metroTrain,
     metroUndergroundTrain: legacy.metroUndergroundTrain,
+    ferryBoat,
+    updateAirport,
+    sierraMetroTrain,
   };
 }

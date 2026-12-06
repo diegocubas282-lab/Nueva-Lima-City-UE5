@@ -1,3 +1,6 @@
+import { armendarizPath } from '../game/armendariz';
+import { ControlsTable } from './ControlsTable';
+import { SIERRA_METRO_STATIONS } from '../game/metroSierra';
 import { useEffect, useRef, useState } from 'react';
 import {
   Briefcase,
@@ -25,8 +28,8 @@ import type {
 import { WEAPONS_BY_ID } from '../game/weapons';
 import { HILL_LINKS, HILL_LOOP, HILL_VILLAGE_GATES, HILL_VILLAGE_LINKS, MOUNTAIN } from '../game/terrain';
 import { buildWaypointRoute } from '../game/mapRouting';
-import { ROADWORK_ZONES, getDistrictName } from '../game/world';
-import { DIAGONAL_AVENUES } from '../game/roads';
+import { AIRPORT, AIRPORT_ROADS } from '../game/airportLayout';
+import { INTERIOR_MARKER_LOCATIONS, ROADWORK_ZONES, getDistrictName } from '../game/world';
 
 interface PauseMapMenuProps {
   hud: HUDState;
@@ -42,11 +45,11 @@ interface PauseMapMenuProps {
   onOpenSupplyMenu: () => void;
 }
 
-const WORLD_MIN_X = -460;
+const WORLD_MIN_X = -900;
 const WORLD_MAX_X = 1920;
-const WORLD_MIN_Z = -910;
+const WORLD_MIN_Z = -1095;
 const WORLD_MAX_Z = 420;
-const X_ROADS = [-335, -265, -130, 0, 130, 260, 390];
+const X_ROADS = [-265, -130, 0, 130, 260, 390];
 const Z_ROADS = [-855, -725, -595, -465, -325, -195, -65, 65, 195, 325];
 
 export function worldToMap(
@@ -188,11 +191,14 @@ export function PauseMapMenu({
     ctx.fillStyle = 'rgba(30, 58, 95, 0.55)';
     ctx.fillRect(callaoTL.x, callaoTL.y, callaoBR.x - callaoTL.x, callaoBR.y - callaoTL.y);
 
-    // Río Rímac channel
+    // Río Rímac y su desembocadura hacia el Pacífico.
     const rimacTL = toPx(-386, -402);
     const rimacBR = toPx(405, -358);
     ctx.fillStyle = '#075985';
     ctx.fillRect(rimacTL.x, rimacTL.y, rimacBR.x - rimacTL.x, rimacBR.y - rimacTL.y);
+    const mouthA=toPx(-337,-409),mouthB=toPx(-432,-397);
+    ctx.strokeStyle='#075985';ctx.lineWidth=Math.max(4,58*zoom);
+    ctx.beginPath();ctx.moveTo(mouthA.x,mouthA.y);ctx.lineTo(mouthB.x,mouthB.y);ctx.stroke();
 
     // Green Parks
     ctx.fillStyle = 'rgba(22, 163, 74, 0.45)';
@@ -216,7 +222,7 @@ export function PauseMapMenu({
     // Carreteras de los cerros
     ctx.strokeStyle = 'rgba(250, 204, 21, 0.7)';
     ctx.lineWidth = Math.max(2, 3.5 * zoom);
-    [[...HILL_LOOP, HILL_LOOP[0]], ...HILL_LINKS.map((l) => [...l.points, HILL_LOOP[l.loopIndex]]), ...HILL_VILLAGE_LINKS.map((l) => l.points)].forEach((line) => {
+    [[...HILL_LOOP, HILL_LOOP[0]], ...HILL_LINKS.map((l) => [[405, l.cityZ] as [number,number], ...l.points, HILL_LOOP[l.loopIndex]]), ...HILL_VILLAGE_LINKS.map((l) => l.points)].forEach((line) => {
       ctx.beginPath();
       line.forEach(([x, z], i) => {
         const p = toPx(x, z);
@@ -226,26 +232,60 @@ export function PauseMapMenu({
       ctx.stroke();
     });
 
-    // Street Grid
+    HILL_LINKS.forEach((l) => {
+      const a=toPx(390,l.cityZ),b=toPx(405,l.cityZ);
+      ctx.strokeStyle='rgba(250,204,21,0.7)';ctx.lineWidth=Math.max(2,3.5*zoom);
+      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+    });
+
+    // Street Grid: mismas calles del mapa reconstruido, sin avenidas diagonales heredadas.
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
     ctx.lineWidth = Math.max(2, 4.5 * zoom);
     X_ROADS.forEach((rx) => {
-      const a = toPx(rx, -885);
-      const b = toPx(rx, 385);
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
+      const segments = [-130, 0, 130, 260].includes(rx)
+        ? [[-855, WORLD_MAX_Z] as [number,number]]
+        : [[-855, -402] as [number,number], [-358, WORLD_MAX_Z] as [number,number]];
+      segments.forEach(([z0,z1]) => {
+        const a = toPx(rx,z0), b = toPx(rx,z1);
+        ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+      });
     });
     Z_ROADS.forEach((rz) => {
-      const a = toPx(-285, rz);
-      const b = toPx(405, rz);
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
+      const a = toPx(-265, rz);
+      const b = toPx(390, rz);
+      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
     });
+    // Aeropuerto: pista, plataforma, rodajes y acceso
+    const strip = (points: Array<[number, number]>, width: number, color: string) => {
+      ctx.beginPath();
+      points.forEach(([x, z], i) => { const q = toPx(x, z); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(1.5, width * zoom);
+      ctx.stroke();
+    };
+    AIRPORT_ROADS.forEach((line) => strip(line, 4, '#c9cacc'));
+    strip([[AIRPORT.runwayFrom, AIRPORT.runwayZ], [AIRPORT.runwayTo, AIRPORT.runwayZ]], 11, '#8b9097');
+    strip([[-250, AIRPORT.apronZ], [30, AIRPORT.apronZ]], 9, '#8b9097');
+    AIRPORT.taxiwaysX.forEach((x) => strip([[x, AIRPORT.apronZ], [x, AIRPORT.runwayZ]], 4, '#8b9097'));
 
+    // Vía costera, bajada Armendáriz, muelles y nueva isla con su ferry.
+    const coastA=toPx(-335,WORLD_MIN_Z),coastB=toPx(-335,WORLD_MAX_Z);
+    ctx.strokeStyle='rgba(220,220,214,0.8)';ctx.lineWidth=Math.max(3,7*zoom);
+    ctx.beginPath();ctx.moveTo(coastA.x,coastA.y);ctx.lineTo(coastB.x,coastB.y);ctx.stroke();
+    const rampPoints=armendarizPath(10);
+    ctx.strokeStyle='#e5e7eb';ctx.lineWidth=Math.max(3,8*zoom);
+    ctx.beginPath();rampPoints.forEach(([x,z],i)=>{const q=toPx(x,z);if(i)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y);});ctx.stroke();
+    const mapUnit=Math.min(w/(WORLD_MAX_X-WORLD_MIN_X),h/(WORLD_MAX_Z-WORLD_MIN_Z))*0.92*zoom;
+    const island=toPx(-760,-220);
+    ctx.fillStyle='#b6a47d';ctx.beginPath();ctx.ellipse(island.x,island.y,100*mapUnit,66*mapUnit,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#58754c';ctx.beginPath();ctx.ellipse(island.x,island.y,72*mapUnit,50*mapUnit,0,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#d0b58a';ctx.lineWidth=Math.max(2,4*zoom);
+    [[-386,-428],[-639,-661],[-407,-650]].forEach(([a,b])=>{
+      const p1=toPx(a,-220),p2=toPx(b,-220);
+      ctx.beginPath();ctx.moveTo(p1.x,p1.y);ctx.lineTo(p2.x,p2.y);ctx.stroke();
+    });
+    ctx.fillStyle='#f4d27a';ctx.font='600 10px sans-serif';ctx.textAlign='center';
+    ctx.fillText('ISLA COSTA VERDE',island.x,island.y-10);
     // Vía Expresa Metropolitano BRT (red line)
     const brtA = toPx(0, -250);
     const brtB = toPx(0, 260);
@@ -257,8 +297,8 @@ export function PauseMapMenu({
     ctx.stroke();
 
     // Metro Línea 1 Viaduct (cyan dashed)
-    const l1A = toPx(260, -220);
-    const l1B = toPx(260, 240);
+    const l1A = toPx(260, -470);
+    const l1B = toPx(260, 270);
     ctx.save();
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
     ctx.lineWidth = Math.max(1.5, 2.0 * zoom);
@@ -269,26 +309,8 @@ export function PauseMapMenu({
     ctx.stroke();
     ctx.restore();
 
-    // Real diagonal avenue centerlines: dark road casing plus light concrete
-    // border, matching the streets physically created in the 3D world.
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    DIAGONAL_AVENUES.forEach((line) => {
-      ctx.beginPath();
-      line.forEach(([x, z], i) => {
-        const p = toPx(x, z);
-        if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y);
-      });
-      ctx.strokeStyle = 'rgba(18, 20, 22, 0.95)';
-      ctx.lineWidth = Math.max(4, 10 * zoom);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(218, 220, 220, 0.98)';
-      ctx.lineWidth = Math.max(2.5, 7 * zoom);
-      ctx.stroke();
-    });
-
     // Línea 2 underground: dashed violet route with station dots.
-    const line2 = [[-250, -690], [-145, -620], [-35, -550], [75, -480], [185, -410], [295, -340]] as Array<[number, number]>;
+    const line2 = [[130, -430], [130, -320], [130, 230]] as Array<[number, number]>;
     ctx.save();
     ctx.strokeStyle = 'rgba(192, 132, 252, 0.95)';
     ctx.lineWidth = Math.max(2, 3.2 * zoom);
@@ -312,6 +334,34 @@ export function PauseMapMenu({
       ctx.stroke();
     });
     ctx.restore();
+
+    // Línea 3 (teal) desde la Estación Central hasta la sierra + combinación con L2
+    {
+      const l3 = SIERRA_METRO_STATIONS.map((st) => [st.x, st.z] as [number, number]);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(20, 184, 166, 0.95)';
+      ctx.lineWidth = Math.max(2, 3.2 * zoom);
+      ctx.setLineDash([9, 6]);
+      ctx.beginPath();
+      [[130, -320] as [number, number], ...l3.slice(0, 4), l3[4]].forEach(([x, z], i) => {
+        const p = toPx(x, z);
+        if (i) ctx.lineTo(p.x, p.y);
+        else ctx.moveTo(p.x, p.y);
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+      l3.forEach(([x, z]) => {
+        const p = toPx(x, z);
+        ctx.fillStyle = '#ccfbf1';
+        ctx.strokeStyle = '#0f766e';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(3, 4.2 * zoom), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
 
     // Roadworks
     for (const rw of ROADWORK_ZONES) {
@@ -369,10 +419,8 @@ export function PauseMapMenu({
     // Filtered Map Blips
     for (const b of hud.blips) {
       const p = toPx(b.x, b.z);
-      if (b.kind === 'interior' && filters.interior) {
-        ctx.fillStyle = '#fbbf24';
-        ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
-      } else if (b.kind === 'pickup' && filters.pickup) {
+      if (b.kind === 'interior') continue;
+      if (b.kind === 'pickup' && filters.pickup) {
         ctx.fillStyle = '#22c55e';
         ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
       } else if (b.kind === 'vehicle' && filters.vehicle) {
@@ -384,6 +432,37 @@ export function PauseMapMenu({
         ctx.beginPath();
         ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2);
         ctx.fill();
+      }
+    }
+
+    // Marcadores permanentes de negocios y servicios (estilo GTA).
+    if (filters.interior) {
+      for (const poi of INTERIOR_MARKER_LOCATIONS) {
+        const p = toPx(poi.x, poi.z);
+        const radius = Math.max(8, Math.min(15, 9 * zoom));
+        ctx.save();
+        ctx.fillStyle = poi.color;
+        ctx.strokeStyle = '#08111f';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#08111f';
+        ctx.font = 'bold 12px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(poi.symbol, p.x, p.y + 0.5);
+        if (zoom >= 1.45) {
+          ctx.font = 'bold 13px Arial';
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = 'rgba(4, 10, 20, .9)';
+          ctx.textAlign = 'left';
+          ctx.strokeText(poi.name, p.x + radius + 5, p.y - 1);
+          ctx.fillStyle = '#fff';
+          ctx.fillText(poi.name, p.x + radius + 5, p.y - 1);
+        }
+        ctx.restore();
       }
     }
 
@@ -474,9 +553,12 @@ export function PauseMapMenu({
     const villageGate = HILL_VILLAGE_GATES.find((village) =>
       Math.hypot(boundedX - village.x, boundedZ - village.z) < 85
     );
-    const clampedX = villageGate ? villageGate.gateX : boundedX;
-    const clampedZ = villageGate ? villageGate.gateZ : boundedZ;
-    const label = villageGate?.name ?? getDistrictName(clampedX, clampedZ);
+    const nearbyPoi = INTERIOR_MARKER_LOCATIONS.find((poi) =>
+      Math.hypot(boundedX - poi.x, boundedZ - poi.z) < 24
+    );
+    const clampedX = nearbyPoi?.x ?? (villageGate ? villageGate.gateX : boundedX);
+    const clampedZ = nearbyPoi?.z ?? (villageGate ? villageGate.gateZ : boundedZ);
+    const label = nearbyPoi?.name ?? villageGate?.name ?? getDistrictName(clampedX, clampedZ);
     onSetWaypoint({ x: clampedX, z: clampedZ, label });
   };
 
@@ -612,7 +694,7 @@ export function PauseMapMenu({
                 </div>
 
                 <div className="border-t border-white/10 bg-[#0b101b] px-3 py-2 text-[11px] text-slate-400">
-                  Clic en cualquier avenida o distrito para fijar ruta GPS · Arrastra para explorar Lima y Callao
+                  Selecciona un negocio a la derecha para activar GPS · Clic en el mapa fija una ruta · Arrastra para explorar
                 </div>
               </div>
 
@@ -647,12 +729,39 @@ export function PauseMapMenu({
                   </div>
 
                   <div>
+                    <div className="mb-2 font-semibold text-white">Negocios y servicios</div>
+                    <div className="space-y-1.5">
+                      {INTERIOR_MARKER_LOCATIONS.map((poi) => (
+                        <button
+                          key={poi.name}
+                          type="button"
+                          onClick={() => {
+                            onSetWaypoint({ x: poi.x, z: poi.z, label: poi.name });
+                            setPan({ x: poi.x, z: poi.z });
+                            setZoom(1.9);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-md bg-white/5 px-2.5 py-2 text-left hover:bg-white/10"
+                        >
+                          <span
+                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-black"
+                            style={{ backgroundColor: poi.color, color: '#08111f' }}
+                          >
+                            {poi.symbol}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-slate-100">{poi.name}</span>
+                          <span className="text-[10px] text-cyan-300">GPS</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
                     <div className="mb-2 font-semibold text-white">Filtros de Mapa</div>
                     <div className="space-y-1.5">
                       {(
                         [
                           ['mission', 'Objetivo de Misión', '#facc15'],
-                          ['interior', 'Interiores y Locales', '#fbbf24'],
+                          ['interior', 'Negocios y servicios', '#f59e0b'],
                           ['npc', 'Ciudadanos, Bandas y PNP', '#38bdf8'],
                           ['vehicle', 'Parque Automotor', '#cbd5e1'],
                           ['pickup', 'Suministros en Calle', '#22c55e'],
@@ -686,6 +795,7 @@ export function PauseMapMenu({
                 <div className="border-t border-white/10 pt-3 text-[11px] text-slate-400">
                   <div>Línea Roja: Metropolitano BRT</div>
                   <div>Línea Punteada Celeste: Metro L1</div>
+                  <div>Violeta: Metro L2 · Verde azulado: Metro L3 (Estación Central → Sierra)</div>
                   <div>Puntos Naranja: Desvíos Obras L2</div>
                 </div>
               </div>
@@ -829,6 +939,7 @@ export function PauseMapMenu({
 
           {tab === 'settings' && (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="md:col-span-2"><ControlsTable /></div>
               <div className="rounded-xl border border-white/10 bg-[#111726] p-4">
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-2 text-sm font-semibold text-white">

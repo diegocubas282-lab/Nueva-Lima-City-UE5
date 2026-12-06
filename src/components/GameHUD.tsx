@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ControlsTable } from './ControlsTable';
 import {
   Camera,
   ChevronDown,
@@ -17,21 +18,27 @@ import {
   Volume2,
   VolumeX,
   Waves,
+  UserRound,
 } from 'lucide-react';
 import { WEAPONS_BY_ID } from '../game/weapons';
 import type {
   HUDState,
+  MarketItemId,
+  PaymentMethod,
   MapWaypoint,
   RadioStationId,
   SupplyItemId,
   WeaponId,
   WeatherMode,
+  PlayerAppearance,
 } from '../game/types';
 import { Minimap } from './Minimap';
 import { OpeningCinematic } from './OpeningCinematic';
 import { PauseMapMenu } from './PauseMapMenu';
 import { SupplyMenu } from './SupplyMenu';
 import { WeaponWheel } from './WeaponWheel';
+import { MissionBoard } from './MissionBoard';
+import { MarketMenu } from './MarketMenu';
 
 interface GameHUDProps {
   hud: HUDState;
@@ -47,6 +54,9 @@ interface GameHUDProps {
   onSetAutoTimeCycle: (auto: boolean) => void;
   onSetRadioStation: (station: RadioStationId) => void;
   onBuySupplyItem: (itemId: SupplyItemId) => void;
+  onBuyMarketItem: (itemId: MarketItemId, payment: PaymentMethod) => void;
+  onCloseMarket: () => void;
+  onCustomizePlayer: (appearance: PlayerAppearance) => void;
   onToggleShoulderSide: () => void;
   onToggleSoftLock: () => void;
   onWeatherChange: (mode: WeatherMode) => void;
@@ -55,6 +65,19 @@ interface GameHUDProps {
   onResetCamera: () => void;
   onDepositBank: () => void;
   onBribePolice: () => void;
+  onSelectMission: (missionId: string) => void;
+}
+
+function readSavedAppearanceColor(field: keyof PlayerAppearance, fallback: string): string {
+  try {
+    const saved = JSON.parse(localStorage.getItem('nueva-lima-player-appearance-v1') ?? '{}') as Partial<PlayerAppearance>;
+    const value = saved[field];
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffffff
+      ? `#${value.toString(16).padStart(6, '0')}`
+      : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 function formatClock(hours: number): string {
@@ -77,6 +100,9 @@ export function GameHUD({
   onSetAutoTimeCycle,
   onSetRadioStation,
   onBuySupplyItem,
+  onBuyMarketItem,
+  onCloseMarket,
+  onCustomizePlayer,
   onToggleShoulderSide,
   onToggleSoftLock,
   onWeatherChange,
@@ -85,9 +111,34 @@ export function GameHUD({
   onResetCamera,
   onDepositBank,
   onBribePolice,
+  onSelectMission,
 }: GameHUDProps) {
   const [toolsOpen, setToolsOpen] = useState(false);
   const [starFlashOn, setStarFlashOn] = useState(true);
+  const [missionBoardOpen, setMissionBoardOpen] = useState(false);
+  const [menuScreen, setMenuScreen] = useState<'main' | 'start' | 'load' | 'options'>('main');
+  const [customizerOpen, setCustomizerOpen] = useState(false);
+  const [jacketColor, setJacketColor] = useState(() => readSavedAppearanceColor('jacket', '#647078'));
+  const [pantsColor, setPantsColor] = useState(() => readSavedAppearanceColor('pants', '#34495e'));
+  const [shoesColor, setShoesColor] = useState(() => readSavedAppearanceColor('shoes', '#d6d4cc'));
+  const [skinColor, setSkinColor] = useState(() => readSavedAppearanceColor('skin', '#e0a578'));
+  const [hairColor, setHairColor] = useState(() => readSavedAppearanceColor('hair', '#181512'));
+
+  useEffect(() => {
+    if (!hud.started || hud.gameOver || hud.cinematicActive) return;
+    const handleMissionShortcut = (event: KeyboardEvent) => {
+      if (event.code === 'KeyJ' && !event.repeat) {
+        event.preventDefault();
+        setMissionBoardOpen((open) => !open);
+      } else if (event.code === 'Escape' && missionBoardOpen) {
+        event.preventDefault();
+        event.stopPropagation();
+        setMissionBoardOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleMissionShortcut, true);
+    return () => window.removeEventListener('keydown', handleMissionShortcut, true);
+  }, [hud.started, hud.gameOver, hud.cinematicActive, missionBoardOpen]);
 
   const activeWeaponSpec = WEAPONS_BY_ID[hud.currentWeaponId];
   const activeWeaponState = hud.weapons.find((w) => w.id === hud.currentWeaponId);
@@ -104,56 +155,69 @@ export function GameHUD({
     return () => window.clearInterval(id);
   }, [hud.wanted, hud.hasPoliceLineOfSight]);
 
-  // Start Screen Overlay over live 3D Lima camera preview
+  // Main menu layered over the live 3D preview of Lima.
   if (!hud.started) {
+    const menuButton = 'group flex w-full items-center gap-4 border-l-2 border-transparent px-5 py-3 text-left text-base font-semibold uppercase tracking-[0.16em] text-white/85 transition-all duration-200 hover:border-amber-300 hover:bg-white/10 hover:pl-7 hover:text-white focus-visible:border-amber-300 focus-visible:bg-white/10';
+    const backButton = 'rounded-md border border-white/20 bg-white/5 px-5 py-2.5 text-xs font-bold uppercase tracking-widest text-white/80 transition hover:bg-white/10 hover:text-white';
+
     return (
-      <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-6">
-        <div className="pointer-events-auto max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto rounded-[1.75rem] border border-white/15 bg-gradient-to-br from-slate-950/95 via-[#111827]/95 to-slate-900/95 p-6 text-slate-100 shadow-[0_28px_90px_rgba(0,0,0,0.55)] backdrop-blur-2xl sm:p-9">
-          <p className="text-xs font-medium text-sky-400">
-            MUNDO ABIERTO 3D · LIMA Y CALLAO
-          </p>
-          <h1 className="font-display mt-3 text-3xl font-bold tracking-tight text-white [text-wrap:balance] sm:text-5xl">
-            Nueva Lima City
-          </h1>
-          <p className="mt-3 text-sm leading-relaxed text-slate-300">
-            Recorre Lima y Callao 2026 —Vía Expresa con Metropolitano, viaducto Línea 1 y estación
-            subterránea Línea 2, Puerto del Callao / Nuevo Jorge Chávez, Gamarra, S.M.P. y Costa
-            Verde— con tráfico mixto de hora punta, desvíos por obras e interiores sin carga.
-          </p>
+      <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden text-white">
+        <div className="absolute inset-0 bg-gradient-to-r from-[#05070c]/95 via-[#080b12]/75 to-[#080b12]/15" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/25" />
+        <div className="absolute -left-24 top-1/4 h-[32rem] w-[32rem] rounded-full bg-amber-500/10 blur-[110px]" />
+        <div className="relative flex h-full min-h-[420px] flex-col justify-between p-6 sm:p-10 lg:p-14">
+          <header className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.42em] text-amber-300 sm:text-xs">Un mundo abierto inspirado en Lima, Perú</p>
+              <h1 className="font-display mt-2 text-4xl font-bold uppercase leading-none tracking-tight text-white drop-shadow-[0_4px_18px_rgba(0,0,0,0.7)] sm:text-6xl lg:text-7xl">NUEVA LIMA <span className="text-amber-300">CITY</span></h1>
+              <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.3em] text-white/55 sm:text-xs">Lima Metropolitana · Callao · 2026</p>
+            </div>
+            <div className="hidden border border-white/15 bg-black/25 px-3 py-2 text-right backdrop-blur sm:block">
+              <p className="text-[9px] uppercase tracking-[0.25em] text-white/45">Edición</p>
+              <p className="font-display text-sm font-bold tracking-widest text-white">NLC · OPEN WORLD</p>
+            </div>
+          </header>
 
-          <div className="mt-7 grid grid-cols-1 gap-3 border-y border-white/10 py-5 text-xs text-slate-300 sm:grid-cols-3">
-            <div>
-              <span className="font-semibold text-white">Cámara y Apuntado</span>
-              <p className="mt-1 text-slate-400">
-                Clic Der / V Mira · X Cambiar Hombro · G Soft Lock · L Cámara Libre
-              </p>
-            </div>
-            <div>
-              <span className="font-semibold text-white">Rueda de Armas y Combate</span>
-              <p className="mt-1 text-slate-400">
-                Tab Rueda Tiempo Bala · U Suministros · 1–8 Arsenal · R Recargar · Q Cobertura · C Esquivar
-              </p>
-            </div>
-            <div>
-              <span className="font-semibold text-white">Mapa, Radio y Mundo</span>
-              <p className="mt-1 text-slate-400">
-                M Mapa GPS / Pausa · U Suministros · Tab Rueda · E Puertas/Cajas · F Auto
-              </p>
-            </div>
+          <div className="pointer-events-auto w-full max-w-sm pb-3">
+            {menuScreen === 'main' && <>
+              <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.35em] text-amber-300/90">Menú principal</p>
+              <nav aria-label="Menú principal" className="space-y-1">
+                <button type="button" onClick={() => setMenuScreen('start')} className={menuButton}><span className="text-amber-300">01</span><span>Iniciar</span><span className="ml-auto text-xs text-white/35">›</span></button>
+                <button type="button" onClick={() => setMenuScreen('options')} className={menuButton}><span className="text-amber-300">02</span><span>Opciones</span><span className="ml-auto text-xs text-white/35">›</span></button>
+              </nav>
+            </>}
+
+            {menuScreen === 'start' && <section aria-labelledby="start-menu-title">
+              <p id="start-menu-title" className="mb-4 text-[10px] font-bold uppercase tracking-[0.35em] text-amber-300/90">Iniciar partida</p>
+              <div className="space-y-1">
+                <button type="button" onClick={onStart} className={menuButton}><span className="text-amber-300">01</span><span>Nueva partida</span><span className="ml-auto text-xs text-white/35">›</span></button>
+                <button type="button" onClick={() => setMenuScreen('load')} className={menuButton}><span className="text-amber-300">02</span><span>Cargar partida</span><span className="ml-auto text-xs text-white/35">›</span></button>
+              </div>
+              <button type="button" onClick={() => setMenuScreen('main')} className={backButton + ' mt-6'}>← Volver</button>
+            </section>}
+
+            {menuScreen === 'load' && <section aria-labelledby="load-menu-title" className="border border-white/15 bg-black/35 p-5 backdrop-blur-md">
+              <p id="load-menu-title" className="text-[10px] font-bold uppercase tracking-[0.35em] text-amber-300">Cargar partida</p>
+              <p className="mt-4 text-sm font-semibold text-white">No hay partidas guardadas</p>
+              <p className="mt-2 text-xs leading-6 text-white/60">El sistema de guardado y carga todavía no está habilitado en esta versión.</p>
+              <button type="button" onClick={() => setMenuScreen('start')} className={backButton + ' mt-5'}>← Volver</button>
+            </section>}
+
+            {menuScreen === 'options' && <section aria-labelledby="options-menu-title" className="border border-white/15 bg-black/35 p-5 backdrop-blur-md">
+              <p id="options-menu-title" className="text-[10px] font-bold uppercase tracking-[0.35em] text-amber-300">Opciones</p>
+              <div className="mt-4 space-y-3 text-xs">
+                <div className="flex items-center justify-between border-b border-white/10 pb-2"><span className="text-white/65">Gráficos</span><span className="font-semibold text-white">Automático</span></div>
+                <div className="flex items-center justify-between border-b border-white/10 pb-2"><span className="text-white/65">Pantalla</span><span className="font-semibold text-white">Ventana adaptable</span></div>
+                <ControlsTable compact />
+              </div>
+              <p className="mt-3 text-[10px] leading-5 text-white/40">Los ajustes avanzados de audio, vídeo y controles estarán disponibles en una próxima actualización.</p>
+              <button type="button" onClick={() => setMenuScreen('main')} className={backButton + ' mt-5'}>← Volver</button>
+            </section>}
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-            <span className="text-xs text-slate-400">
-              Explora la ciudad a pie o al volante. Abre el mapa para elegir tu próximo destino.
-            </span>
-            <button
-              type="button"
-              onClick={onStart}
-              className="rounded-lg bg-amber-400 px-6 py-2.5 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
-            >
-              Iniciar partida
-            </button>
-          </div>
+          <footer className="flex flex-wrap items-end justify-between gap-3 border-t border-white/15 pt-4 text-[9px] font-semibold uppercase tracking-[0.22em] text-white/45 sm:text-[10px]">
+            <span>Explora · Conduce · Descubre Lima</span><span>Proyecto en desarrollo · Nueva Lima Studio</span>
+          </footer>
         </div>
       </div>
     );
@@ -197,6 +261,8 @@ export function GameHUD({
 
   return (
     <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+      <button type="button" onClick={() => setMissionBoardOpen(true)} className="pointer-events-auto absolute right-4 top-28 rounded-lg border border-amber-300/35 bg-[#0b101b]/90 px-3 py-2 text-xs font-bold text-amber-200 shadow-lg backdrop-blur hover:bg-amber-300/15">Misiones [J]</button>
+      {missionBoardOpen && <MissionBoard onClose={() => setMissionBoardOpen(false)} onSelect={(id) => { onSelectMission(id); setMissionBoardOpen(false); }} activeMissionId={hud.mission?.missionKey ?? null} />}
       {/* 1. TOP-LEFT: Discrete Contextual Notifications, Status Badges & Compact Mission */}
       <div className="absolute left-4 top-16 flex max-w-xs flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -266,6 +332,7 @@ export function GameHUD({
               <span className="font-mono-tabular text-slate-300">{hud.missionDistance} m</span>
             </div>
             <p className="mt-1 text-[10px] leading-relaxed text-slate-300">{hud.mission.description}</p>
+            {hud.mission.stageCount && hud.mission.stageCount > 1 && <div className="mt-2"><div className="mb-1 flex items-center justify-between text-[10px] text-amber-200"><span>Etapa {((hud.mission.stageIndex ?? 0) + 1)} de {hud.mission.stageCount}</span><span>{hud.mission.stageTitle}</span></div><div className="h-1 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-amber-300 transition-all" style={{ width: `${(((hud.mission.stageIndex ?? 0) + 1) / hud.mission.stageCount) * 100}%` }} /></div></div>}
             <div className="mt-1 flex items-center gap-2 text-[10px] text-slate-400">
               <span>S/ {hud.mission.reward}</span>
               {hud.mission.type === 'home' && <span className="text-sky-300">· Objetivo principal · Punto de guardado</span>}
@@ -464,6 +531,60 @@ export function GameHUD({
         />
       )}
 
+      {hud.robbery && (
+        <div className="pointer-events-none absolute left-1/2 top-24 z-40 w-[min(90vw,24rem)] -translate-x-1/2 rounded-xl border border-amber-300/35 bg-[#0b101b]/95 p-4 text-white shadow-2xl backdrop-blur">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs font-black uppercase tracking-widest text-amber-200">{hud.robbery.label}</p>
+            <span className="font-mono text-sm font-bold text-white">{hud.robbery.secondsLeft.toFixed(1)} s</span>
+          </div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
+            <div className="h-full rounded-full bg-amber-300 transition-[width]" style={{ width: `${Math.max(0, Math.min(1, hud.robbery.progress)) * 100}%` }} />
+          </div>
+          <p className="mt-2 text-[10px] text-white/60">Mantente dentro del área marcada para completar el evento.</p>
+        </div>
+      )}
+      {customizerOpen && (
+        <div className="pointer-events-auto absolute inset-0 z-[96] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <section role="dialog" aria-modal="true" aria-labelledby="customizer-title" className="w-full max-w-xl rounded-2xl border border-fuchsia-300/25 bg-[#101722] p-5 text-white shadow-2xl">
+            <header className="mb-5 flex items-center justify-between">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-fuchsia-300">Nueva Lima City · Vestidor</p>
+                <h2 id="customizer-title" className="mt-1 text-2xl font-black uppercase">Personaliza tu personaje</h2>
+                <p className="mt-1 text-xs text-white/55">Cambia la ropa, el tono de piel y el cabello</p>
+              </div>
+              <button type="button" onClick={() => setCustomizerOpen(false)} className="rounded-lg border border-white/15 px-3 py-2 text-xs font-bold hover:bg-white/10">Cerrar</button>
+            </header>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {([
+                ['Casaca / polo', jacketColor, setJacketColor],
+                ['Pantalón', pantsColor, setPantsColor],
+                ['Zapatillas', shoesColor, setShoesColor],
+                ['Tono de piel', skinColor, setSkinColor],
+                ['Cabello', hairColor, setHairColor],
+              ] as const).map(([label, value, setter]) => (
+                <label key={label} className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] px-3 py-3 text-sm">
+                  <span>{label}</span>
+                  <input aria-label={label} type="color" value={value} onChange={(event) => setter(event.target.value)} className="h-9 w-14 cursor-pointer rounded border-0 bg-transparent" />
+                </label>
+              ))}
+            </div>
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button type="button" onClick={() => { setJacketColor('#647078'); setPantsColor('#34495e'); setShoesColor('#d6d4cc'); setSkinColor('#e0a578'); setHairColor('#181512'); }} className="rounded-lg border border-white/15 px-4 py-2 text-xs font-bold text-white/75 hover:bg-white/10">Restablecer</button>
+              <button type="button" onClick={() => { onCustomizePlayer({ jacket: Number.parseInt(jacketColor.slice(1),16), pants: Number.parseInt(pantsColor.slice(1),16), shoes: Number.parseInt(shoesColor.slice(1),16), skin: Number.parseInt(skinColor.slice(1),16), hair: Number.parseInt(hairColor.slice(1),16) }); setCustomizerOpen(false); }} className="rounded-lg bg-fuchsia-300 px-5 py-2 text-xs font-black uppercase text-slate-950 hover:bg-fuchsia-200">Aplicar y guardar</button>
+            </div>
+            <p className="mt-3 text-[10px] text-white/40">Los cambios se guardan en este dispositivo y se mantienen al volver a iniciar el juego.</p>
+          </section>
+        </div>
+      )}
+      {hud.marketMenuOpen && (
+        <MarketMenu
+          money={hud.money}
+          bankMoney={hud.bankMoney}
+          onBuyItem={onBuyMarketItem}
+          onClose={onCloseMarket}
+        />
+      )}
+
       {/* 5C. FULL-SCREEN PAUSE & INTERACTIVE GPS MAP MENU [M] / [P] / [Esc] */}
       {hud.pauseMenuOpen && !hud.supplyMenuOpen && (
         <PauseMapMenu
@@ -553,6 +674,15 @@ export function GameHUD({
                 }`}
               >
                 Soft Lock: {hud.softLockEnabled ? 'ON' : 'OFF'} [G]
+              </button>
+              <button
+                type="button"
+                onClick={() => { setToolsOpen(false); setCustomizerOpen(true); }}
+                disabled={!hud.started || hud.gameOver}
+                className="col-span-2 flex items-center justify-center gap-1 rounded border border-fuchsia-400/35 bg-fuchsia-500/10 px-2.5 py-1.5 text-[11px] font-medium text-fuchsia-200 hover:bg-fuchsia-500/20 disabled:opacity-40"
+              >
+                <UserRound className="h-3.5 w-3.5" />
+                <span>Personalizar personaje</span>
               </button>
               <button
                 type="button"

@@ -3,7 +3,7 @@ import { GameHUD } from './components/GameHUD';
 import { MusicPlayer } from './components/MusicPlayer';
 import { soundEngine } from './game/audio';
 import { NuevaLimaEngine } from './game/engine';
-import type { HUDState, WeaponId, WeatherMode } from './game/types';
+import type { HUDState, MarketItemId, PlayerAppearance, WeaponId, WeatherMode } from './game/types';
 
 type ActiveView = 'prototype';
 
@@ -46,6 +46,8 @@ const INITIAL_HUD: HUDState = {
   weaponHudVisible: false,
   weaponWheelOpen: false,
   supplyMenuOpen: false,
+  marketMenuOpen: false,
+  robbery: null,
   pauseMenuOpen: false,
   cinematicActive: false,
   cinematicCaption: '',
@@ -138,13 +140,13 @@ export default function App() {
 
   return (
     <div className="relative h-dvh min-h-[420px] w-full overflow-hidden bg-[#080d16]">
-      <MusicPlayer />
+      {hud.started && <MusicPlayer />}
 
       {/* Persistent Three.js WebGL Viewport */}
       <div ref={mountRef} className="absolute inset-0 h-full w-full" />
 
       {/* Top Navigation Bar (Strict 3-Zone Contract) */}
-      <header className="absolute inset-x-0 top-0 z-50 flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-white/10 bg-slate-950/80 px-3 py-2 shadow-[0_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-xl sm:px-5">
+      <header className={!hud.started ? 'hidden' : 'absolute inset-x-0 top-0 z-50 flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-white/10 bg-slate-950/80 px-3 py-2 shadow-[0_8px_30px_rgba(0,0,0,0.25)] backdrop-blur-xl sm:px-5'}>
         {/* Zone 1: Brand Wordmark */}
         <button
           type="button"
@@ -213,6 +215,9 @@ export default function App() {
           onSetAutoTimeCycle={(a) => engineRef.current?.setAutoTimeCycle(a)}
           onSetRadioStation={(s) => engineRef.current?.setRadioStation(s)}
           onBuySupplyItem={(itemId) => engineRef.current?.buySupplyItem(itemId)}
+          onBuyMarketItem={(itemId: MarketItemId, payment) => engineRef.current?.buyMarketItem(itemId, payment)}
+          onCloseMarket={() => engineRef.current?.setMarketMenuOpen(false)}
+          onCustomizePlayer={(appearance: PlayerAppearance) => engineRef.current?.customizePlayer(appearance)}
           onToggleShoulderSide={() => engineRef.current?.toggleShoulderSide()}
           onToggleSoftLock={() => engineRef.current?.toggleSoftLock()}
           onWeatherChange={handleWeatherChange}
@@ -221,6 +226,7 @@ export default function App() {
           onResetCamera={() => engineRef.current?.resetCamera()}
           onDepositBank={() => engineRef.current?.depositBank()}
           onBribePolice={() => engineRef.current?.bribePolice()}
+          onSelectMission={(id) => engineRef.current?.startMissionFromBoard(id)}
         />
       )}
     </div>

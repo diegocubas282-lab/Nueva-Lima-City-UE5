@@ -104,23 +104,23 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
       garden.position.set(gardenX, gardenGround + 0.15, gardenZ);
       garden.receiveShadow = true;
       scene.add(garden);
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 4.2, 7), trunkMat);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 4.2, 20), trunkMat);
       trunk.position.set(gardenX, gardenGround + 2.25, gardenZ);
       trunk.castShadow = true;
       scene.add(trunk);
-      const crown = new THREE.Mesh(new THREE.SphereGeometry(2.5, 9, 7), leafMat);
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(2.5, 24, 16), leafMat);
       crown.position.set(gardenX, gardenGround + 4.7, gardenZ);
       crown.castShadow = true;
       scene.add(crown);
     }
     // Fuente central de piedra, visible como hito de la plaza.
     const fountainMat = new THREE.MeshStandardMaterial({ color: 0xaaa69e, roughness: 0.58 });
-    const basin = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.5, 0.7, 12), fountainMat);
+    const basin = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.5, 0.7, 20), fountainMat);
     const fountainGround = hillHeightAt(village.x, village.z + 1);
     basin.position.set(village.x, fountainGround + 0.38, village.z + 1);
     basin.castShadow = true;
     scene.add(basin);
-    const fountainCore = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.8, 2.1, 8), fountainMat);
+    const fountainCore = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.8, 2.1, 20), fountainMat);
     fountainCore.position.set(village.x, fountainGround + 1.72, village.z + 1);
     scene.add(fountainCore);
 
@@ -359,7 +359,7 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     const p = beside(i, 13);
     if (!free(p.x, p.z, 11)) continue;
     const y = hillHeightAt(p.x, p.z);
-    add(new THREE.CylinderGeometry(0.16, 0.2, 8, 6), wood, p.x, y + 4, p.z);
+    add(new THREE.CylinderGeometry(0.16, 0.2, 8, 20), wood, p.x, y + 4, p.z);
     box(1.8, 0.14, 0.14, wood, p.x, y + 7.6, p.z);
   }
 
