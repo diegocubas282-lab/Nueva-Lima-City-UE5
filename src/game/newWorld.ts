@@ -535,7 +535,7 @@ export function buildNuevaLimaWorld(
     }
     // Bordes redondeados: menos aspecto de caja poligonal, mejor lectura de luz en las esquinas.
     const cornerR = THREE.MathUtils.clamp(Math.min(b.w, b.d) * 0.05, 0.3, b.style === 'modern' ? 1.6 : 0.9);
-    const bodyGeometry = new RoundedBoxGeometry(b.w, b.h, b.d, 3, cornerR);
+    const bodyGeometry = new RoundedBoxGeometry(b.w, b.h, b.d, 2, cornerR);
     applyRoundedUVs(bodyGeometry, b.w, b.h, b.d, 14);
     const body = new THREE.Mesh(bodyGeometry, material);
     body.position.set(b.x, baseY + b.h / 2, b.z);

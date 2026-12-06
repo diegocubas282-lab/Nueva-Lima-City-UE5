@@ -343,6 +343,7 @@ export class NuevaLimaEngine {
   private nextEntityId = 100;
   private policeSpawnTimer = 0;
   private steerInput = 0;
+  private shadowFrame = 0;
   private spikeStripTimer = 0;
   private activeSpikeStrip: SpikeStripState | null = null;
   private armoredPursuers: ArmoredPursuerState[] = [];
@@ -408,7 +409,7 @@ export class NuevaLimaEngine {
     this.dirLight = new THREE.DirectionalLight(0xffead5, 1.02);
     this.dirLight.position.set(-280, 340, 180);
     this.dirLight.castShadow = !this.isSoftwareGl;
-    this.dirLight.shadow.mapSize.set(this.isSoftwareGl ? 2048 : 4096, this.isSoftwareGl ? 2048 : 4096);
+    this.dirLight.shadow.mapSize.set(2048, 2048);
     // Frustum más ajustado alrededor del jugador: más texeles útiles y menos sombras lavadas.
     this.dirLight.shadow.camera.near = 10;
     this.dirLight.shadow.camera.far = 680;
@@ -3716,6 +3717,9 @@ export class NuevaLimaEngine {
     this.followSun();
     this.cullDistant();
     this.adaptQuality(dt);
+    // La sombra se redibuja un fotograma de cada dos: la mitad de coste en la pasada de sombras.
+    this.renderer.shadowMap.autoUpdate = false;
+    if ((this.shadowFrame++ & 1) === 0) this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
     this.pushHUD(false);
 
@@ -3729,9 +3733,8 @@ export class NuevaLimaEngine {
   /** Vehículos y personas lejanos no se dibujan: la neblina ya casi los oculta. */
   private cullDistant() {
     const { x, z } = this.camera.position;
-    for (const list of [this.vehicles, this.enemies]) {
-      for (const o of list) o.mesh.visible = Math.abs(o.x - x) < 240 && Math.abs(o.z - z) < 240;
-    }
+    for (const o of this.vehicles) o.mesh.visible = Math.abs(o.x - x) < 210 && Math.abs(o.z - z) < 210;
+    for (const o of this.enemies) o.mesh.visible = Math.abs(o.x - x) < 150 && Math.abs(o.z - z) < 150;
   }
 
   private followSun() {
