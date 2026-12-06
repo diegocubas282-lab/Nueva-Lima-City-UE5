@@ -50,6 +50,7 @@ import { buildAirport } from './airport';
 import { buildSierraMetro } from './metroSierra';
 import { buildIsland } from './island';
 import { buildScrapyard } from './scrapyard';
+import { buildMall, MALL } from './mall';
 
 export function buildNuevaLimaWorld(
   scene: THREE.Scene,
@@ -605,6 +606,7 @@ export function buildNuevaLimaWorld(
     { x:-107, z:222, w:26, d:26 },    // Casa Familiar
     { x:215, z:222, w:26, d:26 },
     { x:130, z:-300, w:36, d:32 },    // Taller Lima     // Casa Urbana
+    { x:MALL.x, z:MALL.z, w:MALL.w+16, d:MALL.d+16 }, // Gran Mall Nueva Lima
   );
   const isRoadClearance = (x:number,z:number,w:number,d:number) => {
     for(const roadX of trafficX){
@@ -957,6 +959,7 @@ export function buildNuevaLimaWorld(
   // Terminal aéreo y zona portuaria reconstruidos en el nuevo trazado.
   const updateAirport = buildAirport(scene, addCollider, { ground: groundMat, road: roadMat, sidewalk: sidewalkMat });
   buildScrapyard(scene, addCollider, groundHeightAt);
+  buildMall(scene, addCollider);
   // Patio logístico del Callao: contenedores dentro de la manzana portuaria,
   // fuera de las avenidas x=-265/-130 y de la transversal z=-465.
   // Se ordenan en dos filas y no se colocan sobre la calzada ni sobre el almacén.

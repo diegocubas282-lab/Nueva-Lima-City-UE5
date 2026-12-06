@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { MapWaypoint, MinimapBlip, MissionState } from '../game/types';
 import { buildWaypointRoute } from '../game/mapRouting';
+import { MALL } from '../game/mall';
 import { AIRPORT, AIRPORT_ROADS } from '../game/airportLayout';
 import { HILL_LOOP, HILL_LINKS, HILL_VILLAGE_LINKS } from '../game/terrain';
 import { INTERIOR_MARKER_LOCATIONS, LIMA_BUILDINGS, RIMAC_BRIDGE_XS } from '../game/world';
@@ -40,6 +41,7 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
    ctx.fillStyle=b.style==='modern'?'#858e91':b.style==='colonial'?'#a99a7f':b.style==='smp'?'#a58c70':'#777b7c';
    ctx.fillRect(a.x,a.y,q.x-a.x,q.y-a.y);
   }
+  {const a=p(MALL.x-MALL.w/2,MALL.z-MALL.d/2),q=p(MALL.x+MALL.w/2,MALL.z+MALL.d/2);ctx.fillStyle='#d9a0c0';ctx.fillRect(a.x,a.y,q.x-a.x,q.y-a.y);}
   const xs=[-265,-130,0,130,260,390],zs=[-855,-725,-595,-465,-325,-195,-65,65,195,325];
   const north=-855;
   xs.forEach(x=>{

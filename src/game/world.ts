@@ -216,6 +216,7 @@ export const INTERIOR_MARKER_LOCATIONS: Array<{
   { x: 274, z: -163, name: 'Banco Metropolitano', type: 'bank', symbol: '$', color: '#34d399' },
   { x: -107, z: 230, name: 'Casa Familiar · Miraflores', type: 'home', symbol: 'H', color: '#38bdf8' },
   { x: 215, z: 230, name: 'Casa Urbana · Lima Centro', type: 'home', symbol: 'H', color: '#38bdf8' },
+  { x: -197.5, z: -790, name: 'Gran Mall Nueva Lima', type: 'market', symbol: 'C', color: '#f472b6' },
 ];
 export interface SpeedBumpDef {
   x: number;
@@ -359,6 +360,7 @@ export function getDistrictName(x: number, z: number): string {
   }
   if (z < -404) {
     if (z < -875 && x < 195) return 'Aeropuerto Jorge Chávez · Callao';
+    if (Math.abs(x + 197.5) < 52 && Math.abs(z + 790) < 46) return 'Gran Mall Nueva Lima · Callao';
     if (x < -140 && z < -695) return 'Av. Faucett · Callao';
     if (x < -140) return 'Puerto del Callao · Zona Logística';
     if (Math.abs(x - 65) < 55 && Math.abs(z + 530) < 55) {
