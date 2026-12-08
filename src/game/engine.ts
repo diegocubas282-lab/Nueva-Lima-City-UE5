@@ -2020,6 +2020,11 @@ export class NuevaLimaEngine {
   // =========================================================
   private onKeyDown = (e: KeyboardEvent) => {
     this.keys[e.code] = true;
+    if (e.code === 'F5') {
+      e.preventDefault();
+      if (!e.repeat) this.togglePerfOverlay();
+      return;
+    }
     if (!this.started || this.gameOver) return;
     if (this.marketMenuOpen && e.code !== 'Escape') { e.preventDefault(); return; }
     soundEngine.unlock();
@@ -2292,8 +2297,57 @@ export class NuevaLimaEngine {
     this.renderer.domElement.addEventListener('webglcontextrestored', this.onContextRestored);
   }
 
+  // F5: panel de rendimiento (FPS, tiempo de fotograma, llamadas de dibujo, triángulos, GPU, calidad).
+  private perfEl: HTMLDivElement | null = null;
+  private perfAcc = 0;
+  private perfFrames = 0;
+  private perfWorst = 0;
+  private gpuName = '';
+
+  private togglePerfOverlay() {
+    if (this.perfEl) {
+      this.perfEl.remove();
+      this.perfEl = null;
+      return;
+    }
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;top:8px;left:8px;z-index:99999;padding:8px 10px;border-radius:8px;background:rgba(8,10,18,.78);color:#9ef0b0;font:12px/1.45 Consolas,monospace;white-space:pre;pointer-events:none;border:1px solid rgba(158,240,176,.35)';
+    document.body.appendChild(el);
+    this.perfEl = el;
+    if (!this.gpuName) {
+      try {
+        const gl = this.renderer.getContext();
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        this.gpuName = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '?');
+      } catch { this.gpuName = '?'; }
+    }
+    this.perfAcc = 0; this.perfFrames = 0; this.perfWorst = 0;
+    el.textContent = 'Midiendo...';
+  }
+
+  private updatePerfOverlay(dt: number) {
+    if (!this.perfEl) return;
+    this.perfAcc += dt;
+    this.perfFrames++;
+    this.perfWorst = Math.max(this.perfWorst, dt);
+    if (this.perfAcc < 0.5) return;
+    const fps = this.perfFrames / this.perfAcc;
+    const info = this.renderer.info;
+    this.perfEl.style.color = fps >= 50 ? '#9ef0b0' : fps >= 30 ? '#ffe08a' : '#ff8a8a';
+    this.perfEl.textContent =
+      `FPS: ${fps.toFixed(0)}   (${(1000 / Math.max(fps, 0.1)).toFixed(1)} ms, peor ${(this.perfWorst * 1000).toFixed(0)} ms)\n` +
+      `Llamadas: ${info.render.calls}   Triángulos: ${(info.render.triangles / 1000).toFixed(0)}k\n` +
+      `Memoria: ${info.memory.geometries} geom, ${info.memory.textures} tex\n` +
+      `Resolución: x${this.renderer.getPixelRatio().toFixed(2)}   Sombras: ${this.renderer.shadowMap.enabled ? 'sí' : 'no'}\n` +
+      `GPU: ${this.isSoftwareGl ? '(SOFTWARE) ' : ''}${this.gpuName}\n` +
+      `[F5] ocultar`;
+    this.perfAcc = 0; this.perfFrames = 0; this.perfWorst = 0;
+  }
+
   public dispose() {
     this.disposed = true;
+    this.perfEl?.remove();
+    this.perfEl = null;
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.timeoutId);
     this.frameId = 0;
@@ -3751,6 +3805,7 @@ export class NuevaLimaEngine {
     this.renderer.shadowMap.autoUpdate = false;
     if ((this.shadowFrame++ & 1) === 0) this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
+    this.updatePerfOverlay(dt);
     this.pushHUD(false);
 
     if (this.isSoftwareGl) {
