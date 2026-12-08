@@ -126,7 +126,7 @@ export function WardrobeMenu({ hud, onPreview, onClearPreview, onBuy, onDye, onT
                           {i.name}
                         </span>
                         <span className="mt-1 flex items-center justify-between text-[10px] text-white/55">
-                          <span>{worn(i) ? '✔ Puesto' : owned(i) ? 'Tuyo' : `S/ ${i.price}`}</span>
+                          <span>{worn(i) && !owned(i) ? '👁 Probando' : worn(i) ? '✔ Puesto' : owned(i) ? 'Tuyo' : `S/ ${i.price}`}</span>
                           <span><span className="text-red-300">R+{i.respect}</span> <span className="text-pink-300">A+{i.appeal}</span></span>
                         </span>
                       </button>
