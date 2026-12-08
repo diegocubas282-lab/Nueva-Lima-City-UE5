@@ -125,6 +125,7 @@ export interface VehicleEntity {
   /** Daño acumulado por seis zonas: frontal izq/der, central izq/der, trasera izq/der. */
   damageZones?: number[];
   criticalFireTimer?: number;
+  hoodFireTimer?: number;
   isOnFire?: boolean;
   glassStates?: Record<string, 0 | 1 | 2>;
   detachedPartIds?: string[];

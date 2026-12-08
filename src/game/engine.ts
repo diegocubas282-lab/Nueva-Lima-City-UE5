@@ -129,6 +129,27 @@ function stepPoseSpring(position: number, velocity: number, target: number, stif
   return [position + nextVelocity * safeDt, nextVelocity];
 }
 
+// Parámetros de "sensación" de manejo estilo Vice City. Se pueden tocar en vivo desde la consola:
+// window.VEHICLE_TUNING.counterSteerAssist = 3  (los cambios se aplican en el siguiente fotograma).
+export const VEHICLE_TUNING = {
+  gearTorque: [0, 1.55, 1.4, 1.1, 0.9, 0.75], // multiplicador de empuje por marcha (1.ª y 2.ª explosivas)
+  steerLowSpeed: 1.4,        // agilidad del volante a baja velocidad
+  steerHighSpeed: 0.62,      // agilidad a velocidad máxima (evita trompos)
+  counterSteerAssist: 2.4,   // ayuda para enderezar tras un derrape (0 = apagada)
+  burnoutLaunchTime: 0.9,    // empuje extra tras soltar el burnout (s)
+  burnoutLaunchBoost: 0.6,   // +60 % de aceleración durante ese tiempo
+  pitchGain: 0.085,          // cabeceo por aceleración / frenada
+  rollGain: 1.25,            // balanceo de carrocería en curva
+  airPitchRate: 1.4,         // control de cabeceo en el aire
+  airRollRate: 1.8,          // control de alabeo en el aire
+  chaseCamRecenterDelay: 1.5, // s sin mover el mouse antes de recentrar la cámara
+  chaseCamRecenterRate: 2.2,
+  chaseCamDriftOpen: 0.5,    // cuánto se abre la cámara hacia el costado en un derrape
+  fovBase: 68,
+  fovSpeedGain: 16,
+};
+(window as unknown as { VEHICLE_TUNING: typeof VEHICLE_TUNING }).VEHICLE_TUNING = VEHICLE_TUNING;
+
 function detectSoftwareWebGL(): boolean {
   try {
     const canvas = document.createElement('canvas');
@@ -288,6 +309,16 @@ export class NuevaLimaEngine {
   private camDist = 5.0;
   private camShake = 0;
   private currentFov = 68;
+  private lastCamInput = 0;
+  private burnoutTimer = 0;
+  private launchTimer = 0;
+  private prevHandbrake = false;
+  private driftRelease = 0;
+  private prevDriveSpeed = 0;
+  private driveAccel = 0;
+  private airPitch = 0;
+  private airRoll = 0;
+  private camDrift = 0;
   private shoulderSide: 'right' | 'left' = 'right';
   private currentShoulderX = 0.56;
   private softLockEnabled = true;
@@ -2185,6 +2216,7 @@ export class NuevaLimaEngine {
 
   private onMouseMove = (e: MouseEvent) => {
     if (!this.started || this.gameOver || this.weaponWheelOpen || this.supplyMenuOpen || this.marketMenuOpen || this.pauseMenuOpen || this.cinematicActive) return;
+    this.lastCamInput = performance.now();
     const isSniperAim = this.isAiming && this.currentWeaponId === 'sniper';
     const sensitivity = isSniperAim ? 0.0014 : this.isAiming ? 0.0028 : 0.0048;
     const minPitch = this.freeCamera ? -1.45 : -1.3;
@@ -3625,6 +3657,22 @@ export class NuevaLimaEngine {
 
   private updateCriticalVehicleDamage(dt: number) {
     for (const v of this.vehicles) {
+      // Daño progresivo del motor: humo blanco <50 %, humo negro <25 %, capó en llamas <10 % (5 s para explotar).
+      if (!v.isDestroyed && !v.isOnFire && v.maxHp > 0 && Math.hypot(v.x - this.px, v.z - this.pz) < 70) {
+        const hr = v.hp / v.maxHp;
+        const hx = v.x + Math.sin(v.angle) * v.halfLength * 0.55;
+        const hz = v.z + Math.cos(v.angle) * v.halfLength * 0.55;
+        if (hr < 0.5 && Math.random() < (hr < 0.25 ? 0.5 : 0.25)) {
+          this.spawnParticles(hx, v.y + 1.1, hz, hr < 0.25 ? 0x1f2937 : 0xe5e7eb, 1);
+        }
+        if (hr > 0 && hr < 0.1) {
+          v.hoodFireTimer = (v.hoodFireTimer ?? 5) - dt;
+          if (Math.random() < 0.7) this.spawnParticles(hx + (Math.random() - 0.5), v.y + 1.1 + Math.random() * 0.4, hz + (Math.random() - 0.5), Math.random() < 0.6 ? 0xff6b1a : 0xfacc15, 1);
+          if (v.hoodFireTimer <= 0) { v.isOnFire = true; v.criticalFireTimer = 0.05; }
+        } else if (hr >= 0.1) {
+          v.hoodFireTimer = undefined;
+        }
+      }
       if (!v.isOnFire || v.criticalExplosionDone) continue;
       v.criticalFireTimer = Math.max(0, (v.criticalFireTimer ?? 4) - dt);
       if (Math.random() < 0.8) {
@@ -4657,7 +4705,11 @@ export class NuevaLimaEngine {
       soundEngine.setTireSqueal(0);
       return;
     }
-    const throttle = (this.keys['KeyW'] || this.keys['ArrowUp'] ? 1 : 0) - (this.keys['KeyS'] || this.keys['ArrowDown'] ? 1 : 0);
+    const wDown = !!(this.keys['KeyW'] || this.keys['ArrowUp']);
+    const sDown = !!(this.keys['KeyS'] || this.keys['ArrowDown']);
+    // Quemar llanta: acelerador + freno a la vez desde casi parado.
+    const burnout = wDown && sDown && Math.abs(v.speed) < 4 && v.type !== 'moto' && v.type !== 'mototaxi';
+    const throttle = burnout ? 0 : (wDown ? 1 : 0) - (sDown ? 1 : 0);
     const steerRaw = (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0) - (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0);
     // Volante con inercia estilo GTA Vice City: gira rápido hacia el tope y vuelve al centro más rápido.
     this.steerInput = THREE.MathUtils.damp(this.steerInput, steerRaw, steerRaw === 0 ? 15 : 9, dt);
@@ -4684,7 +4736,29 @@ export class NuevaLimaEngine {
     const healthRatio = THREE.MathUtils.clamp(v.hp / Math.max(1, v.maxHp), 0, 1);
     const damageSpeedFactor = healthRatio < 0.3 ? 0.62 : healthRatio < 0.6 ? 0.84 : 1;
     const effectiveMax = (boosting ? v.maxSpeed * 1.38 : v.maxSpeed) * damageSpeedFactor * (surface.drag > 1.3 ? 0.78 : 1.0);
-    const effectiveAccel = boosting ? v.accel * 1.7 : v.accel;
+    const T = VEHICLE_TUNING;
+    this.launchTimer = Math.max(0, this.launchTimer - dt);
+    const launchMul = 1 + T.burnoutLaunchBoost * (this.launchTimer / T.burnoutLaunchTime);
+    const effectiveAccel = (boosting ? v.accel * 1.7 : v.accel) * launchMul;
+    if (burnout) {
+      this.burnoutTimer = Math.min(1.5, this.burnoutTimer + dt);
+      v.speed = THREE.MathUtils.damp(v.speed, 0, 12, dt);
+      for (const sgn of [-1, 1]) {
+        if (Math.random() < 0.8) {
+          this.spawnParticles(
+            v.x - Math.sin(v.angle) * v.halfLength * 0.7 + Math.cos(v.angle) * sgn * v.halfWidth * 0.72,
+            v.y + 0.22,
+            v.z - Math.cos(v.angle) * v.halfLength * 0.7 - Math.sin(v.angle) * sgn * v.halfWidth * 0.72,
+            0xe2e8f0, 1
+          );
+        }
+      }
+      v.wheels.forEach((w, i) => { if (i >= v.wheels.length / 2) w.rotation.x += 45 * dt; });
+      this.camShake = Math.max(this.camShake, 0.08);
+    } else {
+      if (this.burnoutTimer > 0.5 && wDown) this.launchTimer = T.burnoutLaunchTime;
+      this.burnoutTimer = 0;
+    }
 
     if (throttle !== 0) {
       // S frena primero mientras avanzas; solo entra la marcha atrás al casi detenerse.
@@ -4694,7 +4768,8 @@ export class NuevaLimaEngine {
       } else {
         // Arranque con mucho empuje y caída suave cerca de la punta (aceleración estilo Vice City).
         const ratio = THREE.MathUtils.clamp(Math.abs(v.speed) / Math.max(1, effectiveMax), 0, 1);
-        const punch = throttle > 0 ? 1.3 - 0.9 * ratio * ratio : 0.9;
+        const gearMul = T.gearTorque[Math.min(5, Math.max(1, v.gear))] ?? 0.8;
+        const punch = throttle > 0 ? gearMul * (v.shiftTimer > 0 ? 0.4 : 1) * (1 - 0.35 * ratio * ratio) : 0.9;
         v.speed += throttle * effectiveAccel * punch * dt;
       }
     } else {
@@ -4729,7 +4804,7 @@ export class NuevaLimaEngine {
 
     // Dirección progresiva: más respuesta a baja velocidad y menos giro brusco
     // a alta velocidad, como en un arcade de conducción con inercia.
-    const lowSpeedAgility = THREE.MathUtils.lerp(1.3, 0.8, speedRatio);
+    const lowSpeedAgility = THREE.MathUtils.lerp(T.steerLowSpeed, T.steerHighSpeed, Math.pow(speedRatio, 0.75));
     const driftSteering = handbrake ? 1.6 : this.isDrifting ? 1.3 : 1;
     if (speedAbs > 0.35) {
       v.angle += steer * v.handling * lowSpeedAgility * driftSteering *
@@ -4746,6 +4821,19 @@ export class NuevaLimaEngine {
     const lateral = v.vx * rightX + v.vz * rightZ;
     const lateralTarget = steer * speedAbs * (this.isDrifting ? 0.24 : 0.045) *
       (v.speed >= 0 ? 1 : -1);
+    if (this.prevHandbrake && !handbrake) this.driftRelease = 0.7;
+    this.prevHandbrake = handbrake;
+    this.driftRelease = Math.max(0, this.driftRelease - dt);
+    if (!handbrake && T.counterSteerAssist > 0 && v.speed > 7 && Math.abs(lateral) > 1.5) {
+      // Contravolante asistido: alinea el morro con la dirección real de la marcha.
+      const velAng = Math.atan2(v.vx, v.vz);
+      let diff = velAng - v.angle;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      if (Math.abs(diff) < 1.25) {
+        const k = T.counterSteerAssist * (Math.abs(steer) < 0.2 ? 1 : 0.4) * (this.driftRelease > 0 ? 1.7 : 1);
+        v.angle += diff * Math.min(1, k * dt);
+      }
+    }
     const powerSlide = throttle > 0.5 && Math.abs(steer) > 0.6 && speedAbs > 14 ? 0.7 : 1; // cola suelta al acelerar girando
     const lateralGrip = (this.isDrifting ? 1.4 : v.lateralGrip) * surface.gripMult * powerSlide *
       (handbrake ? v.handbrakeGrip : 1);
@@ -4757,7 +4845,7 @@ export class NuevaLimaEngine {
       THREE.MathUtils.clamp(Math.abs(nextLateral) / Math.max(5, speedAbs), 0, 1), 5, dt);
     v.rollVisual = THREE.MathUtils.damp(v.rollVisual,
       this.isDrifting ? -steer * 0.22 : -steer * (0.055 + speedRatio * 0.065), v.suspensionStiffness, dt);
-    soundEngine.setTireSqueal(this.isDrifting ? THREE.MathUtils.clamp(v.driftFactor * (speedAbs / 18), 0, 1) : 0);
+    soundEngine.setTireSqueal(burnout ? 0.9 : this.isDrifting ? THREE.MathUtils.clamp(v.driftFactor * (speedAbs / 18), 0, 1) : 0);
     this.updateTireMarks(v, this.isDrifting ? v.driftFactor : 0);
     if (this.isDrifting && Math.random() < 0.72) {
       const rearX = v.x - fwdX * v.halfLength * 0.7;
@@ -4864,14 +4952,25 @@ export class NuevaLimaEngine {
     }
 
     v.steerVisual = THREE.MathUtils.damp(v.steerVisual, steer * 0.45, 14, dt);
-    v.pitchVisual = THREE.MathUtils.damp(v.pitchVisual, -throttle * 0.11 - (handbrake ? 0.06 : 0), v.suspensionStiffness, dt);
-    const targetRoll = (steer * Math.abs(v.speed) / v.maxSpeed) * (v.type === 'moto' || v.type === 'mototaxi' ? 0.38 : 0.23) * (1.18 - v.centerOfGravity * 0.35);
+    this.driveAccel = THREE.MathUtils.damp(this.driveAccel, (v.speed - this.prevDriveSpeed) / Math.max(dt, 1e-3), 8, dt);
+    this.prevDriveSpeed = v.speed;
+    const accelNorm = THREE.MathUtils.clamp(this.driveAccel / Math.max(6, v.accel), -1.3, 1.3);
+    v.pitchVisual = THREE.MathUtils.damp(v.pitchVisual, -accelNorm * T.pitchGain - (burnout ? 0.07 : 0) - (handbrake ? 0.03 : 0), v.suspensionStiffness, dt);
+    const targetRoll = (steer * Math.abs(v.speed) / v.maxSpeed) * (v.type === 'moto' || v.type === 'mototaxi' ? 0.38 : 0.23) * (1.18 - v.centerOfGravity * 0.35) * T.rollGain;
     v.rollVisual = THREE.MathUtils.damp(v.rollVisual, targetRoll, 10, dt);
 
+    if (v.y - floorY > 0.8) {
+      // En el aire: control ligero de cabeceo y alabeo para caer sobre las cuatro ruedas.
+      this.airPitch = THREE.MathUtils.clamp(this.airPitch + throttle * T.airPitchRate * dt, -0.6, 0.6);
+      this.airRoll = THREE.MathUtils.clamp(this.airRoll - steer * T.airRollRate * dt, -0.7, 0.7);
+    } else {
+      this.airPitch = THREE.MathUtils.damp(this.airPitch, 0, 9, dt);
+      this.airRoll = THREE.MathUtils.damp(this.airRoll, 0, 9, dt);
+    }
     v.mesh.position.set(v.x, v.y, v.z);
     v.mesh.rotation.y = v.angle;
-    v.chassisGroup.rotation.x = v.pitchVisual + this.slopePitch(v);
-    v.chassisGroup.rotation.z = v.rollVisual;
+    v.chassisGroup.rotation.x = v.pitchVisual + this.slopePitch(v) + this.airPitch;
+    v.chassisGroup.rotation.z = v.rollVisual + this.airRoll;
     v.frontWheelPivots.forEach((p) => (p.rotation.y = v.steerVisual));
     v.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.6));
 
@@ -5925,12 +6024,42 @@ export class NuevaLimaEngine {
     this.camera.lookAt(_camTarget);
   }
 
+  // Cámara de persecución: se retrasa al acelerar (resorte), se abre hacia el costado en derrapes
+  // y se recentra sola tras 1.5 s sin mover el mouse.
+  private updateChaseCamera(dt: number) {
+    const v = this.activeVehicle;
+    if (!v || this.freeCamera || this.cinematicActive) return;
+    const T = VEHICLE_TUNING;
+    const idle = (performance.now() - this.lastCamInput) / 1000;
+    const fwdX = Math.sin(v.angle), fwdZ = Math.cos(v.angle);
+    const lateral = v.vx * Math.cos(v.angle) - v.vz * Math.sin(v.angle);
+    const slide = THREE.MathUtils.clamp(lateral / 14, -1, 1);
+    this.camDrift = THREE.MathUtils.damp(this.camDrift, slide * T.chaseCamDriftOpen, 4, dt);
+    if (idle < T.chaseCamRecenterDelay) return;
+    const speedAbs = Math.abs(v.speed);
+    // mezcla morro y trayectoria real: en derrape la cámara mira más hacia donde va el coche
+    const travel = speedAbs > 4 ? Math.atan2(v.vx, v.vz) : v.angle;
+    let blend = Math.atan2(Math.sin(travel - v.angle), Math.cos(travel - v.angle)) * 0.4;
+    const reverse = v.speed < -2 ? Math.PI : 0;
+    const target = v.angle + reverse + blend + Math.PI - this.camDrift * (this.activeVehicle ? 1 : 0);
+    let diff = target - this.camYaw;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    const ease = Math.min(1, (idle - T.chaseCamRecenterDelay) * 1.5);
+    this.camYaw += diff * Math.min(1, T.chaseCamRecenterRate * ease * dt);
+    const pitchTarget = 0.2;
+    this.camPitch += (pitchTarget - this.camPitch) * Math.min(1, 1.2 * ease * dt);
+    void fwdX; void fwdZ;
+  }
+
   private updateCamera(dt: number) {
     this.scene.getObjectByName('sky')?.position.set(this.camera.position.x, 0, this.camera.position.z);
     const activeSpec = WEAPONS_BY_ID[this.currentWeaponId];
     let targetFov = 68;
     if (this.activeVehicle) {
-      targetFov = 68 + (Math.abs(this.activeVehicle.speed) / 48) * 14;
+      const vt = VEHICLE_TUNING;
+      const sr = Math.min(1.3, Math.abs(this.activeVehicle.speed) / Math.max(1, this.activeVehicle.maxSpeed));
+      targetFov = vt.fovBase + sr * sr * vt.fovSpeedGain + (this.launchTimer > 0 ? 4 : 0);
+      this.updateChaseCamera(dt);
     } else if (this.isAiming) {
       targetFov = activeSpec.aimFov ?? 48;
     } else if ((this.keys['ShiftLeft'] || this.keys['ShiftRight']) && Math.hypot(this.pvx, this.pvz) > 7.5) {
@@ -5959,7 +6088,8 @@ export class NuevaLimaEngine {
     const driveFocus = tall ? 4.2 : 2.5;
     const focusY = this.py + (this.activeVehicle ? driveFocus : this.isSwimming ? 1.02 : this.inCover ? 0.96 : 1.48);
     const insideFactor = this.insideInteriorId ? 0.65 : 1.0;
-    const dist = this.isAiming && !this.activeVehicle ? 2.35 : this.camDist * insideFactor;
+    const speedPull = this.activeVehicle ? Math.min(1.3, Math.abs(this.activeVehicle.speed) / Math.max(1, this.activeVehicle.maxSpeed)) * 1.4 : 0;
+    const dist = this.isAiming && !this.activeVehicle ? 2.35 : this.camDist * insideFactor + speedPull;
 
     const shoulderSign = this.shoulderSide === 'right' ? 1 : -1;
     const targetShoulder = this.activeVehicle ? 0 : (this.isAiming ? 0.78 : 0.54) * shoulderSign;
