@@ -366,6 +366,19 @@ export class NuevaLimaEngine {
     this.timer.connect(document);
     this.initScene();
     this.bindEvents();
+    try {
+      const gl = this.renderer.getContext();
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || 'desconocida');
+      console.info('[GPU] ' + name);
+      window.setTimeout(() => {
+        if (this.isSoftwareGl) {
+          this.pushNotification('Sin tarjeta gráfica: el juego va por software (' + name + '). Actualiza los drivers de video.', 'warning');
+        } else {
+          this.pushNotification('GPU activa: ' + name, 'success');
+        }
+      }, 6000);
+    } catch { /* sin info de GPU */ }
     this.pushHUD(true);
     this.loop();
   }
