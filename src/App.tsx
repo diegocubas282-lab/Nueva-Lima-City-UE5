@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { GameHUD } from './components/GameHUD';
 import { MusicPlayer } from './components/MusicPlayer';
+import { WardrobeMenu } from './components/WardrobeMenu';
 import { soundEngine } from './game/audio';
 import { NuevaLimaEngine } from './game/engine';
 import type { HUDState, MarketItemId, PlayerAppearance, WeaponId, WeatherMode } from './game/types';
@@ -47,6 +48,8 @@ const INITIAL_HUD: HUDState = {
   weaponWheelOpen: false,
   supplyMenuOpen: false,
   marketMenuOpen: false,
+  wardrobeOpen: false,
+  character: { muscle: 25, fat: 30, fitness: 30, respect: 10, sexAppeal: 10, store: 'barrio', equipped: {}, tattoos: [], owned: [], previewing: false, hairColor: 0, hairColors: [] },
   robbery: null,
   pauseMenuOpen: false,
   cinematicActive: false,
@@ -227,6 +230,17 @@ export default function App() {
           onDepositBank={() => engineRef.current?.depositBank()}
           onBribePolice={() => engineRef.current?.bribePolice()}
           onSelectMission={(id) => engineRef.current?.startMissionFromBoard(id)}
+        />
+      )}
+      {hud.wardrobeOpen && (
+        <WardrobeMenu
+          hud={hud}
+          onPreview={(id) => engineRef.current?.wardrobePreview(id)}
+          onClearPreview={() => engineRef.current?.wardrobeClearPreview()}
+          onBuy={(id) => engineRef.current?.wardrobeBuy(id)}
+          onDye={(i) => engineRef.current?.wardrobeDye(i)}
+          onTrain={(k) => engineRef.current?.wardrobeTrain(k)}
+          onClose={() => engineRef.current?.setWardrobeOpen(false)}
         />
       )}
     </div>

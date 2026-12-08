@@ -305,6 +305,21 @@ export interface RobberyHUDState {
   secondsLeft: number;
 }
 
+export interface CharacterHUD {
+  muscle: number;
+  fat: number;
+  fitness: number;
+  respect: number;
+  sexAppeal: number;
+  store: 'barrio' | 'urbano' | 'elegante' | 'barberia' | 'tatuajes';
+  equipped: Record<string, string>;
+  tattoos: string[];
+  owned: string[];
+  previewing: boolean;
+  hairColor: number;
+  hairColors: number[];
+}
+
 export interface HUDState {
   started: boolean;
   gameOver: boolean;
@@ -345,6 +360,8 @@ export interface HUDState {
   weaponWheelOpen: boolean;
   supplyMenuOpen: boolean;
   marketMenuOpen: boolean;
+  wardrobeOpen: boolean;
+  character: CharacterHUD;
   robbery: RobberyHUDState | null;
   pauseMenuOpen: boolean;
   cinematicActive: boolean;

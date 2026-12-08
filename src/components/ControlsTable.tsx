@@ -16,6 +16,8 @@ const ON_FOOT: Array<[string, string]> = [
   ['Sobornar a la policía', 'B'],
   ['Suministros', 'U'],
   ['Mapa / pausa', 'M · P · Esc'],
+  ['Vestidor / gimnasio / barbería', 'O'],
+  ['Rendimiento (FPS)', 'F5'],
   ['Cámara libre', 'L'],
 ];
 

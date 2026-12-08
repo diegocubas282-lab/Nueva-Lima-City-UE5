@@ -59,6 +59,8 @@ import { HILLS_MAX_X, roadDistanceAt } from './terrain';
 import { mergeStaticMeshes } from './optimize';
 import { buildRooftopDetail } from './cityDetail';
 import { buildNuevaLimaWorld } from './newWorld';
+import { BodyStatsManager } from './bodyStats';
+import { CharacterCustomizer, CATALOG, ITEMS_BY_ID, STORES, HAIR_COLORS, computeReputation, type StoreId, type SlotId } from './wardrobe';
 import { createAirliner, PROLOGUE_DURATION } from './cinematic';
 import { createControllableAircraft, stepAircraft, type AircraftState } from './aircraft';
 import { CARJACK_DURATION, createDoor, disposeDoor, type Carjack } from './carjack';
@@ -309,6 +311,13 @@ export class NuevaLimaEngine {
   private camDist = 5.0;
   private camShake = 0;
   private currentFov = 68;
+  private body = new BodyStatsManager();
+  private wardrobe!: CharacterCustomizer;
+  private wardrobeOpen = false;
+  private wardrobeStore: StoreId = 'barrio';
+  private wardrobeOrbit = 0;
+  private wardrobeMorphTimer = 0;
+  private reactionCooldown = 6;
   private lastCamInput = 0;
   private burnoutTimer = 0;
   private launchTimer = 0;
@@ -495,6 +504,8 @@ export class NuevaLimaEngine {
     // Player Rig + Weapon Models
     this.playerRig = createPlayerModel(this.textures.contactShadow);
     this.playerRig.group.position.set(this.px, this.py, this.pz);
+    this.wardrobe = new CharacterCustomizer(this.playerRig);
+    this.wardrobe.updateBodyMorph(this.body.morph());
     try {
       const savedAppearance = localStorage.getItem('nueva-lima-player-appearance-v1');
       if (savedAppearance) this.applyPlayerAppearance(JSON.parse(savedAppearance) as PlayerAppearance);
@@ -1426,6 +1437,153 @@ export class NuevaLimaEngine {
     this.pushHUD(true);
   }
 
+  // ======================= VESTIDOR / CUERPO / REPUTACIÓN =======================
+  private buildCharacterHUD() {
+    const rep = this.currentReputation();
+    const base = {
+      muscle: Math.round(this.body.state.muscle), fat: Math.round(this.body.state.fat), fitness: Math.round(this.body.state.stamina),
+      respect: rep.respect, sexAppeal: rep.sexAppeal,
+    };
+    if (!this.wardrobeOpen) return { ...base, store: this.wardrobeStore, equipped: {}, tattoos: [], owned: [], previewing: false, hairColor: 0, hairColors: [] as number[] };
+    return {
+      ...base,
+      store: this.wardrobeStore,
+      equipped: { ...this.wardrobe.equipped } as Record<string, string>,
+      tattoos: [...this.wardrobe.tattoos],
+      owned: [...this.wardrobe.owned],
+      previewing: this.wardrobe.isPreviewing,
+      hairColor: this.wardrobe.hairColor,
+      hairColors: HAIR_COLORS,
+    };
+  }
+
+  private currentReputation() {
+    return computeReputation(
+      this.wardrobe.equippedIds(), this.wardrobe.tattoos, this.body.state, this.activeVehicle?.type ?? null
+    );
+  }
+
+  public setWardrobeOpen(open: boolean, store?: StoreId) {
+    if (!this.started || this.gameOver || this.cinematicActive) open = false;
+    if (open && (this.activeVehicle || this.isSwimming || this.flyingAircraft || this.metroRide)) open = false;
+    if (store) this.wardrobeStore = store;
+    if (this.wardrobeOpen === open) return;
+    this.wardrobeOpen = open;
+    if (open) {
+      this.supplyMenuOpen = false; this.marketMenuOpen = false; this.weaponWheelOpen = false; this.pauseMenuOpen = false;
+      this.isMouseFiring = false; this.isAiming = false; this.isAimToggle = false;
+      this.playerRig.group.visible = true;
+      this.wardrobeOrbit = this.pAngle + Math.PI * 0.85;
+      if (document.pointerLockElement === this.renderer.domElement) document.exitPointerLock?.();
+    } else {
+      this.wardrobe.endPreview(false);
+      this.wardrobe.updateBodyMorph(this.body.morph());
+    }
+    this.pushHUD(true);
+  }
+
+  public wardrobePreview(itemId: string) {
+    if (!this.wardrobeOpen || !ITEMS_BY_ID[itemId]) return;
+    if (this.wardrobe.owned.has(itemId)) {
+      this.wardrobe.endPreview(false);
+      this.wardrobe.equipItem(ITEMS_BY_ID[itemId].slot, itemId);
+    } else {
+      this.wardrobe.preview(itemId);
+    }
+    this.pushHUD(true);
+  }
+
+  public wardrobeClearPreview() {
+    this.wardrobe.endPreview(false);
+    this.pushHUD(true);
+  }
+
+  public wardrobeBuy(itemId: string) {
+    const it = ITEMS_BY_ID[itemId];
+    if (!this.wardrobeOpen || !it) return;
+    if (this.wardrobe.owned.has(itemId)) {
+      this.wardrobe.endPreview(false);
+      this.wardrobe.equipItem(it.slot, itemId);
+      this.pushHUD(true);
+      return;
+    }
+    if (!this.spendFunds(it.price, 'auto')) {
+      this.showBanner('Fondos insuficientes · S/ ' + it.price, 2);
+      this.pushHUD(true);
+      return;
+    }
+    this.wardrobe.endPreview(false);
+    this.wardrobe.addOwned(itemId);
+    this.wardrobe.equipItem(it.slot, itemId);
+    soundEngine.playCashRegister();
+    this.pushNotification(it.name + ' · -S/ ' + it.price, 'success');
+    this.saveCharacterAppearance();
+    this.pushHUD(true);
+  }
+
+  public wardrobeDye(index: number) {
+    const hex = HAIR_COLORS[index];
+    if (!this.wardrobeOpen || hex === undefined || hex === this.wardrobe.hairColor) return;
+    if (!this.spendFunds(20, 'auto')) { this.showBanner('Fondos insuficientes · S/ 20', 2); this.pushHUD(true); return; }
+    this.wardrobe.setHairColor(hex);
+    this.saveCharacterAppearance();
+    this.pushHUD(true);
+  }
+
+  public wardrobeTrain(kind: 'weights' | 'cardio') {
+    if (!this.wardrobeOpen) return;
+    if (!this.spendFunds(40, 'auto')) { this.showBanner('Fondos insuficientes · S/ 40', 2); this.pushHUD(true); return; }
+    this.body.trainSession(kind);
+    this.wardrobe.updateBodyMorph(this.body.morph());
+    soundEngine.playCashRegister();
+    this.pushNotification(kind === 'weights' ? 'Pesas: +músculo, -grasa' : 'Cardio: +resistencia, -grasa', 'success');
+    this.saveCharacterAppearance();
+    this.pushHUD(true);
+  }
+
+  private saveCharacterAppearance() {
+    try {
+      localStorage.setItem('nueva-lima-character-v1', JSON.stringify({ wardrobe: this.wardrobe.serialize(), body: this.body.serialize() }));
+    } catch { /* sin almacenamiento */ }
+  }
+
+  /** Cámara orbital 3D sobre el personaje mientras el vestidor está abierto. */
+  private updateWardrobeScene(dt: number, elapsed: number) {
+    this.wardrobeOrbit += dt * 0.55;
+    this.playerRig.group.position.set(this.px, this.py, this.pz);
+    this.playerRig.group.rotation.y = this.pAngle;
+    this.playerRig.bodyPivot.rotation.set(0, 0, 0);
+    this.playerRig.leftArmPivot.rotation.set(0.04, 0, 0.05);
+    this.playerRig.rightArmPivot.rotation.set(0.04, 0, -0.05);
+    this.playerRig.leftLegPivot.rotation.set(0, 0, 0);
+    this.playerRig.rightLegPivot.rotation.set(0, 0, 0);
+    const r = 3.3;
+    const camX = this.px + Math.sin(this.wardrobeOrbit) * r;
+    const camZ = this.pz + Math.cos(this.wardrobeOrbit) * r;
+    // el personaje queda a la izquierda de la pantalla, el menú a la derecha
+    const rightX = Math.cos(this.wardrobeOrbit), rightZ = -Math.sin(this.wardrobeOrbit);
+    this.camera.position.set(camX, this.py + 1.35, camZ);
+    this.camera.lookAt(this.px + rightX * 0.95, this.py + 1.0, this.pz + rightZ * 0.95);
+    void elapsed;
+  }
+
+  /** Reacciones verbales de peatones según respeto y atractivo. */
+  private updateReactions(dt: number) {
+    this.reactionCooldown -= dt;
+    if (this.reactionCooldown > 0 || this.activeVehicle) return;
+    const near = this.enemies.find((e) => (e.kind === 'citizen' || e.kind === 'merchant') && e.behaviorState === 'peaceful' && Math.hypot(e.x - this.px, e.z - this.pz) < 6);
+    if (!near) return;
+    this.reactionCooldown = 10 + Math.random() * 8;
+    const rep = this.currentReputation();
+    const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
+    let line: string | null = null;
+    if (rep.sexAppeal >= 70 && Math.random() < 0.7) line = pick(['«¡Uy, qué guapo!»', '«¡Qué estilazo, causa!»', '«Oye, ¡qué bien te ves!»']);
+    else if (rep.respect >= 65) line = pick(['«Buenas, jefe.»', '«Con respeto, patrón.»', '«Ese sí es de los que mandan...»']);
+    else if (rep.respect <= 18 && Math.random() < 0.6) line = pick(['«Qué roche...»', '«Ese sí está de capa caída.»', '«Mejor no lo miro.»']);
+    else if (rep.sexAppeal <= 14 && Math.random() < 0.4) line = pick(['«Uy... ni modo.»', '«Cámbiate esa ropa, hermano.»']);
+    if (line) this.showBanner(line, 2.2);
+  }
+
   public setMarketMenuOpen(open: boolean) {
     if (!this.started || this.gameOver || this.cinematicActive) open = false;
     if (open && this.insideInteriorId !== 'bodega_lucho') open = false;
@@ -1699,6 +1857,8 @@ export class NuevaLimaEngine {
       this.pushHUD(true);
       return;
     }
+    if (itemId === 'sandwich' || itemId === 'menu') this.body.onEat(itemId === 'sandwich' ? 'fastfood' : 'normal');
+    else if (itemId === 'water') this.body.onEat('light');
     if (itemId === 'sandwich') {
       this.health = Math.min(this.maxHealth, this.health + 18);
       this.stamina = Math.min(100, this.stamina + 24);
@@ -1816,6 +1976,7 @@ export class NuevaLimaEngine {
         currentWeaponId: this.currentWeaponId,
         weapons: this.weapons.map((weapon) => ({ ...weapon })),
         ownedOutfits: [...this.ownedOutfits],
+        character: { wardrobe: this.wardrobe.serialize(), body: this.body.serialize() },
         personalCar: (() => {
           const car = this.vehicles.find((vehicle) => vehicle.isPersonal);
           return car ? {
@@ -1957,6 +2118,12 @@ export class NuevaLimaEngine {
           if (mesh) mesh.visible = id === this.currentWeaponId;
         });
       }
+      if (save.character && typeof save.character === 'object') {
+        const ch = save.character as { wardrobe?: unknown; body?: unknown };
+        this.body.restore(ch.body);
+        this.wardrobe.restore(ch.wardrobe);
+        this.wardrobe.updateBodyMorph(this.body.morph());
+      }
       if (Array.isArray(save.ownedOutfits)) {
         this.ownedOutfits = new Set(save.ownedOutfits.filter(
           (id): id is string => typeof id === 'string' && ['hoodie', 'jacket', 'shirt'].includes(id)
@@ -2058,6 +2225,7 @@ export class NuevaLimaEngine {
     }
     if (!this.started || this.gameOver) return;
     if (this.marketMenuOpen && e.code !== 'Escape') { e.preventDefault(); return; }
+    if (this.wardrobeOpen && e.code !== 'Escape' && e.code !== 'KeyO') { e.preventDefault(); return; }
     soundEngine.unlock();
 
     if (e.code === 'F10' && !e.repeat) {
@@ -2087,7 +2255,17 @@ export class NuevaLimaEngine {
       return;
     }
 
+    if (e.code === 'KeyO' && !e.repeat && !this.pauseMenuOpen && !this.supplyMenuOpen && !this.marketMenuOpen) {
+      e.preventDefault();
+      this.setWardrobeOpen(!this.wardrobeOpen);
+      return;
+    }
+
     if (e.code === 'Escape' && !e.repeat) {
+      if (this.wardrobeOpen) {
+        this.setWardrobeOpen(false);
+        return;
+      }
       if (this.pauseMenuOpen) {
         this.setPauseMenuOpen(false);
         return;
@@ -2108,7 +2286,7 @@ export class NuevaLimaEngine {
       return;
     }
 
-    if (this.supplyMenuOpen || this.marketMenuOpen || this.pauseMenuOpen || this.carjack) return;
+    if (this.supplyMenuOpen || this.marketMenuOpen || this.pauseMenuOpen || this.wardrobeOpen || this.carjack) return;
 
     if (e.code === 'Tab') {
       e.preventDefault();
@@ -2167,7 +2345,7 @@ export class NuevaLimaEngine {
   };
 
   private onMouseDown = (e: MouseEvent) => {
-    if (!this.started || this.gameOver || this.weaponWheelOpen || this.supplyMenuOpen || this.marketMenuOpen || this.pauseMenuOpen || this.cinematicActive) return;
+    if (!this.started || this.gameOver || this.weaponWheelOpen || this.supplyMenuOpen || this.marketMenuOpen || this.pauseMenuOpen || this.wardrobeOpen || this.cinematicActive) return;
     const target = e.target as HTMLElement;
     if (target !== this.renderer.domElement) return;
     soundEngine.unlock();
@@ -2215,7 +2393,7 @@ export class NuevaLimaEngine {
   };
 
   private onMouseMove = (e: MouseEvent) => {
-    if (!this.started || this.gameOver || this.weaponWheelOpen || this.supplyMenuOpen || this.marketMenuOpen || this.pauseMenuOpen || this.cinematicActive) return;
+    if (!this.started || this.gameOver || this.weaponWheelOpen || this.supplyMenuOpen || this.marketMenuOpen || this.pauseMenuOpen || this.wardrobeOpen || this.cinematicActive) return;
     this.lastCamInput = performance.now();
     const isSniperAim = this.isAiming && this.currentWeaponId === 'sniper';
     const sensitivity = isSniperAim ? 0.0014 : this.isAiming ? 0.0028 : 0.0048;
@@ -2411,7 +2589,7 @@ export class NuevaLimaEngine {
     const nearWall = COVER_WALLS.some(
       (cw) => Math.abs(this.px - cw.x) < cw.w / 2 + 1.2 && Math.abs(this.pz - cw.z) < cw.d / 2 + 1.2
     );
-    this.pvy = nearWall ? 10.6 : 8.4;
+    this.pvy = (nearWall ? 10.6 : 8.4) * this.body.modifiers().jumpHeight;
     this.grounded = false;
     soundEngine.playJump();
   }
@@ -2943,7 +3121,7 @@ export class NuevaLimaEngine {
       this.fireCooldown = 1 / spec.fireRate;
       this.meleeSwingTimer = 0.25;
       soundEngine.playWeaponFire(spec.id);
-      this.performMeleeStrike(spec.damage, spec.range);
+      this.performMeleeStrike(spec.damage * this.body.modifiers().meleeDamage, spec.range);
       return;
     }
 
@@ -3182,6 +3360,7 @@ export class NuevaLimaEngine {
       if (dist <= range + 0.65) {
         this.damageEnemy(i, damage, Math.sin(this.pAngle) * 10, Math.cos(this.pAngle) * 10);
         hitAny = true;
+        this.body.onMeleeHit();
       }
     }
     for (const prop of this.world.props) {
@@ -4150,6 +4329,18 @@ export class NuevaLimaEngine {
   }
 
   private updateGame(dt: number, elapsed: number) {
+    if (this.wardrobeOpen) {
+      this.updateWardrobeScene(dt, elapsed);
+      return;
+    }
+    this.body.tick(dt);
+    this.wardrobe.tick(dt);
+    this.wardrobeMorphTimer += dt;
+    if (this.wardrobeMorphTimer > 1.5) {
+      this.wardrobeMorphTimer = 0;
+      this.wardrobe.updateBodyMorph(this.body.morph());
+    }
+    this.updateReactions(dt);
     // Freeze active simulation when full-screen Pause/Map menu is open
     if (this.pauseMenuOpen) {
       this.updateInteriorsAndDoors(dt * 0.15);
@@ -4472,9 +4663,11 @@ export class NuevaLimaEngine {
 
     const sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight']) && !this.inCover && this.stamina > 5 && (moveFwd !== 0 || moveRight !== 0);
     if (sprinting) {
-      this.stamina = Math.max(0, this.stamina - (this.isSwimming ? 16 : 22) * dt);
+      const bm = this.body.modifiers();
+      this.stamina = Math.max(0, this.stamina - (this.isSwimming ? 16 : 22) * bm.staminaDrain * dt);
+      if (!this.isSwimming) this.body.onSprint(dt);
     } else {
-      this.stamina = Math.min(100, this.stamina + 16 * dt);
+      this.stamina = Math.min(100, this.stamina + 16 * this.body.modifiers().staminaRegen * dt);
     }
 
     let wishX = 0;
@@ -4551,7 +4744,7 @@ export class NuevaLimaEngine {
       }
     } else {
       // Realistic metric locomotion speeds: walk 6.2 m/s, sprint 10.2 m/s, cover 3.8 m/s
-      const baseSpeed = this.inCover ? 3.8 : sprinting ? 10.2 : 6.2;
+      const baseSpeed = this.inCover ? 3.8 : sprinting ? 10.2 * this.body.modifiers().sprintSpeed : 6.2;
       if (this.dashTimer > 0) {
         this.dashTimer -= dt;
         const dashDirX = wishX !== 0 || wishZ !== 0 ? wishX : Math.sin(this.pAngle);
@@ -6295,6 +6488,8 @@ export class NuevaLimaEngine {
       weaponWheelOpen: this.weaponWheelOpen,
       supplyMenuOpen: this.supplyMenuOpen,
       marketMenuOpen: this.marketMenuOpen,
+      wardrobeOpen: this.wardrobeOpen,
+      character: this.buildCharacterHUD(),
       robbery: this.activeRobbery ? {
         label: this.activeRobbery.spotId === 'loot_banco_vault' ? 'Evento de bóveda' : 'Evento de caja registradora',
         progress: this.activeRobbery.elapsed / this.activeRobbery.duration,
