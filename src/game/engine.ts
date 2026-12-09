@@ -1549,13 +1549,20 @@ export class NuevaLimaEngine {
     this.pushHUD(true);
   }
 
-  public wardrobeTrain(kind: 'weights' | 'cardio') {
+  public wardrobeTrain(kind: 'weights' | 'cardio' | 'mobility' | 'circuit') {
     if (!this.wardrobeOpen) return;
-    if (!this.spendFunds(40, 'auto')) { this.showBanner('Fondos insuficientes · S/ 40', 2); this.pushHUD(true); return; }
+    const cost = kind === 'circuit' ? 55 : 40;
+    if (!this.spendFunds(cost, 'auto')) { this.showBanner('Fondos insuficientes · S/ ' + cost, 2); this.pushHUD(true); return; }
     this.body.trainSession(kind);
     this.wardrobe.updateBodyMorph(this.body.morph());
     soundEngine.playCashRegister();
-    this.pushNotification(kind === 'weights' ? 'Pesas: +músculo, -grasa' : 'Cardio: +resistencia, -grasa', 'success');
+    const messages = {
+      weights: 'Pesas: sesión completada',
+      cardio: 'Cardio: resistencia mejorada',
+      mobility: 'Movilidad: recuperación y aguante mejorados',
+      circuit: 'Circuito general: resistencia mejorada',
+    };
+    this.pushNotification(messages[kind], 'success');
     this.saveCharacterAppearance();
     this.pushHUD(true);
   }
