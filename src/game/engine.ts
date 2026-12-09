@@ -68,7 +68,7 @@ import { createAirliner, PROLOGUE_DURATION } from './cinematic';
 import { createControllableAircraft, stepAircraft, type AircraftState } from './aircraft';
 import { CARJACK_DURATION, createDoor, disposeDoor, type Carjack } from './carjack';
 import { laneStart, nearestRoute, reverseRoute, steer, type Route } from './traffic';
-import { getMissionDefinition, type MissionDefinition } from './missions';
+import { getMissionDefinition, MISSION_CATALOG, type MissionDefinition } from './missions';
 
 interface SpikeStripState {
   mesh: THREE.Mesh;
@@ -389,6 +389,7 @@ export class NuevaLimaEngine {
   private activeMissionDefinition: MissionDefinition | null = null;
   private missionStageEnemyIds = new Set<number>();
   private missionIdCounter = 1;
+  private campaignMissionNumber = 1;
   private nextEntityId = 100;
   private policeSpawnTimer = 0;
   private steerInput = 0;
@@ -1056,6 +1057,29 @@ export class NuevaLimaEngine {
   }
 
   private spawnNextMission() {
+    const storyMission = MISSION_CATALOG.find((entry) => entry.number === this.campaignMissionNumber);
+    if (storyMission) {
+      this.activeMissionDefinition = storyMission;
+      const firstStage = storyMission.stages[0];
+      this.mission = {
+        id: this.missionIdCounter++,
+        missionKey: storyMission.id,
+        title: storyMission.title,
+        description: storyMission.description,
+        type: firstStage.type,
+        targetX: firstStage.targetX,
+        targetZ: firstStage.targetZ,
+        reward: firstStage.reward,
+        remainingTargets: firstStage.remainingTargets,
+        stageIndex: 0,
+        stageCount: storyMission.stages.length,
+        stageTitle: firstStage.title,
+      };
+      this.configureMissionMarker();
+      this.spawnMissionStageEnemies();
+      this.showBanner(`ACTO I · Misión ${storyMission.number}/20 · ${storyMission.title}`, 4);
+      return;
+    }
     this.activeMissionDefinition = null;
     const templates: Array<Omit<MissionState, 'id'>> = [
       {
@@ -1145,6 +1169,7 @@ export class NuevaLimaEngine {
     const definition = getMissionDefinition(missionKey);
     if (!definition || definition.stages.length === 0) return;
     this.activeMissionDefinition = definition;
+    this.campaignMissionNumber = definition.number;
     const stage = definition.stages[0];
     this.mission = {
       id: this.missionIdCounter++,
@@ -1273,6 +1298,10 @@ export class NuevaLimaEngine {
   private finishMissionCinematic() {
     if (!this.missionCinematic) return;
     const completed = this.completedMissionForCutscene;
+    if (completed?.missionKey) {
+      const finishedDefinition = getMissionDefinition(completed.missionKey);
+      if (finishedDefinition) this.campaignMissionNumber = finishedDefinition.number + 1;
+    }
     this.missionCinematic = false;
     this.completedMissionForCutscene = null;
     this.cinematicActive = false;
