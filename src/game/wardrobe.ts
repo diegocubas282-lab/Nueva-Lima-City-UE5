@@ -522,13 +522,13 @@ export class CharacterCustomizer {
       }
       group.visible = false; this.hairExtra.add(group);
     };
-    const dome = (name:string,rx:number,ry:number,rz:number,y:number,z:number) =>
+    const addHairDome = (name:string,rx:number,ry:number,rz:number,y:number,z:number) =>
       addStyle(name,[{x:0,y,z,sx:rx,sy:ry,sz:rz},{x:-.09,y:y-.035,z,sx:.55,sy:.5,sz:.65},{x:.09,y:y-.035,z,sx:.55,sy:.5,sz:.65}]);
-    dome('fade',.98,.48,.9,.25,.02); dome('crew',.94,.36,.88,.245,.01);
-    dome('undercut',1.02,.58,.92,.265,.015); dome('slickback',1.02,.55,1.05,.26,-.005); dome('sidepart',.98,.48,.94,.255,.015);
-    addStyle('curly',Array.from({length:13},(_,i)=>({x:Math.cos(i*Math.PI*2/13)*.095,y:.24+Math.sin(i*Math.PI*2/13)*.045,z:Math.sin(i*Math.PI*2/13)*.075,sx:.72,sy:.72,sz:.72})).concat([{x:0,y:.285,z:.015,sx:1.05,sy:.65,sz:1}]));
-    addStyle('afro',Array.from({length:19},(_,i)=>({x:Math.cos(i*Math.PI*2/19)*.105,y:.26+Math.sin(i*Math.PI*2/19)*.055,z:Math.sin(i*Math.PI*2/19)*.085,sx:.78,sy:.78,sz:.78})).concat([{x:0,y:.27,z:0,sx:1.28,sy:.82,sz:1.2}]));
-    addStyle('braids',Array.from({length:7},(_,i)=>({x:(i-3)*.034,y:.245,z:.065-Math.abs(i-3)*.008,sx:.34,sy:1.35,sz:.42,strand:true})).concat([{x:0,y:.13,z:-.09,sx:.8,sy:1.3,sz:.65}]));
+    addHairDome('fade',.98,.48,.9,.25,.02); addHairDome('crew',.94,.36,.88,.245,.01);
+    addHairDome('undercut',1.02,.58,.92,.265,.015); addHairDome('slickback',1.02,.55,1.05,.26,-.005); addHairDome('sidepart',.98,.48,.94,.255,.015);
+    addStyle('curly',[...Array.from({length:13},(_,i)=>({x:Math.cos(i*Math.PI*2/13)*.095,y:.24+Math.sin(i*Math.PI*2/13)*.045,z:Math.sin(i*Math.PI*2/13)*.075,sx:.72,sy:.72,sz:.72})),{x:0,y:.285,z:.015,sx:1.05,sy:.65,sz:1}]);
+    addStyle('afro',[...Array.from({length:19},(_,i)=>({x:Math.cos(i*Math.PI*2/19)*.105,y:.26+Math.sin(i*Math.PI*2/19)*.055,z:Math.sin(i*Math.PI*2/19)*.085,sx:.78,sy:.78,sz:.78})),{x:0,y:.27,z:0,sx:1.28,sy:.82,sz:1.2}]);
+    addStyle('braids',[...Array.from({length:7},(_,i)=>({x:(i-3)*.034,y:.245,z:.065-Math.abs(i-3)*.008,sx:.34,sy:1.35,sz:.42,strand:true})),{x:0,y:.13,z:-.09,sx:.8,sy:1.3,sz:.65}]);
     addStyle('mullet',[{x:0,y:.27,z:.01,sx:1,sy:.55,sz:.92},{x:0,y:.09,z:-.12,sx:.95,sy:1.4,sz:.62},{x:-.1,y:.12,z:-.1,sx:.45,sy:1.15,sz:.65},{x:.1,y:.12,z:-.1,sx:.45,sy:1.15,sz:.65}]);
     addStyle('bun',[{x:0,y:.25,z:-.01,sx:.95,sy:.48,sz:.9},{x:0,y:.32,z:-.14,sx:.48,sy:.5,sz:.48}]);
     rig.headGroup.add(this.hairExtra);
