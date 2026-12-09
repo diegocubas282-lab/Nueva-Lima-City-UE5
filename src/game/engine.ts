@@ -1079,7 +1079,7 @@ export class NuevaLimaEngine {
       this.configureMissionMarker();
       this.spawnMissionStageEnemies();
       if (this.started) this.beginMissionIntro(storyMission);
-      this.showBanner(`ACTO I · Misión ${storyMission.number}/20 · ${storyMission.title}`, 4);
+      this.showBanner(`${storyMission.act} · Misión ${storyMission.number}/100 · ${storyMission.title}`, 4);
       return;
     }
     this.activeMissionDefinition = null;
@@ -1254,19 +1254,18 @@ export class NuevaLimaEngine {
       return;
     }
 
-    // Cada etapa paga su recompensa al completarse; completeMission() paga la última.
-    const stageReward = Math.max(0, this.mission.reward);
-    if (stageReward > 0) {
-      this.money += stageReward;
-      this.score += stageReward * 2;
-      this.showBanner(`Etapa completada · +S/ ${stageReward}`, 2.2);
-    }
-
+    // Las etapas intermedias pagan aquí; la última se liquida en completeMission().
     const nextIndex = (this.mission.stageIndex ?? 0) + 1;
     const nextStage = this.activeMissionDefinition.stages[nextIndex];
     if (!nextStage) {
       this.completeMission();
       return;
+    }
+    const stageReward = Math.max(0, this.mission.reward);
+    if (stageReward > 0) {
+      this.money += stageReward;
+      this.score += stageReward * 2;
+      this.showBanner(`Etapa completada · +S/ ${stageReward}`, 2.2);
     }
     this.mission = {
       ...this.mission,
