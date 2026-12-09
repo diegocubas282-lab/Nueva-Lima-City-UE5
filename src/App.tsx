@@ -49,7 +49,7 @@ const INITIAL_HUD: HUDState = {
   supplyMenuOpen: false,
   marketMenuOpen: false,
   wardrobeOpen: false,
-  character: { muscle: 25, fat: 30, fitness: 30, respect: 10, sexAppeal: 10, store: 'barrio', equipped: {}, tattoos: [], owned: [], previewing: false, hairColor: 0, hairColors: [] },
+  character: { muscle: 25, fat: 30, fitness: 30, respect: 10, sexAppeal: 10, store: 'barrio', locked: false, equipped: {}, tattoos: [], owned: [], previewing: false, hairColor: 0, hairColors: [] },
   robbery: null,
   pauseMenuOpen: false,
   cinematicActive: false,

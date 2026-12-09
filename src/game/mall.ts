@@ -5,6 +5,20 @@ type AddCollider = (x: number, y: number, z: number, w: number, h: number, d: nu
 /** Gran Mall Nueva Lima: centro comercial caminable de una planta, con cuatro accesos. */
 export const MALL = { x: -197.5, z: -790, w: 96, d: 84, h: 11 };
 
+/** Locales funcionales del mall: al pararse en el marcador y pulsar E se abre el vestidor de esa tienda. */
+export type MallShopKind = 'barrio' | 'urbano' | 'elegante' | 'barberia' | 'tatuajes' | 'gimnasio';
+export interface MallShopPoint { x: number; z: number; shop: MallShopKind; name: string }
+export const MALL_SHOP_POINTS: MallShopPoint[] = [];
+// índice de local (en orden de construcción) → tienda funcional
+const FUNCTIONAL: Record<number, { shop: MallShopKind; name: string; sub: string; bg: string }> = {
+  1: { shop: 'barrio', name: 'TIENDA DOÑA MARI', sub: 'ROPA BÁSICA', bg: '#92400e' },
+  3: { shop: 'urbano', name: 'URBAN LIMA SPORT', sub: 'STREETWEAR', bg: '#1d4ed8' },
+  6: { shop: 'elegante', name: 'ELEGANTE MIRAFLORES', sub: 'SASTRERÍA Y LUJO', bg: '#111827' },
+  9: { shop: 'barberia', name: 'BARBERÍA EL FARO', sub: 'CORTES Y BARBA', bg: '#0f766e' },
+  10: { shop: 'tatuajes', name: 'TATTOO INTI', sub: 'ESTUDIO DE TATUAJES', bg: '#581c87' },
+  13: { shop: 'gimnasio', name: 'GIMNASIO IRON LIMA', sub: 'PESAS Y CARDIO', bg: '#b91c1c' },
+};
+
 const SHOPS = [
   ['MODA LIMA', '#be185d'], ['TECNO PERÚ', '#1d4ed8'], ['CALZADOS INTI', '#b45309'], ['CAFÉ MACHU', '#78350f'],
   ['CINE NUEVA LIMA', '#7f1d1d'], ['JUGUETERÍA PACHAMAMA', '#15803d'], ['FARMACIA SALUD', '#0f766e'], ['LIBRERÍA AMAUTA', '#6d28d9'],
@@ -28,6 +42,7 @@ function label(text: string, bg: string, w = 512, h = 112): THREE.CanvasTexture 
 }
 
 export function buildMall(scene: THREE.Scene, addCollider: AddCollider): void {
+  MALL_SHOP_POINTS.length = 0;
   const { x: cx, z: cz, w: W, d: D, h: H } = MALL;
   const group = new THREE.Group();
   group.name = 'gran-mall-nueva-lima';
@@ -136,9 +151,25 @@ export function buildMall(scene: THREE.Scene, addCollider: AddCollider): void {
   let shopIndex = 0;
   const storefront = (x: number, z: number, w: number, d: number, faceX: number, faceZ: number) => {
     solid(x, z, w, d, 6.2, new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.8 }), 'mall_shop');
-    const [name, bg] = SHOPS[shopIndex++ % SHOPS.length];
+    const idx = shopIndex++;
+    const fn = FUNCTIONAL[idx];
+    const [name, bg] = fn ? [fn.name, fn.bg] : SHOPS[idx % SHOPS.length];
     const len = Math.max(w, d);
     const alongX = w >= d;
+    if (fn) {
+      // marcador de acceso 2.4 m frente a la vitrina (en coordenadas del mundo)
+      const px = alongX ? x : x + faceX * (w / 2 + 2.4);
+      const pz = alongX ? z + faceZ * (d / 2 + 2.4) : z;
+      MALL_SHOP_POINTS.push({ x: cx + px, z: cz + pz, shop: fn.shop, name: fn.name });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.35, 32), new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
+      ring.rotation.x = -Math.PI / 2; ring.position.set(px, 0.06, pz); group.add(ring);
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(1.0, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(fn.bg), side: THREE.DoubleSide, transparent: true, opacity: 0.55 }));
+      disc.rotation.x = -Math.PI / 2; disc.position.set(px, 0.055, pz); group.add(disc);
+      const tag = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.9), new THREE.MeshBasicMaterial({ map: label(fn.sub + ' · [E]', fn.bg, 512, 100), side: THREE.DoubleSide }));
+      tag.position.set(px, 3.2, pz);
+      tag.rotation.y = alongX ? 0 : Math.PI / 2;
+      group.add(tag);
+    }
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(len - 2, 14), 1.5), new THREE.MeshBasicMaterial({ map: label(name, bg), side: THREE.DoubleSide }));
     sign.position.set(x + faceX * (d / 2 + 0.06) * (alongX ? 0 : 1), 5.1, z + faceZ * (d / 2 + 0.06) * (alongX ? 1 : 0));
     if (!alongX) sign.position.x = x + faceX * (w / 2 + 0.06);

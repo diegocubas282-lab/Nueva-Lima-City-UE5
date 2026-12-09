@@ -311,7 +311,8 @@ export interface CharacterHUD {
   fitness: number;
   respect: number;
   sexAppeal: number;
-  store: 'barrio' | 'urbano' | 'elegante' | 'barberia' | 'tatuajes';
+  store: 'barrio' | 'urbano' | 'elegante' | 'barberia' | 'tatuajes' | 'gimnasio';
+  locked: boolean;
   equipped: Record<string, string>;
   tattoos: string[];
   owned: string[];

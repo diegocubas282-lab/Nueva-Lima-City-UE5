@@ -36,9 +36,9 @@ function Bar({ label, value, color }: { label: string; value: number; color: str
 }
 
 export function WardrobeMenu({ hud, onPreview, onClearPreview, onBuy, onDye, onTrain, onClose }: WardrobeMenuProps) {
-  const [tab, setTab] = useState<Tab>('barrio');
-  const [selected, setSelected] = useState<string | null>(null);
   const ch = hud.character;
+  const [tab, setTab] = useState<Tab>(ch.store);
+  const [selected, setSelected] = useState<string | null>(null);
   const funds = hud.money + hud.bankMoney;
   const items = tab === 'gimnasio' ? [] : CATALOG.filter((i) => i.store === tab);
   const slots = [...new Set(items.map((i) => i.slot))];
@@ -73,13 +73,13 @@ export function WardrobeMenu({ hud, onPreview, onClearPreview, onBuy, onDye, onT
             <div>
               <Bar label="Respeto" value={ch.respect} color="#ef4444" />
               <Bar label="Atractivo" value={ch.sexAppeal} color="#ec4899" />
-              <p className="text-[9px] leading-tight text-white/40">Cuenta ropa, tatuajes, peinado, cuerpo y vehículo.</p>
+              <p className="text-[9px] leading-tight text-white/40">{ch.locked ? 'Estás en el Gran Mall · ' : ''}Cuenta ropa, tatuajes, peinado, cuerpo y vehículo.</p>
             </div>
           </div>
         </header>
 
         <nav className="flex gap-1 overflow-x-auto border-b border-white/10 px-3 py-2" aria-label="Tiendas">
-          {TABS.map((t) => (
+          {(ch.locked ? TABS.filter((t) => t.id === ch.store) : TABS).map((t) => (
             <button key={t.id} type="button" onClick={() => changeTab(t.id)} aria-pressed={tab === t.id}
               className={tab === t.id ? 'rounded-md bg-fuchsia-300 px-2.5 py-1 text-[11px] font-black uppercase text-slate-950' : 'rounded-md border border-white/15 px-2.5 py-1 text-[11px] text-white/70 hover:bg-white/10'}>
               {t.label}

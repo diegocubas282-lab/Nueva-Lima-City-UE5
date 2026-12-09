@@ -61,6 +61,7 @@ import { buildRooftopDetail } from './cityDetail';
 import { buildNuevaLimaWorld } from './newWorld';
 import { BodyStatsManager } from './bodyStats';
 import { CharacterCustomizer, CATALOG, ITEMS_BY_ID, STORES, HAIR_COLORS, computeReputation, type StoreId, type SlotId } from './wardrobe';
+import { MALL_SHOP_POINTS } from './mall';
 import { createAirliner, PROLOGUE_DURATION } from './cinematic';
 import { createControllableAircraft, stepAircraft, type AircraftState } from './aircraft';
 import { CARJACK_DURATION, createDoor, disposeDoor, type Carjack } from './carjack';
@@ -314,7 +315,8 @@ export class NuevaLimaEngine {
   private body = new BodyStatsManager();
   private wardrobe!: CharacterCustomizer;
   private wardrobeOpen = false;
-  private wardrobeStore: StoreId = 'barrio';
+  private wardrobeStore: StoreId | 'gimnasio' = 'barrio';
+  private wardrobeLocked = false; // true cuando se abre desde un local del mall (solo esa tienda)
   private wardrobeOrbit = 0;
   private wardrobeMorphTimer = 0;
   private reactionCooldown = 6;
@@ -1444,10 +1446,11 @@ export class NuevaLimaEngine {
       muscle: Math.round(this.body.state.muscle), fat: Math.round(this.body.state.fat), fitness: Math.round(this.body.state.stamina),
       respect: rep.respect, sexAppeal: rep.sexAppeal,
     };
-    if (!this.wardrobeOpen) return { ...base, store: this.wardrobeStore, equipped: {}, tattoos: [], owned: [], previewing: false, hairColor: 0, hairColors: [] as number[] };
+    if (!this.wardrobeOpen) return { ...base, store: this.wardrobeStore, locked: false, equipped: {}, tattoos: [], owned: [], previewing: false, hairColor: 0, hairColors: [] as number[] };
     return {
       ...base,
       store: this.wardrobeStore,
+      locked: this.wardrobeLocked,
       equipped: { ...this.wardrobe.equipped } as Record<string, string>,
       tattoos: [...this.wardrobe.tattoos],
       owned: [...this.wardrobe.owned],
@@ -1463,9 +1466,18 @@ export class NuevaLimaEngine {
     );
   }
 
-  public setWardrobeOpen(open: boolean, store?: StoreId) {
+  private mallShopNear() {
+    if (this.activeVehicle || this.metroRide || this.isSwimming || this.flyingAircraft || this.wardrobeOpen) return null;
+    for (const pt of MALL_SHOP_POINTS) {
+      if (Math.hypot(pt.x - this.px, pt.z - this.pz) < 2.6 && Math.abs(this.py - 0) < 2.5) return pt;
+    }
+    return null;
+  }
+
+  public setWardrobeOpen(open: boolean, store?: StoreId | 'gimnasio') {
     if (!this.started || this.gameOver || this.cinematicActive) open = false;
     if (open && (this.activeVehicle || this.isSwimming || this.flyingAircraft || this.metroRide)) open = false;
+    this.wardrobeLocked = open && !!store;
     if (store) this.wardrobeStore = store;
     if (this.wardrobeOpen === open) return;
     this.wardrobeOpen = open;
@@ -1478,6 +1490,7 @@ export class NuevaLimaEngine {
     } else {
       this.wardrobe.endPreview(false);
       this.wardrobe.updateBodyMorph(this.body.morph());
+      this.wardrobeLocked = false;
     }
     this.pushHUD(true);
   }
@@ -2890,6 +2903,11 @@ export class NuevaLimaEngine {
 
   private interactInteriorOrDoor() {
     if (this.freeCamera || this.metroBoardingTimer > 0 || this.liftTimer > 0) return;
+    const mallShop = this.mallShopNear();
+    if (mallShop) {
+      this.setWardrobeOpen(true, mallShop.shop);
+      return;
+    }
     if (this.metroRide && this.metroRideLine === 'sierra') {
       const st = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
       if (st.station < 0) {
@@ -6346,6 +6364,8 @@ export class NuevaLimaEngine {
         ? '[E] Bajar aquí · ' + SIERRA_METRO_STATIONS[st.station].name + ' (o espera para seguir a ' + SIERRA_METRO_STATIONS[st.next].name + ')'
         : 'Metro L3 · en marcha → ' + SIERRA_METRO_STATIONS[st.next].name + ' (sigue a bordo para ir a la Sierra)';
     }
+    const mallShop = this.mallShopNear();
+    if (mallShop) return '[E] Entrar · ' + mallShop.name;
     const entrancePrompt = this.metroEntranceAt();
     if (entrancePrompt) {
       return entrancePrompt.kind === 'down' ? '[E] ' + (entrancePrompt.lift ? 'Bajar en ascensor al Metro ' : 'Bajar al Metro ') + entrancePrompt.label : entrancePrompt.kind === 'up' ? (entrancePrompt.lift ? '[E] Subir en ascensor a la superficie' : '[E] Subir a la calle · Metro L2 (tren en camino)') : 'Metro L2 · esperando el tren en el andén';
