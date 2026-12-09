@@ -294,6 +294,39 @@ function drawTattooArt(ctx: CanvasRenderingContext2D, art: TattooArt, w: number,
     case 'condor':
       ctx.beginPath(); ctx.moveTo(0, -s * 0.15); ctx.quadraticCurveTo(-s * 0.6, -s, -s, -s * 0.15); ctx.quadraticCurveTo(-s * 0.45, -s * 0.32, 0, s * 0.35); ctx.quadraticCurveTo(s * 0.45, -s * 0.32, s, -s * 0.15); ctx.quadraticCurveTo(s * 0.6, -s, 0, -s * 0.15); ctx.stroke();
       break;
+    case 'leon':
+     case 'puma':
+     case 'tigre': {
+       ctx.beginPath(); ctx.ellipse(0,0,s*.62,s*.72,0,0,Math.PI*2); ctx.stroke();
+       ctx.beginPath(); ctx.arc(-s*.24,-s*.12,s*.08,0,Math.PI*2); ctx.arc(s*.24,-s*.12,s*.08,0,Math.PI*2); ctx.stroke();
+       ctx.moveTo(-s*.22,s*.2); ctx.quadraticCurveTo(0,s*.42,s*.22,s*.2); ctx.stroke();
+       for(let q=-2;q<=2;q++){ctx.beginPath();ctx.moveTo(q*s*.13,-s*.5);ctx.lineTo(q*s*.2,-s*.82);ctx.stroke();} break;
+     }
+     case 'dragon':
+     case 'fenix':
+       for(const side of [-1,1]){ctx.beginPath();ctx.moveTo(0,-s*.65);ctx.bezierCurveTo(side*s*1.1,-s*.9,side*s*.45,s*.1,side*s*.9,s*.65);ctx.bezierCurveTo(side*s*.35,s*.45,side*s*.22,s*.9,0,s*.55);ctx.stroke();} break;
+     case 'reloj':
+       ctx.beginPath();ctx.arc(0,0,s*.65,0,Math.PI*2);ctx.stroke();
+       for(let q=0;q<12;q++){const ang=q*Math.PI/6;ctx.beginPath();ctx.moveTo(Math.cos(ang)*s*.52,Math.sin(ang)*s*.52);ctx.lineTo(Math.cos(ang)*s*.62,Math.sin(ang)*s*.62);ctx.stroke();}
+       ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(s*.12,-s*.38);ctx.moveTo(0,0);ctx.lineTo(s*.35,s*.12);ctx.stroke();break;
+     case 'daga':
+       ctx.beginPath();ctx.moveTo(0,-s);ctx.lineTo(s*.22,s*.25);ctx.lineTo(0,s*.08);ctx.lineTo(-s*.22,s*.25);ctx.closePath();ctx.stroke();
+       ctx.beginPath();ctx.moveTo(-s*.38,s*.28);ctx.lineTo(s*.38,s*.28);ctx.moveTo(0,s*.28);ctx.lineTo(0,s);ctx.stroke();break;
+     case 'mandala':
+       for(let ring=1;ring<=3;ring++){ctx.beginPath();ctx.arc(0,0,s*ring*.25,0,Math.PI*2);ctx.stroke();}
+       for(let q=0;q<12;q++){const ang=q*Math.PI/6;ctx.beginPath();ctx.ellipse(Math.cos(ang)*s*.52,Math.sin(ang)*s*.52,s*.16,s*.3,ang,0,Math.PI*2);ctx.stroke();}break;
+     case 'montanas':
+       ctx.beginPath();ctx.moveTo(-s,s*.5);ctx.lineTo(-s*.45,-s*.35);ctx.lineTo(-s*.12,s*.05);ctx.lineTo(s*.35,-s*.7);ctx.lineTo(s,s*.5);ctx.stroke();break;
+     case 'mariposa':
+       for(const side of [-1,1]){ctx.beginPath();ctx.ellipse(side*s*.34,-s*.18,s*.34,s*.48,side*.45,0,Math.PI*2);ctx.ellipse(side*s*.28,s*.38,s*.22,s*.3,side*.4,0,Math.PI*2);ctx.stroke();}
+       ctx.beginPath();ctx.moveTo(0,-s*.5);ctx.lineTo(0,s*.65);ctx.stroke();break;
+     case 'rosas':
+       for(const side of [-1,1]){ctx.beginPath();for(let q=0;q<5;q++){const ang=q*Math.PI*2/5;ctx.moveTo(side*s*.25,0);ctx.quadraticCurveTo(side*s*.25+Math.cos(ang)*s*.55,Math.sin(ang)*s*.55,side*s*.25+Math.cos(ang+.7)*s*.32,Math.sin(ang+.7)*s*.32);}ctx.stroke();}break;
+     case 'caligrafia':
+       ctx.font = `italic bold ${Math.round(h*.22)}px serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('Familia',0,0);break;
+     case 'laberinto':
+       for(let q=0;q<4;q++){const d=s*(.22+q*.2);ctx.strokeRect(-d,-d,d*2,d*2);}
+       ctx.beginPath();ctx.moveTo(-s*.65,0);ctx.lineTo(-s*.25,0);ctx.lineTo(-s*.25,s*.4);ctx.lineTo(s*.25,s*.4);ctx.lineTo(s*.25,-s*.4);ctx.lineTo(s*.65,-s*.4);ctx.stroke();break;
   }
   ctx.restore();
 }
@@ -503,7 +536,7 @@ export class CharacterCustomizer {
     // tatuajes: un lienzo transparente por zona
     const mk = (): [HTMLCanvasElement, THREE.CanvasTexture] => {
       const c = document.createElement('canvas');
-      c.width = 128; c.height = 128;
+      c.width = 512; c.height = 512;
       const t = new THREE.CanvasTexture(c);
       t.colorSpace = THREE.SRGBColorSpace;
       return [c, t];
@@ -771,39 +804,7 @@ export class CharacterCustomizer {
         ctx.scale(k, k);
         ctx.translate(-canvas.width / 2, -canvas.height / 2);
         drawTattooArt(ctx, art, canvas.width, canvas.height);
-          case 'leon':
-     case 'puma':
-     case 'tigre': {
-       ctx.beginPath(); ctx.ellipse(0,0,s*.62,s*.72,0,0,Math.PI*2); ctx.stroke();
-       ctx.beginPath(); ctx.arc(-s*.24,-s*.12,s*.08,0,Math.PI*2); ctx.arc(s*.24,-s*.12,s*.08,0,Math.PI*2); ctx.stroke();
-       ctx.moveTo(-s*.22,s*.2); ctx.quadraticCurveTo(0,s*.42,s*.22,s*.2); ctx.stroke();
-       for(let q=-2;q<=2;q++){ctx.beginPath();ctx.moveTo(q*s*.13,-s*.5);ctx.lineTo(q*s*.2,-s*.82);ctx.stroke();} break;
-     }
-     case 'dragon':
-     case 'fenix':
-       for(const side of [-1,1]){ctx.beginPath();ctx.moveTo(0,-s*.65);ctx.bezierCurveTo(side*s*1.1,-s*.9,side*s*.45,s*.1,side*s*.9,s*.65);ctx.bezierCurveTo(side*s*.35,s*.45,side*s*.22,s*.9,0,s*.55);ctx.stroke();} break;
-     case 'reloj':
-       ctx.beginPath();ctx.arc(0,0,s*.65,0,Math.PI*2);ctx.stroke();
-       for(let q=0;q<12;q++){const ang=q*Math.PI/6;ctx.beginPath();ctx.moveTo(Math.cos(ang)*s*.52,Math.sin(ang)*s*.52);ctx.lineTo(Math.cos(ang)*s*.62,Math.sin(ang)*s*.62);ctx.stroke();}
-       ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(s*.12,-s*.38);ctx.moveTo(0,0);ctx.lineTo(s*.35,s*.12);ctx.stroke();break;
-     case 'daga':
-       ctx.beginPath();ctx.moveTo(0,-s);ctx.lineTo(s*.22,s*.25);ctx.lineTo(0,s*.08);ctx.lineTo(-s*.22,s*.25);ctx.closePath();ctx.stroke();
-       ctx.beginPath();ctx.moveTo(-s*.38,s*.28);ctx.lineTo(s*.38,s*.28);ctx.moveTo(0,s*.28);ctx.lineTo(0,s);ctx.stroke();break;
-     case 'mandala':
-       for(let ring=1;ring<=3;ring++){ctx.beginPath();ctx.arc(0,0,s*ring*.25,0,Math.PI*2);ctx.stroke();}
-       for(let q=0;q<12;q++){const ang=q*Math.PI/6;ctx.beginPath();ctx.ellipse(Math.cos(ang)*s*.52,Math.sin(ang)*s*.52,s*.16,s*.3,ang,0,Math.PI*2);ctx.stroke();}break;
-     case 'montanas':
-       ctx.beginPath();ctx.moveTo(-s,s*.5);ctx.lineTo(-s*.45,-s*.35);ctx.lineTo(-s*.12,s*.05);ctx.lineTo(s*.35,-s*.7);ctx.lineTo(s,s*.5);ctx.stroke();break;
-     case 'mariposa':
-       for(const side of [-1,1]){ctx.beginPath();ctx.ellipse(side*s*.34,-s*.18,s*.34,s*.48,side*.45,0,Math.PI*2);ctx.ellipse(side*s*.28,s*.38,s*.22,s*.3,side*.4,0,Math.PI*2);ctx.stroke();}
-       ctx.beginPath();ctx.moveTo(0,-s*.5);ctx.lineTo(0,s*.65);ctx.stroke();break;
-     case 'rosas':
-       for(const side of [-1,1]){ctx.beginPath();for(let q=0;q<5;q++){const ang=q*Math.PI*2/5;ctx.moveTo(side*s*.25,0);ctx.quadraticCurveTo(side*s*.25+Math.cos(ang)*s*.55,Math.sin(ang)*s*.55,side*s*.25+Math.cos(ang+.7)*s*.32,Math.sin(ang+.7)*s*.32);}ctx.stroke();}break;
-     case 'caligrafia':
-       ctx.font = `italic bold ${Math.round(h*.22)}px serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('Familia',0,0);break;
-     case 'laberinto':
-       for(let q=0;q<4;q++){const d=s*(.22+q*.2);ctx.strokeRect(-d,-d,d*2,d*2);}
-       ctx.beginPath();ctx.moveTo(-s*.65,0);ctx.lineTo(-s*.25,0);ctx.lineTo(-s*.25,s*.4);ctx.lineTo(s*.25,s*.4);ctx.lineTo(s*.25,-s*.4);ctx.lineTo(s*.65,-s*.4);ctx.stroke();break;
+
    ctx.restore();
       });
       this.tattooTex[z].needsUpdate = true;
