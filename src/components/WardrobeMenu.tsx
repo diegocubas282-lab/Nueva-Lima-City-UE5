@@ -23,7 +23,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
 ];
 const SLOT_LABEL: Record<string, string> = {
   torso: 'Torso', legs: 'Piernas', shoes: 'Calzado', cap: 'Gorra', glasses: 'Lentes', watch: 'Reloj',
-  chain: 'Cadena', backpack: 'Mochila', hair: 'Peinado', facial: 'Barba', tattoo: 'Tatuajes',
+  chain: 'Cadena', ring: 'Anillos', earring: 'Aretes', backpack: 'Mochila', hair: 'Peinado', facial: 'Barba', tattoo: 'Tatuajes',
 };
 
 function Bar({ label, value, color }: { label: string; value: number; color: string }) {

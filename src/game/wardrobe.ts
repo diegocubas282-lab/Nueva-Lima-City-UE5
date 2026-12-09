@@ -10,7 +10,7 @@ import type { VehicleType } from './types';
 
 export type SlotId =
   | 'hair' | 'facial' | 'torso' | 'legs' | 'shoes'
-  | 'cap' | 'glasses' | 'watch' | 'chain' | 'backpack';
+  | 'cap' | 'glasses' | 'watch' | 'chain' | 'backpack' | 'ring' | 'earring';
 export type StoreId = 'barrio' | 'urbano' | 'elegante' | 'barberia' | 'tatuajes';
 export type TattooZone = 'chest' | 'back' | 'armL' | 'armR';
 export type TattooArt = 'tribal' | 'calavera' | 'alas' | 'rosa' | 'ancla' | 'lima' | 'estrella' | 'cruz' | 'brujula' | 'rayo' | 'ola' | 'sol' | 'geometrico' | 'corona' | 'serpiente' | 'condor' | 'leon' | 'dragon' | 'fenix' | 'reloj' | 'daga' | 'mandala' | 'montanas' | 'puma' | 'mariposa' | 'rosas' | 'caligrafia' | 'laberinto' | 'tigre';
@@ -40,6 +40,7 @@ export interface WardrobeItem {
   capStyle?: 'cap' | 'capBack' | 'beanie' | 'chullo' | 'straw' | 'visor';
   glassStyle?: 'shades' | 'aviator' | 'round' | 'sport' | 'none';
   pendant?: boolean;
+  jewelStyle?: 'band' | 'gem' | 'hoop' | 'stud' | 'pearl';
   shortLen?: number;     // largo del short (0.55 corto · 0.8 bermuda)
   openFront?: boolean; // blazer abierto: solapas visibles y pecho descubierto
   shorts?: boolean;
@@ -216,12 +217,22 @@ export const CATALOG: WardrobeItem[] = [
 
   I({ id: 'facial_stubble', slot: 'facial', store: 'barberia', name: 'Barba de 3 días', price: 15, respect: 3, appeal: 6, facialStyle: 'stubble' }),
   I({ id: 'facial_patillas', slot: 'facial', store: 'barberia', name: 'Patillas y bigote', price: 30, respect: 4, appeal: 4, facialStyle: 'sideburns' }),
+  I({ id: 'ring_none', slot: 'ring', store: 'elegante', name: 'Sin anillos', price: 0, respect: 0, appeal: 0 }),
+  I({ id: 'ring_plata', slot: 'ring', store: 'elegante', name: 'Anillo de plata', price: 120, respect: 3, appeal: 2, color: 0xd1d5db, jewelStyle: 'band' }),
+  I({ id: 'ring_oro', slot: 'ring', store: 'elegante', name: 'Anillo de oro', price: 320, respect: 7, appeal: 4, color: 0xfacc15, jewelStyle: 'band' }),
+  I({ id: 'ring_rubi', slot: 'ring', store: 'elegante', name: 'Anillo de oro con rubí', price: 650, respect: 11, appeal: 7, color: 0xfacc15, color2: 0xdc2626, jewelStyle: 'gem' }),
+  I({ id: 'ring_diamante', slot: 'ring', store: 'elegante', name: 'Anillo con diamante', price: 1400, respect: 16, appeal: 10, color: 0xe5e7eb, color2: 0x7dd3fc, jewelStyle: 'gem' }),
+  I({ id: 'earring_none', slot: 'earring', store: 'elegante', name: 'Sin aretes', price: 0, respect: 0, appeal: 0 }),
+  I({ id: 'earring_perla', slot: 'earring', store: 'elegante', name: 'Arete de perla', price: 110, respect: 2, appeal: 4, color: 0xf8fafc, jewelStyle: 'pearl' }),
+  I({ id: 'earring_aro_plata', slot: 'earring', store: 'elegante', name: 'Aros de plata', price: 150, respect: 4, appeal: 5, color: 0xd1d5db, jewelStyle: 'hoop' }),
+  I({ id: 'earring_aro_oro', slot: 'earring', store: 'elegante', name: 'Aros de oro', price: 380, respect: 7, appeal: 7, color: 0xfacc15, jewelStyle: 'hoop' }),
+  I({ id: 'earring_diamante', slot: 'earring', store: 'elegante', name: 'Aretes de diamante', price: 900, respect: 10, appeal: 9, color: 0xbae6fd, jewelStyle: 'stud' }),
 ];
 export const ITEMS_BY_ID: Record<string, WardrobeItem> = Object.fromEntries(CATALOG.map((i) => [i.id, i]));
 
 export const DEFAULT_EQUIPPED: Record<SlotId, string> = {
   hair: 'hair_short', facial: 'facial_none', torso: 'torso_default', legs: 'legs_default', shoes: 'shoes_default',
-  cap: 'cap_none', glasses: 'glasses_shades', watch: 'watch_none', chain: 'chain_none', backpack: 'backpack_default',
+  cap: 'cap_none', glasses: 'glasses_shades', watch: 'watch_none', chain: 'chain_none', backpack: 'backpack_default', ring: 'ring_none', earring: 'earring_none',
 };
 const HAIR_GROW: Record<string, number> = { curly: 1.35, afro: 1.5 };
 export const HAIR_COLORS = [0x181512, 0x4a2f1b, 0x8b5a2b, 0xd4b06a, 0xb91c1c, 0x6d28d9, 0xe5e7eb, 0x78350f, 0x9f1239, 0x475569, 0x0f766e, 0x2563eb, 0x9ca3af];
@@ -487,6 +498,11 @@ export class CharacterCustomizer {
   private blazerPanels = new THREE.Group();
   private blazerMaterial!: THREE.MeshStandardMaterial;
   private hem!: THREE.Mesh;
+  private jewels = new THREE.Group();
+  private jewelMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.22 });
+  private gemMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.2, roughness: 0.08 });
+  private earMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.22 });
+  private earGem = new THREE.MeshStandardMaterial({ color: 0xbae6fd, metalness: 0.2, roughness: 0.08 });
   private chestOpen!: THREE.Mesh;
   private cap = new THREE.Group();
   private chain: THREE.Mesh;
@@ -608,6 +624,7 @@ export class CharacterCustomizer {
     this.buildGlasses(rig);
     this.buildDetails(rig);
     this.buildMuscles(rig);
+    this.buildJewelry(rig);
     // accesorios: gorras y sombreros (cada estilo es un grupo; se muestra solo el equipado)
     const capMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 });
     const capMat2 = this.capMat2;
@@ -791,6 +808,47 @@ export class CharacterCustomizer {
       pivot.add(lower);
       this.skinLowerLegs.push(lower);
     }
+  }
+
+  /** Joyería: anillos en ambas manos y aretes en ambas orejas; solo se muestra el estilo equipado. */
+  private buildJewelry(rig: PlayerRig) {
+    const J = this.jewelMat, G = this.gemMat;
+    for (const pivot of [rig.leftArmPivot, rig.rightArmPivot]) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.008, 8, 18), J);
+      band.rotation.x = Math.PI / 2; band.position.set(0.0, -0.515, 0.0); band.name = 'j-band';
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.016, 0), G);
+      gem.position.set(0.0, -0.515, 0.036); gem.name = 'j-gem';
+      for (const m of [band, gem]) { m.visible = false; pivot.add(m); }
+    }
+    for (const sd of [-1, 1]) {
+      const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.004, 8, 16), this.earMat);
+      hoop.position.set(sd * 0.13, 0.135, 0.005); hoop.rotation.y = Math.PI / 2; hoop.name = 'j-hoop';
+      const stud = new THREE.Mesh(new THREE.OctahedronGeometry(0.011, 0), this.earGem);
+      stud.position.set(sd * 0.133, 0.15, 0.005); stud.name = 'j-stud';
+      const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), this.earMat);
+      pearl.position.set(sd * 0.133, 0.15, 0.005); pearl.name = 'j-pearl';
+      for (const m of [hoop, stud, pearl]) { m.visible = false; rig.headGroup.add(m); }
+    }
+  }
+
+  private applyJewelry() {
+    const ring = this.item('ring'), ear = this.item('earring');
+    const rs = ring.id === 'ring_none' ? '' : ring.jewelStyle ?? 'band';
+    const es = ear.id === 'earring_none' ? '' : ear.jewelStyle ?? 'stud';
+    const metal = ring.color ?? 0xfacc15;
+    // anillo: el metal y la gema vienen del anillo; aretes usan su propio color
+    const toggle = (root: THREE.Object3D) => root.children.forEach((c) => {
+      if (c.name === 'j-band') c.visible = rs !== '';
+      else if (c.name === 'j-gem') c.visible = rs === 'gem';
+      else if (c.name === 'j-hoop') c.visible = es === 'hoop';
+      else if (c.name === 'j-stud') c.visible = es === 'stud';
+      else if (c.name === 'j-pearl') c.visible = es === 'pearl';
+    });
+    toggle(this.rig.leftArmPivot); toggle(this.rig.rightArmPivot); toggle(this.rig.headGroup);
+    this.jewelMat.color.setHex(metal);
+    this.gemMat.color.setHex(ring.color2 ?? 0xdc2626);
+    this.earMat.color.setHex(ear.color ?? 0xfacc15);
+    this.earGem.color.setHex(ear.color ?? 0xbae6fd);
   }
 
   private buildGlasses(rig: PlayerRig) {
@@ -1071,6 +1129,7 @@ export class CharacterCustomizer {
     this.backpack.forEach((m) => { m.visible = bp.id !== 'backpack_none'; (m.material as THREE.MeshStandardMaterial).color.setHex(bp.color ?? 0x26343a); });
 
     // Gorra: el pelo base se oculta bajo la gorra para evitar atravesar la malla
+    this.applyJewelry();
     this.applyHairStyle();
     this.applyGrowth();
     this.applyTattoos(bare, sleeve);
