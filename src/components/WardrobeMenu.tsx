@@ -88,7 +88,7 @@ export function WardrobeMenu({ hud, onPreview, onClearPreview, onBuy, onDye, onT
         </nav>
 
         <div className="flex-1 overflow-y-auto px-3 py-3">
-          {tab === 'barrio' && (
+          {tab !== 'gimnasio' && (
             <div className="mb-3 flex items-center justify-between rounded-lg border border-white/15 bg-white/5 px-3 py-2">
               <div>
                 <p className="text-xs font-bold">Accesorio de espalda</p>
