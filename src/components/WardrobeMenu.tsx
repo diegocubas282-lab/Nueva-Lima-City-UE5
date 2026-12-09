@@ -88,6 +88,18 @@ export function WardrobeMenu({ hud, onPreview, onClearPreview, onBuy, onDye, onT
         </nav>
 
         <div className="flex-1 overflow-y-auto px-3 py-3">
+          {tab === 'barrio' && (
+            <div className="mb-3 flex items-center justify-between rounded-lg border border-white/15 bg-white/5 px-3 py-2">
+              <div>
+                <p className="text-xs font-bold">Accesorio de espalda</p>
+                <p className="text-[10px] text-white/50">Puedes jugar sin mochila cuando quieras</p>
+              </div>
+              <button type="button" onClick={() => pick(ITEMS_BY_ID.backpack_none)}
+                className="rounded-md border border-emerald-300/40 bg-emerald-300/10 px-3 py-2 text-[10px] font-black uppercase text-emerald-200 hover:bg-emerald-300/20">
+                {ch.equipped.backpack === 'backpack_none' ? 'Sin mochila ✓' : 'Quitar mochila'}
+              </button>
+            </div>
+          )}
           {tab === 'gimnasio' ? (
             <div className="space-y-3 text-sm">
               <p className="text-white/70">El gimnasio ahora tiene cuatro rutinas. Cada una aporta una mejora de juego distinta; movilidad y circuito mejoran el aguante sin modificar la apariencia del personaje.</p>
