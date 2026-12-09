@@ -312,6 +312,7 @@ export class CharacterCustomizer {
   private shoeMeshes: THREE.Mesh[] = [];
   private belly: THREE.Mesh;
   private blazerPanels = new THREE.Group();
+  private blazerMaterial!: THREE.MeshStandardMaterial;
   private cap = new THREE.Group();
   private chain: THREE.Mesh;
   private watch: THREE.Mesh;
@@ -335,6 +336,8 @@ export class CharacterCustomizer {
     body.add(this.belly);
 
     // Solapas independientes para prendas abiertas: dejan el centro del pecho visible.
+    this.blazerMaterial = this.jacketMat.clone();
+    this.blazerMaterial.side = THREE.DoubleSide;
     const lapelShape = (mirror: number) => {
       const shape = new THREE.Shape();
       shape.moveTo(mirror * 0.225, 0.27);
@@ -346,7 +349,7 @@ export class CharacterCustomizer {
       return new THREE.ShapeGeometry(shape);
     };
     for (const side of [-1, 1]) {
-      const lapel = new THREE.Mesh(lapelShape(side), this.jacketMat);
+      const lapel = new THREE.Mesh(lapelShape(side), this.blazerMaterial);
       lapel.position.set(0, 1.15, 0.145);
       lapel.renderOrder = 3;
       this.blazerPanels.add(lapel);
@@ -577,6 +580,7 @@ export class CharacterCustomizer {
     const bare = !!torso.bare;
     rig.torso.material = bare ? this.skinMat : this.jacketMat;
     if (!bare && torso.color !== undefined) this.jacketMat.color.setHex(torso.color);
+    if (torso.color !== undefined) this.blazerMaterial.color.setHex(torso.color);
     if (this.tee) this.tee.visible = !bare && !!torso.tee;
     this.blazerPanels.visible = !!torso.openFront;
     if (this.belt) this.belt.visible = true;
