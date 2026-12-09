@@ -335,24 +335,76 @@ export class CharacterCustomizer {
     this.belly.visible = false;
     body.add(this.belly);
 
-    // Solapas independientes para prendas abiertas: dejan el centro del pecho visible.
-    this.blazerMaterial = this.jacketMat.clone();
-    this.blazerMaterial.side = THREE.DoubleSide;
-    const lapelShape = (mirror: number) => {
+    // Blazer de sastrería: tejido procedural + dos delanteros anchos,
+    // solapas dobladas con volumen y botones. No son simples trazos planos.
+    const fabricCanvas = document.createElement('canvas');
+    fabricCanvas.width = 128; fabricCanvas.height = 128;
+    const fabricCtx = fabricCanvas.getContext('2d');
+    if (fabricCtx) {
+      fabricCtx.fillStyle = '#b8b8b8';
+      fabricCtx.fillRect(0, 0, 128, 128);
+      for (let p = 0; p < 128; p += 4) {
+        fabricCtx.strokeStyle = p % 8 === 0 ? 'rgba(20,24,30,0.12)' : 'rgba(255,255,255,0.10)';
+        fabricCtx.lineWidth = 1;
+        fabricCtx.beginPath(); fabricCtx.moveTo(p, 0); fabricCtx.lineTo(p, 128); fabricCtx.stroke();
+        fabricCtx.beginPath(); fabricCtx.moveTo(0, p); fabricCtx.lineTo(128, p); fabricCtx.stroke();
+      }
+    }
+    const fabricTexture = new THREE.CanvasTexture(fabricCanvas);
+    fabricTexture.colorSpace = THREE.SRGBColorSpace;
+    fabricTexture.wrapS = fabricTexture.wrapT = THREE.RepeatWrapping;
+    fabricTexture.repeat.set(2, 3);
+    this.blazerMaterial = new THREE.MeshStandardMaterial({
+      color: 0x111827, map: fabricTexture, roughness: 0.84, metalness: 0.015,
+      side: THREE.DoubleSide,
+    });
+    const frontPanel = (side: number) => {
       const shape = new THREE.Shape();
-      shape.moveTo(mirror * 0.225, 0.27);
-      shape.lineTo(mirror * 0.055, 0.23);
-      shape.lineTo(mirror * 0.095, -0.24);
-      shape.lineTo(mirror * 0.205, -0.28);
-      shape.lineTo(mirror * 0.17, -0.015);
+      shape.moveTo(side * 0.235, 0.275);
+      shape.lineTo(side * 0.075, 0.265);
+      shape.lineTo(side * 0.045, 0.205);
+      shape.lineTo(side * 0.125, 0.115);
+      shape.lineTo(side * 0.078, -0.255);
+      shape.lineTo(side * 0.218, -0.285);
+      shape.lineTo(side * 0.232, -0.015);
+      shape.lineTo(side * 0.175, 0.105);
       shape.closePath();
-      return new THREE.ShapeGeometry(shape);
+      return shape;
     };
+    const lapelFold = (side: number) => {
+      const shape = new THREE.Shape();
+      shape.moveTo(side * 0.075, 0.265);
+      shape.lineTo(side * 0.045, 0.205);
+      shape.lineTo(side * 0.125, 0.115);
+      shape.lineTo(side * 0.178, 0.205);
+      shape.lineTo(side * 0.235, 0.275);
+      shape.lineTo(side * 0.155, 0.255);
+      shape.closePath();
+      return shape;
+    };
+    const tailoredExtrude = (shape: THREE.Shape) => new THREE.ExtrudeGeometry(shape, {
+      depth: 0.014, bevelEnabled: true, bevelSegments: 2,
+      steps: 1, bevelSize: 0.006, bevelThickness: 0.006,
+    });
     for (const side of [-1, 1]) {
-      const lapel = new THREE.Mesh(lapelShape(side), this.blazerMaterial);
-      lapel.position.set(0, 1.15, 0.145);
-      lapel.renderOrder = 3;
-      this.blazerPanels.add(lapel);
+      const panel = new THREE.Mesh(tailoredExtrude(frontPanel(side)), this.blazerMaterial);
+      panel.position.set(0, 1.15, 0.132);
+      panel.renderOrder = 3;
+      panel.castShadow = true;
+      panel.receiveShadow = true;
+      this.blazerPanels.add(panel);
+      const fold = new THREE.Mesh(tailoredExtrude(lapelFold(side)), this.blazerMaterial);
+      fold.position.set(0, 1.15, 0.151);
+      fold.renderOrder = 4;
+      fold.castShadow = true;
+      this.blazerPanels.add(fold);
+    }
+    const buttonMat = new THREE.MeshStandardMaterial({ color: 0x292524, metalness: 0.38, roughness: 0.42 });
+    for (const y of [0.035, -0.055, -0.145]) {
+      const button = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), buttonMat);
+      button.position.set(0.092, 1.15 + y, 0.17);
+      button.scale.set(1, 1, 0.45);
+      this.blazerPanels.add(button);
     }
     this.blazerPanels.visible = false;
     body.add(this.blazerPanels);
