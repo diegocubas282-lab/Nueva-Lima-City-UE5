@@ -223,6 +223,7 @@ export const DEFAULT_EQUIPPED: Record<SlotId, string> = {
   hair: 'hair_short', facial: 'facial_none', torso: 'torso_default', legs: 'legs_default', shoes: 'shoes_default',
   cap: 'cap_none', glasses: 'glasses_shades', watch: 'watch_none', chain: 'chain_none', backpack: 'backpack_default',
 };
+const HAIR_GROW: Record<string, number> = { curly: 1.35, afro: 1.5 };
 export const HAIR_COLORS = [0x181512, 0x4a2f1b, 0x8b5a2b, 0xd4b06a, 0xb91c1c, 0x6d28d9, 0xe5e7eb, 0x78350f, 0x9f1239, 0x475569, 0x0f766e, 0x2563eb, 0x9ca3af];
 
 // ---------------- Reputación visual ----------------
@@ -485,6 +486,8 @@ export class CharacterCustomizer {
   private belly: THREE.Mesh;
   private blazerPanels = new THREE.Group();
   private blazerMaterial!: THREE.MeshStandardMaterial;
+  private hem!: THREE.Mesh;
+  private chestOpen!: THREE.Mesh;
   private cap = new THREE.Group();
   private chain: THREE.Mesh;
   private watch: THREE.Mesh;
@@ -592,6 +595,15 @@ export class CharacterCustomizer {
     }
     this.blazerPanels.visible = false;
     body.add(this.blazerPanels);
+    // Faldón del saco/blazer (cubre la cadera) y V de piel entre las solapas sobre el torso de tela.
+    this.hem = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.2, 0.2, 24), this.jacketMat);
+    this.hem.scale.set(1.28, 1, 0.82); this.hem.position.set(0, 0.79, 0); this.hem.visible = false; this.hem.castShadow = true;
+    body.add(this.hem);
+    const vShape = new THREE.Shape();
+    vShape.moveTo(-0.09, 0.28); vShape.lineTo(0.09, 0.28); vShape.lineTo(0.082, -0.27); vShape.lineTo(-0.082, -0.27); vShape.closePath();
+    this.chestOpen = new THREE.Mesh(new THREE.ShapeGeometry(vShape), this.skinMat);
+    this.chestOpen.position.set(0, 1.15, 0.1305); this.chestOpen.visible = false; this.chestOpen.renderOrder = 2;
+    body.add(this.chestOpen);
 
     this.buildGlasses(rig);
     this.buildDetails(rig);
@@ -683,18 +695,20 @@ export class CharacterCustomizer {
         const geo = p.strand ? new THREE.CapsuleGeometry(0.018,0.12,3,7) : new THREE.SphereGeometry(p.r ?? 0.075,12,9);
         const mesh = new THREE.Mesh(geo,hairMat); mesh.position.set(p.x,p.y,p.z); mesh.scale.set(p.sx,p.sy,p.sz); group.add(mesh);
       }
+      const f = HAIR_GROW[name] ?? 1;
+      group.scale.setScalar(f); group.position.set(0, 0.18 * (1 - f), 0);
       group.visible = false; this.hairExtra.add(group);
     };
     // Cascos de pelo que sí envuelven la cabeza (la esfera del cráneo mide ~0.15 de radio): corto a los lados, más volumen arriba.
     const addHairDome = (name:string,sy:number,y:number,z:number) =>
-      addStyle(name,[{x:0,y,z,sx:1,sy,sz:1.02,r:.148},{x:-.105,y:y-.05,z:-.005,sx:.6,sy:.9,sz:.75},{x:.105,y:y-.05,z:-.005,sx:.6,sy:.9,sz:.75}]);
-    addHairDome('fade',.74,.19,0); addHairDome('crew',.66,.19,0);
-    addHairDome('undercut',.92,.2,.012); addHairDome('slickback',.95,.2,-.018); addHairDome('sidepart',.84,.195,.01);
+      addStyle(name,[{x:0,y,z,sx:.98,sy,sz:.93,r:.148},{x:-.1,y:y-.07,z:z-.01,sx:.55,sy:.9,sz:.75},{x:.1,y:y-.07,z:z-.01,sx:.55,sy:.9,sz:.75}]);
+    addHairDome('fade',.92,.225,-.03); addHairDome('crew',.84,.222,-.03);
+    addHairDome('undercut',1.0,.23,-.03); addHairDome('slickback',1.0,.228,-.045); addHairDome('sidepart',.95,.226,-.03);
     addStyle('curly',[...Array.from({length:13},(_,i)=>({x:Math.cos(i*Math.PI*2/13)*.095,y:.24+Math.sin(i*Math.PI*2/13)*.045,z:Math.sin(i*Math.PI*2/13)*.075,sx:.72,sy:.72,sz:.72})),{x:0,y:.285,z:.015,sx:1.05,sy:.65,sz:1}]);
     addStyle('afro',[...Array.from({length:19},(_,i)=>({x:Math.cos(i*Math.PI*2/19)*.105,y:.26+Math.sin(i*Math.PI*2/19)*.055,z:Math.sin(i*Math.PI*2/19)*.085,sx:.78,sy:.78,sz:.78})),{x:0,y:.27,z:0,sx:1.28,sy:.82,sz:1.2}]);
-    addStyle('braids',[...Array.from({length:7},(_,i)=>({x:(i-3)*.034,y:.245,z:.065-Math.abs(i-3)*.008,sx:.34,sy:1.35,sz:.42,strand:true})),{x:0,y:.13,z:-.09,sx:.8,sy:1.3,sz:.65}]);
-    addStyle('mullet',[{x:0,y:.27,z:.01,sx:1,sy:.55,sz:.92},{x:0,y:.09,z:-.12,sx:.95,sy:1.4,sz:.62},{x:-.1,y:.12,z:-.1,sx:.45,sy:1.15,sz:.65},{x:.1,y:.12,z:-.1,sx:.45,sy:1.15,sz:.65}]);
-    addStyle('bun',[{x:0,y:.25,z:-.01,sx:.95,sy:.48,sz:.9},{x:0,y:.32,z:-.14,sx:.48,sy:.5,sz:.48}]);
+    addStyle('braids',[{x:0,y:.225,z:-.03,sx:.98,sy:.9,sz:.93,r:.148},...Array.from({length:9},(_,i)=>{const th=(65+i*(230/8))*Math.PI/180;return {x:Math.sin(th)*.135,y:.085,z:Math.cos(th)*.12,sx:1,sy:1.7,sz:1,strand:true};})]);
+    addStyle('mullet',[{x:0,y:.228,z:-.03,sx:.98,sy:1.0,sz:.93,r:.148},{x:0,y:.07,z:-.12,sx:1.5,sy:1.9,sz:.9,r:.075},{x:-.11,y:.11,z:-.06,sx:.55,sy:1.2,sz:.8},{x:.11,y:.11,z:-.06,sx:.55,sy:1.2,sz:.8}]);
+    addStyle('bun',[{x:0,y:.225,z:-.03,sx:.98,sy:.9,sz:.93,r:.148},{x:0,y:.365,z:-.07,sx:1,sy:1,sz:1,r:.075}]);
     rig.headGroup.add(this.hairExtra);
 
     // tatuajes: un lienzo transparente por zona
@@ -858,22 +872,22 @@ export class CharacterCustomizer {
     const legs = this.item('legs');
     const bare = !!torso.bare;
     const sleeve = torso.sleeves ?? 'long';
-    const tMat = bare ? this.skinMat : this.jacketMat;
+    const tMat = bare && !torso.openFront ? this.skinMat : this.jacketMat;
     const tight = bare || !torso.loose;
     const side = (i: number) => (i === 0 ? -1 : 1);
     const set = (mesh: THREE.Mesh, vis: boolean, mat: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
       mesh.visible = vis; mesh.material = mat; mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz);
     };
-    M.pecs.forEach((p, i) => set(p, tight && !torso.openFront && s > 0.12, tMat, side(i) * 0.105 * m.chest, 1.3, 0.1 * m.depth, k * 1.05, k * 0.85, k * 0.6));
+    M.pecs.forEach((p, i) => set(p, tight && !torso.openFront && s > 0.4, tMat, side(i) * 0.105 * m.chest, 1.3, 0.1 * m.depth, k * 1.15, k * 0.95, k * 0.62));
     const def = 0.3 + 0.7 * m.lean;
     M.abs.forEach((a, i) => {
       const row = Math.floor(i / 2), col = i % 2 ? 1 : -1;
-      set(a, tight && s > 0.3 && m.lean > 0.3 && m.belly < 0.2, tMat, col * 0.05 * m.chest, 1.2 - row * 0.075, 0.112 * m.depth, k * 1.0, k * 0.85, 0.5 * k * def);
+      set(a, tight && s > 0.3 && m.lean > 0.3 && m.belly < 0.2, torso.openFront ? this.skinMat : tMat, col * 0.05 * m.chest, 1.2 - row * 0.075, 0.112 * m.depth, k * 1.0, k * 0.85, 0.5 * k * def);
     });
     M.lats.forEach((l, i) => set(l, s > 0.2, tMat, side(i) * 0.222 * m.chest, 1.22, -0.02, 0.5 * k, 1.3, 0.85));
     M.traps.forEach((t, i) => set(t, s > 0.3, tMat, side(i) * 0.085, 1.445, -0.01, 1.4 * k, 0.65 * k, 1.1 * k));
     const armMat = sleeve === 'long' ? this.jacketMat : this.skinMat;
-    M.delt.forEach((d, i) => set(d, s > 0.1, sleeve === 'none' ? this.skinMat : this.jacketMat, 0, -0.005, 0, k * 0.88, k * 0.85, k * 0.88));
+    M.delt.forEach((d, i) => set(d, s > 0.45, sleeve === 'none' ? this.skinMat : this.jacketMat, 0, -0.005, 0, k * 0.78, k * 0.74, k * 0.78));
     M.bicep.forEach((b, i) => set(b, s > 0.1, armMat, 0, sleeve === 'short' ? -0.2 : -0.14, 0.035, k * 0.8, k * 1.35, k * 0.82));
     M.tricep.forEach((t, i) => set(t, s > 0.15 && sleeve !== 'short', armMat, 0, -0.14, -0.04, k * 0.78, k * 1.3, k * 0.78));
     M.fore.forEach((f, i) => set(f, s > 0.2, this.skinMat, 0, -0.32, 0.005, 1 + 0.18 * s, 1.7, 1 + 0.18 * s));
@@ -948,6 +962,8 @@ export class CharacterCustomizer {
     const torsoParts = [r.torso, this.tee, this.belt, this.hood, ...this.backpack].filter(Boolean) as THREE.Mesh[];
     for (const p of torsoParts) p.scale.set(m.chest, 1, m.depth);
     this.blazerPanels.scale.set(m.chest, 1, m.depth);
+    this.hem.scale.set(1.28 * m.chest, 1, 0.82 * m.depth);
+    this.chestOpen.scale.set(m.chest, 1, 1); this.chestOpen.position.z = 0.1305 * m.depth;
     this.chain.scale.set(m.chest, 1, m.depth);
     this.details.scale.set(m.chest, 1, m.depth);
     const armX = 0.31 * m.shoulder * (1 + (m.chest - 1) * 0.55);
@@ -977,9 +993,13 @@ export class CharacterCustomizer {
 
     // Torso: oclusión de la malla base (piel / prenda) y camiseta interior
     const bare = !!torso.bare;
-    rig.torso.material = bare ? this.skinMat : this.jacketMat;
+    rig.torso.material = bare && !torso.openFront ? this.skinMat : this.jacketMat;
+    const blazer = !!torso.lapel || (!!torso.openFront && torso.id.startsWith('torso_blazer'));
+    this.hem.visible = blazer;
+    this.chestOpen.visible = !!torso.openFront;
     if (torso.color !== undefined) {
       if (!bare || torso.openFront) this.setPattern(this.jacketMat, torso, 0x647078);
+      if (torso.openFront) { this.jacketMat.map = this.blazerMaterial.map; this.jacketMat.needsUpdate = true; }
       this.blazerMaterial.color.setHex(torso.color);
     }
     this.details.children.forEach((c) => {
@@ -989,7 +1009,7 @@ export class CharacterCustomizer {
     if (torso.color !== undefined) this.detailMats.lapel.color.setHex(torso.color).multiplyScalar(0.55);
     if (this.tee) this.tee.visible = !bare && !!torso.tee;
     this.blazerPanels.visible = !!torso.openFront;
-    if (this.belt) this.belt.visible = true;
+    if (this.belt) this.belt.visible = !blazer;
     if (this.hood) this.hood.visible = !!torso.hood;
     const sleeve = torso.sleeves ?? 'long';
     const bellyMat = bare ? this.skinMat : this.jacketMat;
