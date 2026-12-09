@@ -64,6 +64,10 @@ export const CATALOG: WardrobeItem[] = [
   I({ id: 'torso_blazer_abierto_azul', slot: 'torso', store: 'elegante', name: 'Blazer azul abierto · sin polo', price: 590, respect: 16, appeal: 14, color: 0x1e3a8a, sleeves: 'long', bare: true, openFront: true }),
   I({ id: 'torso_casaca_cuero', slot: 'torso', store: 'urbano', name: 'Casaca de cuero', price: 340, respect: 9, appeal: 8, color: 0x292524, sleeves: 'long', tee: true }),
   I({ id: 'torso_camisa_abierta', slot: 'torso', store: 'urbano', name: 'Camisa abierta', price: 160, respect: 5, appeal: 6, color: 0x0f766e, sleeves: 'long', bare: true, openFront: true }),
+  I({ id: 'torso_polo_vino', slot: 'torso', store: 'barrio', name: 'Polo color vino', price: 35, respect: 1, appeal: 2, color: 0x7f1d1d, sleeves: 'short' }),
+  I({ id: 'torso_polo_verde', slot: 'torso', store: 'barrio', name: 'Polo verde', price: 35, respect: 1, appeal: 2, color: 0x166534, sleeves: 'short' }),
+  I({ id: 'torso_chaqueta_denim', slot: 'torso', store: 'urbano', name: 'Chaqueta denim', price: 240, respect: 7, appeal: 6, color: 0x1d4ed8, sleeves: 'long', tee: true }),
+  I({ id: 'torso_polo_estampado', slot: 'torso', store: 'urbano', name: 'Polo estampado', price: 125, respect: 4, appeal: 5, color: 0x7c3aed, sleeves: 'short' }),
   // ---- Piernas ----
   I({ id: 'legs_default', slot: 'legs', store: 'barrio', name: 'Jean azul', price: 0, respect: 1, appeal: 0, color: 0x34495e }),
   I({ id: 'legs_jean_negro', slot: 'legs', store: 'barrio', name: 'Jean negro', price: 45, respect: 2, appeal: 1, color: 0x111827 }),
@@ -73,6 +77,9 @@ export const CATALOG: WardrobeItem[] = [
   I({ id: 'legs_cargo', slot: 'legs', store: 'urbano', name: 'Pantalón cargo', price: 120, respect: 5, appeal: 2, color: 0x57534e }),
   I({ id: 'legs_sastre_negro', slot: 'legs', store: 'elegante', name: 'Pantalón de vestir negro', price: 300, respect: 9, appeal: 8, color: 0x0f172a }),
   I({ id: 'legs_sastre_gris', slot: 'legs', store: 'elegante', name: 'Pantalón de vestir gris', price: 280, respect: 8, appeal: 8, color: 0x475569 }),
+  I({ id: 'legs_cargo_oliva', slot: 'legs', store: 'urbano', name: 'Cargo verde oliva', price: 145, respect: 5, appeal: 3, color: 0x4d5b36 }),
+  I({ id: 'legs_jogger_negro', slot: 'legs', store: 'urbano', name: 'Jogger negro', price: 105, respect: 4, appeal: 4, color: 0x18181b }),
+  I({ id: 'legs_sastre_azul', slot: 'legs', store: 'elegante', name: 'Pantalón de vestir azul', price: 310, respect: 9, appeal: 8, color: 0x172554 }),
   // ---- Calzado ----
   I({ id: 'shoes_default', slot: 'shoes', store: 'barrio', name: 'Zapatillas blancas', price: 0, respect: 1, appeal: 0, color: 0xd6d4cc }),
   I({ id: 'shoes_negras', slot: 'shoes', store: 'barrio', name: 'Zapatillas negras', price: 55, respect: 1, appeal: 1, color: 0x111827 }),
@@ -80,10 +87,14 @@ export const CATALOG: WardrobeItem[] = [
   I({ id: 'shoes_botines', slot: 'shoes', store: 'urbano', name: 'Botines', price: 170, respect: 5, appeal: 3, color: 0x78350f }),
   I({ id: 'shoes_zapato_negro', slot: 'shoes', store: 'elegante', name: 'Zapatos negros', price: 340, respect: 9, appeal: 8, color: 0x030712 }),
   I({ id: 'shoes_zapato_marron', slot: 'shoes', store: 'elegante', name: 'Zapatos marrones', price: 320, respect: 8, appeal: 8, color: 0x5b3a1e }),
+  I({ id: 'shoes_runner_azul', slot: 'shoes', store: 'urbano', name: 'Running azul', price: 195, respect: 5, appeal: 5, color: 0x1d4ed8 }),
+  I({ id: 'shoes_botas_negras', slot: 'shoes', store: 'urbano', name: 'Botas negras', price: 210, respect: 6, appeal: 4, color: 0x292524 }),
   // ---- Accesorios ----
   I({ id: 'cap_none', slot: 'cap', store: 'barrio', name: 'Sin gorra', price: 0, respect: 0, appeal: 0 }),
   I({ id: 'cap_negra', slot: 'cap', store: 'barrio', name: 'Gorra negra', price: 35, respect: 2, appeal: 1, color: 0x111827 }),
   I({ id: 'cap_roja', slot: 'cap', store: 'urbano', name: 'Gorra roja de marca', price: 90, respect: 4, appeal: 3, color: 0xdc2626 }),
+  I({ id: 'cap_azul', slot: 'cap', store: 'urbano', name: 'Gorra azul', price: 85, respect: 3, appeal: 3, color: 0x1d4ed8 }),
+  I({ id: 'cap_blanca', slot: 'cap', store: 'urbano', name: 'Gorra blanca', price: 85, respect: 3, appeal: 3, color: 0xf8fafc }),
   I({ id: 'glasses_shades', slot: 'glasses', store: 'barrio', name: 'Lentes oscuros', price: 0, respect: 1, appeal: 1 }),
   I({ id: 'glasses_none', slot: 'glasses', store: 'barrio', name: 'Sin lentes', price: 0, respect: 0, appeal: 0 }),
   I({ id: 'watch_none', slot: 'watch', store: 'barrio', name: 'Sin reloj', price: 0, respect: 0, appeal: 0 }),
@@ -129,7 +140,7 @@ export const DEFAULT_EQUIPPED: Record<SlotId, string> = {
   hair: 'hair_short', facial: 'facial_none', torso: 'torso_default', legs: 'legs_default', shoes: 'shoes_default',
   cap: 'cap_none', glasses: 'glasses_shades', watch: 'watch_none', chain: 'chain_none', backpack: 'backpack_default',
 };
-export const HAIR_COLORS = [0x181512, 0x4a2f1b, 0x8b5a2b, 0xd4b06a, 0xb91c1c, 0x6d28d9, 0xe5e7eb];
+export const HAIR_COLORS = [0x181512, 0x4a2f1b, 0x8b5a2b, 0xd4b06a, 0xb91c1c, 0x6d28d9, 0xe5e7eb, 0x78350f, 0x9f1239, 0x475569, 0x0f766e, 0x2563eb, 0x9ca3af];
 
 // ---------------- Reputación visual ----------------
 const VEHICLE_REP: Partial<Record<VehicleType, [number, number]>> = {
