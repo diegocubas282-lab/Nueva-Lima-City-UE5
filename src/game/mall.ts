@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildShopFront, type ShopTheme } from './mallShops';
 
 type AddCollider = (x: number, y: number, z: number, w: number, h: number, d: number, tag: string) => void;
 
@@ -39,6 +40,12 @@ function label(text: string, bg: string, w = 512, h = 112): THREE.CanvasTexture 
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
+}
+
+function themeFor(name: string): ShopTheme {
+  const n = name.toUpperCase();
+  const t: Array<[string, ShopTheme]> = [['ELEGANTE', 'elegante'], ['URBAN', 'deportiva'], ['DOÑA', 'ropa'], ['MODA', 'ropa'], ['TECNO', 'tecno'], ['CALZADO', 'calzado'], ['CAFÉ', 'cafe'], ['CINE', 'cine'], ['JUGUET', 'juguetes'], ['FARMACIA', 'farmacia'], ['LIBRER', 'libros'], ['JOYER', 'joyeria'], ['DEPORTES', 'deportes'], ['HELADER', 'helado'], ['POLLER', 'polleria'], ['BARBER', 'barberia'], ['TATTOO', 'tatuajes'], ['GIMNASIO', 'gimnasio']];
+  return t.find(([k]) => n.includes(k))?.[1] ?? 'ropa';
 }
 
 export function buildMall(scene: THREE.Scene, addCollider: AddCollider): void {
@@ -167,19 +174,27 @@ export function buildMall(scene: THREE.Scene, addCollider: AddCollider): void {
       disc.rotation.x = -Math.PI / 2; disc.position.set(px, 0.055, pz); group.add(disc);
       const tag = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.9), new THREE.MeshBasicMaterial({ map: label(fn.sub + ' · [E]', fn.bg, 512, 100), side: THREE.DoubleSide }));
       tag.position.set(px, 3.2, pz);
-      tag.rotation.y = alongX ? 0 : Math.PI / 2;
+      tag.rotation.y = alongX ? (faceZ > 0 ? 0 : Math.PI) : (faceX > 0 ? Math.PI / 2 : -Math.PI / 2);
       group.add(tag);
     }
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(len - 2, 14), 1.5), new THREE.MeshBasicMaterial({ map: label(name, bg), side: THREE.DoubleSide }));
-    sign.position.set(x + faceX * (d / 2 + 0.06) * (alongX ? 0 : 1), 5.1, z + faceZ * (d / 2 + 0.06) * (alongX ? 1 : 0));
-    if (!alongX) sign.position.x = x + faceX * (w / 2 + 0.06);
-    sign.rotation.y = alongX ? 0 : Math.PI / 2;
+    sign.position.set(x + faceX * (d / 2 + 0.22) * (alongX ? 0 : 1), 5.1, z + faceZ * (d / 2 + 0.22) * (alongX ? 1 : 0));
+    if (!alongX) sign.position.x = x + faceX * (w / 2 + 0.22);
+    sign.rotation.y = alongX ? (faceZ > 0 ? 0 : Math.PI) : (faceX > 0 ? Math.PI / 2 : -Math.PI / 2);
     group.add(sign);
-    // vitrina iluminada
-    const vit = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(len - 3, 20), 3), new THREE.MeshBasicMaterial({ color: new THREE.Color(bg).lerp(new THREE.Color(0xfff2d0), 0.55), side: THREE.DoubleSide }));
-    if (alongX) vit.position.set(x, 2.2, z + faceZ * (d / 2 + 0.07));
-    else { vit.position.set(x + faceX * (w / 2 + 0.07), 2.2, z); vit.rotation.y = Math.PI / 2; }
-    group.add(vit);
+    // fachada detallada: pilastras, toldo, vitrinas con utilería, puerta de vidrio
+    const front = new THREE.Group();
+    const ry = alongX ? (faceZ > 0 ? 0 : Math.PI) : (faceX > 0 ? Math.PI / 2 : -Math.PI / 2);
+    front.position.set(alongX ? x : x + faceX * (w / 2), 0, alongX ? z + faceZ * (d / 2) : z);
+    front.rotation.y = ry;
+    group.add(front);
+    const prot = buildShopFront(front, { len, theme: themeFor(name), accent: bg, variant: idx });
+    const cs = Math.cos(ry), sn = Math.sin(ry);
+    for (const p of prot) {
+      const wx = front.position.x + p.x * cs + p.z * sn;
+      const wz = front.position.z - p.x * sn + p.z * cs;
+      addCollider(cx + wx, 1.6, cz + wz, alongX ? p.w : p.d, 3.2, alongX ? p.d : p.w, 'mall_shop');
+    }
   };
   // frentes norte y sur (tiendas a lo largo de X)
   for (const s of [-1, 1]) {

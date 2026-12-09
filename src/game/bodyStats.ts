@@ -22,6 +22,8 @@ export interface BodyMorph {
   leg: number;     // grosor de piernas
   belly: number;   // 0..1 volumen de barriga
   shoulder: number; // separación de hombros
+  muscle: number;  // 0..1 definición muscular (músculos 3D visibles)
+  lean: number;    // 0..1 qué tan marcado se ve (poca grasa = más definición)
 }
 
 const clamp = (v: number, lo = 0, hi = 100) => Math.min(hi, Math.max(lo, v));
@@ -59,12 +61,14 @@ export class BodyStatsManager {
     const m = this.state.muscle / 100;
     const f = this.state.fat / 100;
     return {
-      chest: 1 + m * 0.3 + f * 0.3,
-      depth: 1 + m * 0.12 + f * 0.55,
-      arm: 1 + m * 0.5 + f * 0.22,
-      leg: 1 + m * 0.2 + f * 0.28,
+      chest: 0.94 + m * 0.24 + f * 0.3,
+      depth: 0.96 + m * 0.16 + f * 0.55,
+      arm: 0.9 + m * 0.3 + f * 0.22,
+      leg: 0.95 + m * 0.2 + f * 0.28,
       belly: Math.max(0, (f - 0.28) / 0.72),
-      shoulder: 1 + m * 0.12,
+      shoulder: 0.97 + m * 0.14,
+      muscle: m,
+      lean: Math.min(1, Math.max(0, 1 - (f - 0.2) / 0.35)),
     };
   }
 
