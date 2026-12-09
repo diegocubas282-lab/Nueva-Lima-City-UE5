@@ -1397,6 +1397,8 @@ export class NuevaLimaEngine {
     this.activeRobbery = null;
     this.mission = null;
     this.activeMissionDefinition = null;
+    this.campaignMissionNumber = 1;
+    this.introMissionForCutscene = null;
     this.clearMissionStageEnemies();
     this.missionCinematic = false;
     this.completedMissionForCutscene = null;
