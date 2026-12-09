@@ -8,7 +8,7 @@ interface WardrobeMenuProps {
   onClearPreview: () => void;
   onBuy: (id: string) => void;
   onDye: (index: number) => void;
-  onTrain: (kind: 'weights' | 'cardio') => void;
+  onTrain: (kind: 'weights' | 'cardio' | 'mobility' | 'circuit') => void;
   onClose: () => void;
 }
 
@@ -88,16 +88,36 @@ export function WardrobeMenu({ hud, onPreview, onClearPreview, onBuy, onDye, onT
         </nav>
 
         <div className="flex-1 overflow-y-auto px-3 py-3">
+          {tab !== 'gimnasio' && (
+            <div className="mb-3 flex items-center justify-between rounded-lg border border-white/15 bg-white/5 px-3 py-2">
+              <div>
+                <p className="text-xs font-bold">Accesorio de espalda</p>
+                <p className="text-[10px] text-white/50">Puedes jugar sin mochila cuando quieras</p>
+              </div>
+              <button type="button" onClick={() => pick(ITEMS_BY_ID.backpack_none)}
+                className="rounded-md border border-emerald-300/40 bg-emerald-300/10 px-3 py-2 text-[10px] font-black uppercase text-emerald-200 hover:bg-emerald-300/20">
+                {ch.equipped.backpack === 'backpack_none' ? 'Sin mochila ✓' : 'Quitar mochila'}
+              </button>
+            </div>
+          )}
           {tab === 'gimnasio' ? (
             <div className="space-y-3 text-sm">
-              <p className="text-white/70">Cada sesión cuesta S/ 40. El músculo aumenta tu daño cuerpo a cuerpo; la grasa en exceso baja la velocidad de sprint y la altura de salto; la resistencia alarga tu carrera.</p>
-              <button type="button" onClick={() => onTrain('weights')} className="w-full rounded-lg border border-orange-300/40 bg-orange-500/10 px-3 py-3 text-left hover:bg-orange-500/20">
-                <span className="font-black uppercase">🏋️ Pesas</span><span className="block text-xs text-white/60">+4 músculo · −0.8 grasa · S/ 40</span>
-              </button>
-              <button type="button" onClick={() => onTrain('cardio')} className="w-full rounded-lg border border-sky-300/40 bg-sky-500/10 px-3 py-3 text-left hover:bg-sky-500/20">
-                <span className="font-black uppercase">🏃 Cardio</span><span className="block text-xs text-white/60">+4 resistencia · −2.4 grasa · S/ 40</span>
-              </button>
-              <p className="text-[11px] text-white/45">Comer sánguches sube la grasa; correr sin parar la baja y sube tu resistencia. Sin entrenar, el músculo se pierde lentamente.</p>
+              <p className="text-white/70">El gimnasio ahora tiene cuatro rutinas. Cada una aporta una mejora de juego distinta; movilidad y circuito mejoran el aguante sin modificar la apariencia del personaje.</p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button type="button" onClick={() => onTrain('weights')} className="rounded-lg border border-orange-300/40 bg-orange-500/10 px-3 py-3 text-left hover:bg-orange-500/20">
+                  <span className="font-black uppercase">🏋️ Pesas</span><span className="block text-xs text-white/60">Fuerza de juego · S/ 40</span>
+                </button>
+                <button type="button" onClick={() => onTrain('cardio')} className="rounded-lg border border-sky-300/40 bg-sky-500/10 px-3 py-3 text-left hover:bg-sky-500/20">
+                  <span className="font-black uppercase">🏃 Cardio</span><span className="block text-xs text-white/60">Resistencia · S/ 40</span>
+                </button>
+                <button type="button" onClick={() => onTrain('mobility')} className="rounded-lg border border-violet-300/40 bg-violet-500/10 px-3 py-3 text-left hover:bg-violet-500/20">
+                  <span className="font-black uppercase">🧘 Movilidad</span><span className="block text-xs text-white/60">Recuperación y aguante · S/ 40</span>
+                </button>
+                <button type="button" onClick={() => onTrain('circuit')} className="rounded-lg border border-emerald-300/40 bg-emerald-500/10 px-3 py-3 text-left hover:bg-emerald-500/20">
+                  <span className="font-black uppercase">⚡ Circuito general</span><span className="block text-xs text-white/60">Aguante general · S/ 55</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-white/45">Las mejoras son de jugabilidad y se guardan con el personaje. Puedes combinar las rutinas según tu estilo de juego.</p>
             </div>
           ) : (
             <>

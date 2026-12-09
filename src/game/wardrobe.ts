@@ -13,7 +13,8 @@ export type SlotId =
   | 'cap' | 'glasses' | 'watch' | 'chain' | 'backpack';
 export type StoreId = 'barrio' | 'urbano' | 'elegante' | 'barberia' | 'tatuajes';
 export type TattooZone = 'chest' | 'back' | 'armL' | 'armR';
-export type TattooArt = 'tribal' | 'calavera' | 'alas' | 'rosa' | 'ancla' | 'lima' | 'estrella' | 'cruz' | 'sol' | 'condor' | 'corazon' | 'serpiente';
+export type TattooArt = 'tribal' | 'calavera' | 'alas' | 'rosa' | 'ancla' | 'lima' | 'estrella' | 'cruz' | 'brujula' | 'rayo' | 'ola' | 'sol' | 'geometrico' | 'corona' | 'serpiente' | 'condor' | 'leon' | 'dragon' | 'fenix' | 'reloj' | 'daga' | 'mandala' | 'montanas' | 'puma' | 'mariposa' | 'rosas' | 'caligrafia' | 'laberinto' | 'tigre';
+
 export type PatternKind = 'stripes' | 'vstripes' | 'plaid' | 'hawaii' | 'camo' | 'andino' | 'cuero';
 
 export interface WardrobeItem {
@@ -29,10 +30,7 @@ export interface WardrobeItem {
   sleeves?: 'long' | 'short' | 'none';
   hood?: boolean;
   tee?: boolean;   // muestra la camiseta interior bajo la prenda
-  bare?: boolean;  // torso desnudo (deja ver tatuajes del pecho y la espalda)
-  shorts?: boolean;
-  hairStyle?: 'short' | 'buzz' | 'bald' | 'pompadour' | 'long' | 'mohawk' | 'fade' | 'afro' | 'ponytail' | 'undercut' | 'curly' | 'mullet' | 'locks';
-  facialStyle?: 'none' | 'goatee' | 'full' | 'mustache' | 'stubble' | 'sideburns';
+  bare?: boolean;  // torso descubierto (deja ver tatuajes del pecho y la espalda)
   pattern?: PatternKind; // estampado (usa color y color2)
   loose?: boolean;       // prenda holgada: no marca pecho/abdomen
   tie?: number;          // corbata (color)
@@ -43,6 +41,10 @@ export interface WardrobeItem {
   glassStyle?: 'shades' | 'aviator' | 'round' | 'sport' | 'none';
   pendant?: boolean;
   shortLen?: number;     // largo del short (0.55 corto · 0.8 bermuda)
+  openFront?: boolean; // blazer abierto: solapas visibles y pecho descubierto
+  shorts?: boolean;
+  hairStyle?: 'short' | 'buzz' | 'bald' | 'pompadour' | 'long' | 'mohawk' | 'fade' | 'crew' | 'undercut' | 'curly' | 'afro' | 'braids' | 'sidepart' | 'slickback' | 'mullet' | 'bun';
+  facialStyle?: 'none' | 'goatee' | 'full' | 'mustache' | 'stubble' | 'sideburns';
   tattooZone?: TattooZone;
   tattooArt?: TattooArt;
 }
@@ -70,6 +72,14 @@ export const CATALOG: WardrobeItem[] = [
   I({ id: 'torso_camisa', slot: 'torso', store: 'elegante', name: 'Camisa blanca', price: 260, respect: 8, appeal: 9, color: 0xf8fafc, sleeves: 'long' }),
   I({ id: 'torso_saco_negro', loose: true, lapel: true, slot: 'torso', store: 'elegante', name: 'Saco negro', price: 520, respect: 16, appeal: 14, color: 0x111827, sleeves: 'long', tee: true }),
   I({ id: 'torso_saco_azul', loose: true, lapel: true, slot: 'torso', store: 'elegante', name: 'Saco azul marino', price: 480, respect: 14, appeal: 13, color: 0x1e3a8a, sleeves: 'long', tee: true }),
+  I({ id: 'torso_blazer_abierto', slot: 'torso', store: 'elegante', name: 'Blazer abierto · sin polo', price: 620, respect: 17, appeal: 15, color: 0x111827, sleeves: 'long', bare: true, openFront: true }),
+  I({ id: 'torso_blazer_abierto_azul', slot: 'torso', store: 'elegante', name: 'Blazer azul abierto · sin polo', price: 590, respect: 16, appeal: 14, color: 0x1e3a8a, sleeves: 'long', bare: true, openFront: true }),
+  I({ id: 'torso_casaca_cuero', loose: true, slot: 'torso', store: 'urbano', name: 'Casaca de cuero', price: 340, respect: 9, appeal: 8, color: 0x292524, sleeves: 'long', tee: true }),
+  I({ id: 'torso_camisa_abierta', slot: 'torso', store: 'urbano', name: 'Camisa abierta', price: 160, respect: 5, appeal: 6, color: 0x0f766e, sleeves: 'long', bare: true, openFront: true }),
+  I({ id: 'torso_polo_vino', slot: 'torso', store: 'barrio', name: 'Polo color vino', price: 35, respect: 1, appeal: 2, color: 0x7f1d1d, sleeves: 'short' }),
+  I({ id: 'torso_polo_verde', slot: 'torso', store: 'barrio', name: 'Polo verde', price: 35, respect: 1, appeal: 2, color: 0x166534, sleeves: 'short' }),
+  I({ id: 'torso_chaqueta_denim', loose: true, slot: 'torso', store: 'urbano', name: 'Chaqueta denim', price: 240, respect: 7, appeal: 6, color: 0x1d4ed8, sleeves: 'long', tee: true }),
+  I({ id: 'torso_polo_estampado', slot: 'torso', store: 'urbano', name: 'Polo estampado', price: 125, respect: 4, appeal: 5, color: 0x7c3aed, sleeves: 'short' }),
   // ---- Piernas ----
   I({ id: 'legs_default', slot: 'legs', store: 'barrio', name: 'Jean azul', price: 0, respect: 1, appeal: 0, color: 0x34495e }),
   I({ id: 'legs_jean_negro', slot: 'legs', store: 'barrio', name: 'Jean negro', price: 45, respect: 2, appeal: 1, color: 0x111827 }),
@@ -79,6 +89,9 @@ export const CATALOG: WardrobeItem[] = [
   I({ id: 'legs_cargo', slot: 'legs', store: 'urbano', name: 'Pantalón cargo', price: 120, respect: 5, appeal: 2, color: 0x57534e }),
   I({ id: 'legs_sastre_negro', slot: 'legs', store: 'elegante', name: 'Pantalón de vestir negro', price: 300, respect: 9, appeal: 8, color: 0x0f172a }),
   I({ id: 'legs_sastre_gris', slot: 'legs', store: 'elegante', name: 'Pantalón de vestir gris', price: 280, respect: 8, appeal: 8, color: 0x475569 }),
+  I({ id: 'legs_cargo_oliva', slot: 'legs', store: 'urbano', name: 'Cargo verde oliva', price: 145, respect: 5, appeal: 3, color: 0x4d5b36 }),
+  I({ id: 'legs_jogger_negro', slot: 'legs', store: 'urbano', name: 'Jogger negro', price: 105, respect: 4, appeal: 4, color: 0x18181b }),
+  I({ id: 'legs_sastre_azul', slot: 'legs', store: 'elegante', name: 'Pantalón de vestir azul', price: 310, respect: 9, appeal: 8, color: 0x172554 }),
   // ---- Calzado ----
   I({ id: 'shoes_default', slot: 'shoes', store: 'barrio', name: 'Zapatillas blancas', price: 0, respect: 1, appeal: 0, color: 0xd6d4cc }),
   I({ id: 'shoes_negras', slot: 'shoes', store: 'barrio', name: 'Zapatillas negras', price: 55, respect: 1, appeal: 1, color: 0x111827 }),
@@ -86,10 +99,14 @@ export const CATALOG: WardrobeItem[] = [
   I({ id: 'shoes_botines', slot: 'shoes', store: 'urbano', name: 'Botines', price: 170, respect: 5, appeal: 3, color: 0x78350f }),
   I({ id: 'shoes_zapato_negro', slot: 'shoes', store: 'elegante', name: 'Zapatos negros', price: 340, respect: 9, appeal: 8, color: 0x030712 }),
   I({ id: 'shoes_zapato_marron', slot: 'shoes', store: 'elegante', name: 'Zapatos marrones', price: 320, respect: 8, appeal: 8, color: 0x5b3a1e }),
+  I({ id: 'shoes_runner_azul', slot: 'shoes', store: 'urbano', name: 'Running azul', price: 195, respect: 5, appeal: 5, color: 0x1d4ed8 }),
+  I({ id: 'shoes_botas_negras', slot: 'shoes', store: 'urbano', name: 'Botas negras', price: 210, respect: 6, appeal: 4, color: 0x292524 }),
   // ---- Accesorios ----
   I({ id: 'cap_none', slot: 'cap', store: 'barrio', name: 'Sin gorra', price: 0, respect: 0, appeal: 0 }),
   I({ id: 'cap_negra', slot: 'cap', store: 'barrio', name: 'Gorra negra', price: 35, respect: 2, appeal: 1, color: 0x111827 }),
   I({ id: 'cap_roja', slot: 'cap', store: 'urbano', name: 'Gorra roja de marca', price: 90, respect: 4, appeal: 3, color: 0xdc2626 }),
+  I({ id: 'cap_azul', slot: 'cap', store: 'urbano', name: 'Gorra azul', price: 85, respect: 3, appeal: 3, color: 0x1d4ed8 }),
+  I({ id: 'cap_blanca', slot: 'cap', store: 'urbano', name: 'Gorra blanca', price: 85, respect: 3, appeal: 3, color: 0xf8fafc }),
   I({ id: 'glasses_shades', slot: 'glasses', store: 'barrio', name: 'Lentes oscuros', price: 0, respect: 1, appeal: 1 }),
   I({ id: 'glasses_none', slot: 'glasses', store: 'barrio', name: 'Sin lentes', price: 0, respect: 0, appeal: 0 }),
   I({ id: 'watch_none', slot: 'watch', store: 'barrio', name: 'Sin reloj', price: 0, respect: 0, appeal: 0 }),
@@ -106,6 +123,16 @@ export const CATALOG: WardrobeItem[] = [
   I({ id: 'hair_pompadour', slot: 'hair', store: 'barberia', name: 'Pompadour', price: 45, respect: 3, appeal: 7, hairStyle: 'pompadour' }),
   I({ id: 'hair_long', slot: 'hair', store: 'barberia', name: 'Cabello largo', price: 40, respect: 1, appeal: 5, hairStyle: 'long' }),
   I({ id: 'hair_mohawk', slot: 'hair', store: 'barberia', name: 'Mohicano', price: 60, respect: 5, appeal: 3, hairStyle: 'mohawk' }),
+  I({ id: 'hair_fade', slot: 'hair', store: 'barberia', name: 'Degradado bajo', price: 55, respect: 3, appeal: 5, hairStyle: 'fade' }),
+  I({ id: 'hair_crew', slot: 'hair', store: 'barberia', name: 'Crew cut', price: 45, respect: 3, appeal: 4, hairStyle: 'crew' }),
+  I({ id: 'hair_undercut', slot: 'hair', store: 'barberia', name: 'Undercut texturizado', price: 75, respect: 4, appeal: 6, hairStyle: 'undercut' }),
+  I({ id: 'hair_curly', slot: 'hair', store: 'barberia', name: 'Rizos naturales', price: 70, respect: 2, appeal: 6, hairStyle: 'curly' }),
+  I({ id: 'hair_afro', slot: 'hair', store: 'barberia', name: 'Afro redondo', price: 65, respect: 2, appeal: 5, hairStyle: 'afro' }),
+  I({ id: 'hair_braids', slot: 'hair', store: 'barberia', name: 'Trenzas', price: 110, respect: 5, appeal: 7, hairStyle: 'braids' }),
+  I({ id: 'hair_sidepart', slot: 'hair', store: 'barberia', name: 'Raya al costado', price: 60, respect: 4, appeal: 6, hairStyle: 'sidepart' }),
+  I({ id: 'hair_slickback', slot: 'hair', store: 'barberia', name: 'Peinado hacia atrás', price: 85, respect: 6, appeal: 7, hairStyle: 'slickback' }),
+  I({ id: 'hair_mullet', slot: 'hair', store: 'barberia', name: 'Mullet moderno', price: 80, respect: 3, appeal: 6, hairStyle: 'mullet' }),
+  I({ id: 'hair_bun', slot: 'hair', store: 'barberia', name: 'Moño alto', price: 90, respect: 3, appeal: 6, hairStyle: 'bun' }),
   I({ id: 'facial_none', slot: 'facial', store: 'barberia', name: 'Afeitado', price: 0, respect: 0, appeal: 1, facialStyle: 'none' }),
   I({ id: 'facial_mustache', slot: 'facial', store: 'barberia', name: 'Bigote', price: 20, respect: 3, appeal: 3, facialStyle: 'mustache' }),
   I({ id: 'facial_goatee', slot: 'facial', store: 'barberia', name: 'Barba de candado', price: 25, respect: 4, appeal: 4, facialStyle: 'goatee' }),
@@ -119,7 +146,28 @@ export const CATALOG: WardrobeItem[] = [
   I({ id: 'tat_lima_armL', slot: 'tattoo', store: 'tatuajes', name: 'LIMA · brazo izquierdo', price: 80, respect: 5, appeal: 2, tattooZone: 'armL', tattooArt: 'lima' }),
   I({ id: 'tat_ancla_armR', slot: 'tattoo', store: 'tatuajes', name: 'Ancla · brazo derecho', price: 85, respect: 4, appeal: 3, tattooZone: 'armR', tattooArt: 'ancla' }),
   I({ id: 'tat_cruz_armR', slot: 'tattoo', store: 'tatuajes', name: 'Cruz · brazo derecho', price: 75, respect: 3, appeal: 2, tattooZone: 'armR', tattooArt: 'cruz' }),
-
+  I({ id: 'tat_brujula_chest', slot: 'tattoo', store: 'tatuajes', name: 'Brújula · pecho', price: 135, respect: 5, appeal: 5, tattooZone: 'chest', tattooArt: 'brujula' }),
+  I({ id: 'tat_rayo_chest', slot: 'tattoo', store: 'tatuajes', name: 'Rayo · pecho', price: 95, respect: 4, appeal: 4, tattooZone: 'chest', tattooArt: 'rayo' }),
+  I({ id: 'tat_sol_chest', slot: 'tattoo', store: 'tatuajes', name: 'Sol andino · pecho', price: 115, respect: 4, appeal: 5, tattooZone: 'chest', tattooArt: 'sol' }),
+  I({ id: 'tat_geometrico_back', slot: 'tattoo', store: 'tatuajes', name: 'Geometría · espalda', price: 180, respect: 7, appeal: 6, tattooZone: 'back', tattooArt: 'geometrico' }),
+  I({ id: 'tat_condor_back', slot: 'tattoo', store: 'tatuajes', name: 'Cóndor · espalda', price: 220, respect: 8, appeal: 7, tattooZone: 'back', tattooArt: 'condor' }),
+  I({ id: 'tat_serpiente_armL', slot: 'tattoo', store: 'tatuajes', name: 'Serpiente · brazo izquierdo', price: 155, respect: 6, appeal: 5, tattooZone: 'armL', tattooArt: 'serpiente' }),
+  I({ id: 'tat_corona_armL', slot: 'tattoo', store: 'tatuajes', name: 'Corona · brazo izquierdo', price: 100, respect: 5, appeal: 4, tattooZone: 'armL', tattooArt: 'corona' }),
+  I({ id: 'tat_ola_armR', slot: 'tattoo', store: 'tatuajes', name: 'Ola · brazo derecho', price: 90, respect: 3, appeal: 5, tattooZone: 'armR', tattooArt: 'ola' }),
+  I({ id: 'tat_rayo_armR', slot: 'tattoo', store: 'tatuajes', name: 'Rayo · brazo derecho', price: 95, respect: 4, appeal: 4, tattooZone: 'armR', tattooArt: 'rayo' }),
+  I({ id: 'tat_leon_chest', slot: 'tattoo', store: 'tatuajes', name: 'León · pecho', price: 190, respect: 8, appeal: 6, tattooZone: 'chest', tattooArt: 'leon' }),
+  I({ id: 'tat_dragon_back', slot: 'tattoo', store: 'tatuajes', name: 'Dragón oriental · espalda', price: 280, respect: 9, appeal: 8, tattooZone: 'back', tattooArt: 'dragon' }),
+  I({ id: 'tat_fenix_back', slot: 'tattoo', store: 'tatuajes', name: 'Fénix · espalda', price: 260, respect: 8, appeal: 8, tattooZone: 'back', tattooArt: 'fenix' }),
+  I({ id: 'tat_reloj_armL', slot: 'tattoo', store: 'tatuajes', name: 'Reloj romano · brazo izquierdo', price: 170, respect: 6, appeal: 6, tattooZone: 'armL', tattooArt: 'reloj' }),
+  I({ id: 'tat_daga_armR', slot: 'tattoo', store: 'tatuajes', name: 'Daga · brazo derecho', price: 165, respect: 6, appeal: 5, tattooZone: 'armR', tattooArt: 'daga' }),
+  I({ id: 'tat_mandala_back', slot: 'tattoo', store: 'tatuajes', name: 'Mandala · espalda', price: 210, respect: 6, appeal: 9, tattooZone: 'back', tattooArt: 'mandala' }),
+  I({ id: 'tat_montanas_armL', slot: 'tattoo', store: 'tatuajes', name: 'Cordillera andina · brazo izquierdo', price: 125, respect: 5, appeal: 6, tattooZone: 'armL', tattooArt: 'montanas' }),
+  I({ id: 'tat_puma_armR', slot: 'tattoo', store: 'tatuajes', name: 'Puma · brazo derecho', price: 155, respect: 7, appeal: 6, tattooZone: 'armR', tattooArt: 'puma' }),
+  I({ id: 'tat_mariposa_chest', slot: 'tattoo', store: 'tatuajes', name: 'Mariposa · pecho', price: 105, respect: 2, appeal: 7, tattooZone: 'chest', tattooArt: 'mariposa' }),
+  I({ id: 'tat_rosas_armL', slot: 'tattoo', store: 'tatuajes', name: 'Ramo de rosas · brazo izquierdo', price: 145, respect: 4, appeal: 8, tattooZone: 'armL', tattooArt: 'rosas' }),
+  I({ id: 'tat_caligrafia_chest', slot: 'tattoo', store: 'tatuajes', name: 'Caligrafía · pecho', price: 115, respect: 4, appeal: 5, tattooZone: 'chest', tattooArt: 'caligrafia' }),
+  I({ id: 'tat_laberinto_back', slot: 'tattoo', store: 'tatuajes', name: 'Laberinto geométrico · espalda', price: 195, respect: 6, appeal: 6, tattooZone: 'back', tattooArt: 'laberinto' }),
+  I({ id: 'tat_tigre_armR', slot: 'tattoo', store: 'tatuajes', name: 'Tigre · brazo derecho', price: 175, respect: 7, appeal: 6, tattooZone: 'armR', tattooArt: 'tigre' }),
   // ---- Ropa nueva y detallada ----
   I({ id: 'torso_cuadros', slot: 'torso', store: 'barrio', name: 'Camisa a cuadros', price: 55, respect: 2, appeal: 3, color: 0xb91c1c, color2: 0x111827, pattern: 'plaid', sleeves: 'long' }),
   I({ id: 'torso_polo_rayas', slot: 'torso', store: 'barrio', name: 'Polo marinero a rayas', price: 40, respect: 1, appeal: 3, color: 0xf8fafc, color2: 0x1e3a8a, pattern: 'stripes', sleeves: 'short' }),
@@ -129,7 +177,6 @@ export const CATALOG: WardrobeItem[] = [
   I({ id: 'torso_gym_tank', slot: 'torso', store: 'urbano', name: 'Musculosa gym negra', price: 45, respect: 2, appeal: 6, color: 0x111827, sleeves: 'none' }),
   I({ id: 'torso_gym_neon', slot: 'torso', store: 'urbano', name: 'Musculosa neón', price: 55, respect: 2, appeal: 7, color: 0x84cc16, sleeves: 'none' }),
   I({ id: 'torso_camo', slot: 'torso', store: 'urbano', name: 'Polo camuflado', price: 100, respect: 5, appeal: 3, color: 0x3f6212, color2: 0x1c1917, pattern: 'camo', sleeves: 'short' }),
-  I({ id: 'torso_cuero', slot: 'torso', store: 'urbano', name: 'Casaca de cuero', price: 340, respect: 11, appeal: 9, color: 0x1c1917, pattern: 'cuero', sleeves: 'long', tee: true, loose: true, zip: true }),
   I({ id: 'torso_puffer', slot: 'torso', store: 'urbano', name: 'Chaleco puffer', price: 160, respect: 5, appeal: 4, color: 0xf97316, sleeves: 'none', tee: true, loose: true, zip: true }),
   I({ id: 'torso_camisa_celeste', slot: 'torso', store: 'elegante', name: 'Camisa celeste con corbata', price: 300, respect: 10, appeal: 10, color: 0x93c5fd, sleeves: 'long', tie: 0x7f1d1d }),
   I({ id: 'torso_terno_guinda', slot: 'torso', store: 'elegante', name: 'Terno guinda', price: 640, respect: 18, appeal: 15, color: 0x7f1d1d, sleeves: 'long', tee: true, lapel: true, tie: 0xf8fafc, loose: true }),
@@ -167,20 +214,8 @@ export const CATALOG: WardrobeItem[] = [
   I({ id: 'backpack_roja', slot: 'backpack', store: 'urbano', name: 'Mochila roja', price: 90, respect: 2, appeal: 2, color: 0xb91c1c }),
   I({ id: 'backpack_azul', slot: 'backpack', store: 'barrio', name: 'Mochila azul', price: 45, respect: 1, appeal: 1, color: 0x1d4ed8 }),
 
-  I({ id: 'hair_fade', slot: 'hair', store: 'barberia', name: 'Fade (degradado)', price: 40, respect: 4, appeal: 7, hairStyle: 'fade' }),
-  I({ id: 'hair_undercut', slot: 'hair', store: 'barberia', name: 'Undercut peinado atrás', price: 55, respect: 4, appeal: 8, hairStyle: 'undercut' }),
-  I({ id: 'hair_afro', slot: 'hair', store: 'barberia', name: 'Afro', price: 50, respect: 3, appeal: 6, hairStyle: 'afro' }),
-  I({ id: 'hair_curly', slot: 'hair', store: 'barberia', name: 'Rizos', price: 45, respect: 2, appeal: 6, hairStyle: 'curly' }),
-  I({ id: 'hair_ponytail', slot: 'hair', store: 'barberia', name: 'Cola de caballo', price: 40, respect: 2, appeal: 5, hairStyle: 'ponytail' }),
-  I({ id: 'hair_mullet', slot: 'hair', store: 'barberia', name: 'Mullet', price: 45, respect: 2, appeal: 4, hairStyle: 'mullet' }),
-  I({ id: 'hair_locks', slot: 'hair', store: 'barberia', name: 'Rastas', price: 80, respect: 4, appeal: 6, hairStyle: 'locks' }),
   I({ id: 'facial_stubble', slot: 'facial', store: 'barberia', name: 'Barba de 3 días', price: 15, respect: 3, appeal: 6, facialStyle: 'stubble' }),
   I({ id: 'facial_patillas', slot: 'facial', store: 'barberia', name: 'Patillas y bigote', price: 30, respect: 4, appeal: 4, facialStyle: 'sideburns' }),
-
-  I({ id: 'tat_sol_chest', slot: 'tattoo', store: 'tatuajes', name: 'Sol Inti · pecho', price: 140, respect: 6, appeal: 5, tattooZone: 'chest', tattooArt: 'sol' }),
-  I({ id: 'tat_condor_back', slot: 'tattoo', store: 'tatuajes', name: 'Cóndor · espalda', price: 220, respect: 9, appeal: 5, tattooZone: 'back', tattooArt: 'condor' }),
-  I({ id: 'tat_corazon_armL', slot: 'tattoo', store: 'tatuajes', name: 'Corazón · brazo izquierdo', price: 70, respect: 1, appeal: 5, tattooZone: 'armL', tattooArt: 'corazon' }),
-  I({ id: 'tat_serpiente_armR', slot: 'tattoo', store: 'tatuajes', name: 'Serpiente · brazo derecho', price: 110, respect: 6, appeal: 4, tattooZone: 'armR', tattooArt: 'serpiente' }),
 ];
 export const ITEMS_BY_ID: Record<string, WardrobeItem> = Object.fromEntries(CATALOG.map((i) => [i.id, i]));
 
@@ -188,7 +223,7 @@ export const DEFAULT_EQUIPPED: Record<SlotId, string> = {
   hair: 'hair_short', facial: 'facial_none', torso: 'torso_default', legs: 'legs_default', shoes: 'shoes_default',
   cap: 'cap_none', glasses: 'glasses_shades', watch: 'watch_none', chain: 'chain_none', backpack: 'backpack_default',
 };
-export const HAIR_COLORS = [0x181512, 0x4a2f1b, 0x8b5a2b, 0xd4b06a, 0xb91c1c, 0x6d28d9, 0xe5e7eb];
+export const HAIR_COLORS = [0x181512, 0x4a2f1b, 0x8b5a2b, 0xd4b06a, 0xb91c1c, 0x6d28d9, 0xe5e7eb, 0x78350f, 0x9f1239, 0x475569, 0x0f766e, 0x2563eb, 0x9ca3af];
 
 // ---------------- Reputación visual ----------------
 const VEHICLE_REP: Partial<Record<VehicleType, [number, number]>> = {
@@ -287,47 +322,71 @@ function drawTattooArt(ctx: CanvasRenderingContext2D, art: TattooArt, w: number,
       ctx.closePath(); ctx.fill();
       break;
     }
-    case 'sol':
-      ctx.beginPath(); ctx.arc(0, 0, s * 0.38, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.arc(0, 0, s * 0.16, 0, Math.PI * 2); ctx.fill();
-      for (let k = 0; k < 12; k++) {
-        const a = (k * Math.PI) / 6;
-        ctx.beginPath(); ctx.moveTo(Math.cos(a) * s * 0.5, Math.sin(a) * s * 0.5); ctx.lineTo(Math.cos(a) * s * (k % 2 ? 0.78 : 1.0), Math.sin(a) * s * (k % 2 ? 0.78 : 1.0)); ctx.stroke();
-      }
-      break;
-    case 'condor':
-      for (let k = -1; k <= 1; k += 2) {
-        for (let r = 0; r < 5; r++) {
-          ctx.beginPath();
-          ctx.moveTo(k * s * 0.08, -s * 0.1 + r * s * 0.07);
-          ctx.quadraticCurveTo(k * s * 0.7, -s * 0.75 + r * s * 0.12, k * s * (1.15 - r * 0.1), -s * 0.2 + r * s * 0.2);
-          ctx.stroke();
-        }
-      }
-      ctx.beginPath(); ctx.ellipse(0, s * 0.1, s * 0.12, s * 0.45, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(0, -s * 0.5, s * 0.11, 0, Math.PI * 2); ctx.fill();
-      break;
-    case 'corazon':
-      ctx.beginPath();
-      ctx.moveTo(0, s * 0.7);
-      ctx.bezierCurveTo(-s * 1.2, -s * 0.1, -s * 0.5, -s * 0.9, 0, -s * 0.3);
-      ctx.bezierCurveTo(s * 0.5, -s * 0.9, s * 1.2, -s * 0.1, 0, s * 0.7);
-      ctx.closePath(); ctx.stroke();
-      break;
-    case 'serpiente':
-      ctx.lineWidth = w * 0.07;
-      ctx.beginPath();
-      for (let t = 0; t <= 1; t += 0.05) {
-        const y = -s + t * s * 2;
-        const x = Math.sin(t * Math.PI * 3) * s * 0.4;
-        t === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-      ctx.beginPath(); ctx.arc(Math.sin(Math.PI * 3) * s * 0.4, s, s * 0.12, 0, Math.PI * 2); ctx.fill();
-      break;
     case 'cruz':
       ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(0, s); ctx.moveTo(-s * 0.55, -s * 0.35); ctx.lineTo(s * 0.55, -s * 0.35); ctx.stroke();
       break;
+    case 'brujula':
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.82, 0, Math.PI * 2); ctx.stroke();
+      for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; ctx.beginPath(); ctx.moveTo(Math.cos(a) * s * 0.18, Math.sin(a) * s * 0.18); ctx.lineTo(Math.cos(a) * s * 0.72, Math.sin(a) * s * 0.72); ctx.stroke(); }
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.12, 0, Math.PI * 2); ctx.fill();
+      break;
+    case 'rayo':
+      ctx.beginPath(); ctx.moveTo(s * 0.18, -s); ctx.lineTo(-s * 0.48, s * 0.02); ctx.lineTo(-s * 0.02, s * 0.02); ctx.lineTo(-s * 0.2, s); ctx.lineTo(s * 0.52, -s * 0.18); ctx.lineTo(s * 0.08, -s * 0.18); ctx.closePath(); ctx.fill();
+      break;
+    case 'ola':
+      for (let r = -1; r <= 1; r++) { ctx.beginPath(); ctx.moveTo(-s, r * s * 0.35); ctx.bezierCurveTo(-s * 0.35, r * s * 0.35 - s * 0.55, s * 0.15, r * s * 0.35 + s * 0.55, s, r * s * 0.35); ctx.stroke(); }
+      break;
+    case 'sol':
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.38, 0, Math.PI * 2); ctx.stroke();
+      for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; ctx.beginPath(); ctx.moveTo(Math.cos(a) * s * 0.55, Math.sin(a) * s * 0.55); ctx.lineTo(Math.cos(a) * s, Math.sin(a) * s); ctx.stroke(); }
+      break;
+    case 'geometrico':
+      ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(s * 0.78, 0); ctx.lineTo(0, s); ctx.lineTo(-s * 0.78, 0); ctx.closePath(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -s * 0.55); ctx.lineTo(s * 0.42, 0); ctx.lineTo(0, s * 0.55); ctx.lineTo(-s * 0.42, 0); ctx.closePath(); ctx.stroke();
+      break;
+    case 'corona':
+      ctx.beginPath(); ctx.moveTo(-s * 0.8, s * 0.45); ctx.lineTo(-s * 0.65, -s * 0.45); ctx.lineTo(-s * 0.2, -s * 0.02); ctx.lineTo(0, -s * 0.72); ctx.lineTo(s * 0.2, -s * 0.02); ctx.lineTo(s * 0.65, -s * 0.45); ctx.lineTo(s * 0.8, s * 0.45); ctx.closePath(); ctx.stroke();
+      break;
+    case 'serpiente':
+      ctx.beginPath(); ctx.moveTo(-s * 0.3, -s); ctx.bezierCurveTo(s * 0.9, -s * 0.65, -s * 0.9, -s * 0.1, s * 0.25, s * 0.18); ctx.bezierCurveTo(s * 0.9, s * 0.45, -s * 0.3, s * 0.72, s * 0.35, s); ctx.stroke();
+      ctx.beginPath(); ctx.arc(-s * 0.3, -s, s * 0.12, 0, Math.PI * 2); ctx.fill();
+      break;
+    case 'condor':
+      ctx.beginPath(); ctx.moveTo(0, -s * 0.15); ctx.quadraticCurveTo(-s * 0.6, -s, -s, -s * 0.15); ctx.quadraticCurveTo(-s * 0.45, -s * 0.32, 0, s * 0.35); ctx.quadraticCurveTo(s * 0.45, -s * 0.32, s, -s * 0.15); ctx.quadraticCurveTo(s * 0.6, -s, 0, -s * 0.15); ctx.stroke();
+      break;
+    case 'leon':
+     case 'puma':
+     case 'tigre': {
+       ctx.beginPath(); ctx.ellipse(0,0,s*.62,s*.72,0,0,Math.PI*2); ctx.stroke();
+       ctx.beginPath(); ctx.arc(-s*.24,-s*.12,s*.08,0,Math.PI*2); ctx.arc(s*.24,-s*.12,s*.08,0,Math.PI*2); ctx.stroke();
+       ctx.moveTo(-s*.22,s*.2); ctx.quadraticCurveTo(0,s*.42,s*.22,s*.2); ctx.stroke();
+       for(let q=-2;q<=2;q++){ctx.beginPath();ctx.moveTo(q*s*.13,-s*.5);ctx.lineTo(q*s*.2,-s*.82);ctx.stroke();} break;
+     }
+     case 'dragon':
+     case 'fenix':
+       for(const side of [-1,1]){ctx.beginPath();ctx.moveTo(0,-s*.65);ctx.bezierCurveTo(side*s*1.1,-s*.9,side*s*.45,s*.1,side*s*.9,s*.65);ctx.bezierCurveTo(side*s*.35,s*.45,side*s*.22,s*.9,0,s*.55);ctx.stroke();} break;
+     case 'reloj':
+       ctx.beginPath();ctx.arc(0,0,s*.65,0,Math.PI*2);ctx.stroke();
+       for(let q=0;q<12;q++){const ang=q*Math.PI/6;ctx.beginPath();ctx.moveTo(Math.cos(ang)*s*.52,Math.sin(ang)*s*.52);ctx.lineTo(Math.cos(ang)*s*.62,Math.sin(ang)*s*.62);ctx.stroke();}
+       ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(s*.12,-s*.38);ctx.moveTo(0,0);ctx.lineTo(s*.35,s*.12);ctx.stroke();break;
+     case 'daga':
+       ctx.beginPath();ctx.moveTo(0,-s);ctx.lineTo(s*.22,s*.25);ctx.lineTo(0,s*.08);ctx.lineTo(-s*.22,s*.25);ctx.closePath();ctx.stroke();
+       ctx.beginPath();ctx.moveTo(-s*.38,s*.28);ctx.lineTo(s*.38,s*.28);ctx.moveTo(0,s*.28);ctx.lineTo(0,s);ctx.stroke();break;
+     case 'mandala':
+       for(let ring=1;ring<=3;ring++){ctx.beginPath();ctx.arc(0,0,s*ring*.25,0,Math.PI*2);ctx.stroke();}
+       for(let q=0;q<12;q++){const ang=q*Math.PI/6;ctx.beginPath();ctx.ellipse(Math.cos(ang)*s*.52,Math.sin(ang)*s*.52,s*.16,s*.3,ang,0,Math.PI*2);ctx.stroke();}break;
+     case 'montanas':
+       ctx.beginPath();ctx.moveTo(-s,s*.5);ctx.lineTo(-s*.45,-s*.35);ctx.lineTo(-s*.12,s*.05);ctx.lineTo(s*.35,-s*.7);ctx.lineTo(s,s*.5);ctx.stroke();break;
+     case 'mariposa':
+       for(const side of [-1,1]){ctx.beginPath();ctx.ellipse(side*s*.34,-s*.18,s*.34,s*.48,side*.45,0,Math.PI*2);ctx.ellipse(side*s*.28,s*.38,s*.22,s*.3,side*.4,0,Math.PI*2);ctx.stroke();}
+       ctx.beginPath();ctx.moveTo(0,-s*.5);ctx.lineTo(0,s*.65);ctx.stroke();break;
+     case 'rosas':
+       for(const side of [-1,1]){ctx.beginPath();for(let q=0;q<5;q++){const ang=q*Math.PI*2/5;ctx.moveTo(side*s*.25,0);ctx.quadraticCurveTo(side*s*.25+Math.cos(ang)*s*.55,Math.sin(ang)*s*.55,side*s*.25+Math.cos(ang+.7)*s*.32,Math.sin(ang+.7)*s*.32);}ctx.stroke();}break;
+     case 'caligrafia':
+       ctx.font = `italic bold ${Math.round(h*.22)}px serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('Familia',0,0);break;
+     case 'laberinto':
+       for(let q=0;q<4;q++){const d=s*(.22+q*.2);ctx.strokeRect(-d,-d,d*2,d*2);}
+       ctx.beginPath();ctx.moveTo(-s*.65,0);ctx.lineTo(-s*.25,0);ctx.lineTo(-s*.25,s*.4);ctx.lineTo(s*.25,s*.4);ctx.lineTo(s*.25,-s*.4);ctx.lineTo(s*.65,-s*.4);ctx.stroke();break;
   }
   ctx.restore();
 }
@@ -424,6 +483,8 @@ export class CharacterCustomizer {
   private skinLowerLegs: THREE.Mesh[] = [];
   private shoeMeshes: THREE.Mesh[] = [];
   private belly: THREE.Mesh;
+  private blazerPanels = new THREE.Group();
+  private blazerMaterial!: THREE.MeshStandardMaterial;
   private cap = new THREE.Group();
   private chain: THREE.Mesh;
   private watch: THREE.Mesh;
@@ -445,6 +506,7 @@ export class CharacterCustomizer {
     quad: THREE.Mesh[]; calf: THREE.Mesh[];
   };
 
+
   constructor(rig: PlayerRig) {
     this.rig = rig;
     this.skinMat = rig.skinMaterial;
@@ -456,6 +518,80 @@ export class CharacterCustomizer {
     this.belly.position.set(0, 0.98, 0.1);
     this.belly.visible = false;
     body.add(this.belly);
+
+    // Blazer de sastrería: tejido procedural + dos delanteros anchos,
+    // solapas dobladas con volumen y botones. No son simples trazos planos.
+    const fabricCanvas = document.createElement('canvas');
+    fabricCanvas.width = 128; fabricCanvas.height = 128;
+    const fabricCtx = fabricCanvas.getContext('2d');
+    if (fabricCtx) {
+      fabricCtx.fillStyle = '#b8b8b8';
+      fabricCtx.fillRect(0, 0, 128, 128);
+      for (let p = 0; p < 128; p += 4) {
+        fabricCtx.strokeStyle = p % 8 === 0 ? 'rgba(20,24,30,0.12)' : 'rgba(255,255,255,0.10)';
+        fabricCtx.lineWidth = 1;
+        fabricCtx.beginPath(); fabricCtx.moveTo(p, 0); fabricCtx.lineTo(p, 128); fabricCtx.stroke();
+        fabricCtx.beginPath(); fabricCtx.moveTo(0, p); fabricCtx.lineTo(128, p); fabricCtx.stroke();
+      }
+    }
+    const fabricTexture = new THREE.CanvasTexture(fabricCanvas);
+    fabricTexture.colorSpace = THREE.SRGBColorSpace;
+    fabricTexture.wrapS = fabricTexture.wrapT = THREE.RepeatWrapping;
+    fabricTexture.repeat.set(2, 3);
+    this.blazerMaterial = new THREE.MeshStandardMaterial({
+      color: 0x111827, map: fabricTexture, roughness: 0.84, metalness: 0.015,
+      side: THREE.DoubleSide,
+    });
+    const frontPanel = (side: number) => {
+      const shape = new THREE.Shape();
+      shape.moveTo(side * 0.235, 0.275);
+      shape.lineTo(side * 0.075, 0.265);
+      shape.lineTo(side * 0.045, 0.205);
+      shape.lineTo(side * 0.125, 0.115);
+      shape.lineTo(side * 0.078, -0.255);
+      shape.lineTo(side * 0.218, -0.285);
+      shape.lineTo(side * 0.232, -0.015);
+      shape.lineTo(side * 0.175, 0.105);
+      shape.closePath();
+      return shape;
+    };
+    const lapelFold = (side: number) => {
+      const shape = new THREE.Shape();
+      shape.moveTo(side * 0.075, 0.265);
+      shape.lineTo(side * 0.045, 0.205);
+      shape.lineTo(side * 0.125, 0.115);
+      shape.lineTo(side * 0.178, 0.205);
+      shape.lineTo(side * 0.235, 0.275);
+      shape.lineTo(side * 0.155, 0.255);
+      shape.closePath();
+      return shape;
+    };
+    const tailoredExtrude = (shape: THREE.Shape) => new THREE.ExtrudeGeometry(shape, {
+      depth: 0.014, bevelEnabled: true, bevelSegments: 2,
+      steps: 1, bevelSize: 0.006, bevelThickness: 0.006,
+    });
+    for (const side of [-1, 1]) {
+      const panel = new THREE.Mesh(tailoredExtrude(frontPanel(side)), this.blazerMaterial);
+      panel.position.set(0, 1.15, 0.132);
+      panel.renderOrder = 3;
+      panel.castShadow = true;
+      panel.receiveShadow = true;
+      this.blazerPanels.add(panel);
+      const fold = new THREE.Mesh(tailoredExtrude(lapelFold(side)), this.blazerMaterial);
+      fold.position.set(0, 1.15, 0.151);
+      fold.renderOrder = 4;
+      fold.castShadow = true;
+      this.blazerPanels.add(fold);
+    }
+    const buttonMat = new THREE.MeshStandardMaterial({ color: 0x292524, metalness: 0.38, roughness: 0.42 });
+    for (const y of [0.035, -0.055, -0.145]) {
+      const button = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), buttonMat);
+      button.position.set(0.092, 1.15 + y, 0.17);
+      button.scale.set(1, 1, 0.45);
+      this.blazerPanels.add(button);
+    }
+    this.blazerPanels.visible = false;
+    body.add(this.blazerPanels);
 
     this.buildGlasses(rig);
     this.buildDetails(rig);
@@ -539,46 +675,32 @@ export class CharacterCustomizer {
     longBack.scale.set(1.0, 1.7, 0.6); longBack.position.set(0, 0.1, -0.1); longBack.name = 'hair-long';
     const mohawk = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.11, 0.27), hairMat);
     mohawk.position.set(0, 0.33, -0.01); mohawk.name = 'hair-mohawk';
-    const grp = (name: string) => { const g = new THREE.Group(); g.name = name; this.hairExtra.add(g); return g; };
-    const fade = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), hairMat);
-    fade.scale.set(1.05, 0.5, 1.3); fade.position.set(0, 0.305, 0.0); fade.name = 'hair-fade';
-    const afro = new THREE.Mesh(new THREE.SphereGeometry(0.19, 18, 14), hairMat);
-    afro.scale.set(1.02, 0.95, 1.03); afro.position.set(0, 0.25, -0.015); afro.name = 'hair-afro';
-    const under = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), hairMat);
-    under.scale.set(0.98, 0.5, 1.4); under.position.set(0, 0.315, -0.02); under.rotation.x = -0.22; under.name = 'hair-undercut';
-    const pony = grp('hair-pony');
-    const tie = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6 }));
-    tie.position.set(0, 0.22, -0.14);
-    const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.17, 4, 10), hairMat);
-    tail.position.set(0, 0.12, -0.19); tail.rotation.x = 0.18;
-    pony.add(tie, tail);
-    const curly = grp('hair-curly');
-    for (let i = 0; i < 13; i++) {
-      const th = (i / 13) * Math.PI * 2, ph = 0.35 + (i % 3) * 0.28;
-      const curl = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), hairMat);
-      curl.position.set(Math.sin(th) * Math.sin(ph) * 0.15, 0.165 + Math.cos(ph) * 0.15, Math.cos(th) * Math.sin(ph) * 0.14 - 0.005);
-      curly.add(curl);
-    }
-    const mullet = grp('hair-mullet');
-    const mBack = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), hairMat);
-    mBack.scale.set(1.15, 1.6, 0.6); mBack.position.set(0, 0.08, -0.118);
-    mullet.add(mBack);
-    for (const sd of [-1, 1]) { const tuft = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.07, 3, 8), hairMat); tuft.position.set(sd * 0.125, 0.12, 0.0); mullet.add(tuft); }
-    const locks = grp('hair-locks');
-    for (let i = 0; i < 14; i++) {
-      const th = ((55 + (250 * i) / 13) * Math.PI) / 180;
-      const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.017, 0.2, 3, 8), hairMat);
-      lock.position.set(Math.sin(th) * 0.135, 0.12 + (i % 2) * 0.03, Math.cos(th) * 0.125);
-      lock.rotation.z = Math.sin(th) * 0.12; lock.rotation.x = -Math.cos(th) * 0.12;
-      locks.add(lock);
-    }
-    this.hairExtra.add(pomp, longBack, mohawk, fade, afro, under);
+    this.hairExtra.add(pomp, longBack, mohawk);
+    // Peinados adicionales con siluetas 3D distintas y mechones.
+    const addStyle = (name: string, parts: Array<{x:number;y:number;z:number;sx:number;sy:number;sz:number;strand?:boolean;r?:number}>) => {
+      const group = new THREE.Group(); group.name = 'hair-' + name;
+      for (const p of parts) {
+        const geo = p.strand ? new THREE.CapsuleGeometry(0.018,0.12,3,7) : new THREE.SphereGeometry(p.r ?? 0.075,12,9);
+        const mesh = new THREE.Mesh(geo,hairMat); mesh.position.set(p.x,p.y,p.z); mesh.scale.set(p.sx,p.sy,p.sz); group.add(mesh);
+      }
+      group.visible = false; this.hairExtra.add(group);
+    };
+    // Cascos de pelo que sí envuelven la cabeza (la esfera del cráneo mide ~0.15 de radio): corto a los lados, más volumen arriba.
+    const addHairDome = (name:string,sy:number,y:number,z:number) =>
+      addStyle(name,[{x:0,y,z,sx:1,sy,sz:1.02,r:.148},{x:-.105,y:y-.05,z:-.005,sx:.6,sy:.9,sz:.75},{x:.105,y:y-.05,z:-.005,sx:.6,sy:.9,sz:.75}]);
+    addHairDome('fade',.74,.19,0); addHairDome('crew',.66,.19,0);
+    addHairDome('undercut',.92,.2,.012); addHairDome('slickback',.95,.2,-.018); addHairDome('sidepart',.84,.195,.01);
+    addStyle('curly',[...Array.from({length:13},(_,i)=>({x:Math.cos(i*Math.PI*2/13)*.095,y:.24+Math.sin(i*Math.PI*2/13)*.045,z:Math.sin(i*Math.PI*2/13)*.075,sx:.72,sy:.72,sz:.72})),{x:0,y:.285,z:.015,sx:1.05,sy:.65,sz:1}]);
+    addStyle('afro',[...Array.from({length:19},(_,i)=>({x:Math.cos(i*Math.PI*2/19)*.105,y:.26+Math.sin(i*Math.PI*2/19)*.055,z:Math.sin(i*Math.PI*2/19)*.085,sx:.78,sy:.78,sz:.78})),{x:0,y:.27,z:0,sx:1.28,sy:.82,sz:1.2}]);
+    addStyle('braids',[...Array.from({length:7},(_,i)=>({x:(i-3)*.034,y:.245,z:.065-Math.abs(i-3)*.008,sx:.34,sy:1.35,sz:.42,strand:true})),{x:0,y:.13,z:-.09,sx:.8,sy:1.3,sz:.65}]);
+    addStyle('mullet',[{x:0,y:.27,z:.01,sx:1,sy:.55,sz:.92},{x:0,y:.09,z:-.12,sx:.95,sy:1.4,sz:.62},{x:-.1,y:.12,z:-.1,sx:.45,sy:1.15,sz:.65},{x:.1,y:.12,z:-.1,sx:.45,sy:1.15,sz:.65}]);
+    addStyle('bun',[{x:0,y:.25,z:-.01,sx:.95,sy:.48,sz:.9},{x:0,y:.32,z:-.14,sx:.48,sy:.5,sz:.48}]);
     rig.headGroup.add(this.hairExtra);
 
     // tatuajes: un lienzo transparente por zona
     const mk = (): [HTMLCanvasElement, THREE.CanvasTexture] => {
       const c = document.createElement('canvas');
-      c.width = 128; c.height = 128;
+      c.width = 512; c.height = 512;
       const t = new THREE.CanvasTexture(c);
       t.colorSpace = THREE.SRGBColorSpace;
       return [c, t];
@@ -742,7 +864,7 @@ export class CharacterCustomizer {
     const set = (mesh: THREE.Mesh, vis: boolean, mat: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
       mesh.visible = vis; mesh.material = mat; mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz);
     };
-    M.pecs.forEach((p, i) => set(p, tight && s > 0.12, tMat, side(i) * 0.105 * m.chest, 1.3, 0.1 * m.depth, k * 1.05, k * 0.85, k * 0.6));
+    M.pecs.forEach((p, i) => set(p, tight && !torso.openFront && s > 0.12, tMat, side(i) * 0.105 * m.chest, 1.3, 0.1 * m.depth, k * 1.05, k * 0.85, k * 0.6));
     const def = 0.3 + 0.7 * m.lean;
     M.abs.forEach((a, i) => {
       const row = Math.floor(i / 2), col = i % 2 ? 1 : -1;
@@ -825,6 +947,7 @@ export class CharacterCustomizer {
     const r = this.rig;
     const torsoParts = [r.torso, this.tee, this.belt, this.hood, ...this.backpack].filter(Boolean) as THREE.Mesh[];
     for (const p of torsoParts) p.scale.set(m.chest, 1, m.depth);
+    this.blazerPanels.scale.set(m.chest, 1, m.depth);
     this.chain.scale.set(m.chest, 1, m.depth);
     this.details.scale.set(m.chest, 1, m.depth);
     const armX = 0.31 * m.shoulder * (1 + (m.chest - 1) * 0.55);
@@ -855,14 +978,17 @@ export class CharacterCustomizer {
     // Torso: oclusión de la malla base (piel / prenda) y camiseta interior
     const bare = !!torso.bare;
     rig.torso.material = bare ? this.skinMat : this.jacketMat;
-    if (!bare) this.setPattern(this.jacketMat, torso, 0x647078);
-    // detalles de prenda: corbata, solapas, cierre
+    if (torso.color !== undefined) {
+      if (!bare || torso.openFront) this.setPattern(this.jacketMat, torso, 0x647078);
+      this.blazerMaterial.color.setHex(torso.color);
+    }
     this.details.children.forEach((c) => {
       c.visible = !bare && ((c.name === 'tie' && torso.tie !== undefined) || (c.name === 'lapel' && !!torso.lapel) || (c.name === 'zip' && !!torso.zip));
     });
     if (torso.tie !== undefined) this.detailMats.tie.color.setHex(torso.tie);
     if (torso.color !== undefined) this.detailMats.lapel.color.setHex(torso.color).multiplyScalar(0.55);
     if (this.tee) this.tee.visible = !bare && !!torso.tee;
+    this.blazerPanels.visible = !!torso.openFront;
     if (this.belt) this.belt.visible = true;
     if (this.hood) this.hood.visible = !!torso.hood;
     const sleeve = torso.sleeves ?? 'long';
@@ -900,6 +1026,7 @@ export class CharacterCustomizer {
       sh.position.y = ss === 'boot' ? -0.6 : -0.67;
     });
 
+
     // Accesorios
     const capItem = this.item('cap');
     this.cap.visible = capItem.id !== 'cap_none';
@@ -933,13 +1060,16 @@ export class CharacterCustomizer {
   private applyHairStyle() {
     const hair = this.item('hair');
     const style = hair.hairStyle ?? 'short';
-    const capItem = this.item('cap');
-    const hat = capItem.id !== 'cap_none' && (capItem.capStyle ?? 'cap') !== 'visor';
-    const withBase = ['short', 'buzz', 'long', 'pompadour', 'fade', 'ponytail', 'undercut', 'curly', 'mullet', 'locks'];
-    for (const m of this.baseHair) m.visible = !hat && withBase.includes(style);
-    const names: Record<string, string> = { pompadour: 'hair-pompadour', long: 'hair-long', mohawk: 'hair-mohawk', fade: 'hair-fade', afro: 'hair-afro', ponytail: 'hair-pony', undercut: 'hair-undercut', curly: 'hair-curly', mullet: 'hair-mullet', locks: 'hair-locks' };
-    const back = ['long', 'ponytail', 'mullet', 'locks'];
-    this.hairExtra.children.forEach((c) => { c.visible = c.name === names[style] && (!hat || back.includes(style)); });
+    const cap = this.cap.visible;
+    for (const m of this.baseHair) m.visible = !cap && (style === 'short' || style === 'buzz' || style === 'long' || style === 'pompadour');
+    const byName = (n: string) => this.hairExtra.getObjectByName(n);
+    byName('hair-pompadour')!.visible = !cap && style === 'pompadour';
+    byName('hair-long')!.visible = style === 'long';
+    byName('hair-mohawk')!.visible = !cap && style === 'mohawk';
+    for (const extra of ['fade','crew','undercut','curly','afro','braids','sidepart','slickback','mullet','bun']) {
+      const mesh = byName('hair-' + extra);
+      if (mesh) mesh.visible = !cap && style === extra;
+    }
     const f = this.item('facial').facialStyle ?? 'none';
     this.beard.visible = f !== 'none';
     this.beard.children.forEach((c) => (c.visible = c.name === 'beard-' + f));
@@ -949,7 +1079,6 @@ export class CharacterCustomizer {
     const style = this.item('hair').hairStyle ?? 'short';
     const g = this.hairGrowth;
     if (style === 'buzz') for (const m of this.baseHair) m.scale.set(0.95 * (0.8 + 0.2 * g), 0.55 + 0.45 * g, 1.02 * (0.8 + 0.2 * g));
-    else if (style === 'fade' || style === 'undercut') for (const m of this.baseHair) m.scale.set(0.94, 0.6 + 0.12 * g, 1.0);
     else for (const m of this.baseHair) m.scale.set(0.95, 1, 1.02);
     const fg = this.facialGrowth;
     this.beard.scale.setScalar(0.55 + 0.45 * fg);
@@ -992,7 +1121,8 @@ export class CharacterCustomizer {
         ctx.scale(k, k);
         ctx.translate(-canvas.width / 2, -canvas.height / 2);
         drawTattooArt(ctx, art, canvas.width, canvas.height);
-        ctx.restore();
+
+   ctx.restore();
       });
       this.tattooTex[z].needsUpdate = true;
       const has = byZone[z].length > 0;

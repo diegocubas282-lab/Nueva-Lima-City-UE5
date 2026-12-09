@@ -90,15 +90,21 @@ export class BodyStatsManager {
   }
 
   /** Sesión de gimnasio: músculo y resistencia suben, grasa baja. */
-  trainSession(kind: 'weights' | 'cardio') {
+  trainSession(kind: 'weights' | 'cardio' | 'mobility' | 'circuit') {
     if (kind === 'weights') {
       this.state.muscle = clamp(this.state.muscle + 4);
       this.state.fat = clamp(this.state.fat - 0.8);
       this.state.stamina = clamp(this.state.stamina + 0.8);
-    } else {
+    } else if (kind === 'cardio') {
       this.state.stamina = clamp(this.state.stamina + 4);
       this.state.fat = clamp(this.state.fat - 2.4);
       this.state.muscle = clamp(this.state.muscle + 0.4);
+    } else if (kind === 'mobility') {
+      // Sesión suave de movilidad: mejora recuperación y aguante sin alterar la apariencia.
+      this.state.stamina = clamp(this.state.stamina + 2.5);
+    } else {
+      // Circuito general: beneficio moderado de resistencia, sin cambios bruscos de morfología.
+      this.state.stamina = clamp(this.state.stamina + 3.2);
     }
   }
 

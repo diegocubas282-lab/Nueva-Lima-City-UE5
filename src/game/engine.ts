@@ -1549,13 +1549,20 @@ export class NuevaLimaEngine {
     this.pushHUD(true);
   }
 
-  public wardrobeTrain(kind: 'weights' | 'cardio') {
+  public wardrobeTrain(kind: 'weights' | 'cardio' | 'mobility' | 'circuit') {
     if (!this.wardrobeOpen) return;
-    if (!this.spendFunds(40, 'auto')) { this.showBanner('Fondos insuficientes · S/ 40', 2); this.pushHUD(true); return; }
+    const cost = kind === 'circuit' ? 55 : 40;
+    if (!this.spendFunds(cost, 'auto')) { this.showBanner('Fondos insuficientes · S/ ' + cost, 2); this.pushHUD(true); return; }
     this.body.trainSession(kind);
     this.wardrobe.updateBodyMorph(this.body.morph());
     soundEngine.playCashRegister();
-    this.pushNotification(kind === 'weights' ? 'Pesas: +músculo, -grasa' : 'Cardio: +resistencia, -grasa', 'success');
+    const messages = {
+      weights: 'Pesas: sesión completada',
+      cardio: 'Cardio: resistencia mejorada',
+      mobility: 'Movilidad: recuperación y aguante mejorados',
+      circuit: 'Circuito general: resistencia mejorada',
+    };
+    this.pushNotification(messages[kind], 'success');
     this.saveCharacterAppearance();
     this.pushHUD(true);
   }
@@ -5608,7 +5615,7 @@ export class NuevaLimaEngine {
 
   private updatePursuitSupport(dt: number, elapsed: number) {
     // Banda de pinchos arcade: obstáculo temporal y daño de neumáticos simulado solo dentro del juego.
-    if (this.wanted >= 3 && this.activeVehicle && !this.activeSpikeStrip) {
+    if (this.wanted >= 4 && this.activeVehicle && !this.activeSpikeStrip) {
       this.spikeStripTimer -= dt;
       if (this.spikeStripTimer <= 0) {
         this.spikeStripTimer = 18;
@@ -5638,7 +5645,7 @@ export class NuevaLimaEngine {
         this.showBanner('¡Pinchos! Neumáticos dañados · velocidad reducida', 3);
         this.scene.remove(strip.mesh);
         this.activeSpikeStrip = null;
-      } else if (strip.ttl <= 0 || this.wanted < 3) {
+      } else if (strip.ttl <= 0 || this.wanted < 4) {
         this.scene.remove(strip.mesh);
         this.activeSpikeStrip = null;
       }
@@ -5682,47 +5689,54 @@ export class NuevaLimaEngine {
 
   private updateEnemiesAndPolice(dt: number, elapsed: number) {
     this.updatePursuitSupport(dt, elapsed);
-    // Spawn escalating Police / SUAT forces based on Wanted Level (1..5)
+    // Respuesta escalonada: primero agentes a pie; las patrullas llegan desde la tercera estrella.
     if (this.wanted > 0) {
-      const targetUnits = this.wanted >= 6 ? 9 : this.wanted >= 4 ? 6 : this.wanted >= 2 ? 3 : 2;
+      const responseByStar = [
+        { officers: 0, patrols: 0 },
+        { officers: 1, patrols: 0 },
+        { officers: 2, patrols: 0 },
+        { officers: 2, patrols: 1 },
+        { officers: 3, patrols: 2 },
+        { officers: 4, patrols: 3 },
+        { officers: 6, patrols: 5 },
+      ];
+      const response = responseByStar[Math.min(6, this.wanted)];
+      const targetUnits = response.officers;
+      const desiredPatrols = response.patrols;
       const activeCops = this.enemies.filter((e) => e.kind === 'police' || e.kind === 'suat').length;
-      const desiredPatrols = this.wanted >= 6 ? 8 : this.wanted >= 5 ? 6 : this.wanted >= 4 ? 5 : this.wanted >= 3 ? 4 : this.wanted >= 2 ? 3 : 2;
       const activePatrols = this.vehicles.filter((v) => v.type === 'police' && v.isPoliceChaser && !v.isDestroyed).length;
       this.policeSpawnTimer -= dt;
       if ((activeCops < targetUnits || activePatrols < desiredPatrols) && this.policeSpawnTimer <= 0) {
-        this.policeSpawnTimer = 2.2;
+        // Un refuerzo por intervalo: la respuesta se siente progresiva y no aparece toda de golpe.
+        this.policeSpawnTimer = this.wanted >= 6 ? 1.8 : 2.6;
         if (activeCops < targetUnits) {
           const ang = Math.random() * Math.PI * 2;
           const sx = THREE.MathUtils.clamp(this.px + Math.cos(ang) * 65, -360, HILLS_MAX_X - 30);
           const sz = THREE.MathUtils.clamp(this.pz + Math.sin(ang) * 65, -380, 380);
-          const kind = this.wanted >= 4 ? 'suat' : 'police';
-          if (this.wanted >= 6 && activeCops === 0) this.pushNotification('Despliegue militar en la zona', 'warning');
+          const kind = this.wanted >= 5 ? 'suat' : 'police';
+          if (this.wanted >= 6 && activeCops === 0) this.pushNotification('Alerta máxima: despliegue especial en la zona', 'warning');
           this.spawnEnemy(kind, sx, sz);
-        }
-
-        // Despliega varias patrullas según el nivel de búsqueda.
-        const availablePatrols = this.vehicles
-          .filter((v) => v.type === 'police' && !v.isDestroyed && v !== this.activeVehicle && !v.isPoliceChaser)
-          .sort((a, b) => Math.hypot(a.x - this.px, a.z - this.pz) - Math.hypot(b.x - this.px, b.z - this.pz));
-        for (let patrol = activePatrols; patrol < desiredPatrols; patrol++) {
-          let car = availablePatrols.shift();
-          if (!car) {
+        } else if (activePatrols < desiredPatrols) {
+          // Activa solo una patrulla por intervalo; las siguientes llegan conforme sube la presión.
+          const car = this.vehicles
+            .filter((v) => v.type === 'police' && !v.isDestroyed && v !== this.activeVehicle && !v.isPoliceChaser)
+            .sort((a, b) => Math.hypot(a.x - this.px, a.z - this.pz) - Math.hypot(b.x - this.px, b.z - this.pz))[0];
+          let patrolCar = car;
+          if (!patrolCar) {
             const spawnAngle = Math.random() * Math.PI * 2;
             const spawnX = THREE.MathUtils.clamp(this.px + Math.cos(spawnAngle) * 82, -360, HILLS_MAX_X - 30);
             const spawnZ = THREE.MathUtils.clamp(this.pz + Math.sin(spawnAngle) * 82, -880, 380);
             const safe = this.resolveBuildingCollision(spawnX, groundHeightAt(spawnX, spawnZ), spawnZ, 2.1);
-            car = createVehicleModel(this.nextEntityId++, 'police', safe[0], groundHeightAt(safe[0], safe[1]), safe[1], spawnAngle, this.textures.contactShadow);
-            car.aiMode = 'grid';
-            this.scene.add(car.mesh);
-            this.vehicles.push(car);
+            patrolCar = createVehicleModel(this.nextEntityId++, 'police', safe[0], groundHeightAt(safe[0], safe[1]), safe[1], spawnAngle, this.textures.contactShadow);
+            patrolCar.aiMode = 'grid';
+            this.scene.add(patrolCar.mesh);
+            this.vehicles.push(patrolCar);
           }
-          car.isPoliceChaser = true;
-          car.speed = Math.max(car.speed, 3);
-          this.emptied.delete(car.id);
-          this.routes.set(car.id, nearestRoute(car.x, car.z, car.angle, false));
-        }
-        if (activePatrols === 0 && desiredPatrols > 0) {
-          this.pushNotification('Patrullas motorizadas desplegadas: persecución en curso', 'warning');
+          patrolCar.isPoliceChaser = true;
+          patrolCar.speed = Math.max(patrolCar.speed, 3);
+          this.emptied.delete(patrolCar.id);
+          this.routes.set(patrolCar.id, nearestRoute(patrolCar.x, patrolCar.z, patrolCar.angle, false));
+          if (activePatrols === 0) this.pushNotification('Primera patrulla en persecución', 'warning');
         }
       }
     }
