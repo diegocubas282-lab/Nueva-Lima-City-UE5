@@ -57,7 +57,9 @@ import {
 } from './world';
 import { HILLS_MAX_X, roadDistanceAt } from './terrain';
 import { mergeStaticMeshes } from './optimize';
-import { buildRooftopDetail } from './cityDetail';
+import { buildRooftopDetail, buildCityDetail, buildStreetInfrastructure } from './cityDetail';
+import { buildUrbanPresentation } from './urbanPresentation';
+import { buildStreetscape, STREETSCAPE_CELLS } from './streetscape';
 import { buildNuevaLimaWorld } from './newWorld';
 import { BodyStatsManager } from './bodyStats';
 import { CharacterCustomizer, CATALOG, ITEMS_BY_ID, STORES, HAIR_COLORS, computeReputation, type StoreId, type SlotId } from './wardrobe';
@@ -501,6 +503,10 @@ export class NuevaLimaEngine {
     });
     this.controllableAircraft = createControllableAircraft(this.scene);
     buildRooftopDetail(this.scene);
+    buildCityDetail(this.scene);
+    buildStreetInfrastructure(this.scene);
+    buildUrbanPresentation(this.scene);
+    buildStreetscape(this.scene);
     mergeStaticMeshes(this.scene, this.world);
 
     // Player Rig + Weapon Models
@@ -4065,6 +4071,8 @@ export class NuevaLimaEngine {
     const { x, z } = this.camera.position;
     for (const o of this.vehicles) o.mesh.visible = Math.abs(o.x - x) < 210 && Math.abs(o.z - z) < 210;
     for (const o of this.enemies) o.mesh.visible = Math.abs(o.x - x) < 150 && Math.abs(o.z - z) < 150;
+    // decoración urbana: solo las celdas de 110 m a menos de ~190 m de la cámara
+    for (const c of STREETSCAPE_CELLS) c.mesh.visible = Math.abs(c.cx - x) < 190 && Math.abs(c.cz - z) < 190;
   }
 
   private followSun() {

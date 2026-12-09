@@ -1,0 +1,281 @@
+import * as THREE from 'three';
+import { LIMA_BUILDINGS, WORLD_COLLIDERS, groundHeightAt } from './world';
+import { X_ROADS, Z_ROADS, roadSegments } from './mapRouting';
+
+/**
+ * Capa de decoración urbana: árboles de calle (ficus, molle, jacarandá), setos, arbustos, bancas,
+ * basureros, hidrantes, postes de calle, buzones y plazas con fuente en las manzanas vacías.
+ * Todo con InstancedMesh por celdas de 220 m (culling) y sin colisiones nuevas.
+ */
+
+// ---------- utilidades ----------
+let seed = 20261208;
+const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 0x100000000; };
+const range = (a: number, b: number) => a + rnd() * (b - a);
+
+const URBAN = { x0: -283, x1: 452, z0: -850, z1: 372 };
+// zonas con diseño propio (no decorar): río, mall, bajada Armendáriz, deshuesadero, aeropuerto
+const EXCLUDE: Array<[number, number, number, number]> = [
+  [-300, 460, -432, -332],     // río Rímac y puentes
+  [-250, -144, -840, -742],    // Gran Mall
+  [-365, -240, 40, 250],       // Bajada Armendáriz y su empalme
+  [395, 520, -845, -725],      // deshuesadero
+  [-300, 200, -900, -850],     // aeropuerto
+];
+const ROAD_HW_Z: Record<number, number> = { 195: 9.5, [-595]: 9.5, [-855]: 11 };
+const hwZ = (z: number) => ROAD_HW_Z[z] ?? 7;
+const hwX = () => 7;
+
+const segs = roadSegments();
+function distToRoads(x: number, z: number): number {
+  let m = 1e9;
+  for (const [a, b] of segs) {
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const l2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2));
+    m = Math.min(m, Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz));
+  }
+  return m;
+}
+
+function inExclude(x: number, z: number): boolean {
+  if (x < URBAN.x0 || x > URBAN.x1 || z < URBAN.z0 || z > URBAN.z1) return true;
+  return EXCLUDE.some(([x0, x1, z0, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1);
+}
+
+function hitsSolid(x: number, z: number, margin: number): boolean {
+  for (const b of LIMA_BUILDINGS) {
+    if (Math.abs(x - b.x) < b.w / 2 + margin && Math.abs(z - b.z) < b.d / 2 + margin) return true;
+  }
+  for (const c of WORLD_COLLIDERS) {
+    if (c.h < 0.4 || c.y - c.h / 2 > 3 || c.y + c.h / 2 < 0) continue;
+    if (Math.abs(x - c.x) < c.w / 2 + margin && Math.abs(z - c.z) < c.d / 2 + margin) return true;
+  }
+  return false;
+}
+
+const flat = (x: number, z: number) => Math.abs(groundHeightAt(x, z)) < 0.35;
+
+// ---------- instanciado por celdas ----------
+const CELL = 110;
+/** Celdas instanciadas con su centro, para ocultarlas por distancia desde el motor. */
+export const STREETSCAPE_CELLS: Array<{ mesh: THREE.Object3D; cx: number; cz: number }> = [];
+type Item = { m: THREE.Matrix4; c?: THREE.Color };
+class Batch {
+  private cells = new Map<string, Item[]>();
+  constructor(private geo: THREE.BufferGeometry, private mat: THREE.Material, private name: string, private colored = false, private shadow = false) {}
+  add(x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, ry = 0, color?: number) {
+    const o = new THREE.Object3D();
+    o.position.set(x, y, z); o.rotation.y = ry; o.scale.set(sx, sy, sz); o.updateMatrix();
+    const key = `${Math.floor(x / CELL)}_${Math.floor(z / CELL)}`;
+    const arr = this.cells.get(key) ?? [];
+    arr.push({ m: o.matrix.clone(), c: color !== undefined ? new THREE.Color(color) : undefined });
+    this.cells.set(key, arr);
+  }
+  flush(scene: THREE.Scene) {
+    for (const [key, items] of this.cells) {
+      const mesh = new THREE.InstancedMesh(this.geo, this.mat, items.length);
+      items.forEach((it, i) => {
+        mesh.setMatrixAt(i, it.m);
+        if (this.colored) mesh.setColorAt(i, it.c ?? new THREE.Color(0xffffff));
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.castShadow = this.shadow;
+      mesh.name = `streetscape-${this.name}-${key}`;
+      mesh.computeBoundingSphere();
+      scene.add(mesh);
+      const [kx, kz] = key.split('_').map(Number);
+      STREETSCAPE_CELLS.push({ mesh, cx: (kx + 0.5) * CELL, cz: (kz + 0.5) * CELL });
+    }
+  }
+}
+
+export function buildStreetscape(scene: THREE.Scene): void {
+  seed = 20261208;
+  STREETSCAPE_CELLS.length = 0;
+  const std = (color: number, rough = 0.85, metal = 0) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+  const white = std(0xffffff, 0.9);
+
+  const trunks = new Batch(new THREE.CylinderGeometry(0.13, 0.2, 1, 7), std(0x5b4331, 0.95), 'trunk', false, true);
+  const crowns = new Batch(new THREE.IcosahedronGeometry(1, 1), white, 'crown', true, true);
+  const cones = new Batch(new THREE.ConeGeometry(1, 1, 9), white, 'cypress', true, true);
+  const shrubs = new Batch(new THREE.IcosahedronGeometry(1, 1), white, 'shrub', true);
+  const hedges = new Batch(new THREE.BoxGeometry(1, 1, 1), std(0x1c3f22, 0.95), 'hedge');
+  const benchSeat = new Batch(new THREE.BoxGeometry(1.8, 0.1, 0.5), std(0x8b5a2b, 0.8), 'bench-seat');
+  const benchBack = new Batch(new THREE.BoxGeometry(1.8, 0.45, 0.07), std(0x8b5a2b, 0.8), 'bench-back');
+  const benchLeg = new Batch(new THREE.BoxGeometry(0.1, 0.45, 0.45), std(0x2b2f36, 0.5, 0.6), 'bench-leg');
+  const binBody = new Batch(new THREE.CylinderGeometry(0.28, 0.24, 0.8, 12), std(0x2f6f4f, 0.6, 0.2), 'bin');
+  const hydrant = new Batch(new THREE.CylinderGeometry(0.15, 0.18, 0.7, 10), std(0xc62828, 0.55, 0.2), 'hydrant');
+  const hydrantCap = new Batch(new THREE.SphereGeometry(0.16, 10, 8), std(0xc62828, 0.55, 0.2), 'hydrant-cap');
+  const mailbox = new Batch(new THREE.BoxGeometry(0.5, 0.9, 0.4), std(0x1d4ed8, 0.5, 0.3), 'mailbox');
+  const poleMat = std(0x3a3f47, 0.5, 0.6);
+  const poles = new Batch(new THREE.CylinderGeometry(0.045, 0.055, 3.2, 8), poleMat, 'signpole');
+  const plateA = new Batch(new THREE.BoxGeometry(0.9, 0.22, 0.04), std(0x1d4ed8, 0.6), 'plate-a');
+  const plateB = new Batch(new THREE.BoxGeometry(0.22, 0.9, 0.04), std(0x0f766e, 0.6), 'plate-b');
+  const pot = new Batch(new THREE.CylinderGeometry(0.4, 0.3, 0.55, 12), std(0xb45309, 0.9), 'pot');
+  const paving = new Batch(new THREE.BoxGeometry(1, 0.05, 1), std(0xcfc8b8, 0.95), 'paving');
+  const flowers = new Batch(new THREE.IcosahedronGeometry(1, 0), white, 'flowers', true);
+  const rim = new Batch(new THREE.CylinderGeometry(1, 1, 0.5, 28), std(0xb9b4a8, 0.9), 'fountain-rim');
+  const water = new Batch(new THREE.CylinderGeometry(0.92, 0.92, 0.45, 28), new THREE.MeshStandardMaterial({ color: 0x3aa0c8, roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.85 }), 'fountain-water');
+  const pillar = new Batch(new THREE.CylinderGeometry(0.2, 0.3, 1, 12), std(0xd6d0c2, 0.85), 'fountain-pillar');
+
+  const GREENS = [0x2f7d3a, 0x3a8f43, 0x28683a, 0x4a9a3f, 0x35803c];
+  const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
+
+  const tree = (x: number, z: number, scale = 1) => {
+    const kind = rnd();
+    if (kind < 0.2) {
+      // ciprés esbelto
+      const h = range(4.5, 6.5) * scale;
+      trunks.add(x, 0.3 * scale, z, 0.9, 0.6 * scale, 0.9);
+      cones.add(x, 0.5 + h / 2, z, 1.0 * scale, h, 1.0 * scale, 0, 0x1f5a34);
+    } else {
+      const jac = kind < 0.32; // jacarandá
+      const th = range(2.2, 3.0) * scale;
+      const r = range(1.9, 2.7) * scale;
+      trunks.add(x, th / 2, z, 1 * scale, th, 1 * scale);
+      const col = jac ? pick([0x8b5fbf, 0x9d72cc, 0x7e57b3]) : pick(GREENS);
+      crowns.add(x, th + r * 0.55, z, r, r * 0.82, r, rnd() * 3, col);
+      if (rnd() < 0.45) crowns.add(x + range(-0.8, 0.8) * scale, th + r * 0.2, z + range(-0.8, 0.8) * scale, r * 0.72, r * 0.6, r * 0.72, rnd() * 3, jac ? 0x7a52ad : pick(GREENS));
+    }
+  };
+  const shrub = (x: number, z: number, s = 1) => {
+    const bloom = rnd() < 0.22;
+    shrubs.add(x, 0.4 * s, z, 0.85 * s, 0.55 * s, 0.85 * s, rnd() * 3, bloom ? pick([0xd946a6, 0xe11d74, 0xf59e0b]) : pick(GREENS));
+  };
+  const bench = (x: number, z: number, faceX: number, faceZ: number) => {
+    const ry = Math.atan2(faceX, faceZ);
+    const side = new THREE.Vector3(Math.cos(ry), 0, -Math.sin(ry));
+    benchSeat.add(x, 0.5, z, 1, 1, 1, ry);
+    benchBack.add(x - faceX * 0.22, 0.78, z - faceZ * 0.22, 1, 1, 1, ry);
+    for (const sgn of [-0.8, 0.8]) benchLeg.add(x + side.x * sgn, 0.25, z + side.z * sgn, 1, 1, 1, ry);
+  };
+
+  // --- 1) árboles y mobiliario en veredas de la cuadrícula ---
+  const sidewalkOk = (x: number, z: number, m = 1.6) => !inExclude(x, z) && flat(x, z) && !hitsSolid(x, z, m);
+  const treeLine = (isX: boolean, c: number, hw: number, from: number, to: number, crossings: number[], crossHw: (v: number) => number) => {
+    for (const side of [-1, 1]) {
+      const off = c + side * (hw + 1.9);
+      for (let t = from; t < to; t += 17) {
+        const tt = t + range(-1.4, 1.4);
+        if (crossings.some((cv) => Math.abs(tt - cv) < crossHw(cv) + 6)) continue;
+        const x = isX ? off : tt, z = isX ? tt : off;
+        if (!sidewalkOk(x, z, 1.8)) continue;
+        tree(x, z, range(0.9, 1.15));
+        // bancos y basureros entre árboles
+        if (rnd() < 0.18) bench(isX ? off + side * 0.6 : tt + 8.5, isX ? tt + 8.5 : off + side * 0.6, isX ? -side : 0, isX ? 0 : -side);
+        else if (rnd() < 0.22) binBody.add(isX ? off + side * 0.4 : tt + 8, 0.4, isX ? tt + 8 : off + side * 0.4, 1, 1, 1);
+        else if (rnd() < 0.12) mailbox.add(isX ? off + side * 0.5 : tt + 7, 0.45, isX ? tt + 7 : off + side * 0.5, 1, 1, 1);
+      }
+    }
+  };
+  for (const x of X_ROADS) treeLine(true, x, hwX(), URBAN.z0 + 10, URBAN.z1 - 10, Z_ROADS, hwZ);
+  for (const z of Z_ROADS) treeLine(false, z, hwZ(z), URBAN.x0 + 10, URBAN.x1 - 10, X_ROADS, hwX);
+
+  // --- 2) esquinas: poste con nombre de calle, hidrante y macetas ---
+  for (const x of X_ROADS) {
+    for (const z of Z_ROADS) {
+      const ox = hwX() + 2.6, oz = hwZ(z) + 2.6;
+      const corners: Array<[number, number]> = [[x + ox, z + oz], [x - ox, z + oz], [x + ox, z - oz], [x - ox, z - oz]];
+      corners.forEach(([cx, cz], i) => {
+        if (!sidewalkOk(cx, cz, 0.8)) return;
+        if (i === 0) {
+          poles.add(cx, 1.6, cz, 1, 1, 1);
+          plateA.add(cx, 3.05, cz, 1, 1, 1, 0);
+          plateB.add(cx, 2.65, cz, 1, 1, 1, Math.PI / 2);
+        } else if (i === 1) {
+          hydrant.add(cx, 0.35, cz, 1, 1, 1);
+          hydrantCap.add(cx, 0.76, cz, 1, 1, 1);
+        } else if (i === 2) {
+          pot.add(cx, 0.28, cz, 1, 1, 1);
+          shrub(cx, cz, 0.55);
+          shrubs.add(cx, 0.78, cz, 0.45, 0.4, 0.45, 0, 0xe11d74);
+        }
+      });
+    }
+  }
+
+  // --- 3) arbustos de fachada alrededor de los edificios (pegados a la pared, sin tapar entradas) ---
+  for (const b of LIMA_BUILDINGS) {
+    if (inExclude(b.x, b.z)) continue;
+    for (let t = -b.w / 2 + 2; t <= b.w / 2 - 2; t += range(5, 7)) {
+      for (const zs of [-1, 1]) {
+        const x = b.x + t, z = b.z + zs * (b.d / 2 + 1.1);
+        if (rnd() < 0.55 && distToRoads(x, z) > 11 && flat(x, z) && !hitsSolid(x, z, -0.2 + 0.0)) shrub(x, z, range(0.7, 1.0));
+      }
+    }
+    for (let t = -b.d / 2 + 2; t <= b.d / 2 - 2; t += range(5, 7)) {
+      for (const xs of [-1, 1]) {
+        const x = b.x + xs * (b.w / 2 + 1.1), z = b.z + t;
+        if (rnd() < 0.5 && distToRoads(x, z) > 11 && flat(x, z) && !hitsSolid(x, z, -0.2)) shrub(x, z, range(0.7, 1.0));
+      }
+    }
+  }
+
+  // --- 4) manzanas: setos perimetrales y árboles de jardín; manzanas vacías → plaza con fuente ---
+  const plazas: Array<[number, number]> = [];
+  for (let i = 0; i < X_ROADS.length - 1; i++) {
+    for (let j = 0; j < Z_ROADS.length - 1; j++) {
+      const x0 = X_ROADS[i] + hwX() + 4.6, x1 = X_ROADS[i + 1] - hwX() - 4.6;
+      const z0 = Z_ROADS[j] + hwZ(Z_ROADS[j]) + 4.6, z1 = Z_ROADS[j + 1] - hwZ(Z_ROADS[j + 1]) - 4.6;
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+      if (inExclude(cx, cz) || inExclude(x0, z0) || inExclude(x1, z1)) continue;
+      const busy = hitsSolid(cx, cz, 14);
+      // seto perimetral (tramos de 6 m con huecos en esquinas y donde haya edificios)
+      const hedgeAt = (x: number, z: number, alongX: boolean) => {
+        if (!flat(x, z) || hitsSolid(x, z, 1.2) || distToRoads(x, z) < 11.5) return;
+        hedges.add(x, 0.35, z, alongX ? 8.6 : 0.8, 0.7, alongX ? 0.8 : 8.6, 0);
+      };
+      for (let x = x0 + 9; x < x1 - 9; x += 9) { hedgeAt(x, z0, true); hedgeAt(x, z1, true); }
+      for (let z = z0 + 9; z < z1 - 9; z += 9) { hedgeAt(x0, z, false); hedgeAt(x1, z, false); }
+      // árboles de jardín dentro de la manzana
+      const n = busy ? 6 : 16;
+      for (let k = 0; k < n; k++) {
+        const x = range(x0 + 6, x1 - 6), z = range(z0 + 6, z1 - 6);
+        if (!flat(x, z) || hitsSolid(x, z, busy ? 4 : 3) || distToRoads(x, z) < 12) continue;
+        tree(x, z, range(0.9, 1.25));
+        if (rnd() < 0.5) shrub(x + range(-2, 2), z + range(-2, 2), range(0.8, 1.1));
+      }
+      if (!busy) plazas.push([cx, cz]);
+    }
+  }
+
+  // plazas con fuente, senderos y bancas (máx. 8 manzanas vacías)
+  plazas.slice(0, 8).forEach(([px, pz]) => {
+    // senderos en cruz
+    for (let t = -26; t <= 26; t += 4) {
+      if (Math.abs(t) < 7) continue;
+      paving.add(px + t, 0.03, pz, 4, 1, 3.2);
+      paving.add(px, 0.03, pz + t, 3.2, 1, 4);
+    }
+    // plaza circular central
+    for (let a = 0; a < 16; a++) {
+      const ang = (a / 16) * Math.PI * 2;
+      paving.add(px + Math.cos(ang) * 5.6, 0.035, pz + Math.sin(ang) * 5.6, 4.2, 1, 4.2);
+      paving.add(px + Math.cos(ang + 0.2) * 3.4, 0.035, pz + Math.sin(ang + 0.2) * 3.4, 4.2, 1, 4.2);
+    }
+    paving.add(px, 0.035, pz, 6, 1, 6);
+    rim.add(px, 0.25, pz, 3.4, 1, 3.4);
+    water.add(px, 0.3, pz, 3.4, 1, 3.4);
+    pillar.add(px, 1.1, pz, 1, 2.2, 1);
+    rim.add(px, 2.3, pz, 0.7, 0.3, 0.7);
+    // bancas orientadas a la fuente y macetas con flores
+    for (let a = 0; a < 6; a++) {
+      const ang = (a / 6) * Math.PI * 2 + 0.3;
+      const bx = px + Math.cos(ang) * 8.6, bz = pz + Math.sin(ang) * 8.6;
+      bench(bx, bz, -Math.cos(ang), -Math.sin(ang));
+      const fx = px + Math.cos(ang + 0.5) * 8.8, fz = pz + Math.sin(ang + 0.5) * 8.8;
+      pot.add(fx, 0.28, fz, 1, 1, 1);
+      flowers.add(fx, 0.75, fz, 0.42, 0.34, 0.42, 0, pick([0xe11d74, 0xf59e0b, 0xfacc15, 0xdb2777]));
+    }
+    // parterres de flores en las esquinas
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      for (let k = 0; k < 6; k++) flowers.add(px + sx * range(14, 21), 0.3, pz + sz * range(14, 21), range(0.5, 0.9), 0.35, range(0.5, 0.9), 0, pick([0xe11d74, 0xf59e0b, 0xfacc15, 0xa855f7, 0xef4444]));
+    }
+  });
+
+  for (const b of [trunks, crowns, cones, shrubs, hedges, benchSeat, benchBack, benchLeg, binBody, hydrant, hydrantCap, mailbox, poles, plateA, plateB, pot, paving, flowers, rim, water, pillar]) {
+    b.flush(scene);
+  }
+}

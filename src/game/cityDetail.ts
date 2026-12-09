@@ -7,6 +7,9 @@ import { DIAGONAL_AVENUES } from './roads';
  * marcos metálicos y rótulos comerciales. Usa InstancedMesh para mantener
  * bajo el coste de render y no altera colisiones ni coordenadas jugables.
  */
+// Las ventanas ya vienen en la textura de fachada; las cajas 3D (19 000 instancias) duplicaban el detalle y costaban ~225k triángulos.
+const WINDOW_BOXES = false;
+
 export function buildCityDetail(scene: THREE.Scene): void {
   const frameGeometry = new THREE.BoxGeometry(1.82, 1.42, 0.13);
   const glassGeometry = new THREE.BoxGeometry(1.48, 1.08, 0.075);
@@ -25,6 +28,7 @@ export function buildCityDetail(scene: THREE.Scene): void {
   const dummy = new THREE.Object3D();
 
   for (const building of LIMA_BUILDINGS) {
+    if (!WINDOW_BOXES) break;
     if (building.style === 'port' || building.style === 'airport') continue;
     const baseY = building.baseY ?? 0;
     const inset = building.style === 'modern' ? 0.9 : 0;
