@@ -498,6 +498,9 @@ export class CharacterCustomizer {
   private blazerPanels = new THREE.Group();
   private blazerMaterial!: THREE.MeshStandardMaterial;
   private hem!: THREE.Mesh;
+  private vMat = new THREE.MeshStandardMaterial({ color: 0xb87a55, roughness: 0.8 });
+  private taper = 0;
+  private baseTorsoPos = new WeakMap<THREE.BufferGeometry, Float32Array>();
   private jewels = new THREE.Group();
   private jewelMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.22 });
   private gemMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.2, roughness: 0.08 });
@@ -520,7 +523,7 @@ export class CharacterCustomizer {
   private detailMats = { tie: new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.5 }), lapel: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.7 }) };
   private shafts: THREE.Mesh[] = [];
   private muscles!: {
-    pecs: THREE.Mesh[]; abs: THREE.Mesh[]; lats: THREE.Mesh[]; traps: THREE.Mesh[];
+    pecs: THREE.Mesh[]; abs: THREE.Mesh[]; obl: THREE.Mesh[]; vlines: THREE.Mesh[]; lats: THREE.Mesh[]; traps: THREE.Mesh[];
     delt: THREE.Mesh[]; bicep: THREE.Mesh[]; tricep: THREE.Mesh[]; fore: THREE.Mesh[];
     quad: THREE.Mesh[]; calf: THREE.Mesh[];
   };
@@ -908,7 +911,9 @@ export class CharacterCustomizer {
     const legs = [rig.leftLegPivot, rig.rightLegPivot];
     this.muscles = {
       pecs: [mk(0.1, body), mk(0.1, body)],
-      abs: Array.from({ length: 6 }, () => mk(0.042, body)),
+      abs: Array.from({ length: 8 }, () => mk(0.042, body)),
+      obl: [mk(0.06, body), mk(0.06, body)],
+      vlines: [0, 1, 2].map(() => { const v = new THREE.Mesh(new THREE.CapsuleGeometry(0.007, 0.1, 3, 6), this.vMat); v.visible = false; body.add(v); return v; }),
       lats: [mk(0.1, body), mk(0.1, body)],
       traps: [mk(0.07, body), mk(0.07, body)],
       delt: arms.map((a) => mk(0.085, a)),
@@ -918,6 +923,26 @@ export class CharacterCustomizer {
       quad: legs.map((l) => mk(0.092, l)),
       calf: legs.map((l) => mk(0.07, l)),
     };
+  }
+
+  /** Estrecha la parte baja de una malla de torso (x' = x·(1 + t·y/0.28)); conserva las posiciones base. */
+  private warpTaper(mesh: THREE.Mesh, t: number) {
+    const geo = mesh.geometry as THREE.BufferGeometry;
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    let base = this.baseTorsoPos.get(geo);
+    if (!base) { base = Float32Array.from(pos.array as ArrayLike<number>); this.baseTorsoPos.set(geo, base); (geo.userData as { taper?: number }).taper = -1; }
+    const ud = geo.userData as { taper?: number };
+    if (ud.taper !== undefined && Math.abs(ud.taper - t) < 0.002) return;
+    ud.taper = t;
+    const yc = mesh.position.y - 1.15; // la camiseta está unos cm más arriba
+    for (let i = 0; i < pos.count; i++) {
+      const y = base[i * 3 + 1];
+      pos.setX(i, base[i * 3] * (1 + t * ((y + yc) / 0.28)));
+      pos.setY(i, y); pos.setZ(i, base[i * 3 + 2]);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
   }
 
   private updateMuscles() {
@@ -936,13 +961,28 @@ export class CharacterCustomizer {
     const set = (mesh: THREE.Mesh, vis: boolean, mat: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
       mesh.visible = vis; mesh.material = mat; mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz);
     };
-    M.pecs.forEach((p, i) => set(p, tight && !torso.openFront && s > 0.4, tMat, side(i) * 0.105 * m.chest, 1.3, 0.1 * m.depth, k * 1.15, k * 0.95, k * 0.62));
+    const tp = this.taper;
+    const tw = (y: number) => 1 + tp * ((y - 1.15) / 0.28); // ancho de la V a cada altura
+    M.pecs.forEach((p, i) => set(p, tight && !torso.openFront && s > 0.4, tMat, side(i) * 0.108 * m.chest * tw(1.3), 1.3, 0.1 * m.depth, k * 1.3, k * 1.0, k * 0.66));
     const def = 0.3 + 0.7 * m.lean;
+    const showAbs = tight && s > 0.3 && m.lean > 0.3 && m.belly < 0.2;
     M.abs.forEach((a, i) => {
-      const row = Math.floor(i / 2), col = i % 2 ? 1 : -1;
-      set(a, tight && s > 0.3 && m.lean > 0.3 && m.belly < 0.2, torso.openFront ? this.skinMat : tMat, col * 0.05 * m.chest, 1.2 - row * 0.075, 0.112 * m.depth, k * 1.0, k * 0.85, 0.5 * k * def);
+      const row = Math.floor(i / 2), col = i % 2 ? 1 : -1, y = 1.215 - row * 0.068;
+      set(a, showAbs, torso.openFront ? this.skinMat : tMat, col * (0.046 - row * 0.003) * m.chest * tw(y), y, 0.114 * m.depth, k * 1.3, k * 1.0, 0.62 * k * def);
     });
-    M.lats.forEach((l, i) => set(l, s > 0.2, tMat, side(i) * 0.222 * m.chest, 1.22, -0.02, 0.5 * k, 1.3, 0.85));
+    M.obl.forEach((o, i) => set(o, showAbs && s > 0.5, torso.openFront ? this.skinMat : tMat, side(i) * 0.15 * m.chest * tw(1.03), 1.03, 0.06 * m.depth, 0.55 * k, 1.5, 0.8));
+    // la "V" ilíaca: dos surcos que bajan hacia la cadera
+    M.vlines.forEach((v, i) => {
+      if (i === 2) {
+        // línea central entre pectorales y abdominales
+        v.visible = showAbs && s > 0.45 && bare && !torso.openFront;
+        v.position.set(0, 1.17, 0.131 * m.depth); v.rotation.set(0, 0, 0); v.scale.set(1, 3.3, 1);
+        return;
+      }
+      v.visible = showAbs && s > 0.45 && bare && !torso.openFront;
+      v.material = this.vMat; v.position.set(side(i) * 0.075 * m.chest * tw(0.93), 0.93, 0.131 * m.depth); v.rotation.set(0, 0, side(i) * 0.75); v.scale.set(1.2, 1.3, 1.2);
+    });
+    M.lats.forEach((l, i) => set(l, s > 0.2, tMat, side(i) * 0.222 * m.chest * tw(1.22), 1.22, -0.02, 0.55 * k, 1.3, 0.85));
     M.traps.forEach((t, i) => set(t, s > 0.3, tMat, side(i) * 0.085, 1.445, -0.01, 1.4 * k, 0.65 * k, 1.1 * k));
     const armMat = sleeve === 'long' ? this.jacketMat : this.skinMat;
     M.delt.forEach((d, i) => set(d, s > 0.45, sleeve === 'none' ? this.skinMat : this.jacketMat, 0, -0.005, 0, k * 0.78, k * 0.74, k * 0.78));
@@ -1024,7 +1064,11 @@ export class CharacterCustomizer {
     this.chestOpen.scale.set(m.chest, 1, 1); this.chestOpen.position.z = 0.1305 * m.depth;
     this.chain.scale.set(m.chest, 1, m.depth);
     this.details.scale.set(m.chest, 1, m.depth);
-    const armX = 0.31 * m.shoulder * (1 + (m.chest - 1) * 0.55);
+    // Forma de V: hombros/pecho anchos y cintura estrecha (se deforma la malla del torso y la camiseta interior).
+    const lean = Math.min(1, Math.max(0, (m.muscle - 0.1) / 0.9));
+    this.taper = lean * 0.2 * (0.55 + 0.45 * m.lean) * (1 - Math.min(1, m.belly * 1.5));
+    for (const part of [r.torso, this.tee]) if (part) this.warpTaper(part, this.taper);
+    const armX = 0.31 * m.shoulder * (1 + (m.chest - 1) * 0.55) * (1 + this.taper * 0.7);
     r.leftArmPivot.position.x = -armX; r.rightArmPivot.position.x = armX;
     r.leftArmPivot.scale.set(m.arm, 1, m.arm); r.rightArmPivot.scale.set(m.arm, 1, m.arm);
     const legX = 0.135 * (1 + (m.chest - 1) * 0.4);
