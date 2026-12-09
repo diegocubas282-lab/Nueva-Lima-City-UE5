@@ -331,6 +331,9 @@ const actTwoMissions: MissionDefinition[] = [
     ['MUELLE · CALLAO', 'El jefe portuario queda bajo custodia y los documentos pasan a manos de Mateo.', 'CHACAL: «El paso alto también está asegurado».', 'DIEGO: «El puerto y la sierra ya están conectados. Ahora vamos por Gamarra».', 'FIN DEL ACTO II · EL IMPERIO DEL PUERTO Y LA ISLA'],
     [stage('Llega al muelle principal', 'Dirígete al patio portuario del Callao.', 'checkpoint', -265, -640, 200), stage('Enfrenta al jefe portuario', 'Completa el encuentro final del puerto.', 'eliminate', -265, -640, 900, 6), stage('Asegura el paso alto', 'Llega al portón de San Pedro de los Cerros.', 'checkpoint', 930, -435, 500)]),
 ];
-\nMISSION_CATALOG.push(...actTwoMissions);\n\nexport function getMissionDefinition(id: string): MissionDefinition | undefined {
+
+MISSION_CATALOG.push(...actTwoMissions);
+
+export function getMissionDefinition(id: string): MissionDefinition | undefined {
   return MISSION_CATALOG.find((mission) => mission.id === id);
 }
