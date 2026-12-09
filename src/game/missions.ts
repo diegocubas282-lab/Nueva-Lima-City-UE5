@@ -194,7 +194,9 @@ export const MISSION_CATALOG: MissionDefinition[] = [
     outroScene: ['EXTERIOR · ÓVALO HABICH · AMANECER', 'El dirigente queda bajo custodia y los vecinos observan desde una distancia segura.', 'MATEO: «El norte está conectado otra vez».', 'CHACAL: «Pero esto recién empieza. El Callao sigue esperando».', 'DIEGO: «Entonces vamos al puerto».', 'FIN DEL ACTO I · REGRESO AL BARRIO Y LAS RUTAS DEL NORTE'],
     stages: [stage('Llega al Óvalo Habich', 'Dirígete al punto de encuentro del sector.', 'checkpoint', -18, -610, 200), stage('Cierra el conflicto', 'Completa el enfrentamiento final del acto y asegura el punto.', 'eliminate', -18, -610, 1200, 6)],
   },
-];\n\n
+];
+
+
 const actTwo = 'ACTO II · El Imperio del Puerto y la Isla';
 const actThree = 'ACTO III · Las Cumbres de la Sierra y el Oro de Gamarra';
 const actFour = 'ACTO IV · Asalto a San Isidro y la Costa';
