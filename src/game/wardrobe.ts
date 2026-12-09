@@ -631,8 +631,10 @@ export class CharacterCustomizer {
     // Torso: oclusión de la malla base (piel / prenda) y camiseta interior
     const bare = !!torso.bare;
     rig.torso.material = bare ? this.skinMat : this.jacketMat;
-    if (!bare && torso.color !== undefined) this.jacketMat.color.setHex(torso.color);
-    if (torso.color !== undefined) this.blazerMaterial.color.setHex(torso.color);
+    if (torso.color !== undefined) {
+      if (!bare || torso.openFront) this.jacketMat.color.setHex(torso.color);
+      this.blazerMaterial.color.setHex(torso.color);
+    }
     if (this.tee) this.tee.visible = !bare && !!torso.tee;
     this.blazerPanels.visible = !!torso.openFront;
     if (this.belt) this.belt.visible = true;
