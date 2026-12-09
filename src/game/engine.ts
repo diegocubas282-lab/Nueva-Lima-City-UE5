@@ -5645,7 +5645,7 @@ export class NuevaLimaEngine {
         this.showBanner('¡Pinchos! Neumáticos dañados · velocidad reducida', 3);
         this.scene.remove(strip.mesh);
         this.activeSpikeStrip = null;
-      } else if (strip.ttl <= 0 || this.wanted < 3) {
+      } else if (strip.ttl <= 0 || this.wanted < 4) {
         this.scene.remove(strip.mesh);
         this.activeSpikeStrip = null;
       }
