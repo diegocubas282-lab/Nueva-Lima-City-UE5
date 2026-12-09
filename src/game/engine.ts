@@ -351,6 +351,7 @@ export class NuevaLimaEngine {
   private cinematicBlend = 0;
   private missionCinematic = false;
   private completedMissionForCutscene: MissionState | null = null;
+  private introMissionForCutscene: MissionDefinition | null = null;
   private timeOfDayHours = 15.5;
   private autoTimeCycle = true;
   private radioStation: RadioStationId = 'off';
@@ -1077,6 +1078,7 @@ export class NuevaLimaEngine {
       };
       this.configureMissionMarker();
       this.spawnMissionStageEnemies();
+      this.beginMissionIntro(storyMission);
       this.showBanner(`ACTO I · Misión ${storyMission.number}/20 · ${storyMission.title}`, 4);
       return;
     }
@@ -1187,7 +1189,24 @@ export class NuevaLimaEngine {
     };
     this.configureMissionMarker();
     this.spawnMissionStageEnemies();
+    this.beginMissionIntro(definition);
     this.showBanner(`Misión iniciada · ${definition.title}`, 2.8);
+    this.pushHUD(true);
+  }
+
+  private beginMissionIntro(definition: MissionDefinition) {
+    this.introMissionForCutscene = definition;
+    this.completedMissionForCutscene = null;
+    this.missionCinematic = true;
+    this.cinematicActive = true;
+    this.cinematicElapsed = 0;
+    this.cinematicCaption = definition.introScene[0] ?? definition.title;
+    this.isMouseFiring = false;
+    this.isAiming = false;
+    this.isAimToggle = false;
+    this.pvx = this.pvy = this.pvz = 0;
+    if (this.activeVehicle) this.activeVehicle.speed = 0;
+    if (document.pointerLockElement === this.renderer.domElement) document.exitPointerLock?.();
     this.pushHUD(true);
   }
 
@@ -1297,12 +1316,10 @@ export class NuevaLimaEngine {
 
   private finishMissionCinematic() {
     if (!this.missionCinematic) return;
+    const intro = this.introMissionForCutscene;
     const completed = this.completedMissionForCutscene;
-    if (completed?.missionKey) {
-      const finishedDefinition = getMissionDefinition(completed.missionKey);
-      if (finishedDefinition) this.campaignMissionNumber = finishedDefinition.number + 1;
-    }
     this.missionCinematic = false;
+    this.introMissionForCutscene = null;
     this.completedMissionForCutscene = null;
     this.cinematicActive = false;
     this.cinematicCaption = '';
@@ -1310,6 +1327,15 @@ export class NuevaLimaEngine {
     this.playerRig.group.position.set(this.px, this.py, this.pz);
     this.playerRig.group.rotation.y = this.pAngle;
     this.cinematicBlend = 1;
+    if (intro) {
+      this.showBanner(`Misión iniciada · ${intro.title}`, 3.2);
+      this.pushHUD(true);
+      return;
+    }
+    if (completed?.missionKey) {
+      const finishedDefinition = getMissionDefinition(completed.missionKey);
+      if (finishedDefinition) this.campaignMissionNumber = finishedDefinition.number + 1;
+    }
     this.spawnNextMission();
     this.showBanner(completed ? `La historia continúa · ${completed.title}` : 'La historia continúa', 3.2);
     this.pushHUD(true);
@@ -1319,22 +1345,23 @@ export class NuevaLimaEngine {
     this.cinematicElapsed += dt;
     const t = this.cinematicElapsed;
     const completed = this.completedMissionForCutscene;
-    if (!completed) { this.finishMissionCinematic(); return; }
+    const intro = this.introMissionForCutscene;
+    if (!completed && !intro) { this.finishMissionCinematic(); return; }
 
-    const definition = completed.missionKey ? getMissionDefinition(completed.missionKey) : undefined;
+    const definition = intro ?? (completed?.missionKey ? getMissionDefinition(completed.missionKey) : undefined);
     const fallback = [
       'CAPÍTULO · LA RECUPERACIÓN DE LIMA',
       'Los barrios recuperan sus espacios y vuelven a conectarse.',
       'El siguiente paso empieza ahora.',
     ];
-    const lines = definition?.outroScene.length ? definition.outroScene : fallback;
-    const duration = Math.max(8.4, lines.length * 1.8);
+    const lines = intro?.introScene ?? definition?.outroScene ?? fallback;
+    const duration = Math.max(6, lines.length * 1.65);
     const phase = Math.min(lines.length - 1, Math.floor(t / (duration / lines.length)));
     this.cinematicCaption = lines[phase];
 
-    // Plano secuencial: protagonista, entorno de la misión y panorámica del distrito.
-    const targetX = completed.targetX;
-    const targetZ = completed.targetZ;
+    // Tres planos de presentación: personaje, lugar de la misión y panorámica del distrito.
+    const targetX = intro ? (this.mission?.targetX ?? this.px) : (completed?.targetX ?? this.px);
+    const targetZ = intro ? (this.mission?.targetZ ?? this.pz) : (completed?.targetZ ?? this.pz);
     const progress = THREE.MathUtils.clamp(t / duration, 0, 1);
     const angle = t * 0.12 + this.pAngle;
     const shot = progress < 0.34 ? 0 : progress < 0.68 ? 1 : 2;
