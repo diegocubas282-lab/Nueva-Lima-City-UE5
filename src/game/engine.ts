@@ -1321,36 +1321,35 @@ export class NuevaLimaEngine {
     const completed = this.completedMissionForCutscene;
     if (!completed) { this.finishMissionCinematic(); return; }
 
-    const chapters = [
-      ['CAPÍTULO I · EL REGRESO', 'La gente vuelve a creer. La reconstrucción comienza desde los barrios y sus comunidades.', 'Un futuro compartido no se conquista: se construye.'],
-      ['CAPÍTULO II · LAS RUTAS', 'Los caminos vuelven a conectar mercados, puertos y pueblos olvidados.', 'Cada ruta abierta acerca a la ciudad a su gente.'],
-      ['CAPÍTULO III · LA UNIÓN', 'Los barrios dejan de trabajar aislados y forman una red de apoyo.', 'La fuerza está en cooperar y cuidar lo que es de todos.'],
-      ['CAPÍTULO IV · EL COMERCIO', 'Los emprendedores recuperan sus espacios y las plazas vuelven a llenarse.', 'La prosperidad nace del trabajo y del intercambio.'],
-      ['CAPÍTULO V · TERRITORIO VIVO', 'La sierra, la costa y la ciudad vuelven a estar conectadas.', 'Un país diverso, una historia compartida.'],
-      ['CAPÍTULO VI · LA CONFIANZA', 'La ciudadanía recupera sus espacios públicos y exige instituciones que respondan.', 'La verdadera autoridad se gana sirviendo.'],
-      ['CAPÍTULO VII · MEMORIA Y FUTURO', 'La historia inspira, pero el nuevo imperio será una alianza de pueblos libres.', 'No se trata de volver al pasado: se trata de construir algo mejor.'],
-      ['CAPÍTULO VIII · UN NUEVO AMANECER', 'La recuperación deja de ser un sueño y se convierte en un proyecto colectivo.', 'El legado se mide por las oportunidades que dejamos a quienes vienen.'],
+    const definition = completed.missionKey ? getMissionDefinition(completed.missionKey) : undefined;
+    const fallback = [
+      'CAPÍTULO · LA RECUPERACIÓN DE LIMA',
+      'Los barrios recuperan sus espacios y vuelven a conectarse.',
+      'El siguiente paso empieza ahora.',
     ];
-    const chapter = chapters[(Math.max(1, completed.id) - 1) % chapters.length];
-    const phase = Math.min(2, Math.floor(t / 2.8));
-    this.cinematicCaption = `${chapter[0]}\n${chapter[phase === 0 ? 1 : 2]}`;
+    const lines = definition?.outroScene.length ? definition.outroScene : fallback;
+    const duration = Math.max(8.4, lines.length * 1.8);
+    const phase = Math.min(lines.length - 1, Math.floor(t / (duration / lines.length)));
+    this.cinematicCaption = lines[phase];
 
-    // Three calm establishing shots: protagonist, neighborhood and wide city panorama.
+    // Plano secuencial: protagonista, entorno de la misión y panorámica del distrito.
     const targetX = completed.targetX;
     const targetZ = completed.targetZ;
+    const progress = THREE.MathUtils.clamp(t / duration, 0, 1);
     const angle = t * 0.12 + this.pAngle;
-    const radius = t < 2.8 ? 13 : t < 5.6 ? 24 : 38;
-    const height = t < 2.8 ? 6 : t < 5.6 ? 11 : 19;
-    const focusX = THREE.MathUtils.lerp(this.px, targetX, THREE.MathUtils.smoothstep(t, 0, 7.5));
-    const focusZ = THREE.MathUtils.lerp(this.pz, targetZ, THREE.MathUtils.smoothstep(t, 0, 7.5));
-    const focusY = groundHeightAt(focusX, focusZ) + (t < 2.8 ? 2.2 : 3.0);
+    const shot = progress < 0.34 ? 0 : progress < 0.68 ? 1 : 2;
+    const radius = shot === 0 ? 13 : shot === 1 ? 24 : 38;
+    const height = shot === 0 ? 6 : shot === 1 ? 11 : 19;
+    const focusX = THREE.MathUtils.lerp(this.px, targetX, THREE.MathUtils.smoothstep(progress, 0, 1));
+    const focusZ = THREE.MathUtils.lerp(this.pz, targetZ, THREE.MathUtils.smoothstep(progress, 0, 1));
+    const focusY = groundHeightAt(focusX, focusZ) + (shot === 0 ? 2.2 : 3.0);
     this.playerRig.group.visible = true;
     this.playerRig.group.position.set(this.px, this.py, this.pz);
     this.playerRig.group.rotation.y = this.pAngle;
     this.camera.position.set(focusX + Math.sin(angle) * radius, focusY + height, focusZ + Math.cos(angle) * radius);
     this.camera.lookAt(focusX, focusY, focusZ);
     this.scene.getObjectByName('sky')?.position.set(this.camera.position.x, 0, this.camera.position.z);
-    if (t >= 8.4) this.finishMissionCinematic();
+    if (t >= duration) this.finishMissionCinematic();
     this.pushHUD(false);
   }
 
