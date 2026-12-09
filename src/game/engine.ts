@@ -1078,7 +1078,7 @@ export class NuevaLimaEngine {
       };
       this.configureMissionMarker();
       this.spawnMissionStageEnemies();
-      this.beginMissionIntro(storyMission);
+      if (this.started) this.beginMissionIntro(storyMission);
       this.showBanner(`ACTO I · Misión ${storyMission.number}/20 · ${storyMission.title}`, 4);
       return;
     }
@@ -1310,8 +1310,12 @@ export class NuevaLimaEngine {
     this.endPrologue();
     this.cinematicBlend = 1.0;
     this.cinematicCaption = '';
-    this.showBanner('Bienvenido de vuelta, Diego', 3.0);
-    this.pushHUD(true);
+    if (this.activeMissionDefinition && this.mission) {
+      this.beginMissionIntro(this.activeMissionDefinition);
+    } else {
+      this.showBanner('Bienvenido de vuelta, Diego', 3.0);
+      this.pushHUD(true);
+    }
   }
 
   private finishMissionCinematic() {
