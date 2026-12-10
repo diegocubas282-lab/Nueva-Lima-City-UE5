@@ -280,11 +280,17 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     naveFloor.position.set(x, y + 0.62, z);
     naveFloor.receiveShadow = true;
     scene.add(naveFloor);
+    const naveRoof = new THREE.Mesh(new THREE.BoxGeometry(8.35, 0.38, 12.9), roof);
+    naveRoof.position.set(x, y + 9.12, z);
+    naveRoof.receiveShadow = true;
+    scene.add(naveRoof);
     box(2.4, 1.1, 0.9, wood, x, y + 1.2, z - 4.1);
+    addCollider(x, y + 1.2, z - 4.1, 2.4, 1.1, 0.9, 'sierra_chapel_altar');
     // Bancas cortas a ambos lados del pasillo central.
     for (const rowZ of [-2.8, -0.4, 2.0]) {
       for (const sideX of [-1.85, 1.85]) {
         box(2.25, 0.16, 0.62, wood, x + sideX, y + 1.15, z + rowZ);
+        addCollider(x + sideX, y + 1.15, z + rowZ, 2.25, 0.16, 0.62, 'sierra_chapel_pew');
         for (const legX of [-0.9, 0.9]) box(0.12, 0.75, 0.12, wood, x + sideX + legX, y + 0.92, z + rowZ);
       }
     }
