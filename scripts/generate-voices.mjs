@@ -1,6 +1,5 @@
 import 'dotenv/config';
 import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 const root = process.cwd();
@@ -31,7 +30,7 @@ const profiles = {
 };
 const fallback = { voice: 'Zephyr', style: 'Español peruano natural, conversacional y realista, sin caricaturizar el acento.' };
 
-const normalize = (value) => value.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase().trim().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
+const normalize = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
 const hashText = (value) => {
   let hash = 0x811c9dc5;
   for (let i = 0; i < value.length; i++) { hash ^= value.charCodeAt(i); hash = Math.imul(hash, 0x01000193); }
@@ -53,7 +52,7 @@ await mkdir(outputDir, { recursive: true });
 let manifest = {};
 try { manifest = JSON.parse(await readFile(manifestPath, 'utf8')); } catch { /* primer lote */ }
 const source = await readFile(sourcePath, 'utf8');
-const matches = [...source.matchAll(/([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ ]+):\\s*«([^»]+)»/g)];
+const matches = [...source.matchAll(/([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ ]+):\s*«([^»]+)»/g)];
 const unique = new Map();
 for (const match of matches) {
   const speaker = match[1].trim();
@@ -96,5 +95,5 @@ for (const line of lines) {
   console.log(`Generada: ${line.speaker} · ${line.text.slice(0, 72)}`);
   await delay(250);
 }
-await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\\n');
+await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 console.log(`Lote terminado: ${created} voces nuevas; ${Object.keys(manifest).length} líneas en el manifiesto.`);
