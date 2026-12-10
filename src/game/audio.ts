@@ -1,4 +1,5 @@
 import type { RadioStationId, WeaponId } from './types';
+import { voiceKey } from './voice';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -12,6 +13,9 @@ class SoundEngine {
   private tireSquealSource: AudioBufferSourceNode | null = null;
   private tireSquealGain: GainNode | null = null;
   private tireSquealFilter: BiquadFilterNode | null = null;
+  private voiceAudio: HTMLAudioElement | null = null;
+  private voiceManifest: Record<string, string> = {};
+  private voiceManifestPromise: Promise<void> | null = null;
   public muted = false;
 
   private ensureContext(): AudioContext | null {
@@ -51,10 +55,43 @@ class SoundEngine {
 
   public unlock() {
     this.ensureContext();
+    void this.loadVoiceManifest();
+  }
+
+  private loadVoiceManifest(): Promise<void> {
+    if (this.voiceManifestPromise) return this.voiceManifestPromise;
+    this.voiceManifestPromise = fetch('/audio/voices/manifest.json')
+      .then((response) => response.ok ? response.json() as Promise<Record<string, string>> : {})
+      .then((manifest) => { this.voiceManifest = manifest; })
+      .catch(() => { this.voiceManifest = {}; });
+    return this.voiceManifestPromise;
+  }
+
+  public async playVoiceLine(speaker: string, text: string) {
+    if (this.muted || typeof window === 'undefined' || !speaker || !text) return;
+    await this.loadVoiceManifest();
+    if (this.muted) return;
+    const asset = this.voiceManifest[voiceKey(speaker, text)];
+    if (!asset) return;
+    this.stopVoice();
+    const audio = new Audio(asset);
+    audio.preload = 'auto';
+    audio.volume = 0.92;
+    this.voiceAudio = audio;
+    audio.addEventListener('ended', () => { if (this.voiceAudio === audio) this.voiceAudio = null; }, { once: true });
+    audio.addEventListener('error', () => { if (this.voiceAudio === audio) this.voiceAudio = null; }, { once: true });
+    try { await audio.play(); } catch { if (this.voiceAudio === audio) this.voiceAudio = null; }
+  }
+
+  public stopVoice() {
+    if (!this.voiceAudio) return;
+    this.voiceAudio.pause();
+    this.voiceAudio.currentTime = 0;
+    this.voiceAudio = null;
   }
 
   public setMuted(mute: boolean) {
-    if (mute) this.setTireSqueal(0);
+    if (mute) { this.setTireSqueal(0); this.stopVoice(); }
     this.muted = mute;
     if (mute) {
       this.stopRadioLoop();
