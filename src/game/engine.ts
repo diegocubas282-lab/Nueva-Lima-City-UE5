@@ -392,6 +392,7 @@ export class NuevaLimaEngine {
   private mission: MissionState | null = null;
   private activeMissionDefinition: MissionDefinition | null = null;
   private missionStageEnemyIds = new Set<number>();
+  private missionCompanionIds = new Set<number>();
   private missionIdCounter = 1;
   private campaignMissionNumber = 1;
   private nextEntityId = 100;
@@ -1084,6 +1085,7 @@ export class NuevaLimaEngine {
       };
       this.configureMissionMarker();
       this.spawnMissionStageEnemies();
+      this.spawnMissionCompanions(storyMission);
       if (this.started) this.beginMissionIntro(storyMission);
       this.showBanner(`${storyMission.act} · Misión ${storyMission.number}/100 · ${storyMission.title}`, 4);
       return;
@@ -1242,6 +1244,58 @@ export class NuevaLimaEngine {
       this.npcLeanVelocities.delete(id);
     }
     this.missionStageEnemyIds.clear();
+  }
+
+  private clearMissionCompanions() {
+    for (const id of this.missionCompanionIds) {
+      const index = this.enemies.findIndex((enemy) => enemy.id === id);
+      if (index < 0) continue;
+      const [companion] = this.enemies.splice(index, 1);
+      this.scene.remove(companion.mesh);
+      this.npcLeanVelocities.delete(id);
+    }
+    this.missionCompanionIds.clear();
+  }
+
+  private spawnMissionCompanions(definition: MissionDefinition | null) {
+    this.clearMissionCompanions();
+    if (!definition) return;
+
+    // Solo aparecen personajes con presencia narrativa real en el reparto.
+    // No se crean puertas ni marcadores: son NPC visibles que acompañan a Diego.
+    const roster: Array<{ name: string; role: NpcRole }> = [];
+    const add = (name: string, role: NpcRole = 'citizen') => {
+      if (roster.length >= 3 || roster.some((entry) => entry.name === name)) return;
+      roster.push({ name, role });
+    };
+    for (const member of definition.cast) {
+      const key = member.toLowerCase();
+      if (key === 'mateo') add('Mateo');
+      else if (key === 'chacal') add('Chacal');
+      else if (key === 'valeria') add('Valeria');
+      else if (key === 'don lucho') add('Don Lucho', 'merchant');
+      else if (key.includes('informante')) add('Informante');
+      else if (key.includes('transportistas aliados')) add('Transportista', 'merchant');
+      else if (key.includes('comerciantes aliados')) add('Comerciante aliado', 'merchant');
+      else if (key.includes('lancheros aliados')) add('Lanchero aliado');
+      else if (key.includes('aliados portuarios')) add('Trabajador portuario', 'merchant');
+    }
+    const forwardX = Math.sin(this.pa);
+    const forwardZ = Math.cos(this.pa);
+    const sideX = Math.cos(this.pa);
+    const sideZ = -Math.sin(this.pa);
+    roster.forEach((entry, slot) => {
+      const side = slot % 2 === 0 ? -1 : 1;
+      const distance = 3.2 + Math.floor(slot / 2) * 1.7;
+      const companion = this.spawnEnemy(entry.role, this.px - forwardX * distance + sideX * side * 2.2, this.pz - forwardZ * distance + sideZ * side * 2.2);
+      companion.isMissionCompanion = true;
+      companion.companionName = entry.name;
+      companion.companionSlot = slot;
+      companion.behaviorState = 'peaceful';
+      companion.alertScore = 0;
+      companion.hp = companion.maxHp = 9999;
+      this.missionCompanionIds.add(companion.id);
+    });
   }
 
   private spawnMissionStageEnemies() {
@@ -1503,6 +1557,7 @@ export class NuevaLimaEngine {
     this.campaignMissionNumber = 1;
     this.introMissionForCutscene = null;
     this.clearMissionStageEnemies();
+    this.clearMissionCompanions();
     this.missionCinematic = false;
     this.completedMissionForCutscene = null;
     this.missionBeacon.visible = false;
@@ -2219,6 +2274,7 @@ export class NuevaLimaEngine {
 
       // Restaurar la misión activa usando el catálogo actual para evitar datos incompatibles.
       this.clearMissionStageEnemies();
+      this.clearMissionCompanions();
       this.mission = null;
       this.activeMissionDefinition = null;
       const savedMission = save.missionProgress && typeof save.missionProgress === 'object'
@@ -5948,8 +6004,11 @@ export class NuevaLimaEngine {
         e.mesh.rotation.x = THREE.MathUtils.damp(e.mesh.rotation.x, 0, 12, dt);
       }
 
-      // Contextual NPC State Machine: Peaceful -> Curious -> Fleeing / Defensive -> Hostile
-      if (e.kind === 'police' || e.kind === 'suat') {
+      // Los acompañantes de historia no reaccionan como civiles ni se vuelven hostiles.
+      if (e.isMissionCompanion) {
+        e.behaviorState = 'peaceful';
+        e.alertScore = 0;
+      } else if (e.kind === 'police' || e.kind === 'suat') {
         if (this.wanted > 0) {
           e.behaviorState = 'hostile';
           e.alertScore = 100;
@@ -5988,8 +6047,30 @@ export class NuevaLimaEngine {
           e.alertScore >= 58 ? 'hostile' : e.alertScore >= 24 ? 'defensive' : 'peaceful';
       }
 
-      // Movement & Combat Execution per Contextual State
-      if (e.behaviorState === 'hostile' && dist > 1.2 && e.staggerTimer <= 0) {
+      // Los aliados siguen al jugador con separación lateral, corren para alcanzarlo
+      // y se detienen cerca; nunca disparan ni se alejan a vagar como peatones.
+      if (e.isMissionCompanion && e.staggerTimer <= 0) {
+        const slot = e.companionSlot ?? 0;
+        const side = slot % 2 === 0 ? -1 : 1;
+        const followDistance = 3.2 + Math.floor(slot / 2) * 1.7;
+        const targetX = this.px - Math.sin(this.pa) * followDistance + Math.cos(this.pa) * side * 2.2;
+        const targetZ = this.pz - Math.cos(this.pa) * followDistance - Math.sin(this.pa) * side * 2.2;
+        const followX = targetX - e.x;
+        const followZ = targetZ - e.z;
+        const followDist = Math.hypot(followX, followZ);
+        if (followDist > 1.8) {
+          const followSpeed = Math.min(8.5, 3.8 + followDist * 0.42);
+          e.angle = Math.atan2(followX, followZ);
+          e.vx = THREE.MathUtils.damp(e.vx, (followX / followDist) * followSpeed, 5.5, dt);
+          e.vz = THREE.MathUtils.damp(e.vz, (followZ / followDist) * followSpeed, 5.5, dt);
+        } else {
+          e.vx = THREE.MathUtils.damp(e.vx, 0, 7, dt);
+          e.vz = THREE.MathUtils.damp(e.vz, 0, 7, dt);
+          e.angle = THREE.MathUtils.damp(e.angle, this.pa + Math.PI, 3, dt);
+        }
+        e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, 0, 7, dt);
+        e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, 0, 7, dt);
+      } else if (e.behaviorState === 'hostile' && dist > 1.2 && e.staggerTimer <= 0) {
         e.angle = Math.atan2(dx, dz);
         const desiredRange = e.kind === 'suat' ? 16 : 20;
         if (dist > desiredRange) {
