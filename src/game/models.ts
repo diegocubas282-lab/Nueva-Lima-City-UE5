@@ -1019,7 +1019,8 @@ export function createVehicleModel(
  */
 export function createEnemyModel(
   kind: NpcRole,
-  contactShadowTex: THREE.CanvasTexture
+  contactShadowTex: THREE.CanvasTexture,
+  region: 'sierra' | 'island' | 'lima' = 'lima'
 ): {
   mesh: THREE.Group;
   leftArm: THREE.Object3D;
@@ -1034,7 +1035,11 @@ export function createEnemyModel(
   const mesh = new THREE.Group();
   mesh.add(createContactShadow(contactShadowTex, 0.88, 0.88, 0.48));
 
-  const citizenPalette = [0x334155, 0x0369a1, 0x475569, 0x7c2d12, 0x065f46];
+  const palettes = {
+    sierra: { tops: [0x8b3f32, 0x9a633b, 0x315b4a, 0x754c70, 0xb47736, 0x3e6478, 0x6e4935], pants: [0x30343b, 0x4b453b, 0x343d4a, 0x55483d], shoes: [0x352a22, 0x47372b, 0x292d32] },
+    island: { tops: [0xf0d9b5, 0x168aad, 0xe76f51, 0x2a9d8f, 0xf4a261, 0xf2e8cf, 0x457b9d], pants: [0x3c5360, 0x6b7f83, 0xddd2b8, 0x46515b], shoes: [0x514436, 0x9b7954, 0x3e4145] },
+    lima: { tops: [0x334155, 0x0369a1, 0x475569, 0x7c2d12, 0x065f46, 0x4c5261, 0x8b3b43, 0x6b6255], pants: [0x1e293b, 0x374151, 0x4b5563, 0x263746], shoes: [0x202124, 0x3d3530, 0x4b5563] },
+  }[region];
   const torsoColor =
     kind === 'suat'
       ? 0x090d16
@@ -1043,9 +1048,10 @@ export function createEnemyModel(
       : kind === 'gang'
       ? 0x9f1239
       : kind === 'merchant'
-      ? 0xd97706
-      : citizenPalette[Math.floor(Math.random() * citizenPalette.length)];
-  const pantsColor = kind === 'suat' ? 0x111827 : kind === 'police' ? 0x0f172a : 0x1e293b;
+      ? (region === 'island' ? 0x168aad : region === 'sierra' ? 0x9a633b : 0xd97706)
+      : palettes.tops[Math.floor(Math.random() * palettes.tops.length)];
+  const pantsColor = kind === 'suat' ? 0x111827 : kind === 'police' ? 0x0f172a : palettes.pants[Math.floor(Math.random() * palettes.pants.length)];
+  const shoeColor = kind === 'suat' ? 0x111827 : kind === 'police' ? 0x111827 : palettes.shoes[Math.floor(Math.random() * palettes.shoes.length)];
   const skinPalette = [0xf0c49d, 0xdca47d, 0xc98d68, 0xa96f50, 0x87583f, 0x704832];
   const hairPalette = [0x171311, 0x2b211c, 0x49352b, 0x5a4638, 0x171b22];
   const skinMat = new THREE.MeshStandardMaterial({
@@ -1195,11 +1201,15 @@ export function createEnemyModel(
   }
   mesh.add(rightArm);
 
+  const shoeMat = new THREE.MeshStandardMaterial({ color: shoeColor, roughness: 0.86 });
   const leftLeg = new THREE.Group();
   leftLeg.position.set(-0.13, 0.84, 0);
   const llMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.62, 5, 10), pantsMat);
   llMesh.position.y = -0.42;
   leftLeg.add(llMesh);
+  const leftShoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.11, 0.28), shoeMat);
+  leftShoe.position.set(0, -0.77, 0.055);
+  leftLeg.add(leftShoe);
   mesh.add(leftLeg);
 
   const rightLeg = new THREE.Group();
@@ -1207,7 +1217,61 @@ export function createEnemyModel(
   const rlMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.62, 5, 10), pantsMat);
   rlMesh.position.y = -0.42;
   rightLeg.add(rlMesh);
+  const rightShoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.11, 0.28), shoeMat);
+  rightShoe.position.set(0, -0.77, 0.055);
+  rightLeg.add(rightShoe);
   mesh.add(rightLeg);
+
+  // Prendas regionales por capas: siluetas reconocibles sin cambiar el esqueleto.
+  if (kind !== 'police' && kind !== 'suat') {
+    if (region === 'sierra') {
+      const ponchoMat = new THREE.MeshStandardMaterial({ color: [0x9a3f35, 0x365d4a, 0x8a6535, 0x694b78][Math.floor(Math.random() * 4)], roughness: 0.94 });
+      const poncho = new THREE.Mesh(createBeveledBoxGeometry(0.58, 0.5, 0.31, 0.045, 2), ponchoMat);
+      poncho.position.set(0, 1.12, 0.015);
+      poncho.rotation.z = (Math.random() - 0.5) * 0.06;
+      mesh.add(poncho);
+      const hem = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.045, 0.32), new THREE.MeshStandardMaterial({ color: 0xd6b56d, roughness: 0.9 }));
+      hem.position.set(0, 0.86, 0.018);
+      mesh.add(hem);
+      if (Math.random() < 0.62) {
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.055, 18), new THREE.MeshStandardMaterial({ color: [0x8b3f32, 0x315b4a, 0x463d36][Math.floor(Math.random() * 3)], roughness: 0.9 }));
+        cap.position.set(0, 1.76, 0);
+        headGroup.add(cap);
+      }
+      if (Math.random() < 0.35) {
+        const scarf = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.29), new THREE.MeshStandardMaterial({ color: 0xc77b37, roughness: 0.95 }));
+        scarf.position.set(0, 1.43, 0.025);
+        mesh.add(scarf);
+      }
+    } else if (region === 'island') {
+      if (Math.random() < 0.56) {
+        const overshirt = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.57, 0.27), new THREE.MeshStandardMaterial({ color: [0xf4e7c7, 0x168aad, 0xe76f51][Math.floor(Math.random() * 3)], roughness: 0.78 }));
+        overshirt.position.set(0, 1.15, -0.012);
+        mesh.add(overshirt);
+      }
+      if (Math.random() < 0.48) {
+        const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.035, 20), new THREE.MeshStandardMaterial({ color: 0xc8a56b, roughness: 1 }));
+        hat.position.set(0, 1.77, 0);
+        headGroup.add(hat);
+      }
+      if (Math.random() < 0.34) {
+        const apron = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.035), new THREE.MeshStandardMaterial({ color: 0xf1eee4, roughness: 0.96 }));
+        apron.position.set(0, 0.98, 0.145);
+        mesh.add(apron);
+      }
+    } else {
+      if (Math.random() < 0.28) {
+        const jacket = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.59, 0.29), new THREE.MeshStandardMaterial({ color: [0x27364a, 0x6b6255, 0x7c3841, 0x3c5962][Math.floor(Math.random() * 4)], roughness: 0.82 }));
+        jacket.position.set(0, 1.15, -0.018);
+        mesh.add(jacket);
+      }
+      if (Math.random() < 0.16) {
+        const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.38, 0.13), new THREE.MeshStandardMaterial({ color: [0x293b37, 0x554a3b, 0x26364a][Math.floor(Math.random() * 3)], roughness: 0.9 }));
+        backpack.position.set(0, 1.15, -0.19);
+        mesh.add(backpack);
+      }
+    }
+  }
 
   return { mesh, leftArm, rightArm, leftLeg, rightLeg, headGroup, eyes, brows, mouth };
 }
