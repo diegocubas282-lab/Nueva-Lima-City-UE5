@@ -744,6 +744,7 @@ export function buildNuevaLimaWorld(
   const venueWallMat = new THREE.MeshStandardMaterial({ color: 0xcfc5b5, map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.86 });
   const venueFloorMat = new THREE.MeshStandardMaterial({ color: 0x8f8b83, map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.82 });
   const venueRoofMat = new THREE.MeshStandardMaterial({ color: 0xb8b2a7, map: textures.concrete, roughness: 0.9 });
+  const venueFurnitureMat = new THREE.MeshStandardMaterial({ color: 0x79543a, map: textures.cerroBrick, roughness: 0.84 });
   for (const venue of MISSION_INTERIOR_VENUES) {
     if (venue.id === 'gran_mall' || venue.id === 'taller_lima_interior') continue;
     const baseY = groundHeightAt(venue.x, venue.z);
@@ -771,24 +772,24 @@ export function buildNuevaLimaWorld(
     // Mobiliario funcional mínimo por categoría; el pasillo central queda libre.
     const counterW = Math.min(venue.w*0.32,6.5);
     const counterZ = venue.z-venue.d*0.22;
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(counterW,0.95,1.1),furnitureWood);
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(counterW,0.95,1.1),venueFurnitureMat);
     counter.position.set(venue.x+venue.w*0.22,baseY+0.52,counterZ); counter.castShadow=true; scene.add(counter);
     addCollider(counter.position.x,baseY+0.52,counter.position.z,counterW,1.0,1.1,venue.id+'_counter');
     if (venue.style === 'mall' || venue.style === 'gallery' || venue.style === 'textile') {
       for (const side of [-1,1]) {
-        const rack = new THREE.Mesh(new THREE.BoxGeometry(1.0,1.9,Math.max(3,venue.d*0.42)),furnitureWood);
+        const rack = new THREE.Mesh(new THREE.BoxGeometry(1.0,1.9,Math.max(3,venue.d*0.42)),venueFurnitureMat);
         rack.position.set(venue.x+side*venue.w*0.32,baseY+1.0,venue.z-0.3); rack.castShadow=true; scene.add(rack);
         addCollider(rack.position.x,baseY+1.0,rack.position.z,1.05,1.95,Math.max(3,venue.d*0.42),venue.id+'_rack_'+side);
       }
     } else if (venue.style === 'station') {
       for (const side of [-1,1]) {
-        const bench = new THREE.Mesh(new THREE.BoxGeometry(4.2,0.5,0.9),furnitureWood);
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(4.2,0.5,0.9),venueFurnitureMat);
         bench.position.set(venue.x+side*venue.w*0.3,baseY+0.35,venue.z-1.8); scene.add(bench);
         addCollider(bench.position.x,baseY+0.35,bench.position.z,4.2,0.55,0.9,venue.id+'_bench_'+side);
       }
     } else if (venue.style === 'workshop' || venue.style === 'warehouse' || venue.style === 'hangar') {
       for (const side of [-1,1]) {
-        const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.0,2.2,venue.d*0.42),furnitureWood);
+        const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.0,2.2,venue.d*0.42),venueFurnitureMat);
         shelf.position.set(venue.x+side*venue.w*0.34,baseY+1.1,venue.z); scene.add(shelf);
         addCollider(shelf.position.x,baseY+1.1,shelf.position.z,1.05,2.25,venue.d*0.42,venue.id+'_shelf_'+side);
       }
