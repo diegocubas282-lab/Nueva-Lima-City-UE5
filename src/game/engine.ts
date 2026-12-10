@@ -1377,8 +1377,6 @@ export class NuevaLimaEngine {
     const progress = THREE.MathUtils.clamp(t / duration, 0, 1);
     const angle = t * 0.12 + this.pAngle;
     const shot = progress < 0.34 ? 0 : progress < 0.68 ? 1 : 2;
-    const radius = shot === 0 ? 13 : shot === 1 ? 24 : 38;
-    const height = shot === 0 ? 6 : shot === 1 ? 11 : 19;
     this.playerRig.group.visible = true;
     this.playerRig.group.position.set(this.px, this.py, this.pz);
     this.playerRig.group.rotation.y = this.pAngle;
