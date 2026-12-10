@@ -260,8 +260,8 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     const { x, z } = village;
     if (!free(x, z, 22)) continue;
     const y = foundationY(x, z, 10, 14);
-    const churchPlinth = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.65, 14.8), stone);
-    churchPlinth.position.set(x, y + 0.18, z);
+    const churchPlinth = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.16, 14.8), stone);
+    churchPlinth.position.set(x, y + 0.04, z);
     churchPlinth.castShadow = false;
     churchPlinth.receiveShadow = true;
     scene.add(churchPlinth);
@@ -277,21 +277,21 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     box(2.9, 9, wallT, white, x + 2.55, wallY, z + 5.79);
     box(2.2, 5.6, wallT, white, x, y + 6.2, z + 5.79);
     const naveFloor = new THREE.Mesh(new THREE.BoxGeometry(7.3, 0.12, 11.2), stone);
-    naveFloor.position.set(x, y + 0.62, z);
+    naveFloor.position.set(x, y + 0.12, z);
     naveFloor.receiveShadow = true;
     scene.add(naveFloor);
     const naveRoof = new THREE.Mesh(new THREE.BoxGeometry(8.35, 0.38, 12.9), roof);
     naveRoof.position.set(x, y + 9.12, z);
     naveRoof.receiveShadow = true;
     scene.add(naveRoof);
-    box(2.4, 1.1, 0.9, wood, x, y + 1.2, z - 4.1);
-    addCollider(x, y + 1.2, z - 4.1, 2.4, 1.1, 0.9, 'sierra_chapel_altar');
+    box(2.4, 1.1, 0.9, wood, x, y + 0.72, z - 4.1);
+    addCollider(x, y + 0.72, z - 4.1, 2.4, 1.1, 0.9, 'sierra_chapel_altar');
     // Bancas cortas a ambos lados del pasillo central.
     for (const rowZ of [-2.8, -0.4, 2.0]) {
       for (const sideX of [-1.85, 1.85]) {
-        box(2.25, 0.16, 0.62, wood, x + sideX, y + 1.15, z + rowZ);
-        addCollider(x + sideX, y + 1.15, z + rowZ, 2.25, 0.16, 0.62, 'sierra_chapel_pew');
-        for (const legX of [-0.9, 0.9]) box(0.12, 0.75, 0.12, wood, x + sideX + legX, y + 0.92, z + rowZ);
+        box(2.25, 0.16, 0.62, wood, x + sideX, y + 0.65, z + rowZ);
+        addCollider(x + sideX, y + 0.65, z + rowZ, 2.25, 0.16, 0.62, 'sierra_chapel_pew');
+        for (const legX of [-0.9, 0.9]) box(0.12, 0.75, 0.12, wood, x + sideX + legX, y + 0.4, z + rowZ);
       }
     }
     // Fachada de iglesia serrana con campanarios gemelos y remates de teja.
