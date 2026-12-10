@@ -632,6 +632,10 @@ export function buildNuevaLimaWorld(
   let seed = 20261129;
   const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const occupied = LIMA_BUILDINGS.map((b) => ({ x:b.x, z:b.z, w:b.w+18, d:b.d+18 }));
+  // Reservar también todas las salas de campaña y los locales anexos de Gamarra;
+  // los edificios de relleno no deben tapar puertas ni atravesar interiores.
+  for (const venue of MISSION_INTERIOR_VENUES) occupied.push({ x:venue.x, z:venue.z, w:venue.w+16, d:venue.d+16 });
+  for (const shop of GAMARRA_SHOP_INTERIORS) occupied.push({ x:shop.x, z:shop.frontZ+shop.depth/2, w:shop.width+8, d:shop.depth+8 });
   // Reservar las parcelas de viviendas y comercios: el relleno procedural no puede invadirlas.
   occupied.push(
     { x:24, z:-96, w:34, d:34 },       // Mercado Don Lucho
