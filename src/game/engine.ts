@@ -236,9 +236,10 @@ export class NuevaLimaEngine {
   private gameOver = false;
   private weather: WeatherMode = 'panza_de_burro';
 
-  private px = 65;
+  // Nueva partida: Diego aparece dentro del vestíbulo del Jorge Chávez.
+  private px = -195;
   private py = 0;
-  private pz = -595;
+  private pz = -935;
   private pvx = 0;
   private pvy = 0;
   private pvz = 0;
@@ -1487,8 +1488,9 @@ export class NuevaLimaEngine {
 
   public restart() {
     soundEngine.unlock();
-    this.px = 65;
-    this.pz = -621;
+    // Reiniciar campaña desde el interior de la terminal, no desde el JATO.
+    this.px = -195;
+    this.pz = -935;
     this.py = groundHeightAt(this.px, this.pz);
     this.pvx = 0;
     this.pvy = 0;
@@ -4482,19 +4484,19 @@ export class NuevaLimaEngine {
       this.cinematicCaption = 'Diego: «Pensé que nunca volvería a ver Lima».';
       plane.position.set(40, 3.2, AIRPORT.runwayZ);
       const x = -195;
-      const z = lerp(-913, -902, a);
+      const z = lerp(-935, -912, a);
       rig.visible = true;
       rig.position.set(x, groundHeightAt(x, z), z);
       rig.rotation.y = 0;
       this.playerRig.bodyPivot.position.y = Math.abs(Math.sin(t * 6)) * 0.05;
-      cam.set(lerp(-192.5, -193.5, a), 1.9, z + lerp(5.5, 3.2, a));
+      cam.set(lerp(-201, -202, a), 2.35, z + lerp(5.8, 3.8, a));
       this.camera.lookAt(x, 1.35, z);
     } else if (t < PROLOGUE_DURATION - 3) {
       const a = part(15, 18);
       this.cinematicCaption = 'Diego: «Esta vez no voy a huir. Vengo a recuperar lo mío».';
       rig.position.set(this.px, this.py, this.pz);
-      cam.set(lerp(16, 22, a), lerp(26, 15, a), lerp(-185, -40, a));
-      this.camera.lookAt(0, 3.2, -60);
+      cam.set(lerp(-118, -102, a), lerp(25, 19, a), lerp(-876, -852, a));
+      this.camera.lookAt(-195, 3.4, -928);
     } else if (t < PROLOGUE_DURATION) {
       const a = part(PROLOGUE_DURATION - 3, PROLOGUE_DURATION);
       const ease = a * a * (3 - 2 * a);
@@ -4502,11 +4504,11 @@ export class NuevaLimaEngine {
       rig.position.set(this.px, this.py, this.pz);
       rig.rotation.y = this.pAngle;
       cam.set(
-        lerp(96, this.px + Math.sin(this.camYaw) * this.camDist, ease),
-        lerp(18, this.py + 1.48 + Math.sin(this.camPitch) * this.camDist, ease),
-        lerp(88, this.pz + Math.cos(this.camYaw) * this.camDist, ease)
+        lerp(-112, this.px + Math.sin(this.camYaw) * this.camDist, ease),
+        lerp(20, this.py + 1.48 + Math.sin(this.camPitch) * this.camDist, ease),
+        lerp(-850, this.pz + Math.cos(this.camYaw) * this.camDist, ease)
       );
-      this.camera.lookAt(lerp(65, this.px, ease), lerp(4, this.py + 1.48, ease), lerp(0, this.pz, ease));
+      this.camera.lookAt(lerp(-195, this.px, ease), lerp(4, this.py + 1.48, ease), lerp(-928, this.pz, ease));
     } else {
       this.skipCinematic();
     }
