@@ -2113,6 +2113,38 @@ export function buildLimaWorld(
     { id: 'estacion_la_huerta', name: 'Metro L3 · Anexo La Huerta', x: 1190, z: 38, w: 26, d: 20, h: 5, style: 'station', color: 0x1d4ed8 },
     { id: 'casa_santa_rosa', name: 'Casa de Villa Santa Rosa', x: 1428, z: -214, w: 16, d: 14, h: 5, style: 'sierraHome', color: 0x92400e },
   ];
+
+  // Validación de implantación: los interiores no deben quedar montados
+  // encima de edificios del mapa ni invadir el volumen de otro interior.
+  // Se comprueba en planta (X/Z), antes de crear geometría y colisiones.
+  const venueBounds = (v: { x: number; z: number; w: number; d: number }) => ({
+    minX: v.x - v.w / 2,
+    maxX: v.x + v.w / 2,
+    minZ: v.z - v.d / 2,
+    maxZ: v.z + v.d / 2,
+  });
+  const overlapsBounds = (
+    a: ReturnType<typeof venueBounds>,
+    b: { x: number; z: number; w: number; d: number }
+  ) => {
+    const bb = venueBounds(b);
+    return a.minX < bb.maxX && a.maxX > bb.minX && a.minZ < bb.maxZ && a.maxZ > bb.minZ;
+  };
+  for (let i = 0; i < missionVenues.length; i++) {
+    const venue = missionVenues[i];
+    const bounds = venueBounds(venue);
+    for (const building of LIMA_BUILDINGS) {
+      if (overlapsBounds(bounds, building)) {
+        console.warn('[World placement] Interior intersects city building:', venue.id, building);
+      }
+    }
+    for (let j = i + 1; j < missionVenues.length; j++) {
+      if (overlapsBounds(bounds, missionVenues[j])) {
+        console.warn('[World placement] Interior intersects another interior:', venue.id, missionVenues[j].id);
+      }
+    }
+  }
+
   const missionVenueZones: InteriorZoneDef[] = [];
   const venueWallMat = new THREE.MeshStandardMaterial({ map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.78 });
   const venueFloorMat = new THREE.MeshStandardMaterial({ map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.62 });
