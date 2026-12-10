@@ -1008,6 +1008,20 @@ export class NuevaLimaEngine {
       ['citizen', 260, -610], ['citizen', -130, -565], ['citizen', 195, -735],
       ['merchant', 220, -120], ['citizen', 350, -85], ['citizen', 285, 85],
       ['merchant', 325, 180], ['citizen', -230, -570], ['citizen', -155, -735],
+      // Mayor población peatonal: calles comerciales, parques y plazas de Sierra.
+      ['citizen', 55, -555], ['citizen', 115, -575], ['merchant', 175, -590],
+      ['citizen', 285, -585], ['citizen', -75, -655], ['citizen', -185, -625],
+      ['citizen', 225, -690], ['merchant', 300, -690], ['citizen', 10, -720],
+      ['citizen', 350, -735], ['citizen', -285, -685], ['citizen', 395, -590],
+      ['citizen', 420, -110], ['merchant', 390, -165], ['citizen', 325, 35],
+      ['citizen', -245, 45], ['citizen', -195, 205], ['merchant', -35, 205],
+      ['citizen', 90, 205], ['citizen', 250, 205], ['citizen', 305, 265],
+      ['citizen', -275, -420], ['merchant', -220, -475], ['citizen', -160, -500],
+      // Vecinos adicionales en los tres centros poblados andinos.
+      ['citizen', 948, -405], ['citizen', 985, -430], ['merchant', 1035, -410],
+      ['citizen', 1000, -350], ['citizen', 1410, -215], ['citizen', 1448, -240],
+      ['merchant', 1485, -215], ['citizen', 1460, -165], ['citizen', 1170, -55],
+      ['citizen', 1200, -85], ['merchant', 1240, -45], ['citizen', 1235, -10],
     ];
     citizens.forEach(([role, cx, cz]) => this.spawnEnemy(role, cx, cz));
   }
