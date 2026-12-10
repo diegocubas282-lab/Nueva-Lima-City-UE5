@@ -2222,6 +2222,10 @@ export function buildLimaWorld(
     });
   }
 
+  const airportTerminalInteriorLight = new THREE.PointLight(0xffe8cf, isSoftwareGl ? 4.5 : 7.5, 92, 1.5);
+  airportTerminalInteriorLight.position.set(-195, 9.2, -935);
+  scene.add(airportTerminalInteriorLight);
+
   const interiorZones: InteriorZoneDef[] = [
     {
       id: 'bodega_lucho',
@@ -2288,6 +2292,17 @@ export function buildLimaWorld(
       maxZ: 230,
       roofY: 3.8,
       light: casaCentroLight,
+    },
+    {
+      id: 'airport_terminal',
+      name: 'Terminal Internacional Jorge Chávez',
+      kind: 'bodega',
+      minX: -235,
+      maxX: -155,
+      minZ: -947,
+      maxZ: -923,
+      roofY: 12,
+      light: airportTerminalInteriorLight,
     },
     ...missionVenueZones,
   ];
@@ -2371,6 +2386,19 @@ export function buildLimaWorld(
       thickness: 0.12,
       color: 0x0f766e,
       glass: false,
+    },
+    {
+      id: 'door_airport_terminal',
+      interiorId: 'airport_terminal',
+      hingeX: -196.6,
+      hingeY: 0,
+      hingeZ: -922,
+      baseAngle: 0,
+      width: 3.2,
+      height: 2.8,
+      thickness: 0.14,
+      color: 0x3f6f8a,
+      glass: true,
     },
     ...missionVenueDoors,
   ];
