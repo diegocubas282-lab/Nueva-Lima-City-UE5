@@ -1201,6 +1201,8 @@ export class NuevaLimaEngine {
     };
     this.configureMissionMarker();
     this.spawnMissionStageEnemies();
+    // El reparto de esta misión es la única fuente de acompañantes activos.
+    this.spawnMissionCompanions(definition);
     this.beginMissionIntro(definition);
     this.showBanner(`Misión iniciada · ${definition.title}`, 2.8);
     this.pushHUD(true);
@@ -1437,6 +1439,11 @@ export class NuevaLimaEngine {
       this.showBanner(`Misión iniciada · ${intro.title}`, 3.2);
       this.pushHUD(true);
       return;
+    }
+    if (completed) {
+      // La participación termina con la misión: no arrastrar aliados a la siguiente.
+      this.clearMissionCompanions();
+      this.clearMissionStageEnemies();
     }
     if (completed?.missionKey) {
       const finishedDefinition = getMissionDefinition(completed.missionKey);
