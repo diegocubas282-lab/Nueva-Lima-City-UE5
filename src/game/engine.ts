@@ -2945,6 +2945,7 @@ export class NuevaLimaEngine {
       this.pvz = 0;
       this.pvy = 0;
       this.activeVehicle = null;
+      this.releaseMissionCompanions(v);
       this.playerRig.group.visible = true;
       this.camDist = 5.0;
       soundEngine.playEnterVehicle();
@@ -3052,14 +3053,54 @@ export class NuevaLimaEngine {
     for (const limb of [rig.leftArmPivot, rig.rightArmPivot, rig.leftLegPivot, rig.rightLegPivot]) limb.rotation.x = 0;
   }
 
+  /** Los aliados de la misión viajan con Diego en lugar de quedarse corriendo por la carretera. */
+  private boardMissionCompanions() {
+    let boarded = 0;
+    for (const companion of this.enemies) {
+      if (!companion.isMissionCompanion || companion.isRidingWithPlayer) continue;
+      companion.isRidingWithPlayer = true;
+      companion.vx = 0;
+      companion.vz = 0;
+      companion.mesh.visible = false;
+      boarded++;
+    }
+    return boarded;
+  }
+
+  /** Al bajar, los compañeros aparecen junto al vehículo y retoman el seguimiento a pie. */
+  private releaseMissionCompanions(vehicle: VehicleEntity) {
+    for (const companion of this.enemies) {
+      if (!companion.isMissionCompanion || !companion.isRidingWithPlayer) continue;
+      const slot = companion.companionSlot ?? 0;
+      const side = slot % 2 === 0 ? -1 : 1;
+      const row = Math.floor(slot / 2);
+      const offsetX = Math.cos(vehicle.angle) * (vehicle.halfWidth + 1.8 + row * 1.1) * side;
+      const offsetZ = -Math.sin(vehicle.angle) * (vehicle.halfWidth + 1.8 + row * 1.1) * side;
+      const [safeX, safeZ] = this.resolveBuildingCollision(vehicle.x + offsetX, vehicle.y, vehicle.z + offsetZ, 0.48, true);
+      companion.x = safeX;
+      companion.z = safeZ;
+      companion.y = groundHeightAt(safeX, safeZ);
+      companion.homeX = safeX;
+      companion.homeZ = safeZ;
+      companion.vx = 0;
+      companion.vz = 0;
+      companion.angle = vehicle.angle;
+      companion.isRidingWithPlayer = false;
+      companion.mesh.position.set(safeX, companion.y, safeZ);
+      companion.mesh.rotation.set(0, companion.angle, 0);
+      companion.mesh.visible = true;
+    }
+  }
+
   private enterVehicle(v: VehicleEntity) {
     this.cancelCarjack();
     this.emptied.add(v.id);
     this.activeVehicle = v;
+    const boarded = this.boardMissionCompanions();
     this.playerRig.group.visible = false;
     this.camDist = 7.8;
     soundEngine.playEnterVehicle();
-    this.showBanner(`Conduciendo: ${v.name}`, 2.0);
+    this.showBanner(boarded > 0 ? `Conduciendo: ${v.name} · ${boarded} acompañante(s) a bordo` : `Conduciendo: ${v.name}`, 2.4);
     if (v.type === 'police' && this.wanted < 2) {
       this.raiseWanted(2);
     }
@@ -4344,7 +4385,7 @@ export class NuevaLimaEngine {
   private cullDistant() {
     const { x, z } = this.camera.position;
     for (const o of this.vehicles) o.mesh.visible = Math.abs(o.x - x) < 210 && Math.abs(o.z - z) < 210;
-    for (const o of this.enemies) o.mesh.visible = Math.abs(o.x - x) < 150 && Math.abs(o.z - z) < 150;
+    for (const o of this.enemies) o.mesh.visible = !o.isRidingWithPlayer && Math.abs(o.x - x) < 150 && Math.abs(o.z - z) < 150;
     // decoración urbana: solo las celdas de 110 m a menos de ~190 m de la cámara
     for (const c of STREETSCAPE_CELLS) c.mesh.visible = Math.abs(c.cx - x) < 190 && Math.abs(c.cz - z) < 190;
   }
@@ -6040,6 +6081,10 @@ export class NuevaLimaEngine {
 
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
+      if (e.isRidingWithPlayer) {
+        e.mesh.visible = false;
+        continue;
+      }
       const dx = this.px - e.x;
       const dz = this.pz - e.z;
       const dist = Math.hypot(dx, dz);
