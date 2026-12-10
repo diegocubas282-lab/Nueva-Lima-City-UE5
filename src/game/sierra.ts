@@ -48,7 +48,7 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     const baseY = foundationY(x, z, w, d);
     const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.35, 0.55, d + 0.35), stone);
     plinth.position.set(x, baseY + 0.275, z);
-    plinth.castShadow = true;
+    plinth.castShadow = false;
     plinth.receiveShadow = true;
     scene.add(plinth);
     box(w, h, d, walls[Math.floor(rand() * walls.length)], x, baseY + 0.55 + h / 2, z);
@@ -109,11 +109,11 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
       scene.add(garden);
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 4.2, 20), trunkMat);
       trunk.position.set(gardenX, gardenGround + 2.25, gardenZ);
-      trunk.castShadow = true;
+      trunk.castShadow = false;
       scene.add(trunk);
       const crown = new THREE.Mesh(new THREE.SphereGeometry(2.5, 24, 16), leafMat);
       crown.position.set(gardenX, gardenGround + 4.7, gardenZ);
-      crown.castShadow = true;
+      crown.castShadow = false;
       scene.add(crown);
     }
     // Fuente central de piedra, visible como hito de la plaza.
@@ -121,7 +121,7 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     const basin = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.5, 0.7, 20), fountainMat);
     const fountainGround = hillHeightAt(village.x, village.z + 1);
     basin.position.set(village.x, fountainGround + 0.38, village.z + 1);
-    basin.castShadow = true;
+    basin.castShadow = false;
     scene.add(basin);
     const fountainCore = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.8, 2.1, 20), fountainMat);
     fountainCore.position.set(village.x, fountainGround + 1.72, village.z + 1);
@@ -135,7 +135,7 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     const stallGround = hillHeightAt(stallX, stallZ);
     const counter = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.0, 1.7), stallWood);
     counter.position.set(stallX, stallGround + 0.5, stallZ);
-    counter.castShadow = true;
+    counter.castShadow = false;
     scene.add(counter);
     for (const dx of [-1.8, 1.8]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.4, 0.16), wood);
@@ -144,7 +144,7 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     }
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.18, 2.6), stallCanopy);
     canopy.position.set(stallX, stallGround + 2.45, stallZ);
-    canopy.castShadow = true;
+    canopy.castShadow = false;
     scene.add(canopy);
     const benchMat = new THREE.MeshStandardMaterial({ color: 0x79543a, roughness: 0.86 });
     for (const [bx, bz, angle] of [[-22, -2, Math.PI / 2], [22, 2, -Math.PI / 2], [0, 21, 0]] as Array<[number, number, number]>) {
@@ -154,12 +154,12 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
       const seat = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 0.65), benchMat);
       seat.position.set(benchX, benchGround + 0.62, benchZ);
       seat.rotation.y = angle;
-      seat.castShadow = true;
+      seat.castShadow = false;
       scene.add(seat);
       for (const dx of [-1.15, 1.15]) {
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.58, 0.16), stone);
         leg.position.set(benchX + Math.cos(angle) * dx, benchGround + 0.29, benchZ - Math.sin(angle) * dx);
-        leg.castShadow = true;
+        leg.castShadow = false;
         scene.add(leg);
       }
     }
@@ -179,7 +179,7 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     const y = foundationY(x, z, 10, 14);
     const churchPlinth = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.65, 14.8), stone);
     churchPlinth.position.set(x, y + 0.18, z);
-    churchPlinth.castShadow = true;
+    churchPlinth.castShadow = false;
     churchPlinth.receiveShadow = true;
     scene.add(churchPlinth);
     // Nave transitable: se construyen muros alrededor del vano en vez de una
@@ -235,7 +235,7 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
         arcadeYs.push(arcadeBase);
         const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, 4.2, 0.65), arcadeMat);
         col.position.set(arcadeX, arcadeBase + 2.1, bayZ);
-        col.castShadow = true;
+        col.castShadow = false;
         scene.add(col);
       }
       // Dinteles cortos a distinta cota siguiendo la pendiente de la plaza.
@@ -258,20 +258,20 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     for (const side of [-1, 1]) {
       const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 7.4, 1.5), gateStone);
       pillar.position.set(village.gateX + sideX * side * 9, gateGround + 3.7, village.gateZ + sideZ * side * 9);
-      pillar.castShadow = true;
+      pillar.castShadow = false;
       pillar.receiveShadow = true;
       scene.add(pillar);
     }
     const lintel = new THREE.Mesh(new THREE.BoxGeometry(20, 1.5, 1.6), gateStone);
     lintel.position.set(village.gateX, gateGround + 7.15, village.gateZ);
     lintel.rotation.y = gateYaw;
-    lintel.castShadow = true;
+    lintel.castShadow = false;
     scene.add(lintel);
     // Cubierta propia del pórtico, independiente del toldo del mercado.
     const gateCanopy = new THREE.Mesh(new THREE.BoxGeometry(22, 0.45, 4.2), gateRoof);
     gateCanopy.position.set(village.gateX, gateGround + 8.05, village.gateZ);
     gateCanopy.rotation.y = gateYaw;
-    gateCanopy.castShadow = true;
+    gateCanopy.castShadow = false;
     scene.add(gateCanopy);
     const signCanvas = document.createElement('canvas');
     signCanvas.width = 512;
