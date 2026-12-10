@@ -4485,8 +4485,13 @@ export class NuevaLimaEngine {
       plane.position.set(40, 3.2, AIRPORT.runwayZ);
       const x = -195;
       const z = lerp(-935, -912, a);
+      // La secuencia de apertura termina donde el jugador queda realmente,
+      // para que la primera misión continúe desde la salida de la terminal.
+      this.px = x;
+      this.pz = z;
+      this.py = groundHeightAt(x, z);
       rig.visible = true;
-      rig.position.set(x, groundHeightAt(x, z), z);
+      rig.position.set(x, this.py, z);
       rig.rotation.y = 0;
       this.playerRig.bodyPivot.position.y = Math.abs(Math.sin(t * 6)) * 0.05;
       cam.set(lerp(-201, -202, a), 2.35, z + lerp(5.8, 3.8, a));
