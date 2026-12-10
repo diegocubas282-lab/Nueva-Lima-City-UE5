@@ -122,7 +122,8 @@ export const LIMA_BUILDINGS: BuildingDef[] = [
 
   // Corredor Av. José Granda / Habich
   { x: -65, z: -660, w: 54, d: 52, h: 13, color: 0xc7b79b, neon: 0xf97316, style: 'smp' },
-  { x: 65, z: -660, w: 54, d: 42, h: 13, color: 0xc7b79b, neon: 0xfacc15, style: 'smp' },
+  // Reubicado fuera del corredor norte de la losa deportiva de Mayta Cápac.
+  { x: -25, z: -660, w: 54, d: 42, h: 13, color: 0xc7b79b, neon: 0xfacc15, style: 'smp' },
   { x: 195, z: -660, w: 56, d: 54, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
   { x: 325, z: -660, w: 54, d: 52, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro' },
 
