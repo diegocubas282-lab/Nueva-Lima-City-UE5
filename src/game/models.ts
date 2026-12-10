@@ -1026,6 +1026,10 @@ export function createEnemyModel(
   rightArm: THREE.Object3D;
   leftLeg: THREE.Object3D;
   rightLeg: THREE.Object3D;
+  headGroup: THREE.Group;
+  eyes: THREE.Mesh[];
+  brows: THREE.Mesh[];
+  mouth: THREE.Mesh;
 } {
   const mesh = new THREE.Group();
   mesh.add(createContactShadow(contactShadowTex, 0.88, 0.88, 0.48));
@@ -1065,11 +1069,16 @@ export function createEnemyModel(
   torso.castShadow = true;
   mesh.add(torso);
 
+  const headGroup = new THREE.Group();
+  headGroup.position.y = 1.61;
+  mesh.add(headGroup);
+  const eyes: THREE.Mesh[] = [];
+  const brows: THREE.Mesh[] = [];
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.132, 24, 16), skinMat);
   head.scale.set(0.92 + Math.random() * 0.12, 1.04 + Math.random() * 0.1, 0.96);
-  head.position.y = 1.61;
+  head.position.y = 0;
   head.castShadow = true;
-  mesh.add(head);
+  headGroup.add(head);
 
   // Rostro 3D orientado hacia el frente del NPC (+Z), con pequeñas variaciones
   // por individuo para evitar la repetición de cabezas lisas.
@@ -1079,37 +1088,39 @@ export function createEnemyModel(
   for (const side of [-1, 1]) {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022 * eyeScale, 24, 16), eyeWhiteMat);
     eye.scale.set(1.08, 0.78, 0.48);
-    eye.position.set(side * eyeSpacing, eyeY, 0.116);
-    mesh.add(eye);
+    eye.position.set(side * eyeSpacing, eyeY - 1.61, 0.116);
+    eyes.push(eye);
+    headGroup.add(eye);
     const iris = new THREE.Mesh(new THREE.SphereGeometry(0.010, 24, 16), irisMat);
-    iris.position.set(side * eyeSpacing, eyeY - 0.001, 0.128);
-    mesh.add(iris);
+    iris.position.set(side * eyeSpacing, eyeY - 1.611, 0.128);
+    headGroup.add(iris);
     const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 24, 16), pupilMat);
-    pupil.position.set(side * eyeSpacing, eyeY - 0.001, 0.133);
-    mesh.add(pupil);
+    pupil.position.set(side * eyeSpacing, eyeY - 1.611, 0.133);
+    headGroup.add(pupil);
     const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.035, 3, 6), browMat);
-    brow.position.set(side * eyeSpacing, eyeY + 0.027, 0.119);
+    brow.position.set(side * eyeSpacing, eyeY + 0.027 - 1.61, 0.119);
     brow.rotation.z = side * (Math.random() * 0.12);
-    mesh.add(brow);
+    brows.push(brow);
+    headGroup.add(brow);
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.026, 24, 16), skinMat);
     ear.scale.set(0.62, 1.0, 0.55);
-    ear.position.set(side * 0.124, 1.605, 0);
-    mesh.add(ear);
+    ear.position.set(side * 0.124, -0.005, 0);
+    headGroup.add(ear);
   }
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 24, 16), skinMat);
   nose.scale.set(0.72, 1.22, 0.82);
-  nose.position.set(0, 1.602, 0.137);
-  mesh.add(nose);
+  nose.position.set(0, -0.008, 0.137);
+  headGroup.add(nose);
   const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.035, 3, 7), mouthMat);
   mouth.scale.set(1.0, 0.65, 0.45);
-  mouth.position.set(0, 1.565, 0.123);
+  mouth.position.set(0, -0.045, 0.123);
   mouth.rotation.z = (Math.random() - 0.5) * 0.12;
-  mesh.add(mouth);
+  headGroup.add(mouth);
   if (Math.random() < 0.32 && kind !== 'suat') {
     const beard = new THREE.Mesh(new THREE.SphereGeometry(0.085, 24, 16, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.32), hairMat);
     beard.scale.set(0.95, 0.72, 0.55);
-    beard.position.set(0, 1.555, 0.075);
-    mesh.add(beard);
+    beard.position.set(0, -0.055, 0.075);
+    headGroup.add(beard);
   }
 
   if (kind === 'suat') {
@@ -1117,29 +1128,29 @@ export function createEnemyModel(
       new THREE.SphereGeometry(0.155, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.56),
       new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.45 })
     );
-    helmet.position.set(0, 1.63, 0);
-    mesh.add(helmet);
+    helmet.position.set(0, 0.02, 0);
+    headGroup.add(helmet);
 
     const visor = new THREE.Mesh(
       createBeveledBoxGeometry(0.24, 0.07, 0.05, 0.015, 2),
       new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
     );
-    visor.position.set(0, 1.63, 0.12);
-    mesh.add(visor);
+    visor.position.set(0, 0.02, 0.12);
+    headGroup.add(visor);
   } else if (kind === 'police') {
     const cap = new THREE.Mesh(
       new THREE.CylinderGeometry(0.145, 0.155, 0.08, 20),
       new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.52 })
     );
-    cap.position.set(0, 1.74, 0.01);
-    mesh.add(cap);
+    cap.position.set(0, 0.13, 0.01);
+    headGroup.add(cap);
   } else if (kind === 'gang') {
     const bandana = new THREE.Mesh(
       new THREE.CylinderGeometry(0.138, 0.142, 0.08, 20),
       new THREE.MeshStandardMaterial({ color: 0xbe123c, roughness: 0.7 })
     );
-    bandana.position.y = 1.71;
-    mesh.add(bandana);
+    bandana.position.y = 0.10;
+    headGroup.add(bandana);
   } else {
     const hairStyle = Math.floor(Math.random() * 4);
     const hair = new THREE.Mesh(
@@ -1151,13 +1162,13 @@ export function createEnemyModel(
       hairMat
     );
     hair.scale.set(hairStyle === 2 ? 1.04 : 1, hairStyle === 3 ? 0.82 : 1, 1.02);
-    hair.position.set(0, 1.63, -0.01);
-    mesh.add(hair);
+    hair.position.set(0, 0.02, -0.01);
+    headGroup.add(hair);
     if (hairStyle === 2) {
       const sidePart = new THREE.Mesh(new THREE.SphereGeometry(0.09, 24, 16), hairMat);
       sidePart.scale.set(0.55, 0.7, 0.7);
-      sidePart.position.set(-0.105, 1.64, 0.01);
-      mesh.add(sidePart);
+      sidePart.position.set(-0.105, 0.03, 0.01);
+      headGroup.add(sidePart);
     }
   }
 
@@ -1198,7 +1209,7 @@ export function createEnemyModel(
   rightLeg.add(rlMesh);
   mesh.add(rightLeg);
 
-  return { mesh, leftArm, rightArm, leftLeg, rightLeg };
+  return { mesh, leftArm, rightArm, leftLeg, rightLeg, headGroup, eyes, brows, mouth };
 }
 
 export function createPickupModel(kind: PickupKind): THREE.Group {
