@@ -353,6 +353,7 @@ export class NuevaLimaEngine {
   private cinematicCaption = '';
   private cinematicBlend = 0;
   private missionCinematic = false;
+  private lastMissionVoicePhase = -1;
   private completedMissionForCutscene: MissionState | null = null;
   private introMissionForCutscene: MissionDefinition | null = null;
   private timeOfDayHours = 15.5;
@@ -1209,6 +1210,8 @@ export class NuevaLimaEngine {
     this.introMissionForCutscene = definition;
     this.completedMissionForCutscene = null;
     this.missionCinematic = true;
+    this.lastMissionVoicePhase = -1;
+    soundEngine.stopVoice();
     this.cinematicActive = true;
     this.cinematicElapsed = 0;
     this.cinematicCaption = definition.introScene[0] ?? definition.title;
@@ -1420,6 +1423,8 @@ export class NuevaLimaEngine {
     const intro = this.introMissionForCutscene;
     const completed = this.completedMissionForCutscene;
     this.missionCinematic = false;
+    soundEngine.stopVoice();
+    this.lastMissionVoicePhase = -1;
     this.introMissionForCutscene = null;
     this.completedMissionForCutscene = null;
     this.cinematicActive = false;
@@ -1462,6 +1467,12 @@ export class NuevaLimaEngine {
     const phase = Math.min(lines.length - 1, Math.floor(t / phaseLength));
     const phaseProgress = THREE.MathUtils.clamp((t - phase * phaseLength) / phaseLength, 0, 1);
     this.cinematicCaption = lines[phase];
+    if (phase !== this.lastMissionVoicePhase) {
+      this.lastMissionVoicePhase = phase;
+      const spokenLine = lines[phase].match(/^([^:]{2,48}):\\s*«([\\s\\S]+)»$/);
+      if (spokenLine) void soundEngine.playVoiceLine(spokenLine[1].trim(), spokenLine[2].trim());
+      else soundEngine.stopVoice();
+    }
 
     const targetX = intro ? (this.mission?.targetX ?? this.px) : (completed?.targetX ?? this.px);
     const targetZ = intro ? (this.mission?.targetZ ?? this.pz) : (completed?.targetZ ?? this.pz);
