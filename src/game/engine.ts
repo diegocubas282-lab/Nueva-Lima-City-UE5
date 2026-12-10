@@ -1015,7 +1015,10 @@ export class NuevaLimaEngine {
     const rawY = groundHeightAt(x, z);
     const [sx, sz] = this.resolveBuildingCollision(x, rawY, z, 0.65);
     const y = groundHeightAt(sx, sz);
-    const rig = createEnemyModel(kind, this.textures.contactShadow);
+    const islandDistance = Math.hypot((sx + 760) / 100, (sz + 220) / 66);
+    const npcRegion: 'sierra' | 'island' | 'lima' =
+      islandDistance <= 1 ? 'island' : sx > 520 ? 'sierra' : 'lima';
+    const rig = createEnemyModel(kind, this.textures.contactShadow, npcRegion);
     rig.mesh.position.set(sx, y, sz);
     this.scene.add(rig.mesh);
 
