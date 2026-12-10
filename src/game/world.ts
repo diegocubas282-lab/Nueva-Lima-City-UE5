@@ -2088,6 +2088,140 @@ export function buildLimaWorld(
   maytaLocalLight.position.set(65, 3.1, -660);
   scene.add(maytaLocalLight);
 
+  // Interiores de campaña: espacios transitables para los escenarios citados en las 100 misiones.
+  // Cada local tiene suelo, techo, muros con acceso, colisiones, iluminación y mobiliario.
+  type MissionVenueStyle = 'mall' | 'workshop' | 'gallery' | 'textile' | 'restaurant' | 'warehouse' | 'hangar' | 'office' | 'apartment' | 'station' | 'sierraHome';
+  const missionVenues: Array<{
+    id: string; name: string; x: number; z: number; w: number; d: number; h: number;
+    style: MissionVenueStyle; color: number;
+  }> = [
+    { id: 'gran_mall', name: 'Gran Mall Nueva Lima', x: -197.5, z: -790, w: 76, d: 54, h: 10, style: 'mall', color: 0xdb2777 },
+    { id: 'taller_lima_interior', name: 'Taller Lima', x: 130, z: -300, w: 22, d: 18, h: 6, style: 'workshop', color: 0x7c3aed },
+    { id: 'taller_chacal', name: 'Taller de Chacal · San Pedro', x: 990, z: -390, w: 30, d: 22, h: 6, style: 'workshop', color: 0xb45309 },
+    { id: 'cevicheria_muelle', name: 'Cevichería El Muelle · Isla Costa Verde', x: -760, z: -220, w: 26, d: 20, h: 5, style: 'restaurant', color: 0x0e7490 },
+    { id: 'galerias_gamarra', name: 'Galerías Gamarra', x: 252, z: -72, w: 30, d: 24, h: 7, style: 'gallery', color: 0x9333ea },
+    { id: 'taller_textil_gamarra', name: 'Taller Textil · Gamarra', x: 280, z: -57, w: 20, d: 18, h: 5, style: 'textile', color: 0x9a3412 },
+    { id: 'almacen_puerto', name: 'Almacén Portuario · Callao', x: -265, z: -640, w: 30, d: 24, h: 8, style: 'warehouse', color: 0x475569 },
+    { id: 'almacen_santa_rosa', name: 'Depósito de Villa Santa Rosa', x: 1452, z: -188, w: 26, d: 22, h: 6, style: 'warehouse', color: 0x92400e },
+    { id: 'hangar_privado', name: 'Hangar de Vuelos Privados · Jorge Chávez', x: -195, z: -982, w: 34, d: 26, h: 9, style: 'hangar', color: 0x1d4ed8 },
+    { id: 'torre_javier_prado', name: 'Torre Corporativa · Javier Prado', x: 0, z: -195, w: 28, d: 24, h: 8, style: 'office', color: 0x0369a1 },
+    { id: 'departamento_malecon', name: 'Departamento · Malecón Cisneros', x: -335, z: -150, w: 24, d: 20, h: 5, style: 'apartment', color: 0x0f766e },
+    { id: 'estacion_central', name: 'Metro L3 · Estación Central', x: 195, z: -260, w: 28, d: 22, h: 6, style: 'station', color: 0x1d4ed8 },
+    { id: 'estacion_lima_este', name: 'Metro L3 · Lima Este', x: 402, z: -236, w: 26, d: 20, h: 5, style: 'station', color: 0x1d4ed8 },
+    { id: 'estacion_san_pedro', name: 'Metro L3 · San Pedro', x: 912, z: -472, w: 28, d: 22, h: 5, style: 'station', color: 0x1d4ed8 },
+    { id: 'estacion_villa_santa_rosa', name: 'Metro L3 · Villa Santa Rosa', x: 1530, z: -196, w: 28, d: 22, h: 5, style: 'station', color: 0x1d4ed8 },
+    { id: 'estacion_la_huerta', name: 'Metro L3 · Anexo La Huerta', x: 1190, z: 38, w: 26, d: 20, h: 5, style: 'station', color: 0x1d4ed8 },
+    { id: 'financiera_san_isidro', name: 'Financiera · Bóveda de San Isidro', x: 12, z: -183, w: 28, d: 24, h: 8, style: 'office', color: 0x0f766e },
+    { id: 'casa_santa_rosa', name: 'Casa de Villa Santa Rosa', x: 1440, z: -200, w: 20, d: 18, h: 5, style: 'sierraHome', color: 0x92400e },
+  ];
+  const missionVenueDoors: InteractiveDoorDef[] = [];
+  const missionVenueZones: InteriorZoneDef[] = [];
+  const venueWallMat = new THREE.MeshStandardMaterial({ map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.78 });
+  const venueFloorMat = new THREE.MeshStandardMaterial({ map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.62 });
+  const venueRoofMat = new THREE.MeshStandardMaterial({ map: textures.concrete, roughness: 0.88 });
+  const venueFurnitureMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.72 });
+  for (const venue of missionVenues) {
+    const baseY = groundHeightAt(venue.x, venue.z);
+    const frontZ = venue.z + venue.d / 2;
+    const wallT = 0.48;
+    const doorW = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' ? 3.2 : 2.4;
+    const sideW = (venue.w - doorW) / 2;
+    const wallParts: Array<[number, number, number, number, number, number, string]> = [
+      [wallT, venue.h, venue.d, venue.x - venue.w / 2 + wallT / 2, baseY + venue.h / 2, venue.z, venue.id + '_west'],
+      [wallT, venue.h, venue.d, venue.x + venue.w / 2 - wallT / 2, baseY + venue.h / 2, venue.z, venue.id + '_east'],
+      [venue.w, venue.h, wallT, venue.x, baseY + venue.h / 2, venue.z - venue.d / 2 + wallT / 2, venue.id + '_rear'],
+      [sideW, venue.h, wallT, venue.x - (doorW + sideW) / 2, baseY + venue.h / 2, frontZ - wallT / 2, venue.id + '_front_left'],
+      [sideW, venue.h, wallT, venue.x + (doorW + sideW) / 2, baseY + venue.h / 2, frontZ - wallT / 2, venue.id + '_front_right'],
+      [doorW, venue.h - 2.65, wallT, venue.x, baseY + (venue.h + 2.65) / 2, frontZ - wallT / 2, venue.id + '_front_header'],
+    ];
+    for (const [ww, hh, dd, xx, yy, zz, tag] of wallParts) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(ww, hh, dd), venueWallMat);
+      mesh.position.set(xx, yy, zz);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      addCollider(xx, yy, zz, ww, hh, dd, tag);
+    }
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(venue.w - 0.9, 0.16, venue.d - 0.9), venueFloorMat);
+    floor.position.set(venue.x, baseY + 0.04, venue.z);
+    floor.receiveShadow = true;
+    scene.add(floor);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(venue.w + 0.5, 0.42, venue.d + 0.5), venueRoofMat);
+    roof.position.set(venue.x, baseY + venue.h + 0.21, venue.z);
+    roof.castShadow = true;
+    roof.receiveShadow = true;
+    scene.add(roof);
+    const light = new THREE.PointLight(0xffe8c7, isSoftwareGl ? 3.2 : 5.5, Math.max(24, venue.w * 1.3), 1.6);
+    light.position.set(venue.x, baseY + venue.h - 0.65, venue.z);
+    scene.add(light);
+    const sign = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.min(venue.w * 0.68, 13), 0.85, 0.18),
+      new THREE.MeshStandardMaterial({ color: venue.color, emissive: venue.color, emissiveIntensity: 0.12, roughness: 0.42 })
+    );
+    sign.position.set(venue.x, baseY + venue.h - 1.15, frontZ + 0.15);
+    scene.add(sign);
+    // Mobiliario básico por función, siempre dejando libre el eje central de acceso.
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w * 0.34, 7), 0.95, 1.25), venueFurnitureMat);
+    counter.position.set(venue.x + venue.w * 0.22, baseY + 0.52, venue.z - venue.d * 0.22);
+    scene.add(counter);
+    addCollider(counter.position.x, baseY + 0.52, counter.position.z, Math.min(venue.w * 0.34, 7), 1.0, 1.25, venue.id + '_counter');
+    if (venue.style === 'mall' || venue.style === 'gallery' || venue.style === 'textile') {
+      for (const dx of [-venue.w * 0.28, venue.w * 0.28]) {
+        const rack = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.1, venue.d * 0.42), venueFurnitureMat);
+        rack.position.set(venue.x + dx, baseY + 1.1, venue.z - 1.5);
+        scene.add(rack);
+        addCollider(rack.position.x, baseY + 1.1, rack.position.z, 1.25, 2.2, venue.d * 0.42, venue.id + '_rack');
+      }
+    } else if (venue.style === 'station') {
+      for (const dx of [-venue.w * 0.28, venue.w * 0.28]) {
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(5, 0.48, 1.1), venueFurnitureMat);
+        bench.position.set(venue.x + dx, baseY + 0.42, venue.z - 2);
+        scene.add(bench);
+        addCollider(bench.position.x, baseY + 0.42, bench.position.z, 5, 0.55, 1.1, venue.id + '_bench');
+      }
+      const ticket = new THREE.Mesh(new THREE.BoxGeometry(4.5, 1.05, 1.0), venueFurnitureMat);
+      ticket.position.set(venue.x - venue.w * 0.25, baseY + 0.55, venue.z - venue.d * 0.25);
+      scene.add(ticket);
+      addCollider(ticket.position.x, baseY + 0.55, ticket.position.z, 4.5, 1.1, 1.0, venue.id + '_ticket');
+    } else if (venue.style === 'workshop' || venue.style === 'hangar' || venue.style === 'warehouse') {
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w * 0.48, 10), 0.9, 2.2), venueFurnitureMat);
+      bench.position.set(venue.x, baseY + 0.5, venue.z - venue.d * 0.22);
+      scene.add(bench);
+      addCollider(bench.position.x, baseY + 0.5, bench.position.z, Math.min(venue.w * 0.48, 10), 1.0, 2.2, venue.id + '_workbench');
+      for (const dx of [-venue.w * 0.28, venue.w * 0.28]) {
+        const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.4, venue.d * 0.48), venueFurnitureMat);
+        shelf.position.set(venue.x + dx, baseY + 1.2, venue.z);
+        scene.add(shelf);
+        addCollider(shelf.position.x, baseY + 1.2, shelf.position.z, 1.2, 2.5, venue.d * 0.48, venue.id + '_shelf');
+      }
+    }
+    const door: InteractiveDoorDef = {
+      id: 'door_' + venue.id,
+      interiorId: venue.id,
+      hingeX: venue.x - doorW / 2,
+      hingeY: baseY,
+      hingeZ: frontZ - wallT / 2,
+      baseAngle: 0,
+      width: doorW,
+      height: 2.55,
+      thickness: 0.14,
+      color: venue.color,
+      glass: venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar',
+    };
+    missionVenueDoors.push(door);
+    missionVenueZones.push({
+      id: venue.id,
+      name: venue.name,
+      kind: venue.style === 'office' ? 'banco' : venue.style === 'apartment' || venue.style === 'sierraHome' ? 'home' : 'bodega',
+      minX: venue.x - venue.w / 2 + 0.65,
+      maxX: venue.x + venue.w / 2 - 0.65,
+      minZ: venue.z - venue.d / 2 + 0.65,
+      maxZ: venue.z + venue.d / 2 - 0.65,
+      roofY: baseY + venue.h,
+      light,
+    });
+  }
+
   const interiorZones: InteriorZoneDef[] = [
     {
       id: 'bodega_lucho',
@@ -2155,6 +2289,7 @@ export function buildLimaWorld(
       roofY: 3.8,
       light: casaCentroLight,
     },
+    ...missionVenueZones,
   ];
 
   // Physical Hinged Swinging Doors (Metric 2.20 m x 2.55–2.65 m double doors)
@@ -2237,6 +2372,7 @@ export function buildLimaWorld(
       color: 0x0f766e,
       glass: false,
     },
+    ...missionVenueDoors,
   ];
 
   const interiorDoors: InteractiveDoorState[] = doorDefs.map((dd) => {
