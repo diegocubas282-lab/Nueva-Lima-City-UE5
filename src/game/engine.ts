@@ -1280,10 +1280,10 @@ export class NuevaLimaEngine {
       else if (key.includes('lancheros aliados')) add('Lanchero aliado');
       else if (key.includes('aliados portuarios')) add('Trabajador portuario', 'merchant');
     }
-    const forwardX = Math.sin(this.pa);
-    const forwardZ = Math.cos(this.pa);
-    const sideX = Math.cos(this.pa);
-    const sideZ = -Math.sin(this.pa);
+    const forwardX = Math.sin(this.pAngle);
+    const forwardZ = Math.cos(this.pAngle);
+    const sideX = Math.cos(this.pAngle);
+    const sideZ = -Math.sin(this.pAngle);
     roster.forEach((entry, slot) => {
       const side = slot % 2 === 0 ? -1 : 1;
       const distance = 3.2 + Math.floor(slot / 2) * 1.7;
@@ -6053,8 +6053,8 @@ export class NuevaLimaEngine {
         const slot = e.companionSlot ?? 0;
         const side = slot % 2 === 0 ? -1 : 1;
         const followDistance = 3.2 + Math.floor(slot / 2) * 1.7;
-        const targetX = this.px - Math.sin(this.pa) * followDistance + Math.cos(this.pa) * side * 2.2;
-        const targetZ = this.pz - Math.cos(this.pa) * followDistance - Math.sin(this.pa) * side * 2.2;
+        const targetX = this.px - Math.sin(this.pAngle) * followDistance + Math.cos(this.pAngle) * side * 2.2;
+        const targetZ = this.pz - Math.cos(this.pAngle) * followDistance - Math.sin(this.pAngle) * side * 2.2;
         const followX = targetX - e.x;
         const followZ = targetZ - e.z;
         const followDist = Math.hypot(followX, followZ);
@@ -6066,7 +6066,7 @@ export class NuevaLimaEngine {
         } else {
           e.vx = THREE.MathUtils.damp(e.vx, 0, 7, dt);
           e.vz = THREE.MathUtils.damp(e.vz, 0, 7, dt);
-          e.angle = THREE.MathUtils.damp(e.angle, this.pa + Math.PI, 3, dt);
+          e.angle = THREE.MathUtils.damp(e.angle, this.pAngle + Math.PI, 3, dt);
         }
         e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, 0, 7, dt);
         e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, 0, 7, dt);
