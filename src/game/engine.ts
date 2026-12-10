@@ -256,6 +256,8 @@ export class NuevaLimaEngine {
   private emptied = new Set<number>();
   private frameAvg = 1 / 60;
   private qualityTimer = 0;
+  private lowPerformanceTime = 0;
+  private stablePerformanceTime = 0;
   private routes = new Map<number, Route>();
   private walkCycle = 0;
   private playerRollVelocity = 0;
@@ -448,7 +450,7 @@ export class NuevaLimaEngine {
     this.renderer.setSize(w, h);
     // Balanced browser preset: cap DPR to avoid rendering millions of unnecessary pixels.
     // High-fidelity desktop preset: sharper native resolution and denser shadows.
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isSoftwareGl ? 0.85 : 1.3));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isSoftwareGl ? 0.75 : 1.05));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
@@ -464,7 +466,7 @@ export class NuevaLimaEngine {
     pmrem.dispose();
 
     this.textures = createProceduralTextures(
-      Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8)
+      Math.min(this.renderer.capabilities.getMaxAnisotropy(), 4)
     );
 
     // 3-Point Outdoor Lighting
@@ -474,7 +476,7 @@ export class NuevaLimaEngine {
     this.dirLight = new THREE.DirectionalLight(0xffead5, 1.02);
     this.dirLight.position.set(-280, 340, 180);
     this.dirLight.castShadow = !this.isSoftwareGl;
-    this.dirLight.shadow.mapSize.set(this.isSoftwareGl ? 512 : 2048, this.isSoftwareGl ? 512 : 2048);
+    this.dirLight.shadow.mapSize.set(this.isSoftwareGl ? 384 : 1024, this.isSoftwareGl ? 384 : 1024);
     // Frustum más ajustado alrededor del jugador: más texeles útiles y menos sombras lavadas.
     this.dirLight.shadow.camera.near = 10;
     this.dirLight.shadow.camera.far = 680;
@@ -4259,14 +4261,37 @@ export class NuevaLimaEngine {
     this.qualityTimer += dt;
     if (this.qualityTimer < 3) return;
     this.qualityTimer = 0;
-    const max = Math.min(window.devicePixelRatio || 1, this.isSoftwareGl ? 0.85 : 1.3);
+    const max = Math.min(window.devicePixelRatio || 1, this.isSoftwareGl ? 0.75 : 1.05);
     const current = this.renderer.getPixelRatio();
     let next = current;
-    if (this.frameAvg > 1 / 48) next = Math.max(Math.min(0.65, max), current - 0.15);
-    else if (this.frameAvg < 1 / 58) next = Math.min(max, current + 0.08);
+    // Prioriza estabilidad: baja resolución antes de que los tirones sean constantes.
+    if (this.frameAvg > 1 / 50) next = Math.max(Math.min(0.62, max), current - 0.12);
+    else if (this.frameAvg < 1 / 59) next = Math.min(max, current + 0.04);
     if (next !== current) {
       this.renderer.setPixelRatio(next);
       this.onResize();
+    }
+
+    // Si la GPU sigue por debajo de ~38 FPS, desactiva sombras dinámicas;
+    // solo se reactivan tras varios segundos de margen estable para evitar parpadeos.
+    if (this.frameAvg > 1 / 38) {
+      this.lowPerformanceTime += 3;
+      this.stablePerformanceTime = 0;
+      if (this.lowPerformanceTime >= 6 && this.renderer.shadowMap.enabled) {
+        this.renderer.shadowMap.enabled = false;
+        this.dirLight.castShadow = false;
+      }
+    } else if (this.frameAvg < 1 / 55) {
+      this.stablePerformanceTime += 3;
+      this.lowPerformanceTime = 0;
+      if (this.stablePerformanceTime >= 12 && !this.isSoftwareGl && !this.renderer.shadowMap.enabled) {
+        this.renderer.shadowMap.enabled = true;
+        this.dirLight.castShadow = true;
+        this.renderer.shadowMap.needsUpdate = true;
+      }
+    } else {
+      this.lowPerformanceTime = 0;
+      this.stablePerformanceTime = 0;
     }
   }
 
