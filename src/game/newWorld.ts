@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ARM, armendarizNearest, armendarizSamples } from './armendariz';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { applyWorldBoxUVs, buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, COVER_WALLS, WORLD_COLLIDERS, groundHeightAt, type WorldHandles } from './world';
+import { applyWorldBoxUVs, buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, COVER_WALLS, WORLD_COLLIDERS, MISSION_INTERIOR_VENUES, GAMARRA_SHOP_INTERIORS, groundHeightAt, type WorldHandles } from './world';
 import { buildHills, HILL_LINKS, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
 import { buildSierra } from './sierra';
 import { buildRiverSource } from './river';
@@ -52,7 +52,7 @@ import { buildAirport } from './airport';
 import { buildSierraMetro } from './metroSierra';
 import { buildIsland } from './island';
 import { buildScrapyard } from './scrapyard';
-import { buildMall, MALL } from './mall';
+import { buildMall, MALL, MALL_SHOP_POINTS } from './mall';
 
 export function buildNuevaLimaWorld(
   scene: THREE.Scene,
@@ -739,6 +739,61 @@ export function buildNuevaLimaWorld(
     scene.add(ceiling);
   }
 
+  // Recuperar en el mapa nuevo los interiores de campaña: el constructor antiguo
+  // conserva sus zonas/luces/puertas, pero su geometría se descarta al limpiar staging.
+  const venueWallMat = new THREE.MeshStandardMaterial({ color: 0xcfc5b5, map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.86 });
+  const venueFloorMat = new THREE.MeshStandardMaterial({ color: 0x8f8b83, map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.82 });
+  const venueRoofMat = new THREE.MeshStandardMaterial({ color: 0xb8b2a7, map: textures.concrete, roughness: 0.9 });
+  for (const venue of MISSION_INTERIOR_VENUES) {
+    const baseY = groundHeightAt(venue.x, venue.z);
+    const wallT = 0.46;
+    const doorW = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' ? 3.2 : 2.4;
+    const sideW = (venue.w - doorW) / 2;
+    const frontZ = venue.z + venue.d / 2 - wallT / 2;
+    const walls: Array<[number,number,number,number,number,number,string]> = [
+      [wallT,venue.h,venue.d,venue.x-venue.w/2+wallT/2,baseY+venue.h/2,venue.z,venue.id+'_west'],
+      [wallT,venue.h,venue.d,venue.x+venue.w/2-wallT/2,baseY+venue.h/2,venue.z,venue.id+'_east'],
+      [venue.w,venue.h,wallT,venue.x,baseY+venue.h/2,venue.z-venue.d/2+wallT/2,venue.id+'_rear'],
+      [sideW,venue.h,wallT,venue.x-(doorW+sideW)/2,baseY+venue.h/2,frontZ,venue.id+'_front_left'],
+      [sideW,venue.h,wallT,venue.x+(doorW+sideW)/2,baseY+venue.h/2,frontZ,venue.id+'_front_right'],
+      [doorW,venue.h-2.65,wallT,venue.x,baseY+(venue.h+2.65)/2,frontZ,venue.id+'_front_header'],
+    ];
+    for (const [w,h,d,x,y,z,tag] of walls) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),venueWallMat);
+      wall.position.set(x,y,z); wall.castShadow = true; wall.receiveShadow = true; scene.add(wall);
+      addCollider(x,y,z,w,h,d,tag);
+    }
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(venue.w-0.8,0.16,venue.d-0.8),venueFloorMat);
+    floor.position.set(venue.x,baseY+0.04,venue.z); floor.receiveShadow=true; scene.add(floor);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(venue.w+0.35,0.38,venue.d+0.35),venueRoofMat);
+    roof.position.set(venue.x,baseY+venue.h+0.19,venue.z); roof.receiveShadow=true; scene.add(roof);
+    // Mobiliario funcional mínimo por categoría; el pasillo central queda libre.
+    const counterW = Math.min(venue.w*0.32,6.5);
+    const counterZ = venue.z-venue.d*0.22;
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(counterW,0.95,1.1),furnitureWood);
+    counter.position.set(venue.x+venue.w*0.22,baseY+0.52,counterZ); counter.castShadow=true; scene.add(counter);
+    addCollider(counter.position.x,baseY+0.52,counter.position.z,counterW,1.0,1.1,venue.id+'_counter');
+    if (venue.style === 'mall' || venue.style === 'gallery' || venue.style === 'textile') {
+      for (const side of [-1,1]) {
+        const rack = new THREE.Mesh(new THREE.BoxGeometry(1.0,1.9,Math.max(3,venue.d*0.42)),furnitureWood);
+        rack.position.set(venue.x+side*venue.w*0.32,baseY+1.0,venue.z-0.3); rack.castShadow=true; scene.add(rack);
+        addCollider(rack.position.x,baseY+1.0,rack.position.z,1.05,1.95,Math.max(3,venue.d*0.42),venue.id+'_rack_'+side);
+      }
+    } else if (venue.style === 'station') {
+      for (const side of [-1,1]) {
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(4.2,0.5,0.9),furnitureWood);
+        bench.position.set(venue.x+side*venue.w*0.3,baseY+0.35,venue.z-1.8); scene.add(bench);
+        addCollider(bench.position.x,baseY+0.35,bench.position.z,4.2,0.55,0.9,venue.id+'_bench_'+side);
+      }
+    } else if (venue.style === 'workshop' || venue.style === 'warehouse' || venue.style === 'hangar') {
+      for (const side of [-1,1]) {
+        const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.0,2.2,venue.d*0.42),furnitureWood);
+        shelf.position.set(venue.x+side*venue.w*0.34,baseY+1.1,venue.z); scene.add(shelf);
+        addCollider(shelf.position.x,baseY+1.1,shelf.position.z,1.05,2.25,venue.d*0.42,venue.id+'_shelf_'+side);
+      }
+    }
+  }
+
   for (const wall of COVER_WALLS) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(wall.w, wall.h, wall.d), new THREE.MeshStandardMaterial({ color: 0xa9a49a, map: textures.concrete, roughness: 0.9 }));
     mesh.position.set(wall.x, wall.y + wall.h / 2, wall.z);
@@ -931,10 +986,54 @@ export function buildNuevaLimaWorld(
         rail.position.set(frameX,y,shop.z-0.12); scene.add(rail);
       }
     }
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1.55,2.45,0.14),shopFrameMat);
-    door.position.set(shop.x,1.23,shop.z-0.02); scene.add(door);
-    const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(1.25,1.95,0.035),shopGlassMat);
-    doorGlass.position.set(shop.x,1.3,shop.z+0.06); scene.add(doorGlass);
+    for (const dx of [-0.86,0.86]) {
+      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.16,2.55,0.2),shopFrameMat);
+      jamb.position.set(shop.x+dx,1.27,shop.z-0.02); scene.add(jamb);
+    }
+    const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(1.88,0.16,0.2),shopFrameMat);
+    doorHeader.position.set(shop.x,2.53,shop.z-0.02); scene.add(doorHeader);
+  }
+
+  // Tres locales de Gamarra con salas reales, puertas abatibles e interacción de vestidor.
+  const gamarraInteriorWall = new THREE.MeshStandardMaterial({color:0xd8d0c2,map:textures.concrete,roughness:0.86});
+  const gamarraInteriorFloor = new THREE.MeshStandardMaterial({color:0xb9b2a6,map:textures.concrete,roughness:0.84});
+  const gamarraShelfMat = new THREE.MeshStandardMaterial({color:0x67442f,roughness:0.78});
+  for (const shop of GAMARRA_SHOP_INTERIORS) {
+    const w=shop.width, d=shop.depth, h=5.8, t=0.34, doorW=2.2;
+    const cx=shop.x, cz=shop.frontZ+d/2;
+    const frontZ=shop.frontZ+t/2;
+    const sideW=(w-doorW)/2;
+    const pieces:Array<[number,number,number,number,number,number,string]>=[
+      [t,h,d,cx-w/2+t/2,h/2,cz,shop.id+'_west'],
+      [t,h,d,cx+w/2-t/2,h/2,cz,shop.id+'_east'],
+      [w,h,t,cx,h/2,shop.frontZ+d-t/2,shop.id+'_rear'],
+      [sideW,h,t,cx-(doorW+sideW)/2,h/2,frontZ,shop.id+'_front_left'],
+      [sideW,h,t,cx+(doorW+sideW)/2,h/2,frontZ,shop.id+'_front_right'],
+      [doorW,h-2.55,t,cx,(h+2.55)/2,frontZ,shop.id+'_front_header'],
+    ];
+    for(const [pw,ph,pd,px,py,pz,tag] of pieces){
+      const wall=new THREE.Mesh(new THREE.BoxGeometry(pw,ph,pd),gamarraInteriorWall);
+      wall.position.set(px,py,pz); wall.castShadow=true; wall.receiveShadow=true; scene.add(wall);
+      addCollider(px,py,pz,pw,ph,pd,tag);
+    }
+    const floor=new THREE.Mesh(new THREE.BoxGeometry(w-0.45,0.16,d-0.3),gamarraInteriorFloor);
+    floor.position.set(cx,0.04,cz); floor.receiveShadow=true; scene.add(floor);
+    const ceiling=new THREE.Mesh(new THREE.BoxGeometry(w+0.25,0.18,d+0.25),gamarraInteriorWall);
+    ceiling.position.set(cx,h-0.09,cz); scene.add(ceiling);
+    for(const side of [-1,1]){
+      const rack=new THREE.Mesh(new THREE.BoxGeometry(1.05,2.1,3.5),gamarraShelfMat);
+      rack.position.set(cx+side*3.65,1.05,cz+0.1); rack.castShadow=true; scene.add(rack);
+      addCollider(rack.position.x,1.05,rack.position.z,1.1,2.15,3.55,shop.id+'_rack_'+side);
+      for(const level of [0.7,1.35,1.95]){
+        const shelf=new THREE.Mesh(new THREE.BoxGeometry(1.12,0.08,3.55),gamarraShelfMat);
+        shelf.position.set(rack.position.x,level,rack.position.z); scene.add(shelf);
+      }
+    }
+    const counter=new THREE.Mesh(new THREE.BoxGeometry(4.4,1.0,0.9),gamarraShelfMat);
+    counter.position.set(cx,0.5,shop.frontZ+d-1.1); counter.castShadow=true; scene.add(counter);
+    addCollider(counter.position.x,0.5,counter.position.z,4.45,1.05,0.95,shop.id+'_counter');
+    // Punto de vestidor a 2.5 m del mostrador, sin quedar detrás del mueble.
+    MALL_SHOP_POINTS.push({x:cx,z:shop.frontZ+d-3.8,shop:shop.shop,name:shop.name});
   }
 
   // El JATO conserva su parcela original dentro de la manzana de SMP.
@@ -996,6 +1095,8 @@ export function buildNuevaLimaWorld(
   const updateAirport = buildAirport(scene, addCollider, { ground: groundMat, road: roadMat, sidewalk: sidewalkMat });
   buildScrapyard(scene, addCollider, groundHeightAt);
   buildMall(scene, addCollider);
+  // Los puntos se agregan después de buildMall porque el constructor limpia el catálogo.
+
   // Patio logístico del Callao: contenedores dentro de la manzana portuaria,
   // fuera de las avenidas x=-265/-130 y de la transversal z=-465.
   // Se ordenan en dos filas y no se colocan sobre la calzada ni sobre el almacén.
