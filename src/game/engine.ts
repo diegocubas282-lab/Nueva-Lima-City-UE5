@@ -519,6 +519,15 @@ export class NuevaLimaEngine {
     try {
       const savedAppearance = localStorage.getItem('nueva-lima-player-appearance-v1');
       if (savedAppearance) this.applyPlayerAppearance(JSON.parse(savedAppearance) as PlayerAppearance);
+      // Restaurar el vestuario completo antes de iniciar cualquier cinemática:
+      // cabello, prendas, accesorios, mochila, tatuajes y morfología corporal.
+      const savedCharacter = localStorage.getItem('nueva-lima-character-v1');
+      if (savedCharacter) {
+        const character = JSON.parse(savedCharacter) as { wardrobe?: unknown; body?: unknown };
+        this.body.restore(character.body);
+        this.wardrobe.restore(character.wardrobe);
+        this.wardrobe.updateBodyMorph(this.body.morph());
+      }
     } catch { /* Apariencia predeterminada si no hay datos válidos guardados. */ }
     this.scene.add(this.playerRig.group);
 
@@ -1370,14 +1379,50 @@ export class NuevaLimaEngine {
     const shot = progress < 0.34 ? 0 : progress < 0.68 ? 1 : 2;
     const radius = shot === 0 ? 13 : shot === 1 ? 24 : 38;
     const height = shot === 0 ? 6 : shot === 1 ? 11 : 19;
-    const focusX = THREE.MathUtils.lerp(this.px, targetX, THREE.MathUtils.smoothstep(progress, 0, 1));
-    const focusZ = THREE.MathUtils.lerp(this.pz, targetZ, THREE.MathUtils.smoothstep(progress, 0, 1));
-    const focusY = groundHeightAt(focusX, focusZ) + (shot === 0 ? 2.2 : 3.0);
     this.playerRig.group.visible = true;
     this.playerRig.group.position.set(this.px, this.py, this.pz);
     this.playerRig.group.rotation.y = this.pAngle;
-    this.camera.position.set(focusX + Math.sin(angle) * radius, focusY + height, focusZ + Math.cos(angle) * radius);
-    this.camera.lookAt(focusX, focusY, focusZ);
+    // Pose neutra durante el plano: evita congelar al personaje con brazos o piernas
+    // a mitad de una carrera y deja visibles las prendas, el peinado y los tatuajes.
+    this.playerRig.bodyPivot.position.y = THREE.MathUtils.damp(this.playerRig.bodyPivot.position.y, 0, 9, dt);
+    this.playerRig.bodyPivot.rotation.set(0, 0, 0);
+    this.playerRig.headGroup.rotation.set(0, 0, 0);
+    this.playerRig.leftArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftArmPivot.rotation.x, 0.08, 7, dt);
+    this.playerRig.rightArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightArmPivot.rotation.x, 0.08, 7, dt);
+    this.playerRig.leftArmPivot.rotation.z = THREE.MathUtils.damp(this.playerRig.leftArmPivot.rotation.z, 0.04, 7, dt);
+    this.playerRig.rightArmPivot.rotation.z = THREE.MathUtils.damp(this.playerRig.rightArmPivot.rotation.z, -0.04, 7, dt);
+    this.playerRig.leftLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftLegPivot.rotation.x, 0, 7, dt);
+    this.playerRig.rightLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightLegPivot.rotation.x, 0, 7, dt);
+
+    const cinematicAngle = angle + Math.PI;
+    if (shot === 0) {
+      // Primer plano del protagonista: la cámara encuadra el modelo personalizado,
+      // no el suelo ni el punto de destino de la misión.
+      const closeRadius = 6.2;
+      const closeHeight = 2.65;
+      const focusY = this.py + 1.12;
+      this.camera.position.set(
+        this.px + Math.sin(cinematicAngle) * closeRadius,
+        this.py + closeHeight,
+        this.pz + Math.cos(cinematicAngle) * closeRadius,
+      );
+      this.camera.lookAt(this.px, focusY, this.pz);
+    } else {
+      const blend = shot === 1
+        ? THREE.MathUtils.smoothstep(progress, 0.34, 0.68) * 0.38
+        : THREE.MathUtils.smoothstep(progress, 0.68, 1);
+      const focusX = THREE.MathUtils.lerp(this.px, targetX, blend);
+      const focusZ = THREE.MathUtils.lerp(this.pz, targetZ, blend);
+      const focusY = groundHeightAt(focusX, focusZ) + (shot === 1 ? 2.5 : 3.0);
+      const shotRadius = shot === 1 ? 18 : 34;
+      const shotHeight = shot === 1 ? 7 : 16;
+      this.camera.position.set(
+        focusX + Math.sin(angle) * shotRadius,
+        focusY + shotHeight,
+        focusZ + Math.cos(angle) * shotRadius,
+      );
+      this.camera.lookAt(focusX, focusY, focusZ);
+    }
     this.scene.getObjectByName('sky')?.position.set(this.camera.position.x, 0, this.camera.position.z);
     if (t >= duration) this.finishMissionCinematic();
     this.pushHUD(false);
@@ -1566,6 +1611,7 @@ export class NuevaLimaEngine {
     if (this.wardrobe.owned.has(itemId)) {
       this.wardrobe.endPreview(false);
       this.wardrobe.equipItem(ITEMS_BY_ID[itemId].slot, itemId);
+      this.saveCharacterAppearance();
     } else {
       this.wardrobe.preview(itemId);
     }
@@ -1583,6 +1629,7 @@ export class NuevaLimaEngine {
     if (this.wardrobe.owned.has(itemId)) {
       this.wardrobe.endPreview(false);
       this.wardrobe.equipItem(it.slot, itemId);
+      this.saveCharacterAppearance();
       this.pushHUD(true);
       return;
     }
