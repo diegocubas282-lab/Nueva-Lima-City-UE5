@@ -232,6 +232,8 @@ export interface EnemyEntity {
   isMissionCompanion?: boolean;
   companionName?: string;
   companionSlot?: number;
+  /** Oculto y transportado junto al jugador mientras viaja en vehículo. */
+  isRidingWithPlayer?: boolean;
   homeX: number;
   homeZ: number;
   wanderAngle: number;
