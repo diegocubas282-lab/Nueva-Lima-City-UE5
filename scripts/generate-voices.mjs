@@ -17,7 +17,7 @@ if (!apiKey) {
 
 const profiles = {
   DIEGO: { voice: 'Charon', style: 'Voz masculina joven-adulta, español peruano urbano de Lima, natural, sereno y decidido; actuación cinematográfica realista.' },
-  DON-LUCHO: { voice: 'Orus', style: 'Voz masculina madura, español peruano limeño, cálida, cercana y de comerciante de barrio.' },
+  'DON-LUCHO': { voice: 'Orus', style: 'Voz masculina madura, español peruano limeño, cálida, cercana y de comerciante de barrio.' },
   MATEO: { voice: 'Puck', style: 'Voz masculina joven, español peruano limeño, ágil, inteligente, algo nerviosa pero natural.' },
   CHACAL: { voice: 'Fenrir', style: 'Voz masculina grave, español peruano urbano, firme y contenida, sin exagerar.' },
   VALERIA: { voice: 'Aoede', style: 'Voz femenina adulta joven, español peruano urbano, clara, segura y natural.' },
