@@ -56,32 +56,83 @@ export function buildAirport(
   for (let i = 0; i <= 15; i++) box(0.18, 0.02, 8, white, -122 + i * 5.6, 0.09, -885);
   // Los autos estacionados son vehículos reales del juego (ver el motor): se pueden abordar y manejar.
 
-  // Terminal: vestíbulo acristalado, marquesina, columnas y mangas de embarque
+  // Terminal transitable: vestíbulo interior, mostradores, sala de espera y salida peatonal.
+  // Se sustituyó la caja maciza por muros perimetrales con una entrada amplia al frente.
   const t = AIRPORT.terminal;
-  solid(t.w, t.h, t.d, wall, t.x, t.z, 'airport_terminal');
-  box(t.w - 6, t.h - 4, 0.4, glass, t.x, t.h / 2, t.z + t.d / 2 + 0.2);
-  box(t.w - 6, t.h - 5, 0.4, glass, t.x, t.h / 2 + 0.5, t.z - t.d / 2 - 0.2);
-  for (let x = -39; x <= 39; x += 6) box(0.3, t.h - 4, 0.5, steel, t.x + x, t.h / 2, t.z + t.d / 2 + 0.3);
-  box(t.w + 6, 0.8, t.d + 4, steel, t.x, t.h + 0.4, t.z, true);
-  box(t.w - 12, 0.5, 8, white, t.x, 5.4, t.z + t.d / 2 + 4, true);
-  for (let x = -34; x <= 34; x += 17) box(0.45, 5.2, 0.45, steel, t.x + x, 2.6, t.z + t.d / 2 + 7.4);
-  for (const x of [-228, -195, -162]) {
-    box(3.2, 3, 16, wall, x, 4.2, t.z - t.d / 2 - 8, true);
-    box(3.25, 1, 15, glass, x, 4.6, t.z - t.d / 2 - 8);
-    box(0.5, 2.8, 0.5, steel, x, 1.4, t.z - t.d / 2 - 14);
+  box(t.w - 2, 0.18, t.d - 2, concrete, t.x, 0.02, t.z, true);
+  solid(1.2, t.h, t.d, wall, t.x - t.w / 2 + 0.6, t.z, 'airport_terminal_west');
+  solid(1.2, t.h, t.d, wall, t.x + t.w / 2 - 0.6, t.z, 'airport_terminal_east');
+  solid(t.w, t.h, 1.2, wall, t.x, t.z - t.d / 2 + 0.6, 'airport_terminal_rear');
+  // Fachada frontal con dos paños acristalados y un acceso central despejado.
+  solid(34, t.h - 1, 0.65, glass, t.x - 25, t.z + t.d / 2 - 0.3, 'airport_terminal_front_left');
+  solid(34, t.h - 1, 0.65, glass, t.x + 25, t.z + t.d / 2 - 0.3, 'airport_terminal_front_right');
+  for (const x of [t.x - 7, t.x + 7]) box(0.65, t.h, 0.8, steel, x, t.h / 2, t.z + t.d / 2, true);
+  box(14.6, 0.9, 1.1, steel, t.x, t.h - 0.45, t.z + t.d / 2, true);
+  // Paneles correderos abiertos a los lados: dejan un paso central de más de cuatro metros.
+  box(3.6, 8.2, 0.22, glass, t.x - 4.4, 4.1, t.z + t.d / 2 - 0.2);
+  box(3.6, 8.2, 0.22, glass, t.x + 4.4, 4.1, t.z + t.d / 2 - 0.2);
+  box(t.w + 6, 0.65, t.d + 4, steel, t.x, t.h + 0.35, t.z, true);
+  box(t.w + 2, 0.35, 4.2, white, t.x, 5.8, t.z + t.d / 2 + 2.5, true);
+  for (let x = -34; x <= 34; x += 17) box(0.45, 5.2, 0.45, steel, t.x + x, 2.6, t.z + t.d / 2 + 5.2);
+  // Mostradores de check-in pegados al lateral posterior, sin bloquear el pasillo central.
+  for (const x of [-226, -211, -179, -164]) {
+    box(8.2, 1.05, 2.4, wall, x, 0.65, -943, true);
+    box(8.3, 0.12, 2.5, steel, x, 1.22, -943);
+    box(2.8, 0.9, 0.08, glass, x, 1.85, -944.05);
   }
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 96;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#0c4a6e';
-  ctx.fillRect(0, 0, 1024, 96);
-  ctx.fillStyle = '#fff';
-  ctx.font = 'bold 56px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('AEROPUERTO INTERNACIONAL JORGE CHÁVEZ', 512, 50, 990);
-  const signMap = new THREE.CanvasTexture(canvas);
+  // Asientos de espera en dos islas laterales.
+  for (const x of [-225, -215, -175, -165]) {
+    for (const z of [-931, -936]) {
+      box(7.2, 0.42, 1.15, steel, x, 0.62, z, true);
+      for (const dx of [-2.7, 2.7]) box(0.18, 1.25, 0.18, steel, x + dx, 0.72, z);
+    }
+  }
+  // Panel de salidas y señalética del vestíbulo.
+  const displayCanvas = document.createElement('canvas');
+  displayCanvas.width = 1024;
+  displayCanvas.height = 256;
+  const displayCtx = displayCanvas.getContext('2d')!;
+  displayCtx.fillStyle = '#082f49';
+  displayCtx.fillRect(0, 0, 1024, 256);
+  displayCtx.fillStyle = '#f8fafc';
+  displayCtx.font = 'bold 64px sans-serif';
+  displayCtx.textAlign = 'center';
+  displayCtx.fillText('SALIDAS  ·  AEROPUERTO JORGE CHÁVEZ', 512, 82);
+  displayCtx.font = '36px sans-serif';
+  displayCtx.fillStyle = '#7dd3fc';
+  displayCtx.fillText('LIMA  ·  PUERTAS 01–12  ·  EQUIPAJE', 512, 164);
+  const displayTexture = new THREE.CanvasTexture(displayCanvas);
+  displayTexture.colorSpace = THREE.SRGBColorSpace;
+  const departureBoard = new THREE.Mesh(
+    new THREE.PlaneGeometry(26, 6.5),
+    new THREE.MeshBasicMaterial({ map: displayTexture })
+  );
+  departureBoard.position.set(t.x, 8.2, t.z - t.d / 2 + 0.72);
+  scene.add(departureBoard);
+  // Iluminación interior cálida y luminarias alineadas sobre el pasillo.
+  const interiorLight = new THREE.PointLight(0xffe7c2, 34, 42, 2);
+  interiorLight.position.set(t.x, 8.5, t.z);
+  scene.add(interiorLight);
+  for (const x of [-225, -195, -165]) {
+    const lamp = new THREE.Mesh(
+      new THREE.BoxGeometry(5.5, 0.12, 0.55),
+      new THREE.MeshBasicMaterial({ color: 0xfff1d6 })
+    );
+    lamp.position.set(x, 11.45, t.z);
+    scene.add(lamp);
+  }
+  const signCanvas = document.createElement('canvas');
+  signCanvas.width = 1024;
+  signCanvas.height = 96;
+  const signCtx = signCanvas.getContext('2d')!;
+  signCtx.fillStyle = '#0c4a6e';
+  signCtx.fillRect(0, 0, 1024, 96);
+  signCtx.fillStyle = '#fff';
+  signCtx.font = 'bold 56px sans-serif';
+  signCtx.textAlign = 'center';
+  signCtx.textBaseline = 'middle';
+  signCtx.fillText('AEROPUERTO INTERNACIONAL JORGE CHÁVEZ', 512, 50, 990);
+  const signMap = new THREE.CanvasTexture(signCanvas);
   signMap.colorSpace = THREE.SRGBColorSpace;
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(52, 4.9), new THREE.MeshBasicMaterial({ map: signMap }));
   sign.position.set(t.x, t.h + 3.3, t.z + t.d / 2 + 1);
