@@ -410,20 +410,20 @@ class SoundEngine {
     this.playTone(115, 38, 'triangle', 0.15, 0.24 * strength);
   }
 
-  /** Continuous tire scrub loop. Intensity is normalized 0..1 and smoothed to avoid clicks. */
+  /** Low, restrained tire scrub; avoid the piercing synthetic squeal. */
   public setTireSqueal(intensity: number) {
     const level = Math.max(0, Math.min(1, intensity));
     const ctx = this.ensureContext();
     if (!ctx) return;
-    if (level < 0.07) {
+    if (level < 0.12) {
       if (this.tireSquealGain) {
-        this.tireSquealGain.gain.setTargetAtTime(0, ctx.currentTime, 0.035);
+        this.tireSquealGain.gain.setTargetAtTime(0, ctx.currentTime, 0.09);
         const source = this.tireSquealSource;
         this.tireSquealSource = null;
         this.tireSquealGain = null;
         this.tireSquealFilter = null;
         if (source) {
-          try { source.stop(ctx.currentTime + 0.12); } catch { /* already stopped */ }
+          try { source.stop(ctx.currentTime + 0.28); } catch { /* already stopped */ }
         }
       }
       return;
@@ -434,8 +434,8 @@ class SoundEngine {
       source.loop = true;
       const filter = ctx.createBiquadFilter();
       filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(1450, ctx.currentTime);
-      filter.Q.setValueAtTime(0.8, ctx.currentTime);
+      filter.frequency.setValueAtTime(520, ctx.currentTime);
+      filter.Q.setValueAtTime(0.42, ctx.currentTime);
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0, ctx.currentTime);
       source.connect(filter);
@@ -447,8 +447,8 @@ class SoundEngine {
       this.tireSquealGain = gain;
     }
     if (this.tireSquealGain && this.tireSquealFilter) {
-      this.tireSquealGain.gain.setTargetAtTime(0.19 * level, ctx.currentTime, 0.045);
-      this.tireSquealFilter.frequency.setTargetAtTime(900 + level * 1900, ctx.currentTime, 0.06);
+      this.tireSquealGain.gain.setTargetAtTime(0.045 * level, ctx.currentTime, 0.11);
+      this.tireSquealFilter.frequency.setTargetAtTime(420 + level * 520, ctx.currentTime, 0.14);
     }
   }
 
