@@ -76,7 +76,7 @@ export interface MissionInteriorVenue {
 export const MISSION_INTERIOR_VENUES: MissionInteriorVenue[] = [
     { id: 'gran_mall', name: 'Gran Mall Nueva Lima', x: -197.5, z: -790, w: 76, d: 54, h: 10, style: 'mall', color: 0xdb2777 },
     { id: 'taller_lima_interior', name: 'Taller Lima', x: 130, z: -300, w: 22, d: 18, h: 6, style: 'workshop', color: 0x7c3aed },
-    { id: 'taller_chacal', name: 'Taller de Chacal · San Pedro', x: 990, z: -390, w: 30, d: 22, h: 6, style: 'workshop', color: 0xb45309 },
+    { id: 'taller_chacal', name: 'Taller de Chacal · San Pedro', x: 1020, z: -420, w: 30, d: 22, h: 6, style: 'workshop', color: 0xb45309 },
     { id: 'cevicheria_muelle', name: 'Cevichería El Muelle · Isla Costa Verde', x: -760, z: -220, w: 26, d: 20, h: 5, style: 'restaurant', color: 0x0e7490 },
     { id: 'galerias_gamarra', name: 'Galerías Gamarra', x: 252, z: -72, w: 30, d: 24, h: 7, style: 'gallery', color: 0x9333ea },
     { id: 'taller_textil_gamarra', name: 'Taller Textil · Gamarra', x: 280, z: -57, w: 20, d: 18, h: 5, style: 'textile', color: 0x9a3412 },
@@ -2565,7 +2565,7 @@ export function buildLimaWorld(
       color: 0x3f6f8a,
       glass: true,
     },
-    ...MISSION_INTERIOR_VENUES.map((venue) => {
+    ...MISSION_INTERIOR_VENUES.filter((venue) => venue.id !== 'gran_mall' && venue.id !== 'taller_lima_interior').map((venue) => {
       const width = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' ? 3.2 : 2.4;
       return {
         id: 'door_' + venue.id, interiorId: venue.id,
