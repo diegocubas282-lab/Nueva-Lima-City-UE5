@@ -224,6 +224,11 @@ export interface EnemyEntity {
   rightArm: THREE.Object3D;
   leftLeg: THREE.Object3D;
   rightLeg: THREE.Object3D;
+  headGroup: THREE.Group;
+  eyes: THREE.Mesh[];
+  brows: THREE.Mesh[];
+  mouth: THREE.Mesh;
+  expressionSeed: number;
   homeX: number;
   homeZ: number;
   wanderAngle: number;
