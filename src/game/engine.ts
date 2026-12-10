@@ -517,19 +517,8 @@ export class NuevaLimaEngine {
     this.playerRig.group.position.set(this.px, this.py, this.pz);
     this.wardrobe = new CharacterCustomizer(this.playerRig);
     this.wardrobe.updateBodyMorph(this.body.morph());
-    try {
-      const savedAppearance = localStorage.getItem('nueva-lima-player-appearance-v1');
-      if (savedAppearance) this.applyPlayerAppearance(JSON.parse(savedAppearance) as PlayerAppearance);
-      // Restaurar el vestuario completo antes de iniciar cualquier cinemática:
-      // cabello, prendas, accesorios, mochila, tatuajes y morfología corporal.
-      const savedCharacter = localStorage.getItem('nueva-lima-character-v1');
-      if (savedCharacter) {
-        const character = JSON.parse(savedCharacter) as { wardrobe?: unknown; body?: unknown };
-        this.body.restore(character.body);
-        this.wardrobe.restore(character.wardrobe);
-        this.wardrobe.updateBodyMorph(this.body.morph());
-      }
-    } catch { /* Apariencia predeterminada si no hay datos válidos guardados. */ }
+    // Una instalación/partida nueva comienza con el aspecto y las estadísticas base.
+    // La apariencia personalizada solo se recupera al cargar una partida guardada desde JATO.
     this.scene.add(this.playerRig.group);
 
     WEAPON_LIST.forEach((spec) => {
@@ -2204,6 +2193,14 @@ export class NuevaLimaEngine {
         return;
       }
       const save = JSON.parse(raw) as Record<string, unknown>;
+      // La personalización y la morfología pertenecen a la partida guardada,
+      // no al arranque global del juego.
+      if (save.character && typeof save.character === 'object') {
+        const character = save.character as { wardrobe?: unknown; body?: unknown };
+        this.body.restore(character.body);
+        this.wardrobe.restore(character.wardrobe);
+        this.wardrobe.updateBodyMorph(this.body.morph());
+      }
       const numberValue = (key: string, fallback: number) =>
         typeof save[key] === 'number' && Number.isFinite(save[key]) ? save[key] as number : fallback;
       this.px = THREE.MathUtils.clamp(numberValue('px', 65), -900, HILLS_MAX_X - 12);
