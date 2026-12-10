@@ -2195,6 +2195,116 @@ export function buildLimaWorld(
         addCollider(shelf.position.x, baseY + 1.2, shelf.position.z, 1.2, 2.5, venue.d * 0.48, venue.id + '_shelf');
       }
     }
+    // Acabados arquitectónicos compartidos: zócalos, vigas, luminarias y señalética.
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xe2d8c8, roughness: 0.7 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x263746, metalness: 0.62, roughness: 0.38 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x8bc9df, roughness: 0.2, metalness: 0.12, transparent: true, opacity: 0.38 });
+    const warmLightMat = new THREE.MeshStandardMaterial({ color: 0xffe7b0, emissive: 0xffd78a, emissiveIntensity: 0.65, roughness: 0.35 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: venue.color, roughness: 0.52 });
+    const addProp = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, collider?: [number, number, number]) => {
+      const prop = new THREE.Mesh(geometry, material);
+      prop.position.set(x, y, z);
+      prop.scale.set(sx, sy, sz);
+      prop.castShadow = true;
+      prop.receiveShadow = true;
+      scene.add(prop);
+      if (collider) addCollider(x, y, z, collider[0], collider[1], collider[2], venue.id + '_detail_' + Math.round(x * 10) + '_' + Math.round(z * 10));
+      return prop;
+    };
+    // Zócalos perimetrales y luminarias lineales: aportan escala y evitan paredes vacías.
+    for (const side of [-1, 1]) {
+      const skirting = new THREE.Mesh(new THREE.BoxGeometry(venue.w - 1.2, 0.22, 0.16), darkMetalMat);
+      skirting.position.set(venue.x, baseY + 0.22, venue.z + side * (venue.d / 2 - 0.55));
+      scene.add(skirting);
+      const ceilingStrip = new THREE.Mesh(new THREE.BoxGeometry(Math.max(3, venue.w * 0.52), 0.12, 0.34), warmLightMat);
+      ceilingStrip.position.set(venue.x, baseY + venue.h - 0.48, venue.z + side * 3.1);
+      scene.add(ceilingStrip);
+    }
+    // Señal de orientación interior, visible desde la entrada.
+    const wayfinding = new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w * 0.48, 8), 0.62, 0.12), accentMat);
+    wayfinding.position.set(venue.x, baseY + venue.h - 1.9, venue.z - venue.d * 0.28);
+    scene.add(wayfinding);
+    // Marcos de ventanas altas y paneles de vidrio según el uso del local.
+    if (venue.style === 'office' || venue.style === 'apartment' || venue.style === 'restaurant' || venue.style === 'mall') {
+      for (const side of [-1, 1]) {
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.65, 3.4), darkMetalMat);
+        frame.position.set(venue.x + side * (venue.w / 2 - 0.3), baseY + 3.1, venue.z - venue.d * 0.12);
+        scene.add(frame);
+        const pane = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.38, 3.05), glassMat);
+        pane.position.set(frame.position.x, frame.position.y, frame.position.z);
+        scene.add(pane);
+      }
+    }
+    if (venue.style === 'restaurant') {
+      // Mesas, sillas, carta mural y lámparas cálidas de una cevichería.
+      for (const dx of [-venue.w * 0.25, venue.w * 0.25]) {
+        for (const dz of [-venue.d * 0.18, venue.d * 0.22]) {
+          addProp(new THREE.BoxGeometry(2.7, 0.16, 1.8), venueFurnitureMat, venue.x + dx, baseY + 0.92, venue.z + dz, 1, 1, 1, [2.8, 1.0, 1.9]);
+          for (const chairX of [-1.65, 1.65]) {
+            addProp(new THREE.BoxGeometry(0.72, 0.9, 0.72), accentMat, venue.x + dx + chairX, baseY + 0.48, venue.z + dz, 1, 1, 1, [0.75, 0.95, 0.75]);
+          }
+        }
+      }
+      addProp(new THREE.BoxGeometry(3.8, 0.12, 0.08), trimMat, venue.x, baseY + 3.15, venue.z - venue.d / 2 + 0.7);
+    } else if (venue.style === 'office') {
+      // Recepción ejecutiva, escritorios y monitores.
+      for (const dx of [-venue.w * 0.24, venue.w * 0.24]) {
+        addProp(new THREE.BoxGeometry(4.2, 0.18, 1.8), darkMetalMat, venue.x + dx, baseY + 0.95, venue.z - 2.5, 1, 1, 1, [4.25, 1.0, 1.85]);
+        addProp(new THREE.BoxGeometry(1.05, 0.72, 0.12), darkMetalMat, venue.x + dx, baseY + 1.42, venue.z - 2.9);
+        addProp(new THREE.BoxGeometry(0.72, 0.46, 0.08), glassMat, venue.x + dx, baseY + 1.44, venue.z - 2.82);
+      }
+      addProp(new THREE.BoxGeometry(5.2, 1.15, 1.1), accentMat, venue.x, baseY + 0.58, venue.z + venue.d * 0.28, 1, 1, 1, [5.25, 1.2, 1.15]);
+    } else if (venue.style === 'apartment' || venue.style === 'sierraHome') {
+      // Sala doméstica: sofá, mesa baja, alfombra y cama compacta.
+      addProp(new THREE.BoxGeometry(4.6, 0.72, 1.55), accentMat, venue.x - venue.w * 0.22, baseY + 0.48, venue.z - 2.6, 1, 1, 1, [4.65, 0.8, 1.6]);
+      addProp(new THREE.BoxGeometry(2.6, 0.22, 1.25), venueFurnitureMat, venue.x - venue.w * 0.2, baseY + 0.55, venue.z + 1.0, 1, 1, 1, [2.65, 0.65, 1.3]);
+      addProp(new THREE.BoxGeometry(3.8, 0.48, 2.3), trimMat, venue.x + venue.w * 0.22, baseY + 0.32, venue.z + venue.d * 0.22, 1, 1, 1, [3.85, 0.55, 2.35]);
+      addProp(new THREE.BoxGeometry(2.1, 1.3, 0.12), venueFurnitureMat, venue.x, baseY + 2.25, venue.z - venue.d / 2 + 0.6);
+    } else if (venue.style === 'warehouse' || venue.style === 'hangar') {
+      // Estanterías metálicas, pallets y cajas de carga con pasillo central despejado.
+      for (const side of [-1, 1]) {
+        const rackX = venue.x + side * venue.w * 0.34;
+        addProp(new THREE.BoxGeometry(0.22, 3.4, venue.d * 0.56), darkMetalMat, rackX, baseY + 1.7, venue.z - 1.2, 1, 1, 1, [0.28, 3.5, venue.d * 0.56]);
+        for (const level of [0.85, 1.9, 2.95]) {
+          addProp(new THREE.BoxGeometry(1.1, 0.16, venue.d * 0.54), accentMat, rackX, baseY + level, venue.z - 1.2);
+        }
+        addProp(new THREE.BoxGeometry(1.7, 1.5, 1.5), venueFurnitureMat, rackX - side * 1.1, baseY + 0.78, venue.z + venue.d * 0.22, 1, 1, 1, [1.75, 1.55, 1.55]);
+      }
+      for (const dx of [-2.4, 0, 2.4]) {
+        addProp(new THREE.BoxGeometry(1.8, 0.22, 1.5), venueFurnitureMat, venue.x + dx, baseY + 0.18, venue.z + venue.d * 0.32, 1, 1, 1, [1.85, 0.28, 1.55]);
+      }
+    } else if (venue.style === 'workshop') {
+      // Panel de herramientas, neumáticos y elevador visual para el área mecánica.
+      addProp(new THREE.BoxGeometry(5.8, 2.1, 0.16), darkMetalMat, venue.x, baseY + 2.2, venue.z - venue.d / 2 + 0.65);
+      for (const dx of [-2, -0.7, 0.7, 2]) {
+        addProp(new THREE.BoxGeometry(0.28, 1.0, 0.2), accentMat, venue.x + dx, baseY + 2.2, venue.z - venue.d / 2 + 0.52);
+      }
+      for (const dx of [-venue.w * 0.3, venue.w * 0.3]) {
+        addProp(new THREE.CylinderGeometry(0.72, 0.72, 0.28, 16), darkMetalMat, venue.x + dx, baseY + 0.75, venue.z + venue.d * 0.2, 1, 1, 1, [1.5, 1.5, 1.5]);
+      }
+      addProp(new THREE.BoxGeometry(6.5, 0.16, 2.2), accentMat, venue.x, baseY + 0.15, venue.z + venue.d * 0.28);
+    } else if (venue.style === 'textile') {
+      // Mesas de corte, máquinas de coser y rollos de tela.
+      for (const dx of [-venue.w * 0.27, venue.w * 0.27]) {
+        addProp(new THREE.BoxGeometry(4.4, 0.22, 1.8), venueFurnitureMat, venue.x + dx, baseY + 0.92, venue.z - 1.8, 1, 1, 1, [4.45, 1.0, 1.85]);
+        addProp(new THREE.BoxGeometry(1.0, 0.75, 0.75), darkMetalMat, venue.x + dx, baseY + 1.38, venue.z - 1.8);
+        addProp(new THREE.CylinderGeometry(0.22, 0.22, 1.4, 12), accentMat, venue.x + dx, baseY + 1.65, venue.z + 3.2);
+      }
+    } else if (venue.style === 'gallery' || venue.style === 'mall') {
+      // Mostradores de tienda, maniquíes estilizados y jardineras en zonas laterales.
+      for (const dx of [-venue.w * 0.34, venue.w * 0.34]) {
+        addProp(new THREE.BoxGeometry(2.8, 1.0, 1.2), accentMat, venue.x + dx, baseY + 0.55, venue.z + venue.d * 0.27, 1, 1, 1, [2.85, 1.05, 1.25]);
+        addProp(new THREE.CylinderGeometry(0.34, 0.48, 1.55, 10), trimMat, venue.x + dx, baseY + 1.45, venue.z - venue.d * 0.24);
+        addProp(new THREE.SphereGeometry(0.28, 10, 8), trimMat, venue.x + dx, baseY + 2.35, venue.z - venue.d * 0.24);
+      }
+    } else if (venue.style === 'station') {
+      // Panel de rutas y postes de señalización en andenes.
+      const routeBoard = addProp(new THREE.BoxGeometry(5.2, 1.7, 0.14), darkMetalMat, venue.x, baseY + 3.2, venue.z - venue.d / 2 + 0.55);
+      addProp(new THREE.BoxGeometry(4.7, 1.25, 0.08), glassMat, routeBoard.position.x, routeBoard.position.y, routeBoard.position.z + 0.1);
+      for (const dx of [-venue.w * 0.36, venue.w * 0.36]) {
+        addProp(new THREE.CylinderGeometry(0.09, 0.09, 2.6, 8), accentMat, venue.x + dx, baseY + 1.3, venue.z + venue.d * 0.22);
+      }
+    }
     const door: InteractiveDoorDef = {
       id: 'door_' + venue.id,
       interiorId: venue.id,
