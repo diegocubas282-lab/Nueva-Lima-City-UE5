@@ -1251,6 +1251,12 @@ export class NuevaLimaEngine {
       const index = this.enemies.findIndex((enemy) => enemy.id === id);
       if (index < 0) continue;
       const [companion] = this.enemies.splice(index, 1);
+      companion.mesh.traverse((object) => {
+        if (!(object instanceof THREE.Sprite)) return;
+        const material = object.material as THREE.SpriteMaterial;
+        material.map?.dispose();
+        material.dispose();
+      });
       this.scene.remove(companion.mesh);
       this.npcLeanVelocities.delete(id);
     }
@@ -1294,6 +1300,35 @@ export class NuevaLimaEngine {
       companion.behaviorState = 'peaceful';
       companion.alertScore = 0;
       companion.hp = companion.maxHp = 9999;
+
+      // Rótulo discreto para identificar al personaje que acompaña en cada misión.
+      const labelCanvas = document.createElement('canvas');
+      labelCanvas.width = 320;
+      labelCanvas.height = 80;
+      const ctx = labelCanvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = 'rgba(12, 20, 30, 0.78)';
+        ctx.beginPath();
+        ctx.roundRect(12, 10, 296, 60, 18);
+        ctx.fill();
+        ctx.font = 'bold 34px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(entry.name, 160, 41, 276);
+        const labelTexture = new THREE.CanvasTexture(labelCanvas);
+        labelTexture.colorSpace = THREE.SRGBColorSpace;
+        const label = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: labelTexture,
+          transparent: true,
+          depthTest: false,
+          sizeAttenuation: true,
+        }));
+        label.position.set(0, 2.65, 0);
+        label.scale.set(2.6, 0.65, 1);
+        label.renderOrder = 20;
+        companion.mesh.add(label);
+      }
       this.missionCompanionIds.add(companion.id);
     });
   }
