@@ -142,6 +142,23 @@ export function buildIsland(scene: THREE.Scene, addCollider: AddCollider, height
   stall(-684, -231, 'ANTICUCHOS', 0xef4444, '#991b1b');
   stall(-670, -209, 'JUGOS Y RASPADILLA', 0xfacc15, '#854d0e');
   stall(-794, -264, 'ARTESANÍAS', 0xa855f7, '#581c87');
+  stall(-708, -246, 'MINIMARKET PLAYA', 0x0f766e, '#134e4a');
+  stall(-710, -222, 'PESCADERÍA', 0x0284c7, '#0c4a6e');
+
+  // Productos reconocibles a simple vista para que cada puesto tenga identidad.
+  // Estos elementos son decorativos y no añaden colisiones ni puertas al poblado.
+  const displayGoods = (x: number, z: number, colors: number[], shape: 'round' | 'box') => {
+    const y = heightAt(x, z);
+    colors.forEach((color, i) => {
+      const geometry = shape === 'round'
+        ? new THREE.SphereGeometry(0.24, 10, 8)
+        : new THREE.BoxGeometry(0.34, 0.34, 0.34);
+      const item = mesh(geometry, mat(color, 0.72), x - 1.25 + (i % 4) * 0.82, y + 1.28, z + 0.05);
+      item.castShadow = false;
+    });
+  };
+  displayGoods(-708, -246, [0xfacc15, 0x22c55e, 0xef4444, 0xf97316, 0x84cc16, 0xeab308], 'box');
+  displayGoods(-710, -222, [0x60a5fa, 0x38bdf8, 0x93c5fd, 0x1d4ed8, 0x67e8f9, 0x0ea5e9], 'round');
 
   // Palmeras, arbustos y rocas
   const trunk = mat(0x8a6a45);
