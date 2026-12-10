@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { NpcRole, PickupKind, VehicleEntity, VehicleType } from './types';
+import { CATALOG, type WardrobeItem } from './wardrobe';
 
 export interface PlayerRig {
   group: THREE.Group;
@@ -1040,6 +1041,24 @@ export function createEnemyModel(
     island: { tops: [0xf0d9b5, 0x168aad, 0xe76f51, 0x2a9d8f, 0xf4a261, 0xf2e8cf, 0x457b9d], pants: [0x3c5360, 0x6b7f83, 0xddd2b8, 0x46515b], shoes: [0x514436, 0x9b7954, 0x3e4145] },
     lima: { tops: [0x334155, 0x0369a1, 0x475569, 0x7c2d12, 0x065f46, 0x4c5261, 0x8b3b43, 0x6b6255], pants: [0x1e293b, 0x374151, 0x4b5563, 0x263746], shoes: [0x202124, 0x3d3530, 0x4b5563] },
   }[region];
+
+  // Los peatones usan prendas del mismo catálogo que el vestidor del jugador.
+  // Se elige un conjunto propio por NPC; policía y SUAT conservan su uniforme.
+  const chooseWardrobe = (slot: string, stores: string[]): WardrobeItem | undefined => {
+    const pool = CATALOG.filter((item) => item.slot === slot && stores.includes(item.store) &&
+      item.id !== 'torso_bare' && !item.id.endsWith('_none') && item.price >= 0);
+    return pool.length ? pool[Math.floor(Math.random() * pool.length)] : undefined;
+  };
+  const casualStores = region === 'sierra' ? ['barrio', 'urbano'] : ['barrio', 'urbano', 'elegante'];
+  const useWardrobe = kind === 'citizen' || kind === 'merchant' || kind === 'gang';
+  const npcTop = useWardrobe ? chooseWardrobe('torso', casualStores) : undefined;
+  const npcLegs = useWardrobe ? chooseWardrobe('legs', casualStores) : undefined;
+  const npcShoes = useWardrobe ? chooseWardrobe('shoes', casualStores) : undefined;
+  const npcCap = useWardrobe ? chooseWardrobe('cap', casualStores) : undefined;
+  const npcBag = useWardrobe ? chooseWardrobe('backpack', casualStores) : undefined;
+  const npcHair = useWardrobe ? chooseWardrobe('hair', ['barberia']) : undefined;
+  const npcFacial = useWardrobe ? chooseWardrobe('facial', ['barberia']) : undefined;
+
   const torsoColor =
     kind === 'suat'
       ? 0x090d16
@@ -1048,10 +1067,10 @@ export function createEnemyModel(
       : kind === 'gang'
       ? 0x9f1239
       : kind === 'merchant'
-      ? (region === 'island' ? 0x168aad : region === 'sierra' ? 0x9a633b : 0xd97706)
-      : palettes.tops[Math.floor(Math.random() * palettes.tops.length)];
-  const pantsColor = kind === 'suat' ? 0x111827 : kind === 'police' ? 0x0f172a : palettes.pants[Math.floor(Math.random() * palettes.pants.length)];
-  const shoeColor = kind === 'suat' ? 0x111827 : kind === 'police' ? 0x111827 : palettes.shoes[Math.floor(Math.random() * palettes.shoes.length)];
+      ? (npcTop?.color ?? (region === 'island' ? 0x168aad : region === 'sierra' ? 0x9a633b : 0xd97706))
+      : (npcTop?.color ?? palettes.tops[Math.floor(Math.random() * palettes.tops.length)]);
+  const pantsColor = kind === 'suat' ? 0x111827 : kind === 'police' ? 0x0f172a : (npcLegs?.color ?? palettes.pants[Math.floor(Math.random() * palettes.pants.length)]);
+  const shoeColor = kind === 'suat' ? 0x111827 : kind === 'police' ? 0x111827 : (npcShoes?.color ?? palettes.shoes[Math.floor(Math.random() * palettes.shoes.length)]);
   const skinPalette = [0xf0c49d, 0xdca47d, 0xc98d68, 0xa96f50, 0x87583f, 0x704832];
   const hairPalette = [0x171311, 0x2b211c, 0x49352b, 0x5a4638, 0x171b22];
   const skinMat = new THREE.MeshStandardMaterial({
@@ -1074,6 +1093,38 @@ export function createEnemyModel(
   torso.position.y = 1.15;
   torso.castShadow = true;
   mesh.add(torso);
+
+  if (useWardrobe && npcTop) {
+    const detailMat = new THREE.MeshStandardMaterial({
+      color: npcTop.color2 ?? (npcTop.store === 'elegante' ? 0xc7b58a : 0xe5e7eb),
+      roughness: 0.78,
+    });
+    if (npcTop.tee || npcTop.openFront) {
+      const inner = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.39, 0.018), new THREE.MeshStandardMaterial({ color: npcTop.color2 ?? 0xe5e7eb, roughness: 0.88 }));
+      inner.position.set(0, 1.14, 0.137);
+      mesh.add(inner);
+    }
+    if (npcTop.lapel || npcTop.openFront) {
+      for (const side of [-1, 1]) {
+        const lapel = new THREE.Mesh(createBeveledBoxGeometry(0.095, 0.34, 0.035, 0.012, 2), detailMat);
+        lapel.position.set(side * 0.105, 1.23, 0.158);
+        lapel.rotation.z = side * -0.18;
+        mesh.add(lapel);
+      }
+    } else if (npcTop.zip) {
+      const zip = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.43, 0.012), new THREE.MeshStandardMaterial({ color: 0xc4cbd3, metalness: 0.7, roughness: 0.35 }));
+      zip.position.set(0, 1.16, 0.137);
+      mesh.add(zip);
+    }
+    if (npcTop.pattern === 'stripes' || npcTop.pattern === 'vstripes' || npcTop.pattern === 'plaid' || npcTop.pattern === 'andino') {
+      const stripeCount = npcTop.pattern === 'andino' ? 4 : 3;
+      for (let i = 0; i < stripeCount; i++) {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.018, 0.012), detailMat);
+        stripe.position.set(0, 0.99 + i * 0.12, 0.137);
+        mesh.add(stripe);
+      }
+    }
+  }
 
   const headGroup = new THREE.Group();
   headGroup.position.y = 1.61;
@@ -1129,6 +1180,18 @@ export function createEnemyModel(
     headGroup.add(beard);
   }
 
+  if (useWardrobe && npcCap && npcCap.id !== 'cap_none') {
+    const capMat = new THREE.MeshStandardMaterial({ color: npcCap.color ?? 0x334155, roughness: 0.82 });
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.148, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), capMat);
+    cap.scale.set(1.05, 0.72, 1.04);
+    cap.position.set(0, 0.205, 0);
+    headGroup.add(cap);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.025, 16), capMat);
+    brim.scale.set(1, 1, 0.7);
+    brim.position.set(0, 0.12, 0.055);
+    headGroup.add(brim);
+  }
+
   if (kind === 'suat') {
     const helmet = new THREE.Mesh(
       new THREE.SphereGeometry(0.155, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.56),
@@ -1158,7 +1221,12 @@ export function createEnemyModel(
     bandana.position.y = 0.10;
     headGroup.add(bandana);
   } else {
-    const hairStyle = Math.floor(Math.random() * 4);
+    const styleName = npcHair?.hairStyle;
+    const hairStyle = styleName === 'bald' ? 4
+      : styleName === 'buzz' || styleName === 'crew' ? 1
+      : styleName === 'pompadour' || styleName === 'mohawk' ? 2
+      : styleName === 'long' || styleName === 'bun' || styleName === 'braids' ? 3
+      : Math.floor(Math.random() * 4);
     const hair = new THREE.Mesh(
       hairStyle === 0
         ? new THREE.SphereGeometry(0.142, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.58)
@@ -1169,7 +1237,23 @@ export function createEnemyModel(
     );
     hair.scale.set(hairStyle === 2 ? 1.04 : 1, hairStyle === 3 ? 0.82 : 1, 1.02);
     hair.position.set(0, 0.02, -0.01);
+    hair.visible = hairStyle !== 4;
     headGroup.add(hair);
+    if (styleName === 'mohawk' || styleName === 'pompadour') {
+      const crest = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.12, 0.22), hairMat);
+      crest.position.set(0, 0.09, -0.005);
+      headGroup.add(crest);
+    }
+    if (styleName === 'bun') {
+      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), hairMat);
+      bun.position.set(0, -0.015, -0.12);
+      headGroup.add(bun);
+    }
+    if (styleName === 'long') {
+      const backHair = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.16, 3, 8), hairMat);
+      backHair.position.set(0, -0.095, -0.09);
+      headGroup.add(backHair);
+    }
     if (hairStyle === 2) {
       const sidePart = new THREE.Mesh(new THREE.SphereGeometry(0.09, 24, 16), hairMat);
       sidePart.scale.set(0.55, 0.7, 0.7);
@@ -1265,9 +1349,10 @@ export function createEnemyModel(
         jacket.position.set(0, 1.15, -0.018);
         mesh.add(jacket);
       }
-      if (Math.random() < 0.16) {
-        const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.38, 0.13), new THREE.MeshStandardMaterial({ color: [0x293b37, 0x554a3b, 0x26364a][Math.floor(Math.random() * 3)], roughness: 0.9 }));
+      if (npcBag?.id !== 'backpack_none' && (npcBag?.id === 'backpack_default' || Math.random() < 0.16)) {
+        const backpack = new THREE.Mesh(createBeveledBoxGeometry(0.31, 0.38, 0.13, 0.025, 2), new THREE.MeshStandardMaterial({ color: npcBag?.color ?? [0x293b37, 0x554a3b, 0x26364a][Math.floor(Math.random() * 3)], roughness: 0.9 }));
         backpack.position.set(0, 1.15, -0.19);
+        backpack.castShadow = true;
         mesh.add(backpack);
       }
     }
