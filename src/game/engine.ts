@@ -2193,14 +2193,6 @@ export class NuevaLimaEngine {
         return;
       }
       const save = JSON.parse(raw) as Record<string, unknown>;
-      // La personalización y la morfología pertenecen a la partida guardada,
-      // no al arranque global del juego.
-      if (save.character && typeof save.character === 'object') {
-        const character = save.character as { wardrobe?: unknown; body?: unknown };
-        this.body.restore(character.body);
-        this.wardrobe.restore(character.wardrobe);
-        this.wardrobe.updateBodyMorph(this.body.morph());
-      }
       const numberValue = (key: string, fallback: number) =>
         typeof save[key] === 'number' && Number.isFinite(save[key]) ? save[key] as number : fallback;
       this.px = THREE.MathUtils.clamp(numberValue('px', 65), -900, HILLS_MAX_X - 12);
