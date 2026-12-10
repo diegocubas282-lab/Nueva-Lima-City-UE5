@@ -6,6 +6,7 @@ import { buildHills, HILL_LINKS, HILL_VILLAGE_LINKS, hillHeightAt } from './terr
 import { buildSierra } from './sierra';
 import { buildRiverSource } from './river';
 import type { ProceduralTextures } from './textures';
+import { MISSION_CATALOG } from './missions';
 
 /** Repite las fachadas por metros para evitar estirar una sola imagen sobre todo el edificio. */
 function applyRoundedUVs(geometry: THREE.BufferGeometry, width: number, height: number, depth: number, tile = 14) {
@@ -511,6 +512,17 @@ export function buildNuevaLimaWorld(
     });
   }
 
+  // Mantener despejada la zona inmediata de cada objetivo de misión.
+  // Se mide la distancia entre el punto de misión y la huella rectangular del edificio,
+  // no solo entre centros, para evitar que una esquina invada el radio de interacción.
+  const missionAccessRadius = 22;
+  const overlapsMissionAccess = (x: number, z: number, w: number, d: number) =>
+    MISSION_CATALOG.some((mission) => mission.stages.some((target) => {
+      const dx = Math.max(Math.abs(target.targetX - x) - w * 0.5, 0);
+      const dz = Math.max(Math.abs(target.targetZ - z) - d * 0.5, 0);
+      return dx * dx + dz * dz < missionAccessRadius * missionAccessRadius;
+    }));
+
   // Urbanizaciones y distritos: arquitectura nueva usando las huellas funcionales conocidas.
   const facadeMaterials = new Map<string, THREE.MeshStandardMaterial>();
   const trimMat = new THREE.MeshStandardMaterial({ color: 0xd5d0c5, map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.88 });
@@ -525,6 +537,8 @@ export function buildNuevaLimaWorld(
   const dummy = new THREE.Object3D();
 
   for (const b of LIMA_BUILDINGS) {
+    // No colocar edificios genéricos en el espacio de llegada/interacción de objetivos.
+    if (overlapsMissionAccess(b.x, b.z, b.w + 4, b.d + 4)) continue;
     // Ninguna parcela fija puede ocupar la huella de una avenida o calle.
     // Se conserva la vía y se omite únicamente el edificio que la invadiría.
     const blocksStreet = trafficX.some((x) =>
@@ -653,6 +667,8 @@ export function buildNuevaLimaWorld(
       const w = 18 + random() * 16;
       const d = 18 + random() * 18;
       if (!isRoadClearance(x,z,w,d)) continue;
+      // Las viviendas de relleno nunca deben tapar el acceso a un objetivo de misión.
+      if (overlapsMissionAccess(x, z, w + 4, d + 4)) continue;
       if (occupied.some((p) => Math.abs(p.x-x) < (p.w+w)/2 && Math.abs(p.z-z) < (p.d+d)/2)) continue;
       if (Math.abs(z + 380) < 50) continue;
       occupied.push({x,z,w:w+8,d:d+8});
