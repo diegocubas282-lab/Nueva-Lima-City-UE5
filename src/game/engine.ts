@@ -1367,60 +1367,119 @@ export class NuevaLimaEngine {
       'El siguiente paso empieza ahora.',
     ];
     const lines = intro?.introScene ?? definition?.outroScene ?? fallback;
-    const duration = Math.max(6, lines.length * 1.65);
-    const phase = Math.min(lines.length - 1, Math.floor(t / (duration / lines.length)));
+    const duration = Math.max(7.2, lines.length * 1.9);
+    const progress = THREE.MathUtils.clamp(t / duration, 0, 1);
+    const phaseLength = duration / lines.length;
+    const phase = Math.min(lines.length - 1, Math.floor(t / phaseLength));
+    const phaseProgress = THREE.MathUtils.clamp((t - phase * phaseLength) / phaseLength, 0, 1);
     this.cinematicCaption = lines[phase];
 
-    // Tres planos de presentación: personaje, lugar de la misión y panorámica del distrito.
     const targetX = intro ? (this.mission?.targetX ?? this.px) : (completed?.targetX ?? this.px);
     const targetZ = intro ? (this.mission?.targetZ ?? this.pz) : (completed?.targetZ ?? this.pz);
-    const progress = THREE.MathUtils.clamp(t / duration, 0, 1);
-    const angle = t * 0.12 + this.pAngle;
     const shot = progress < 0.34 ? 0 : progress < 0.68 ? 1 : 2;
+    const localShot = shot === 0
+      ? progress / 0.34
+      : shot === 1
+        ? (progress - 0.34) / 0.34
+        : (progress - 0.68) / 0.32;
+    const cinematicAngle = this.pAngle + Math.PI;
+
+    // Mantener el avatar real: vestuario, peinado, tatuajes y accesorios siguen
+    // siendo los del jugador, sin sustituirlo por un modelo genérico.
     this.playerRig.group.visible = true;
     this.playerRig.group.position.set(this.px, this.py, this.pz);
     this.playerRig.group.rotation.y = this.pAngle;
-    // Pose neutra durante el plano: evita congelar al personaje con brazos o piernas
-    // a mitad de una carrera y deja visibles las prendas, el peinado y los tatuajes.
-    this.playerRig.bodyPivot.position.y = THREE.MathUtils.damp(this.playerRig.bodyPivot.position.y, 0, 9, dt);
-    this.playerRig.bodyPivot.rotation.set(0, 0, 0);
-    this.playerRig.headGroup.rotation.set(0, 0, 0);
-    this.playerRig.leftArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftArmPivot.rotation.x, 0.08, 7, dt);
-    this.playerRig.rightArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightArmPivot.rotation.x, 0.08, 7, dt);
-    this.playerRig.leftArmPivot.rotation.z = THREE.MathUtils.damp(this.playerRig.leftArmPivot.rotation.z, 0.04, 7, dt);
-    this.playerRig.rightArmPivot.rotation.z = THREE.MathUtils.damp(this.playerRig.rightArmPivot.rotation.z, -0.04, 7, dt);
-    this.playerRig.leftLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftLegPivot.rotation.x, 0, 7, dt);
-    this.playerRig.rightLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightLegPivot.rotation.x, 0, 7, dt);
 
-    const cinematicAngle = angle + Math.PI;
+    // Actuación sutil y continua: respiración, mirada, balanceo y gesto de manos.
+    // Se evita congelar articulaciones en la pose que tenían al iniciar la escena.
+    const breath = Math.sin(t * 2.15) * 0.018;
+    const weightShift = Math.sin(t * 1.05) * 0.035;
+    const gestureEnvelope = THREE.MathUtils.smoothstep(phaseProgress, 0.12, 0.42)
+      * (1 - THREE.MathUtils.smoothstep(phaseProgress, 0.72, 0.96));
+    const gesture = shot === 0 ? gestureEnvelope : gestureEnvelope * 0.45;
+    this.playerRig.bodyPivot.position.y = THREE.MathUtils.damp(
+      this.playerRig.bodyPivot.position.y, breath, 5.5, dt
+    );
+    this.playerRig.bodyPivot.rotation.x = THREE.MathUtils.damp(
+      this.playerRig.bodyPivot.rotation.x, Math.sin(t * 1.1) * 0.018, 4.5, dt
+    );
+    this.playerRig.bodyPivot.rotation.z = THREE.MathUtils.damp(
+      this.playerRig.bodyPivot.rotation.z, weightShift, 4.5, dt
+    );
+    this.playerRig.headGroup.rotation.x = THREE.MathUtils.damp(
+      this.playerRig.headGroup.rotation.x, Math.sin(t * 0.8) * 0.035, 4.0, dt
+    );
+    this.playerRig.headGroup.rotation.y = THREE.MathUtils.damp(
+      this.playerRig.headGroup.rotation.y, Math.sin(t * 0.57 + 0.6) * 0.11, 3.8, dt
+    );
+    this.playerRig.leftArmPivot.rotation.x = THREE.MathUtils.damp(
+      this.playerRig.leftArmPivot.rotation.x, 0.08 - gesture * 0.28 + Math.sin(t * 1.4) * 0.025, 4.2, dt
+    );
+    this.playerRig.rightArmPivot.rotation.x = THREE.MathUtils.damp(
+      this.playerRig.rightArmPivot.rotation.x, 0.08 - gesture * 0.18 - Math.sin(t * 1.25) * 0.025, 4.2, dt
+    );
+    this.playerRig.leftArmPivot.rotation.z = THREE.MathUtils.damp(
+      this.playerRig.leftArmPivot.rotation.z, 0.04 - gesture * 0.12, 4.0, dt
+    );
+    this.playerRig.rightArmPivot.rotation.z = THREE.MathUtils.damp(
+      this.playerRig.rightArmPivot.rotation.z, -0.04 + gesture * 0.16, 4.0, dt
+    );
+    this.playerRig.leftLegPivot.rotation.x = THREE.MathUtils.damp(
+      this.playerRig.leftLegPivot.rotation.x, Math.sin(t * 0.75) * 0.012, 4.0, dt
+    );
+    this.playerRig.rightLegPivot.rotation.x = THREE.MathUtils.damp(
+      this.playerRig.rightLegPivot.rotation.x, -Math.sin(t * 0.75) * 0.012, 4.0, dt
+    );
+
+    // Cada plano sigue una trayectoria propia. La cámara interpola hacia ella
+    // en vez de teletransportarse, con un pequeño arco y movimiento de grúa.
+    const orbit = t * (shot === 0 ? 0.19 : shot === 1 ? 0.105 : 0.065);
+    const sway = Math.sin(t * 0.72) * (shot === 0 ? 0.18 : 0.42);
+    let desiredCameraX: number;
+    let desiredCameraY: number;
+    let desiredCameraZ: number;
+    let focusX: number;
+    let focusY: number;
+    let focusZ: number;
+
     if (shot === 0) {
-      // Primer plano del protagonista: la cámara encuadra el modelo personalizado,
-      // no el suelo ni el punto de destino de la misión.
-      const closeRadius = 6.2;
-      const closeHeight = 2.65;
-      const focusY = this.py + 1.12;
-      this.camera.position.set(
-        this.px + Math.sin(cinematicAngle) * closeRadius,
-        this.py + closeHeight,
-        this.pz + Math.cos(cinematicAngle) * closeRadius,
-      );
-      this.camera.lookAt(this.px, focusY, this.pz);
+      const radius = 5.7 - THREE.MathUtils.smoothstep(localShot, 0.55, 1) * 0.65;
+      focusX = this.px;
+      focusY = this.py + 1.16 + breath * 0.5;
+      focusZ = this.pz;
+      desiredCameraX = this.px + Math.sin(cinematicAngle + orbit) * radius + sway;
+      desiredCameraY = this.py + 2.45 + Math.sin(t * 0.9) * 0.10;
+      desiredCameraZ = this.pz + Math.cos(cinematicAngle + orbit) * radius;
+    } else if (shot === 1) {
+      const reveal = THREE.MathUtils.smoothstep(localShot, 0.08, 0.92);
+      focusX = THREE.MathUtils.lerp(this.px, targetX, reveal * 0.58);
+      focusZ = THREE.MathUtils.lerp(this.pz, targetZ, reveal * 0.58);
+      focusY = groundHeightAt(focusX, focusZ) + 2.15;
+      const radius = 12.5 + reveal * 4.5;
+      desiredCameraX = focusX + Math.sin(cinematicAngle + orbit) * radius + sway;
+      desiredCameraY = focusY + 4.8 + Math.sin(t * 0.55) * 0.22;
+      desiredCameraZ = focusZ + Math.cos(cinematicAngle + orbit) * radius;
     } else {
-      const blend = shot === 1
-        ? THREE.MathUtils.smoothstep(progress, 0.34, 0.68) * 0.38
-        : THREE.MathUtils.smoothstep(progress, 0.68, 1);
-      const focusX = THREE.MathUtils.lerp(this.px, targetX, blend);
-      const focusZ = THREE.MathUtils.lerp(this.pz, targetZ, blend);
-      const focusY = groundHeightAt(focusX, focusZ) + (shot === 1 ? 2.5 : 3.0);
-      const shotRadius = shot === 1 ? 18 : 34;
-      const shotHeight = shot === 1 ? 7 : 16;
-      this.camera.position.set(
-        focusX + Math.sin(angle) * shotRadius,
-        focusY + shotHeight,
-        focusZ + Math.cos(angle) * shotRadius,
-      );
-      this.camera.lookAt(focusX, focusY, focusZ);
+      const reveal = THREE.MathUtils.smoothstep(localShot, 0.05, 0.95);
+      focusX = THREE.MathUtils.lerp(this.px, targetX, 0.72 + reveal * 0.28);
+      focusZ = THREE.MathUtils.lerp(this.pz, targetZ, 0.72 + reveal * 0.28);
+      focusY = groundHeightAt(focusX, focusZ) + 2.6;
+      const radius = 29 + Math.sin(t * 0.22) * 1.8;
+      desiredCameraX = focusX + Math.sin(cinematicAngle + orbit) * radius + sway * 1.4;
+      desiredCameraY = focusY + 12.5 + Math.sin(t * 0.32) * 0.45;
+      desiredCameraZ = focusZ + Math.cos(cinematicAngle + orbit) * radius;
     }
+
+    const cameraSmooth = shot === 0 ? 2.8 : shot === 1 ? 2.0 : 1.35;
+    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, desiredCameraX, cameraSmooth, dt);
+    this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, desiredCameraY, cameraSmooth, dt);
+    this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, desiredCameraZ, cameraSmooth, dt);
+    _camTarget.set(focusX, focusY, focusZ);
+    this.camera.lookAt(_camTarget);
+    const targetFov = shot === 0 ? 48 : shot === 1 ? 58 : 64;
+    this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 1.8, dt);
+    this.camera.updateProjectionMatrix();
+
     this.scene.getObjectByName('sky')?.position.set(this.camera.position.x, 0, this.camera.position.z);
     if (t >= duration) this.finishMissionCinematic();
     this.pushHUD(false);
