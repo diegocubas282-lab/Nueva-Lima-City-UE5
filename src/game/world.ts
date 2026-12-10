@@ -122,8 +122,8 @@ export const LIMA_BUILDINGS: BuildingDef[] = [
 
   // Corredor Av. José Granda / Habich
   { x: -65, z: -660, w: 54, d: 52, h: 13, color: 0xc7b79b, neon: 0xf97316, style: 'smp' },
-  // Reubicado fuera del corredor norte de la losa deportiva de Mayta Cápac.
-  { x: -25, z: -660, w: 54, d: 42, h: 13, color: 0xc7b79b, neon: 0xfacc15, style: 'smp' },
+  // Local vecinal de Mayta Cápac: se conserva su ubicación y se habilita un interior explorable.
+  { x: 65, z: -660, w: 54, d: 42, h: 13, color: 0xc7b79b, neon: 0xfacc15, style: 'smp' },
   { x: 195, z: -660, w: 56, d: 54, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
   { x: 325, z: -660, w: 54, d: 52, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro' },
 
@@ -1330,24 +1330,82 @@ export function buildLimaWorld(
       });
     }
 
-    const mesh = new THREE.Mesh(geo, [
-      wallMat,
-      wallMat,
-      concreteRoofMat,
-      concreteRoofMat,
-      wallMat,
-      wallMat,
-    ]);
-    mesh.position.set(b.x, baseY + b.h / 2, b.z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    scene.add(mesh);
+    const isMaytaLocal = b.style === 'smp' && b.x === 65 && b.z === -660;
+    if (isMaytaLocal) {
+      // Fachada con vano peatonal: se construye como cuatro muros en lugar de una caja maciza.
+      const wall = new THREE.MeshStandardMaterial({ map: textures.smpBuilding, normalMap: textures.concreteNormal, roughness: 0.76 });
+      const y = baseY + b.h / 2;
+      const frontZ = b.z + facadeD / 2;
+      const backZ = b.z - facadeD / 2;
+      const sideW = 1.1;
+      const doorW = 3.4;
+      const sideSpan = (facadeW - doorW) / 2;
+      const pieces: Array<[number,number,number,number,number,number,string]> = [
+        [sideSpan, b.h, 1.1, b.x - (doorW + sideSpan) / 2, y, frontZ, 'mayta_front_left'],
+        [sideSpan, b.h, 1.1, b.x + (doorW + sideSpan) / 2, y, frontZ, 'mayta_front_right'],
+        [doorW, b.h - 2.8, 1.1, b.x, baseY + (b.h - 2.8) / 2 + 2.8, frontZ, 'mayta_front_header'],
+        [1.1, b.h, facadeD, b.x - facadeW / 2 + 0.55, y, b.z, 'mayta_west'],
+        [1.1, b.h, facadeD, b.x + facadeW / 2 - 0.55, y, b.z, 'mayta_east'],
+        [facadeW, b.h, 1.1, b.x, y, backZ, 'mayta_rear'],
+      ];
+      for (const [ww,hh,dd,xx,yy,zz,tag] of pieces) {
+        const part = new THREE.Mesh(new THREE.BoxGeometry(ww,hh,dd), wall);
+        part.position.set(xx,yy,zz);
+        part.castShadow = true;
+        part.receiveShadow = true;
+        scene.add(part);
+        addCollider(xx, baseY, zz, ww, hh, dd, tag);
+      }
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(facadeW - 2.2, 0.22, facadeD - 2.2), concreteRoofMat);
+      floor.position.set(b.x, baseY + 0.05, b.z);
+      floor.receiveShadow = true;
+      scene.add(floor);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(facadeW + 0.12, 0.7, facadeD + 0.12), parapetMat);
+      roof.position.set(b.x, baseY + b.h - 0.25, b.z);
+      roof.receiveShadow = true;
+      scene.add(roof);
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(15, 1.6, 0.24), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.5 }));
+      sign.position.set(b.x, baseY + b.h - 2.4, frontZ + 0.62);
+      scene.add(sign);
+      const light = new THREE.PointLight(0xffe4b5, 14, 28, 2);
+      light.position.set(b.x, 3.1, b.z);
+      scene.add(light);
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(12, 1.05, 2.2), woodCounterMat);
+      counter.position.set(b.x + 9, 0.65, b.z - 9);
+      scene.add(counter);
+      addCollider(b.x + 9, 0, b.z - 9, 12, 1.1, 2.2, 'mayta_counter');
+      const shelfMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 });
+      for (const z of [b.z - 15, b.z + 5]) {
+        const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.6, 13), shelfMat);
+        shelf.position.set(b.x - 18, 1.3, z);
+        scene.add(shelf);
+        addCollider(b.x - 18, 0, z, 2.1, 2.7, 13, 'mayta_shelf');
+      }
+      const seats = new THREE.Mesh(new THREE.BoxGeometry(8, 0.55, 2.2), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.8 }));
+      seats.position.set(b.x - 5, 0.5, b.z + 10);
+      scene.add(seats);
+      addCollider(b.x - 5, 0, b.z + 10, 8, 0.7, 2.2, 'mayta_seats');
+    } else {
+      const mesh = new THREE.Mesh(geo, [
+        wallMat,
+        wallMat,
+        concreteRoofMat,
+        concreteRoofMat,
+        wallMat,
+        wallMat,
+      ]);
+      mesh.position.set(b.x, baseY + b.h / 2, b.z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
 
-    if (b.style !== 'cerro') {
-      const parapet = new THREE.Mesh(new THREE.BoxGeometry(facadeW + 0.12, 0.55, facadeD + 0.12), parapetMat);
-      parapet.position.set(b.x, baseY + b.h - 0.28, b.z);
-      scene.add(parapet);
+      if (b.style !== 'cerro') {
+        const parapet = new THREE.Mesh(new THREE.BoxGeometry(facadeW + 0.12, 0.55, facadeD + 0.12), parapetMat);
+        parapet.position.set(b.x, baseY + b.h - 0.28, b.z);
+        scene.add(parapet);
+      }
     }
+
 
     if (b.style === 'cerro' || b.style === 'smp') {
       const tank = new THREE.Mesh(
@@ -2025,6 +2083,10 @@ export function buildLimaWorld(
   casaCentroTable.position.set(211, 0.36, 225);
   scene.add(casaCentroTable);
 
+  const maytaLocalLight = new THREE.PointLight(0xffe4b5, 12, 30, 2);
+  maytaLocalLight.position.set(65, 3.1, -660);
+  scene.add(maytaLocalLight);
+
   const interiorZones: InteriorZoneDef[] = [
     {
       id: 'bodega_lucho',
@@ -2036,6 +2098,17 @@ export function buildLimaWorld(
       maxZ: -86,
       roofY: 3.8,
       light: bodegaLight,
+    },
+    {
+      id: 'local_mayta_capac',
+      name: 'Local Vecinal Mayta Cápac',
+      kind: 'bodega',
+      minX: 39,
+      maxX: 91,
+      minZ: -680,
+      maxZ: -640,
+      roofY: 13,
+      light: maytaLocalLight,
     },
     {
       id: 'refugio_smp',
@@ -2096,6 +2169,19 @@ export function buildLimaWorld(
       height: 2.55,
       thickness: 0.12,
       color: 0xd97706,
+      glass: true,
+    },
+    {
+      id: 'door_mayta_local',
+      interiorId: 'local_mayta_capac',
+      hingeX: 63.3,
+      hingeY: 0,
+      hingeZ: -639,
+      baseAngle: 0,
+      width: 3.4,
+      height: 2.8,
+      thickness: 0.16,
+      color: 0x0284c7,
       glass: true,
     },
     {
