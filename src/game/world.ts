@@ -68,6 +68,37 @@ export function applyWorldBoxUVs(
   uv.needsUpdate = true;
 }
 
+export type MissionVenueStyle = 'mall' | 'workshop' | 'gallery' | 'textile' | 'restaurant' | 'warehouse' | 'hangar' | 'office' | 'apartment' | 'station' | 'sierraHome';
+export interface MissionInteriorVenue {
+  id: string; name: string; x: number; z: number; w: number; d: number; h: number;
+  style: MissionVenueStyle; color: number;
+}
+export const MISSION_INTERIOR_VENUES: MissionInteriorVenue[] = [
+    { id: 'gran_mall', name: 'Gran Mall Nueva Lima', x: -197.5, z: -790, w: 76, d: 54, h: 10, style: 'mall', color: 0xdb2777 },
+    { id: 'taller_lima_interior', name: 'Taller Lima', x: 130, z: -300, w: 22, d: 18, h: 6, style: 'workshop', color: 0x7c3aed },
+    { id: 'taller_chacal', name: 'Taller de Chacal · San Pedro', x: 990, z: -390, w: 30, d: 22, h: 6, style: 'workshop', color: 0xb45309 },
+    { id: 'cevicheria_muelle', name: 'Cevichería El Muelle · Isla Costa Verde', x: -760, z: -220, w: 26, d: 20, h: 5, style: 'restaurant', color: 0x0e7490 },
+    { id: 'galerias_gamarra', name: 'Galerías Gamarra', x: 252, z: -72, w: 30, d: 24, h: 7, style: 'gallery', color: 0x9333ea },
+    { id: 'taller_textil_gamarra', name: 'Taller Textil · Gamarra', x: 280, z: -57, w: 20, d: 18, h: 5, style: 'textile', color: 0x9a3412 },
+    { id: 'almacen_puerto', name: 'Almacén Portuario · Callao', x: -265, z: -640, w: 30, d: 24, h: 8, style: 'warehouse', color: 0x475569 },
+    { id: 'almacen_santa_rosa', name: 'Depósito de Villa Santa Rosa', x: 1452, z: -188, w: 26, d: 22, h: 6, style: 'warehouse', color: 0x92400e },
+    { id: 'hangar_privado', name: 'Hangar de Vuelos Privados · Jorge Chávez', x: -195, z: -982, w: 34, d: 26, h: 9, style: 'hangar', color: 0x1d4ed8 },
+    { id: 'torre_javier_prado', name: 'Torre Corporativa y Financiera · Javier Prado', x: 0, z: -195, w: 34, d: 32, h: 8, style: 'office', color: 0x0369a1 },
+    { id: 'departamento_malecon', name: 'Departamento · Malecón Cisneros', x: -335, z: -150, w: 24, d: 20, h: 5, style: 'apartment', color: 0x0f766e },
+    { id: 'estacion_central', name: 'Metro L3 · Estación Central', x: 195, z: -260, w: 28, d: 22, h: 6, style: 'station', color: 0x1d4ed8 },
+    { id: 'estacion_lima_este', name: 'Metro L3 · Lima Este', x: 402, z: -236, w: 26, d: 20, h: 5, style: 'station', color: 0x1d4ed8 },
+    { id: 'estacion_san_pedro', name: 'Metro L3 · San Pedro', x: 912, z: -472, w: 28, d: 22, h: 5, style: 'station', color: 0x1d4ed8 },
+    { id: 'estacion_villa_santa_rosa', name: 'Metro L3 · Villa Santa Rosa', x: 1530, z: -196, w: 28, d: 22, h: 5, style: 'station', color: 0x1d4ed8 },
+    { id: 'estacion_la_huerta', name: 'Metro L3 · Anexo La Huerta', x: 1190, z: 38, w: 26, d: 20, h: 5, style: 'station', color: 0x1d4ed8 },
+    { id: 'casa_santa_rosa', name: 'Casa de Villa Santa Rosa', x: 1428, z: -214, w: 16, d: 14, h: 5, style: 'sierraHome', color: 0x92400e },
+  ];
+
+export const GAMARRA_SHOP_INTERIORS = [
+  { id: 'gamarra_shop_1', name: 'Urban Lima Sport', x: 325, frontZ: 29.1, width: 10, depth: 8.5, color: 0x1d4ed8, shop: 'urbano' as const },
+  { id: 'gamarra_shop_2', name: 'Textiles Gamarra', x: 325, frontZ: 159.1, width: 10, depth: 8.5, color: 0x9a3412, shop: 'barrio' as const },
+  { id: 'gamarra_shop_3', name: 'Moda La Victoria', x: 195, frontZ: 28.1, width: 10, depth: 8.5, color: 0x0f766e, shop: 'elegante' as const },
+];
+
 export const LIMA_BUILDINGS: BuildingDef[] = [
   // Zona 2: Centro Histórico + Gamarra / La Victoria (Casonas Republicanas & Galerías Comerciales)
   // Estación Central se construye como interior transitable en missionVenues.
@@ -2090,29 +2121,7 @@ export function buildLimaWorld(
 
   // Interiores de campaña: espacios transitables para los escenarios citados en las 100 misiones.
   // Cada local tiene suelo, techo, muros con acceso, colisiones, iluminación y mobiliario.
-  type MissionVenueStyle = 'mall' | 'workshop' | 'gallery' | 'textile' | 'restaurant' | 'warehouse' | 'hangar' | 'office' | 'apartment' | 'station' | 'sierraHome';
-  const missionVenues: Array<{
-    id: string; name: string; x: number; z: number; w: number; d: number; h: number;
-    style: MissionVenueStyle; color: number;
-  }> = [
-    { id: 'gran_mall', name: 'Gran Mall Nueva Lima', x: -197.5, z: -790, w: 76, d: 54, h: 10, style: 'mall', color: 0xdb2777 },
-    { id: 'taller_lima_interior', name: 'Taller Lima', x: 130, z: -300, w: 22, d: 18, h: 6, style: 'workshop', color: 0x7c3aed },
-    { id: 'taller_chacal', name: 'Taller de Chacal · San Pedro', x: 990, z: -390, w: 30, d: 22, h: 6, style: 'workshop', color: 0xb45309 },
-    { id: 'cevicheria_muelle', name: 'Cevichería El Muelle · Isla Costa Verde', x: -760, z: -220, w: 26, d: 20, h: 5, style: 'restaurant', color: 0x0e7490 },
-    { id: 'galerias_gamarra', name: 'Galerías Gamarra', x: 252, z: -72, w: 30, d: 24, h: 7, style: 'gallery', color: 0x9333ea },
-    { id: 'taller_textil_gamarra', name: 'Taller Textil · Gamarra', x: 280, z: -57, w: 20, d: 18, h: 5, style: 'textile', color: 0x9a3412 },
-    { id: 'almacen_puerto', name: 'Almacén Portuario · Callao', x: -265, z: -640, w: 30, d: 24, h: 8, style: 'warehouse', color: 0x475569 },
-    { id: 'almacen_santa_rosa', name: 'Depósito de Villa Santa Rosa', x: 1452, z: -188, w: 26, d: 22, h: 6, style: 'warehouse', color: 0x92400e },
-    { id: 'hangar_privado', name: 'Hangar de Vuelos Privados · Jorge Chávez', x: -195, z: -982, w: 34, d: 26, h: 9, style: 'hangar', color: 0x1d4ed8 },
-    { id: 'torre_javier_prado', name: 'Torre Corporativa y Financiera · Javier Prado', x: 0, z: -195, w: 34, d: 32, h: 8, style: 'office', color: 0x0369a1 },
-    { id: 'departamento_malecon', name: 'Departamento · Malecón Cisneros', x: -335, z: -150, w: 24, d: 20, h: 5, style: 'apartment', color: 0x0f766e },
-    { id: 'estacion_central', name: 'Metro L3 · Estación Central', x: 195, z: -260, w: 28, d: 22, h: 6, style: 'station', color: 0x1d4ed8 },
-    { id: 'estacion_lima_este', name: 'Metro L3 · Lima Este', x: 402, z: -236, w: 26, d: 20, h: 5, style: 'station', color: 0x1d4ed8 },
-    { id: 'estacion_san_pedro', name: 'Metro L3 · San Pedro', x: 912, z: -472, w: 28, d: 22, h: 5, style: 'station', color: 0x1d4ed8 },
-    { id: 'estacion_villa_santa_rosa', name: 'Metro L3 · Villa Santa Rosa', x: 1530, z: -196, w: 28, d: 22, h: 5, style: 'station', color: 0x1d4ed8 },
-    { id: 'estacion_la_huerta', name: 'Metro L3 · Anexo La Huerta', x: 1190, z: 38, w: 26, d: 20, h: 5, style: 'station', color: 0x1d4ed8 },
-    { id: 'casa_santa_rosa', name: 'Casa de Villa Santa Rosa', x: 1428, z: -214, w: 16, d: 14, h: 5, style: 'sierraHome', color: 0x92400e },
-  ];
+  const missionVenues = MISSION_INTERIOR_VENUES;
 
   // Validación de implantación: los interiores no deben quedar montados
   // encima de edificios del mapa ni invadir el volumen de otro interior.
@@ -2353,6 +2362,28 @@ export function buildLimaWorld(
   airportTerminalInteriorLight.position.set(-195, 9.2, -935);
   scene.add(airportTerminalInteriorLight);
 
+  const gamarraShopLights = GAMARRA_SHOP_INTERIORS.map((shop) => {
+    const light = new THREE.PointLight(0xffe6c2, 2.4, 18, 1.8);
+    light.position.set(shop.x, 4.8, shop.frontZ + shop.depth * 0.5);
+    scene.add(light);
+    return light;
+  });
+  const sierraChapelZones: InteriorZoneDef[] = SIERRA_VILLAGES.map((village, index) => {
+    const light = new THREE.PointLight(0xffe7bd, 1.9, 20, 1.8);
+    const floorY = hillHeightAt(village.x, village.z);
+    light.position.set(village.x, floorY + 6.4, village.z);
+    scene.add(light);
+    return {
+      id: 'sierra_chapel_' + index,
+      name: 'Capilla de ' + village.name,
+      kind: 'home' as const,
+      minX: village.x - 3.55, maxX: village.x + 3.55,
+      minZ: village.z - 5.45, maxZ: village.z + 5.45,
+      roofY: floorY + 9.1,
+      light,
+    };
+  });
+
   const interiorZones: InteriorZoneDef[] = [
     {
       id: 'bodega_lucho',
@@ -2432,6 +2463,13 @@ export function buildLimaWorld(
       light: airportTerminalInteriorLight,
     },
     ...missionVenueZones,
+    ...GAMARRA_SHOP_INTERIORS.map((shop, index) => ({
+      id: shop.id, name: shop.name, kind: 'bodega' as const,
+      minX: shop.x - shop.width / 2 + 0.35, maxX: shop.x + shop.width / 2 - 0.35,
+      minZ: shop.frontZ + 0.25, maxZ: shop.frontZ + shop.depth - 0.25,
+      roofY: 5.8, light: gamarraShopLights[index],
+    })),
+    ...sierraChapelZones,
   ];
 
   // Physical Hinged Swinging Doors (Metric 2.20 m x 2.55–2.65 m double doors)
@@ -2527,6 +2565,22 @@ export function buildLimaWorld(
       color: 0x3f6f8a,
       glass: true,
     },
+    ...MISSION_INTERIOR_VENUES.map((venue) => {
+      const width = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' ? 3.2 : 2.4;
+      return {
+        id: 'door_' + venue.id, interiorId: venue.id,
+        hingeX: venue.x - width / 2, hingeY: 0,
+        hingeZ: venue.z + venue.d / 2 - 0.24, baseAngle: 0,
+        width, height: 2.65, thickness: 0.14,
+        color: venue.color, glass: true,
+      };
+    }),
+    ...GAMARRA_SHOP_INTERIORS.map((shop) => ({
+      id: 'door_' + shop.id, interiorId: shop.id,
+      hingeX: shop.x - 1.1, hingeY: 0, hingeZ: shop.frontZ + 0.12,
+      baseAngle: 0, width: 2.2, height: 2.55, thickness: 0.12,
+      color: shop.color, glass: true,
+    })),
   ];
 
   const interiorDoors: InteractiveDoorState[] = doorDefs.map((dd) => {
