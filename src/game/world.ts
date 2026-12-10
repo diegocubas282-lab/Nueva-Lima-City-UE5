@@ -70,7 +70,7 @@ export function applyWorldBoxUVs(
 
 export const LIMA_BUILDINGS: BuildingDef[] = [
   // Zona 2: Centro Histórico + Gamarra / La Victoria (Casonas Republicanas & Galerías Comerciales)
-  { x: 195, z: -260, w: 58, d: 52, h: 16, color: 0xd8bd91, neon: 0xf59e0b, style: 'colonial' },
+  // Estación Central se construye como interior transitable en missionVenues.
   { x: 195, z: -130, w: 62, d: 48, h: 16, color: 0xd8bd91, neon: 0xfef3c7, style: 'colonial' },
   { x: 325, z: -260, w: 54, d: 54, h: 16, color: 0xd8bd91, neon: 0xfacc15, style: 'colonial' },
   { x: 325, z: -130, w: 46, d: 56, h: 18, color: 0xb58a5a, neon: 0xf59e0b, style: 'gamarra' },
@@ -2111,8 +2111,7 @@ export function buildLimaWorld(
     { id: 'estacion_san_pedro', name: 'Metro L3 · San Pedro', x: 912, z: -472, w: 28, d: 22, h: 5, style: 'station', color: 0x1d4ed8 },
     { id: 'estacion_villa_santa_rosa', name: 'Metro L3 · Villa Santa Rosa', x: 1530, z: -196, w: 28, d: 22, h: 5, style: 'station', color: 0x1d4ed8 },
     { id: 'estacion_la_huerta', name: 'Metro L3 · Anexo La Huerta', x: 1190, z: 38, w: 26, d: 20, h: 5, style: 'station', color: 0x1d4ed8 },
-    { id: 'financiera_san_isidro', name: 'Financiera · Bóveda de San Isidro', x: 12, z: -183, w: 28, d: 24, h: 8, style: 'office', color: 0x0f766e },
-    { id: 'casa_santa_rosa', name: 'Casa de Villa Santa Rosa', x: 1440, z: -200, w: 20, d: 18, h: 5, style: 'sierraHome', color: 0x92400e },
+    { id: 'casa_santa_rosa', name: 'Casa de Villa Santa Rosa', x: 1428, z: -214, w: 16, d: 14, h: 5, style: 'sierraHome', color: 0x92400e },
   ];
   const missionVenueDoors: InteractiveDoorDef[] = [];
   const missionVenueZones: InteriorZoneDef[] = [];
@@ -2135,6 +2134,7 @@ export function buildLimaWorld(
       [doorW, venue.h - 2.65, wallT, venue.x, baseY + (venue.h + 2.65) / 2, frontZ - wallT / 2, venue.id + '_front_header'],
     ];
     for (const [ww, hh, dd, xx, yy, zz, tag] of wallParts) {
+      if (venue.id === 'taller_lima_interior' && tag.includes('_front_')) continue;
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(ww, hh, dd), venueWallMat);
       mesh.position.set(xx, yy, zz);
       mesh.castShadow = true;
