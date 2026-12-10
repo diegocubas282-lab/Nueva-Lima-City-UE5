@@ -229,6 +229,9 @@ export interface EnemyEntity {
   brows: THREE.Mesh[];
   mouth: THREE.Mesh;
   expressionSeed: number;
+  isMissionCompanion?: boolean;
+  companionName?: string;
+  companionSlot?: number;
   homeX: number;
   homeZ: number;
   wanderAngle: number;
