@@ -2168,8 +2168,8 @@ export function buildLimaWorld(
       if (venue.id === 'taller_lima_interior' && tag.includes('_front_')) continue;
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(ww, hh, dd), venueWallMat);
       mesh.position.set(xx, yy, zz);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
       scene.add(mesh);
       addCollider(xx, yy, zz, ww, hh, dd, tag);
     }
@@ -2179,10 +2179,10 @@ export function buildLimaWorld(
     scene.add(floor);
     const roof = new THREE.Mesh(new THREE.BoxGeometry(venue.w + 0.5, 0.42, venue.d + 0.5), venueRoofMat);
     roof.position.set(venue.x, baseY + venue.h + 0.21, venue.z);
-    roof.castShadow = true;
-    roof.receiveShadow = true;
+    roof.castShadow = false;
+    roof.receiveShadow = false;
     scene.add(roof);
-    const light = new THREE.PointLight(0xffe8c7, isSoftwareGl ? 3.2 : 5.5, Math.max(24, venue.w * 1.3), 1.6);
+    const light = new THREE.PointLight(0xffe8c7, isSoftwareGl ? 1.6 : 2.2, Math.max(16, venue.w * 0.85), 1.8);
     light.position.set(venue.x, baseY + venue.h - 0.65, venue.z);
     scene.add(light);
     const sign = new THREE.Mesh(
@@ -2236,8 +2236,8 @@ export function buildLimaWorld(
       const prop = new THREE.Mesh(geometry, material);
       prop.position.set(x, y, z);
       prop.scale.set(sx, sy, sz);
-      prop.castShadow = true;
-      prop.receiveShadow = true;
+      prop.castShadow = false;
+      prop.receiveShadow = false;
       scene.add(prop);
       if (collider) addCollider(x, y, z, collider[0], collider[1], collider[2], venue.id + '_detail_' + Math.round(x * 10) + '_' + Math.round(z * 10));
       return prop;
