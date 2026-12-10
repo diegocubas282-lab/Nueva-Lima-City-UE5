@@ -18,11 +18,14 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
   const stone = mat(0x8d8579);
   const adobe = mat(0xb08968);
 
+  // En la Sierra hay cientos de piezas estáticas. Evitamos que cada detalle
+  // proyecte sombras dinámicas: los edificios principales conservan sombras
+  // selectivas y el coste de render no crece por cada banco/adorno.
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, ry = 0) => {
     const mesh = new THREE.Mesh(geo, m);
     mesh.position.set(x, y, z);
     mesh.rotation.y = ry;
-    mesh.castShadow = true;
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
     scene.add(mesh);
     return mesh;
@@ -179,7 +182,29 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     churchPlinth.castShadow = true;
     churchPlinth.receiveShadow = true;
     scene.add(churchPlinth);
-    box(8, 9, 12, white, x, y + 0.5 + 4.5, z);
+    // Nave transitable: se construyen muros alrededor del vano en vez de una
+    // caja maciza. La entrada frontal queda realmente abierta y alineada con
+    // la puerta; el interior tiene suelo y un altar sencillo.
+    const wallY = y + 4.5;
+    const wallT = 0.42;
+    box(wallT, 9, 12, white, x - 3.79, wallY, z);
+    box(wallT, 9, 12, white, x + 3.79, wallY, z);
+    box(8, 9, wallT, white, x, wallY, z - 5.79);
+    box(2.9, 9, wallT, white, x - 2.55, wallY, z + 5.79);
+    box(2.9, 9, wallT, white, x + 2.55, wallY, z + 5.79);
+    box(2.2, 5.6, wallT, white, x, y + 6.2, z + 5.79);
+    const naveFloor = new THREE.Mesh(new THREE.BoxGeometry(7.3, 0.12, 11.2), stone);
+    naveFloor.position.set(x, y + 0.62, z);
+    naveFloor.receiveShadow = true;
+    scene.add(naveFloor);
+    box(2.4, 1.1, 0.9, wood, x, y + 1.2, z - 4.1);
+    // Bancas cortas a ambos lados del pasillo central.
+    for (const rowZ of [-2.8, -0.4, 2.0]) {
+      for (const sideX of [-1.85, 1.85]) {
+        box(2.25, 0.16, 0.62, wood, x + sideX, y + 1.15, z + rowZ);
+        for (const legX of [-0.9, 0.9]) box(0.12, 0.75, 0.12, wood, x + sideX + legX, y + 0.92, z + rowZ);
+      }
+    }
     // Fachada de iglesia serrana con campanarios gemelos y remates de teja.
     for (const towerX of [x - 5, x + 5]) {
       box(3.6, 15, 3.6, white, towerX, y + 6.5, z + 4);
@@ -188,14 +213,17 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
       box(0.25, 2.2, 0.25, wood, towerX, y + 18.2, z + 4);
       box(1.3, 0.25, 0.25, wood, towerX, y + 18.5, z + 4);
     }
-    const churchDoor = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.4, 0.22), wood);
-    churchDoor.position.set(x, y + 1.7, z + 6.15);
-    scene.add(churchDoor);
+    // Arco visible sin hoja de puerta: no bloquea la entrada ni tapa el interior.
     const portal = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.22, 8, 16, Math.PI), white);
     portal.position.set(x, y + 3.35, z + 6.08);
     scene.add(portal);
-    box(2, 3.4, 0.2, wood, x, y + 1.7, z + 6.05);
-    addCollider(x - 1.5, y, z, 11, 12, 12, 'sierra_chapel');
+    // Colisiones por tramo de muro: el centro del vano queda libre.
+    addCollider(x - 3.79, wallY, z, wallT, 9, 12, 'sierra_chapel_wall');
+    addCollider(x + 3.79, wallY, z, wallT, 9, 12, 'sierra_chapel_wall');
+    addCollider(x, wallY, z - 5.79, 8, 9, wallT, 'sierra_chapel_wall');
+    addCollider(x - 2.55, wallY, z + 5.79, 2.9, 9, wallT, 'sierra_chapel_front');
+    addCollider(x + 2.55, wallY, z + 5.79, 2.9, 9, wallT, 'sierra_chapel_front');
+    addCollider(x, y + 6.2, z + 5.79, 2.2, 5.6, wallT, 'sierra_chapel_lintel');
     // Portales laterales de la plaza, con arcos sencillos de piedra y teja.
     for (const side of [-1, 1]) {
       const arcadeX = x + side * 21;
