@@ -1235,7 +1235,7 @@ export function createEnemyModel(
       mesh.add(hem);
       if (Math.random() < 0.62) {
         const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.055, 18), new THREE.MeshStandardMaterial({ color: [0x8b3f32, 0x315b4a, 0x463d36][Math.floor(Math.random() * 3)], roughness: 0.9 }));
-        cap.position.set(0, 1.76, 0);
+        cap.position.set(0, 0.15, 0);
         headGroup.add(cap);
       }
       if (Math.random() < 0.35) {
@@ -1251,7 +1251,7 @@ export function createEnemyModel(
       }
       if (Math.random() < 0.48) {
         const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.035, 20), new THREE.MeshStandardMaterial({ color: 0xc8a56b, roughness: 1 }));
-        hat.position.set(0, 1.77, 0);
+        hat.position.set(0, 0.16, 0);
         headGroup.add(hat);
       }
       if (Math.random() < 0.34) {
