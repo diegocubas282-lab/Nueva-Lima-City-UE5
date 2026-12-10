@@ -1273,6 +1273,64 @@ export function createEnemyModel(
     }
   }
 
+  // Siluetas urbanas más legibles: accesorios de bajo coste, con variedad
+  // individual para que los peatones no parezcan clones a distancia.
+  if (kind === 'citizen' || kind === 'merchant' || kind === 'gang') {
+    const accentColors = region === 'sierra'
+      ? [0xd6b56d, 0xc66b45, 0x4f8067, 0xe0c28a]
+      : region === 'island'
+      ? [0xf4d58d, 0x2a9d8f, 0xe76f51, 0x168aad]
+      : [0xf59e0b, 0x38a3a5, 0xc65d68, 0x8b9a46];
+    const accent = new THREE.MeshStandardMaterial({
+      color: accentColors[Math.floor(Math.random() * accentColors.length)],
+      roughness: 0.82,
+    });
+    // Ribete visible en el pecho y mangas, sin cubrir la prenda principal.
+    const chestStripe = new THREE.Mesh(new THREE.BoxGeometry(0.455, 0.055, 0.266), accent);
+    chestStripe.position.set(0, 1.22, 0.145);
+    chestStripe.castShadow = false;
+    mesh.add(chestStripe);
+
+    if (Math.random() < (region === 'sierra' ? 0.48 : 0.34)) {
+      const bagMat = new THREE.MeshStandardMaterial({
+        color: [0x3b342b, 0x334b52, 0x66513b, 0x28384a][Math.floor(Math.random() * 4)],
+        roughness: 0.94,
+      });
+      const bag = new THREE.Mesh(createBeveledBoxGeometry(0.29, 0.34, 0.13, 0.025, 2), bagMat);
+      bag.position.set(0.2, 1.02, -0.19);
+      bag.rotation.z = -0.12;
+      bag.castShadow = false;
+      mesh.add(bag);
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.58, 0.045), bagMat);
+      strap.position.set(0.13, 1.18, 0.12);
+      strap.rotation.z = -0.28;
+      mesh.add(strap);
+    }
+
+    if (Math.random() < (region === 'island' ? 0.2 : 0.3)) {
+      const capMat = new THREE.MeshStandardMaterial({
+        color: [0x263746, 0x8b3f32, 0x315b4a, 0x9a633b][Math.floor(Math.random() * 4)],
+        roughness: 0.88,
+      });
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.148, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), capMat);
+      cap.scale.set(1.05, 0.72, 1.04);
+      cap.position.set(0, 0.205, 0);
+      headGroup.add(cap);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.025, 16), capMat);
+      brim.scale.set(1, 1, 0.7);
+      brim.position.set(0, 0.12, 0.055);
+      headGroup.add(brim);
+    }
+
+    if (kind === 'merchant' || Math.random() < 0.18) {
+      const wristband = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.064, 0.075, 10), accent);
+      wristband.rotation.z = Math.PI / 2;
+      wristband.position.set(0.31, 1.05, 0.015);
+      wristband.castShadow = false;
+      mesh.add(wristband);
+    }
+  }
+
   return { mesh, leftArm, rightArm, leftLeg, rightLeg, headGroup, eyes, brows, mouth };
 }
 
