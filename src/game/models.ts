@@ -1416,6 +1416,86 @@ export function createEnemyModel(
     }
   }
 
+  // Tatuajes procedurales del catálogo del jugador: solo en peatones civiles,
+  // con tinta discreta y colocada sobre piel expuesta (no sobre las mangas).
+  if (useWardrobe && npcTop && Math.random() < 0.38) {
+    const sleeve = npcTop.sleeves ?? 'long';
+    if (sleeve !== 'long') {
+      const tattooItems = CATALOG.filter((item) => item.slot === 'tattoo' && item.tattooZone?.startsWith('arm') && item.tattooArt);
+      const armChoices = (['armL', 'armR'] as const).filter(() => Math.random() < 0.58);
+      const makeInkTexture = (art: string): THREE.CanvasTexture => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 96;
+        canvas.height = 160;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.strokeStyle = '#24201d';
+          ctx.fillStyle = '#24201d';
+          ctx.lineWidth = 4;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          // Motivo ilustrado compacto, con variación por arte del catálogo.
+          const seed = [...art].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+          ctx.beginPath();
+          if (seed % 4 === 0) {
+            ctx.arc(48, 78, 28, 0, Math.PI * 2);
+            ctx.moveTo(48, 42); ctx.lineTo(48, 114);
+            ctx.moveTo(17, 78); ctx.lineTo(79, 78);
+          } else if (seed % 4 === 1) {
+            ctx.moveTo(48, 20); ctx.bezierCurveTo(8, 55, 18, 105, 48, 138);
+            ctx.bezierCurveTo(78, 105, 88, 55, 48, 20);
+            ctx.moveTo(48, 34); ctx.lineTo(48, 124);
+          } else if (seed % 4 === 2) {
+            ctx.moveTo(48, 18); ctx.lineTo(72, 65); ctx.lineTo(48, 138);
+            ctx.lineTo(24, 65); ctx.closePath();
+            ctx.moveTo(27, 65); ctx.lineTo(69, 65);
+          } else {
+            ctx.arc(48, 78, 25, 0, Math.PI * 2);
+            ctx.arc(48, 78, 12, 0, Math.PI * 2);
+            ctx.moveTo(48, 18); ctx.lineTo(48, 42);
+            ctx.moveTo(48, 114); ctx.lineTo(48, 138);
+          }
+          ctx.stroke();
+          ctx.font = 'bold 13px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(art.slice(0, 8).toUpperCase(), 48, 153);
+        }
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.needsUpdate = true;
+        return texture;
+      };
+      for (const zone of armChoices) {
+        const item = tattooItems[Math.floor(Math.random() * tattooItems.length)];
+        if (!item) continue;
+        const arm = zone === 'armL' ? leftArm : rightArm;
+        const exposed = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.052, 0.19, 4, 8),
+          skinMat
+        );
+        exposed.position.set(0, -0.35, 0.008);
+        exposed.castShadow = true;
+        exposed.visible = true;
+        arm.add(exposed);
+        const ink = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.075, 0.16),
+          new THREE.MeshBasicMaterial({
+            map: makeInkTexture(item.tattooArt ?? 'tribal'),
+            transparent: true,
+            depthWrite: false,
+            polygonOffset: true,
+            polygonOffsetFactor: -2,
+            side: THREE.DoubleSide,
+          })
+        );
+        ink.position.set(0, -0.35, 0.059);
+        ink.rotation.z = zone === 'armL' ? -0.08 : 0.08;
+        arm.add(ink);
+      }
+    }
+  }
+
   return { mesh, leftArm, rightArm, leftLeg, rightLeg, headGroup, eyes, brows, mouth };
 }
 
