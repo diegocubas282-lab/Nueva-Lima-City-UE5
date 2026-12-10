@@ -745,6 +745,7 @@ export function buildNuevaLimaWorld(
   const venueFloorMat = new THREE.MeshStandardMaterial({ color: 0x8f8b83, map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.82 });
   const venueRoofMat = new THREE.MeshStandardMaterial({ color: 0xb8b2a7, map: textures.concrete, roughness: 0.9 });
   for (const venue of MISSION_INTERIOR_VENUES) {
+    if (venue.id === 'gran_mall' || venue.id === 'taller_lima_interior') continue;
     const baseY = groundHeightAt(venue.x, venue.z);
     const wallT = 0.46;
     const doorW = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' ? 3.2 : 2.4;
@@ -1033,7 +1034,6 @@ export function buildNuevaLimaWorld(
     counter.position.set(cx,0.5,shop.frontZ+d-1.1); counter.castShadow=true; scene.add(counter);
     addCollider(counter.position.x,0.5,counter.position.z,4.45,1.05,0.95,shop.id+'_counter');
     // Punto de vestidor a 2.5 m del mostrador, sin quedar detrás del mueble.
-    MALL_SHOP_POINTS.push({x:cx,z:shop.frontZ+d-3.8,shop:shop.shop,name:shop.name});
   }
 
   // El JATO conserva su parcela original dentro de la manzana de SMP.
@@ -1095,6 +1095,8 @@ export function buildNuevaLimaWorld(
   const updateAirport = buildAirport(scene, addCollider, { ground: groundMat, road: roadMat, sidewalk: sidewalkMat });
   buildScrapyard(scene, addCollider, groundHeightAt);
   buildMall(scene, addCollider);
+  // buildMall limpia el catálogo al construirlo; añadimos después los vestidores de Gamarra.
+  GAMARRA_SHOP_INTERIORS.forEach((shop) => MALL_SHOP_POINTS.push({ x: shop.x, z: shop.frontZ + shop.depth - 3.8, shop: shop.shop, name: shop.name }));
   // Los puntos se agregan después de buildMall porque el constructor limpia el catálogo.
 
   // Patio logístico del Callao: contenedores dentro de la manzana portuaria,
