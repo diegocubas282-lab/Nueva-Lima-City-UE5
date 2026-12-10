@@ -17,6 +17,14 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
   const white = mat(0xf4f1ea);
   const stone = mat(0x8d8579);
   const adobe = mat(0xb08968);
+  // Adoquines físicos reutilizados: el suelo de las plazas gana relieve y variación
+  // geométrica, no depende de una imagen plana aplicada sobre el terreno.
+  const plazaTileGeometry = new THREE.BoxGeometry(4.85, 0.14, 4.35);
+  const plazaTileMaterials = [
+    mat(0xa99d8a), mat(0x938775), mat(0xb7aa96), mat(0x817969),
+  ];
+  const plazaBorderGeometry = new THREE.BoxGeometry(5.15, 0.22, 0.42);
+  const plazaBorderMaterial = mat(0x6f6659);
 
   // En la Sierra hay cientos de piezas estáticas. Evitamos que cada detalle
   // proyecte sombras dinámicas: los edificios principales conservan sombras
@@ -84,6 +92,39 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     plaza.receiveShadow = true;
     plaza.castShadow = false;
     scene.add(plaza);
+    // Adoquinado en piezas individuales, con juntas visibles y alturas tomadas
+    // de la topografía local para que cada plaza se funda con la ladera.
+    for (let ix = -4; ix <= 4; ix++) {
+      for (let iz = -3; iz <= 3; iz++) {
+        const ox = ix * 5.75;
+        const oz = iz * 6.05;
+        const wx = village.x + ox;
+        const wz = village.z + oz;
+        // Reservar el espacio de la capilla, puestos, fuente y jardines existentes.
+        const nearChapel = Math.abs(ox) < 7.5 && Math.abs(oz) < 9.0;
+        const nearStalls = oz < -15 && oz > -24 && Math.abs(ox) < 12;
+        const nearGarden = Math.abs(Math.abs(ox) - 18) < 5.5 && Math.abs(Math.abs(oz) - 14) < 5.5;
+        if (nearChapel || nearStalls || nearGarden) continue;
+        const tile = new THREE.Mesh(plazaTileGeometry, plazaTileMaterials[(ix * 3 + iz * 5 + villageIndex + 32) % plazaTileMaterials.length]);
+        tile.position.set(wx, hillHeightAt(wx, wz) + 0.17, wz);
+        tile.rotation.y = ((ix + iz + villageIndex) % 2) * Math.PI * 0.5;
+        tile.receiveShadow = true;
+        tile.castShadow = false;
+        scene.add(tile);
+      }
+    }
+    // Bordes bajos de piedra que rematan el pavimento sin convertirse en muros
+    // ni bloquear las entradas a la plaza.
+    for (let edge = -3; edge <= 3; edge++) {
+      for (const side of [-1, 1]) {
+        const bx = village.x + edge * 7.1;
+        const bz = village.z + side * 23.3;
+        const border = new THREE.Mesh(plazaBorderGeometry, plazaBorderMaterial);
+        border.position.set(bx, hillHeightAt(bx, bz) + 0.12, bz);
+        border.receiveShadow = true;
+        scene.add(border);
+      }
+    }
     const paving = new THREE.MeshStandardMaterial({ color: 0xa69b8b, roughness: 0.92 });
     for (let p = -2; p <= 2; p++) {
       const seamZ = village.z + p * 8;
