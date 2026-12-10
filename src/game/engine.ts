@@ -1022,6 +1022,18 @@ export class NuevaLimaEngine {
       ['citizen', 1000, -350], ['citizen', 1410, -215], ['citizen', 1448, -240],
       ['merchant', 1485, -215], ['citizen', 1460, -165], ['citizen', 1170, -55],
       ['citizen', 1200, -85], ['merchant', 1240, -45], ['citizen', 1235, -10],
+      // Refuerzo de peatones en Costa Verde, Callao, Centro, Gamarra,
+      // Habich y los espacios públicos de los pueblos serranos.
+      ['citizen', -155, -165], ['citizen', -125, -205], ['merchant', -95, -185],
+      ['citizen', -285, -560], ['citizen', -250, -535], ['merchant', -215, -555],
+      ['citizen', 5, -585], ['citizen', 125, -650], ['citizen', 165, -655],
+      ['merchant', 205, -640], ['citizen', 285, -555], ['citizen', 330, -590],
+      ['citizen', 390, -610], ['citizen', 400, -655], ['merchant', 360, -680],
+      ['citizen', 420, -35], ['citizen', 395, 15], ['merchant', 335, 65],
+      ['citizen', 250, 285], ['citizen', 195, 285], ['citizen', -245, 255],
+      ['citizen', 960, -435], ['citizen', 1035, -385], ['merchant', 1005, -445],
+      ['citizen', 1400, -250], ['citizen', 1490, -185], ['merchant', 1450, -260],
+      ['citizen', 1165, -85], ['citizen', 1245, -35], ['merchant', 1210, -95],
     ];
     citizens.forEach(([role, cx, cz]) => this.spawnEnemy(role, cx, cz));
   }
@@ -6109,6 +6121,14 @@ export class NuevaLimaEngine {
       const dx = this.px - e.x;
       const dz = this.pz - e.z;
       const dist = Math.hypot(dx, dz);
+      const isMissionCritical = e.isMissionCompanion || e.kind === 'police' || e.kind === 'suat' || e.kind === 'gang';
+      // Los peatones lejanos se ocultan y reaparecen al acercarse el jugador.
+      const npcVisibleRange = isMissionCritical ? 210 : 148;
+      e.mesh.visible = dist <= npcVisibleRange;
+      if (dist > npcVisibleRange) continue;
+      // Los civiles distantes quedan en pausa hasta que el jugador se acerque:
+      // reduce IA, colisiones, animación facial y trabajo por frame.
+      if (!isMissionCritical && dist > 88) continue;
       const isAimedAt = this.isAiming && this.aimTargetEntityId === e.id && dist < 34;
 
       // Physical hit stagger recovery (brief knockback tilt before regaining posture)
