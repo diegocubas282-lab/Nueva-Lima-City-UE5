@@ -2113,7 +2113,6 @@ export function buildLimaWorld(
     { id: 'estacion_la_huerta', name: 'Metro L3 · Anexo La Huerta', x: 1190, z: 38, w: 26, d: 20, h: 5, style: 'station', color: 0x1d4ed8 },
     { id: 'casa_santa_rosa', name: 'Casa de Villa Santa Rosa', x: 1428, z: -214, w: 16, d: 14, h: 5, style: 'sierraHome', color: 0x92400e },
   ];
-  const missionVenueDoors: InteractiveDoorDef[] = [];
   const missionVenueZones: InteriorZoneDef[] = [];
   const venueWallMat = new THREE.MeshStandardMaterial({ map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.78 });
   const venueFloorMat = new THREE.MeshStandardMaterial({ map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.62 });
@@ -2304,25 +2303,6 @@ export function buildLimaWorld(
       for (const dx of [-venue.w * 0.36, venue.w * 0.36]) {
         addProp(new THREE.CylinderGeometry(0.09, 0.09, 2.6, 8), accentMat, venue.x + dx, baseY + 1.3, venue.z + venue.d * 0.22);
       }
-    }
-    // El Taller Lima tiene un vano frontal de garaje abierto: sus piezas
-    // frontales se omiten deliberadamente arriba. No debe recibir una hoja
-    // abatible flotante en ese vano (era la puerta morada aislada de la avenida).
-    if (venue.id !== 'taller_lima_interior') {
-      const door: InteractiveDoorDef = {
-        id: 'door_' + venue.id,
-        interiorId: venue.id,
-        hingeX: venue.x - doorW / 2,
-        hingeY: baseY,
-        hingeZ: frontZ - wallT / 2,
-        baseAngle: 0,
-        width: doorW,
-        height: 2.55,
-        thickness: 0.14,
-        color: venue.color,
-        glass: venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar',
-      };
-      missionVenueDoors.push(door);
     }
     missionVenueZones.push({
       id: venue.id,
@@ -2515,7 +2495,6 @@ export function buildLimaWorld(
       color: 0x3f6f8a,
       glass: true,
     },
-    ...missionVenueDoors,
   ];
 
   const interiorDoors: InteractiveDoorState[] = doorDefs.map((dd) => {
