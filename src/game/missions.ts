@@ -40,7 +40,7 @@ export const MISSION_CATALOG: MissionDefinition[] = [
     district: 'Aeropuerto Jorge Chávez', difficulty: 'Fácil', cast: ['Diego', 'Personal del aeropuerto'],
     introScene: ['INTERIOR · AVIÓN · ATARDECER', 'Diego observa las luces de Lima por la ventanilla.', 'DIEGO: «Pensé que nunca volvería a ver esta ciudad».', 'VOZ DEL PILOTO: «Señores pasajeros, bienvenidos a Lima. Iniciamos el descenso».'],
     outroScene: ['EXTERIOR · AEROPUERTO', 'Diego se detiene frente a la ciudad y revisa un viejo mensaje en su teléfono.', 'DIEGO: «Primero voy a casa. Después entenderé qué pasó aquí».'],
-    stages: [stage('Sal de la terminal', 'Dirígete al punto de encuentro exterior del aeropuerto.', 'checkpoint', -195, -935, 100), stage('Encuentra transporte', 'Alcanza la salida señalada para iniciar el viaje hacia SMP.', 'checkpoint', -170, -900, 150)],
+    stages: [stage('Sal de la terminal', 'Cruza el vestíbulo y sal por las puertas principales del aeropuerto.', 'checkpoint', -195, -911, 100), stage('Encuentra transporte', 'Alcanza la zona de recogida de pasajeros para iniciar el viaje hacia SMP.', 'checkpoint', -170, -900, 150)],
   },
   {
     id: 'jato-home', number: 2, act: actOne, title: 'Regresa a tu JATO',
