@@ -2305,20 +2305,25 @@ export function buildLimaWorld(
         addProp(new THREE.CylinderGeometry(0.09, 0.09, 2.6, 8), accentMat, venue.x + dx, baseY + 1.3, venue.z + venue.d * 0.22);
       }
     }
-    const door: InteractiveDoorDef = {
-      id: 'door_' + venue.id,
-      interiorId: venue.id,
-      hingeX: venue.x - doorW / 2,
-      hingeY: baseY,
-      hingeZ: frontZ - wallT / 2,
-      baseAngle: 0,
-      width: doorW,
-      height: 2.55,
-      thickness: 0.14,
-      color: venue.color,
-      glass: venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar',
-    };
-    missionVenueDoors.push(door);
+    // El Taller Lima tiene un vano frontal de garaje abierto: sus piezas
+    // frontales se omiten deliberadamente arriba. No debe recibir una hoja
+    // abatible flotante en ese vano (era la puerta morada aislada de la avenida).
+    if (venue.id !== 'taller_lima_interior') {
+      const door: InteractiveDoorDef = {
+        id: 'door_' + venue.id,
+        interiorId: venue.id,
+        hingeX: venue.x - doorW / 2,
+        hingeY: baseY,
+        hingeZ: frontZ - wallT / 2,
+        baseAngle: 0,
+        width: doorW,
+        height: 2.55,
+        thickness: 0.14,
+        color: venue.color,
+        glass: venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar',
+      };
+      missionVenueDoors.push(door);
+    }
     missionVenueZones.push({
       id: venue.id,
       name: venue.name,
