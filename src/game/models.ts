@@ -1036,6 +1036,19 @@ export function createEnemyModel(
   const mesh = new THREE.Group();
   mesh.add(createContactShadow(contactShadowTex, 0.88, 0.88, 0.48));
 
+  // Variación de complexión por peatón: mantiene la altura para no alterar
+  // navegación ni animaciones, y distribuye siluetas delgadas, medias,
+  // corpulentas y atléticas sin convertirlas en caricaturas.
+  const physiqueRoll = Math.random();
+  const physique = physiqueRoll < 0.19 ? 'slim'
+    : physiqueRoll < 0.61 ? 'average'
+    : physiqueRoll < 0.82 ? 'heavy'
+    : 'muscular';
+  const physiqueScale = physique === 'slim' ? [0.87, 0.94]
+    : physique === 'heavy' ? [1.19, 1.12]
+    : physique === 'muscular' ? [1.10, 1.04]
+    : [1, 1];
+
   const palettes = {
     sierra: { tops: [0x8b3f32, 0x9a633b, 0x315b4a, 0x754c70, 0xb47736, 0x3e6478, 0x6e4935], pants: [0x30343b, 0x4b453b, 0x343d4a, 0x55483d], shoes: [0x352a22, 0x47372b, 0x292d32] },
     island: { tops: [0xf0d9b5, 0x168aad, 0xe76f51, 0x2a9d8f, 0xf4a261, 0xf2e8cf, 0x457b9d], pants: [0x3c5360, 0x6b7f83, 0xddd2b8, 0x46515b], shoes: [0x514436, 0x9b7954, 0x3e4145] },
@@ -1494,6 +1507,17 @@ export function createEnemyModel(
         arm.add(ink);
       }
     }
+  }
+
+  // Aplicar la anchura/profundidad al conjunto completo mantiene alineadas
+  // prendas, accesorios y extremidades; la altura y los pivotes siguen iguales.
+  mesh.scale.set(physiqueScale[0], 1, physiqueScale[1]);
+  if (physique === 'muscular') {
+    leftArm.scale.set(1.12, 1, 1.08);
+    rightArm.scale.set(1.12, 1, 1.08);
+  } else if (physique === 'heavy') {
+    leftArm.scale.set(1.06, 1, 1.04);
+    rightArm.scale.set(1.06, 1, 1.04);
   }
 
   return { mesh, leftArm, rightArm, leftLeg, rightLeg, headGroup, eyes, brows, mouth };
