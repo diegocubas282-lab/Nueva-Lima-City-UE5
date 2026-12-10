@@ -1469,7 +1469,7 @@ export class NuevaLimaEngine {
     this.cinematicCaption = lines[phase];
     if (phase !== this.lastMissionVoicePhase) {
       this.lastMissionVoicePhase = phase;
-      const spokenLine = lines[phase].match(/^([^:]{2,48}):\\s*«([\\s\\S]+)»$/);
+      const spokenLine = lines[phase].match(/^([^:]{2,48}):\s*«([\s\S]+)»$/);
       if (spokenLine) void soundEngine.playVoiceLine(spokenLine[1].trim(), spokenLine[2].trim());
       else soundEngine.stopVoice();
     }
