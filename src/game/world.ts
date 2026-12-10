@@ -2577,8 +2577,8 @@ export function buildLimaWorld(
     }),
     ...GAMARRA_SHOP_INTERIORS.map((shop) => ({
       id: 'door_' + shop.id, interiorId: shop.id,
-      hingeX: shop.x - 1.1, hingeY: 0, hingeZ: shop.frontZ + 0.12,
-      baseAngle: 0, width: 2.2, height: 2.55, thickness: 0.12,
+      hingeX: shop.x + 1.1, hingeY: 0, hingeZ: shop.frontZ + 0.12,
+      baseAngle: Math.PI, width: 2.2, height: 2.55, thickness: 0.12,
       color: shop.color, glass: true,
     })),
   ];
