@@ -1370,7 +1370,8 @@ export function buildLimaWorld(
       const light = new THREE.PointLight(0xffe4b5, 14, 28, 2);
       light.position.set(b.x, 3.1, b.z);
       scene.add(light);
-      const counter = new THREE.Mesh(new THREE.BoxGeometry(12, 1.05, 2.2), woodCounterMat);
+      const localCounterMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.68 });
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(12, 1.05, 2.2), localCounterMat);
       counter.position.set(b.x + 9, 0.65, b.z - 9);
       scene.add(counter);
       addCollider(b.x + 9, 0, b.z - 9, 12, 1.1, 2.2, 'mayta_counter');
