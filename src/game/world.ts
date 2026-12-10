@@ -2569,7 +2569,7 @@ export function buildLimaWorld(
       const width = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' ? 3.2 : 2.4;
       return {
         id: 'door_' + venue.id, interiorId: venue.id,
-        hingeX: venue.x - width / 2, hingeY: 0,
+        hingeX: venue.x - width / 2, hingeY: groundHeightAt(venue.x, venue.z),
         hingeZ: venue.z + venue.d / 2 - 0.24, baseAngle: 0,
         width, height: 2.65, thickness: 0.14,
         color: venue.color, glass: true,
