@@ -1036,6 +1036,11 @@ export class NuevaLimaEngine {
       rightArm: rig.rightArm,
       leftLeg: rig.leftLeg,
       rightLeg: rig.rightLeg,
+      headGroup: rig.headGroup,
+      eyes: rig.eyes,
+      brows: rig.brows,
+      mouth: rig.mouth,
+      expressionSeed: Math.random() * Math.PI * 2,
       homeX: sx,
       homeZ: sz,
       wanderAngle: Math.random() * Math.PI * 2,
@@ -6039,6 +6044,18 @@ export class NuevaLimaEngine {
       );
       this.npcLeanVelocities.set(e.id, npcLeanVelocity);
       e.mesh.rotation.z = npcLean;
+      // Mirada, parpadeos y microgestos: cada ciudadano tiene un ritmo propio.
+      const facePhase = elapsed * 1.35 + e.expressionSeed;
+      const talking = Math.max(0, Math.sin(elapsed * 2.15 + e.expressionSeed * 2.7));
+      const blink = Math.pow(Math.max(0, Math.sin(elapsed * 0.73 + e.expressionSeed * 4.1)), 34);
+      e.headGroup.rotation.y = THREE.MathUtils.damp(e.headGroup.rotation.y, Math.sin(facePhase * 0.47) * 0.11, 3.2, dt);
+      e.headGroup.rotation.x = THREE.MathUtils.damp(e.headGroup.rotation.x, Math.sin(facePhase * 0.71) * 0.035, 3.5, dt);
+      e.eyes.forEach((eye) => { eye.scale.y = THREE.MathUtils.damp(eye.scale.y, 0.78 * (1 - blink * 0.92), 24, dt); });
+      e.brows.forEach((brow, index) => {
+        const side = index === 0 ? -1 : 1;
+        brow.rotation.z = THREE.MathUtils.damp(brow.rotation.z, side * (0.035 + talking * 0.055), 4.5, dt);
+      });
+      e.mouth.scale.y = THREE.MathUtils.damp(e.mouth.scale.y, 0.65 + talking * 0.65, 5, dt);
       if (spd > 0.35) {
         e.walkCycle += dt * (spd > 3.5 ? 9.2 : 5.2 + Math.min(1.5, spd * 0.35));
         const gait = Math.sin(e.walkCycle);
