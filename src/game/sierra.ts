@@ -127,25 +127,67 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     fountainCore.position.set(village.x, fountainGround + 1.72, village.z + 1);
     scene.add(fountainCore);
 
-    // Pequeño mercado serrano y bancas: cada elemento toma la altura exacta de su parcela.
+    // Mercado serrano con tres puestos distintos por pueblo. Son mostradores abiertos,
+    // no edificios ni puertas: la plaza sigue siendo completamente transitable.
     const stallWood = new THREE.MeshStandardMaterial({ color: 0x70452b, roughness: 0.88 });
-    const stallCanopy = new THREE.MeshStandardMaterial({ color: 0xb4533b, roughness: 0.9, side: THREE.DoubleSide });
-    const stallX = village.x;
-    const stallZ = village.z - 19;
-    const stallGround = hillHeightAt(stallX, stallZ);
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.0, 1.7), stallWood);
-    counter.position.set(stallX, stallGround + 0.5, stallZ);
-    counter.castShadow = false;
-    scene.add(counter);
-    for (const dx of [-1.8, 1.8]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.4, 0.16), wood);
-      post.position.set(stallX + dx, stallGround + 1.2, stallZ - 0.45);
-      scene.add(post);
+    const stallCanopies = [
+      new THREE.MeshStandardMaterial({ color: 0xb4533b, roughness: 0.9, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ color: 0x256d5a, roughness: 0.9, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ color: 0xd49a35, roughness: 0.9, side: THREE.DoubleSide }),
+    ];
+    const stallSpecs = [
+      { x: village.x - 7.2, z: village.z - 19, name: 'ABARROTES', goods: [0xe0b34f, 0x9b4d35, 0x6d9a45] },
+      { x: village.x, z: village.z - 19, name: 'COMIDA TÍPICA', goods: [0xc66a35, 0xe4b65b, 0x7c4530] },
+      { x: village.x + 7.2, z: village.z - 19, name: 'ARTESANÍAS', goods: [0xc75c86, 0x4e83a8, 0xd8b66a] },
+    ];
+    for (const [stallIndex, spec] of stallSpecs.entries()) {
+      const stallGround = hillHeightAt(spec.x, spec.z);
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.0, 1.55), stallWood);
+      counter.position.set(spec.x, stallGround + 0.5, spec.z);
+      counter.castShadow = false;
+      scene.add(counter);
+      for (const dx of [-1.55, 1.55]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.35, 0.14), wood);
+        post.position.set(spec.x + dx, stallGround + 1.18, spec.z - 0.4);
+        post.castShadow = false;
+        scene.add(post);
+      }
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.18, 2.45), stallCanopies[stallIndex]);
+      canopy.position.set(spec.x, stallGround + 2.42, spec.z);
+      canopy.castShadow = false;
+      scene.add(canopy);
+      const signCanvas = document.createElement('canvas');
+      signCanvas.width = 384;
+      signCanvas.height = 96;
+      const signContext = signCanvas.getContext('2d');
+      if (signContext) {
+        signContext.fillStyle = '#234337';
+        signContext.fillRect(0, 0, 384, 96);
+        signContext.strokeStyle = '#f1dfb7';
+        signContext.lineWidth = 6;
+        signContext.strokeRect(5, 5, 374, 86);
+        signContext.fillStyle = '#fff8e8';
+        signContext.font = 'bold 34px Arial';
+        signContext.textAlign = 'center';
+        signContext.textBaseline = 'middle';
+        signContext.fillText(spec.name, 192, 49, 350);
+      }
+      const signTexture = new THREE.CanvasTexture(signCanvas);
+      signTexture.colorSpace = THREE.SRGBColorSpace;
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.85), new THREE.MeshBasicMaterial({ map: signTexture, side: THREE.DoubleSide }));
+      sign.position.set(spec.x, stallGround + 2.0, spec.z + 1.28);
+      scene.add(sign);
+      // Mercancía visible: sacos, canastas y piezas de cerámica de bajo coste gráfico.
+      for (let item = 0; item < 6; item++) {
+        const goods = new THREE.Mesh(
+          item % 2 === 0 ? new THREE.SphereGeometry(0.22, 8, 6) : new THREE.BoxGeometry(0.32, 0.3, 0.32),
+          new THREE.MeshStandardMaterial({ color: spec.goods[item % spec.goods.length], roughness: 0.92 })
+        );
+        goods.position.set(spec.x - 1.35 + (item % 3) * 1.25, stallGround + 1.2 + (item % 2) * 0.08, spec.z + (item < 3 ? -0.25 : 0.28));
+        goods.castShadow = false;
+        scene.add(goods);
+      }
     }
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.18, 2.6), stallCanopy);
-    canopy.position.set(stallX, stallGround + 2.45, stallZ);
-    canopy.castShadow = false;
-    scene.add(canopy);
     const benchMat = new THREE.MeshStandardMaterial({ color: 0x79543a, roughness: 0.86 });
     for (const [bx, bz, angle] of [[-22, -2, Math.PI / 2], [22, 2, -Math.PI / 2], [0, 21, 0]] as Array<[number, number, number]>) {
       const benchX = village.x + bx;
