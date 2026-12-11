@@ -112,7 +112,7 @@ export function sierraMetroFloorAt(
   y: number,
   heightAt: (x: number, z: number) => number
 ): number | null {
-  if (Math.abs(y + 12.15) <= 1.5) {
+  if (y <= -10.65 && y >= -20.15) {
     const h = CENTRAL_HUB;
     if (x >= h.x0 && x <= h.x1 + h.halfB && Math.abs(z - h.zA) <= h.halfA) return -12.15;
     if (Math.abs(x - h.xB) <= h.halfB && z >= h.zB0 - 6 && z <= h.zB1 + 1) return -12.15;
@@ -135,7 +135,7 @@ export function sierraMetroFloorAt(
         const floorY = surfaceY - drop * (flight * 0.5 + progress * 0.5);
         if (Math.abs(y - floorY) <= 1.5) return floorY;
       }
-      if (Math.abs(x - en.x) <= 4.8 && Math.abs(z - (en.z - 7.5)) <= 1.5 && Math.abs(y - (surfaceY - drop/2)) <= 1.5) return surfaceY - drop/2;
+      if (Math.abs(x - en.x) <= 4.8 && Math.abs(z - (en.z - 7.5)) <= 1.5 && y <= surfaceY - drop/2 + 1.5 && y >= surfaceY - drop/2 - 8) return surfaceY - drop/2;
     }
     const stairX = station.x + 5.8;
     const startZ = station.z - 15.5;
@@ -146,9 +146,9 @@ export function sierraMetroFloorAt(
       const index = Math.min(count - 1, Math.max(0, Math.floor((z - startZ) / (run / count))));
       const surfaceY = heightAt(station.x, startZ);
       const stepY = surfaceY - ((surfaceY - platformY) / count) * (index + 1);
-      if (Math.abs(y - stepY) <= 1.5) return stepY;
+      if (y <= stepY + 1.5 && y >= stepY - 8) return stepY;
     }
-    if (Math.abs(x - station.x) <= 9 && Math.abs(z - station.z) <= 17 && Math.abs(y - platformY) <= 1.5) {
+    if (Math.abs(x - station.x) <= 9 && Math.abs(z - station.z) <= 17 && y <= platformY + 1.5 && y >= platformY - 8) {
       return platformY;
     }
   }
