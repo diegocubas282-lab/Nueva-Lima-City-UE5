@@ -618,7 +618,7 @@ export function buildNuevaLimaWorld(
   // Relleno de manzanas: casas de dos a cuatro pisos, con variación determinista.
   let seed = 20261129;
   const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const occupied = LIMA_BUILDINGS.map((b) => ({ x:b.x, z:b.z, w:b.w+18, d:b.d+18 }));
+  const occupied = placedFixedBuildings.map((b) => ({ x:b.x, z:b.z, w:b.w+18, d:b.d+18 }));
   // Reservar también todas las salas de campaña y los locales anexos de Gamarra;
   // los edificios de relleno no deben tapar puertas ni atravesar interiores.
   for (const venue of MISSION_INTERIOR_VENUES) occupied.push({ x:venue.x, z:venue.z, w:venue.w+16, d:venue.d+16 });
