@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ARM, armendarizNearest, armendarizSamples } from './armendariz';
 import { decorateGamarraShop, decorateBodega, decorateJato, decorateBanco, decorateCasa, decorateVenue } from './interiorScenes';
-import { applyWorldBoxUVs, buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, COVER_WALLS, WORLD_COLLIDERS, MISSION_INTERIOR_VENUES, GAMARRA_SHOP_INTERIORS, groundHeightAt, type WorldHandles } from './world';
+import { applyWorldBoxUVs, buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, COVER_WALLS, WORLD_COLLIDERS, MISSION_INTERIOR_VENUES, GAMARRA_SHOP_INTERIORS, groundHeightAt, type WorldHandles, type WorldColliderDef } from './world';
 import { buildHills, HILL_LINKS, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
 import { buildSierra } from './sierra';
 import { buildRiverSource } from './river';
@@ -1183,7 +1183,7 @@ export function buildNuevaLimaWorld(
     const shopRoot = new THREE.Group();
     shopRoot.name = 'interior-bundle:' + shop.id;
     shopRoot.userData.interiorId = shop.id;
-    const shopColliders: WorldHandles['colliders'] = [];
+    const shopColliders: WorldColliderDef[] = [];
     const addShopCollider = (x:number,y:number,z:number,w:number,h:number,d:number,tag:string) => {
       const collider = { x, y: y - h / 2, z, w, h, d, tag };
       shopColliders.push(collider);
