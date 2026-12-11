@@ -696,7 +696,7 @@ export function buildNuevaLimaWorld(
     color: 0xd7cbb8, map: textures.concrete, normalMap: textures.concreteNormal,
     roughness: 0.88,
   });
-  INTERIOR_WALLS.forEach((wall) => {
+  INTERIOR_WALLS.forEach((wall, index) => {
     const segment = new THREE.Mesh(
       new THREE.BoxGeometry(wall.w, wall.h, wall.d),
       interiorWallMat
@@ -706,6 +706,10 @@ export function buildNuevaLimaWorld(
     segment.receiveShadow = true;
     segment.name = 'nuevo-muro-interior';
     scene.add(segment);
+    // Antes estos paños solo eran visuales: el jugador podía atravesarlos.
+    // Registrar exactamente la misma caja como collider mantiene sólidos los muros
+    // y respeta los vanos porque INTERIOR_WALLS ya viene dividido alrededor de puertas.
+    addCollider(wall.x, wall.y + wall.h/2, wall.z, wall.w, wall.h, wall.d, `interior_wall_${index}`);
   });
 
   // Suelos y falsos techos para que los interiores no parezcan cajas vacías.
