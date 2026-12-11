@@ -96,3 +96,27 @@ test('pinned sectors stay loaded until explicitly unpinned', () => {
   assert.equal(colliders.includes(collider), false);
   streamer.dispose();
 });
+
+
+test('preloads a sector ahead in the direction of travel', () => {
+  const registry = new Map();
+  registerCityBuilding(registry, {
+    id: 'fixed:far-ahead', kind: 'fixed', x: 400, z: 2,
+    width: 12, depth: 10, height: 18, baseY: 0,
+    style: 'smp', color: 0xc7b79b, seed: 72,
+  });
+  const colliders = [{ x: 400, y: 0, z: 2, w: 12, h: 18, d: 10, tag: 'new_building' }];
+  const scene = new THREE.Scene();
+  const streamer = new CitySectorStreamer({
+    scene, definitions: Array.from(registry.values()), colliders, lods: [],
+    textures: { smpBuilding: new THREE.Texture() },
+    roofMaterial: new THREE.MeshBasicMaterial({ color: 0xb8b3a8 }),
+  });
+
+  streamer.update(2, 2);
+  assert.deepEqual(streamer.getLoadedSectorKeys(), []);
+  streamer.update(50, 2);
+  assert.deepEqual(streamer.getLoadedSectorKeys(), ['city:3:0']);
+  assert.ok(scene.getObjectByName('city-sector:city:3:0'));
+  streamer.dispose();
+});
