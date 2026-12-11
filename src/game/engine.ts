@@ -5224,6 +5224,10 @@ export class NuevaLimaEngine {
       spot.markerMesh.visible = spot.cooldown <= 0;
     }
 
+    // Carga anticipada de interiores cercanos; mantiene montado el interior actual.
+    const updateInteriorBundles = this.scene.userData.updateInteriorBundles as ((x: number, z: number, activeId?: string | null) => void) | undefined;
+    updateInteriorBundles?.(this.px, this.pz, this.insideInteriorId);
+
     // Detect whether player is inside a seamless interior zone
     const activeZone = this.world.interiorZones.find(
       (z) => this.px >= z.minX && this.px <= z.maxX && this.pz >= z.minZ && this.pz <= z.maxZ && this.py < z.roofY
@@ -5231,6 +5235,7 @@ export class NuevaLimaEngine {
     const prevId = this.insideInteriorId;
     this.insideInteriorId = activeZone ? activeZone.id : null;
     this.insideInteriorName = activeZone ? activeZone.name : null;
+    updateInteriorBundles?.(this.px, this.pz, this.insideInteriorId);
 
     if (activeZone && prevId !== activeZone.id) {
       this.pushNotification(`Entraste a ${activeZone.name}`, 'success');
