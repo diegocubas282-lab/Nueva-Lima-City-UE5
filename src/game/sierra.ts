@@ -289,7 +289,7 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
           { x: 1380, z: -125, w: 36, d: 28 }, // estación
         ].some((venue) =>
           Math.abs(x - venue.x) < (venue.w / 2 + 6.5) &&
-          Math.abs(z - venue.z) < (venue.d / 2 + 5.5)
+          Math.abs(z - venue.z) < (venue.d / 2 + 10.5)
         );
         if (insidePlaza || tooClose || overlapsVillaVenue || !free(x, z, 19)) continue;
         if (house(x, z)) placedHomes.push([x, z]);
