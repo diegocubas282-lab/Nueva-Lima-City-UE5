@@ -8,6 +8,7 @@ import { buildRiverSource } from './river';
 import type { ProceduralTextures } from './textures';
 import { MISSION_CATALOG } from './missions';
 import { CitySectorStreamer, citySectorKey, registerCityBuilding, type CitySectorRegistry } from './citySectors';
+import { InteriorBundleRegistry } from './interiorBundles';
 
 function applyBuildingUVs(geometry: THREE.BoxGeometry, width: number, height: number, depth: number, tile = 14) {
   const uv = geometry.attributes.uv as THREE.BufferAttribute;
@@ -740,8 +741,13 @@ export function buildNuevaLimaWorld(
   const venueFloorMat = new THREE.MeshStandardMaterial({ color: 0x8f8b83, map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.82 });
   const venueRoofMat = new THREE.MeshStandardMaterial({ color: 0xb8b2a7, map: textures.concrete, roughness: 0.9 });
   const venueFurnitureMat = new THREE.MeshStandardMaterial({ color: 0x79543a, map: textures.cerroBrick, roughness: 0.84 });
+  const interiorBundles = new InteriorBundleRegistry();
   for (const venue of MISSION_INTERIOR_VENUES) {
     if (venue.id === 'gran_mall' || venue.id === 'taller_lima_interior' || venue.style === 'station') continue;
+    const bundleRoot = new THREE.Group();
+    bundleRoot.name = 'interior-bundle:' + venue.id;
+    bundleRoot.userData.interiorId = venue.id;
+    bundleRoot.userData.residency = 'resident';
     const baseY = groundHeightAt(venue.x, venue.z);
     const wallT = 0.46;
     const doorW = venue.style === 'mall' || venue.style === 'hangar' ? 3.2 : 2.4;
@@ -757,13 +763,13 @@ export function buildNuevaLimaWorld(
     ];
     for (const [w,h,d,x,y,z,tag] of walls) {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),venueWallMat);
-      wall.position.set(x,y,z); wall.castShadow = true; wall.receiveShadow = true; scene.add(wall);
+      wall.position.set(x,y,z); wall.castShadow = true; wall.receiveShadow = true; bundleRoot.add(wall);
       addCollider(x,y,z,w,h,d,tag);
     }
     const floor = new THREE.Mesh(new THREE.BoxGeometry(venue.w-0.8,0.16,venue.d-0.8),venueFloorMat);
-    floor.position.set(venue.x,baseY+0.04,venue.z); floor.receiveShadow=true; scene.add(floor);
+    floor.position.set(venue.x,baseY+0.04,venue.z); floor.receiveShadow=true; bundleRoot.add(floor);
     const roof = new THREE.Mesh(new THREE.BoxGeometry(venue.w+0.35,0.38,venue.d+0.35),venueRoofMat);
-    roof.position.set(venue.x,baseY+venue.h+0.19,venue.z); roof.receiveShadow=true; scene.add(roof);
+    roof.position.set(venue.x,baseY+venue.h+0.19,venue.z); roof.receiveShadow=true; bundleRoot.add(roof);
 
     // Fachada exterior terminada: los recintos de campaña no deben verse como cajas grises provisionales.
     const front = venue.z + venue.d/2;
@@ -772,15 +778,15 @@ export function buildNuevaLimaWorld(
     const facadeMetal = new THREE.MeshStandardMaterial({ color: 0x263746, metalness: 0.58, roughness: 0.4 });
     const facadeGlass = new THREE.MeshStandardMaterial({ color: 0x78bfd4, roughness: 0.2, metalness: 0.12, transparent: true, opacity: 0.48 });
     const facadeBase = new THREE.Mesh(new THREE.BoxGeometry(venue.w-0.5,0.34,0.22),facadeMetal);
-    facadeBase.position.set(venue.x,baseY+0.28,front+0.22); scene.add(facadeBase);
+    facadeBase.position.set(venue.x,baseY+0.28,front+0.22); bundleRoot.add(facadeBase);
     const fascia = new THREE.Mesh(new THREE.BoxGeometry(venue.w-0.7,0.72,0.24),facadeAccent);
-    fascia.position.set(venue.x,baseY+venue.h-0.78,front+0.22); fascia.castShadow=true; scene.add(fascia);
+    fascia.position.set(venue.x,baseY+venue.h-0.78,front+0.22); fascia.castShadow=true; bundleRoot.add(fascia);
     const roofCoping = new THREE.Mesh(new THREE.BoxGeometry(venue.w+0.65,0.22,venue.d+0.65),facadeTrim);
-    roofCoping.position.set(venue.x,baseY+venue.h+0.42,venue.z); scene.add(roofCoping);
+    roofCoping.position.set(venue.x,baseY+venue.h+0.42,venue.z); bundleRoot.add(roofCoping);
     for (const side of [-1,1]) {
       const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.34,venue.h-1.1,0.34),facadeTrim);
       pilaster.position.set(venue.x+side*(venue.w/2-0.55),baseY+(venue.h-1.1)/2+0.48,front+0.2);
-      pilaster.castShadow=true; scene.add(pilaster);
+      pilaster.castShadow=true; bundleRoot.add(pilaster);
     }
     // Ventanales laterales al acceso; nunca invaden el vano central de la puerta.
     const windowWidth = Math.min(venue.w*0.24,5.2);
@@ -788,40 +794,49 @@ export function buildNuevaLimaWorld(
       const wx=venue.x+side*(venue.w*0.31);
       const wy=baseY+Math.min(2.25,venue.h*0.38);
       const frame=new THREE.Mesh(new THREE.BoxGeometry(windowWidth+0.24,1.72,0.16),facadeMetal);
-      frame.position.set(wx,wy,front+0.22); scene.add(frame);
+      frame.position.set(wx,wy,front+0.22); bundleRoot.add(frame);
       const pane=new THREE.Mesh(new THREE.BoxGeometry(windowWidth,1.48,0.08),facadeGlass);
-      pane.position.set(wx,wy,front+0.31); scene.add(pane);
+      pane.position.set(wx,wy,front+0.31); bundleRoot.add(pane);
       const sill=new THREE.Mesh(new THREE.BoxGeometry(windowWidth+0.42,0.14,0.34),facadeTrim);
-      sill.position.set(wx,wy-0.91,front+0.28); scene.add(sill);
+      sill.position.set(wx,wy-0.91,front+0.28); bundleRoot.add(sill);
     }
     // Marquesina sobre el vano: el acceso sigue completamente despejado a nivel de suelo.
     const canopy=new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w*0.42,6.2),0.18,1.35),facadeMetal);
-    canopy.position.set(venue.x,baseY+2.82,front+0.72); canopy.castShadow=true; scene.add(canopy);
+    canopy.position.set(venue.x,baseY+2.82,front+0.72); canopy.castShadow=true; bundleRoot.add(canopy);
     const canopyLight=new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w*0.36,5.4),0.07,0.12),new THREE.MeshStandardMaterial({color:0xffedbd,emissive:0xffd98a,emissiveIntensity:0.65}));
-    canopyLight.position.set(venue.x,baseY+2.69,front+1.22); scene.add(canopyLight);
+    canopyLight.position.set(venue.x,baseY+2.69,front+1.22); bundleRoot.add(canopyLight);
     // Umbral bajo y explanada corta, sin escalones altos ni colisiones que bloqueen el vano.
     const threshold=new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w*0.42,6.2),0.12,1.15),facadeTrim);
-    threshold.position.set(venue.x,baseY+0.06,front+0.7); threshold.receiveShadow=true; scene.add(threshold);
+    threshold.position.set(venue.x,baseY+0.06,front+0.7); threshold.receiveShadow=true; bundleRoot.add(threshold);
 
     // Mobiliario funcional mínimo por categoría; el pasillo central queda libre.
     const counterW = Math.min(venue.w*0.32,6.5);
     const counterZ = venue.z-venue.d*0.22;
     const counter = new THREE.Mesh(new THREE.BoxGeometry(counterW,0.95,1.1),venueFurnitureMat);
-    counter.position.set(venue.x+venue.w*0.22,baseY+0.52,counterZ); counter.castShadow=true; scene.add(counter);
+    counter.position.set(venue.x+venue.w*0.22,baseY+0.52,counterZ); counter.castShadow=true; bundleRoot.add(counter);
     addCollider(counter.position.x,baseY+0.52,counter.position.z,counterW,1.0,1.1,venue.id+'_counter');
     if (venue.style === 'mall' || venue.style === 'gallery' || venue.style === 'textile') {
       for (const side of [-1,1]) {
         const rack = new THREE.Mesh(new THREE.BoxGeometry(1.0,1.9,Math.max(3,venue.d*0.42)),venueFurnitureMat);
-        rack.position.set(venue.x+side*venue.w*0.32,baseY+1.0,venue.z-0.3); rack.castShadow=true; scene.add(rack);
+        rack.position.set(venue.x+side*venue.w*0.32,baseY+1.0,venue.z-0.3); rack.castShadow=true; bundleRoot.add(rack);
         addCollider(rack.position.x,baseY+1.0,rack.position.z,1.05,1.95,Math.max(3,venue.d*0.42),venue.id+'_rack_'+side);
       }
     } else if (venue.style === 'workshop' || venue.style === 'warehouse' || venue.style === 'hangar') {
       for (const side of [-1,1]) {
         const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.0,2.2,venue.d*0.42),venueFurnitureMat);
-        shelf.position.set(venue.x+side*venue.w*0.34,baseY+1.1,venue.z); scene.add(shelf);
+        shelf.position.set(venue.x+side*venue.w*0.34,baseY+1.1,venue.z); bundleRoot.add(shelf);
         addCollider(shelf.position.x,baseY+1.1,shelf.position.z,1.05,2.25,venue.d*0.42,venue.id+'_shelf_'+side);
       }
     }
+    const bundleColliders = WORLD_COLLIDERS.filter((collider) => collider.tag.startsWith(venue.id));
+    interiorBundles.register({
+      id: venue.id,
+      name: venue.name,
+      root: bundleRoot,
+      bounds: { minX: venue.x - venue.w / 2, maxX: venue.x + venue.w / 2, minZ: venue.z - venue.d / 2, maxZ: venue.z + venue.d / 2 },
+      colliders: bundleColliders,
+    });
+    scene.add(bundleRoot);
   }
 
   // Manifiesto inmutable: fuente de verdad para reconstruir cada sector.
@@ -832,6 +847,10 @@ export function buildNuevaLimaWorld(
       buildings: sector.buildings.slice().sort((a, b) => a.id.localeCompare(b.id)),
     }));
   scene.userData.citySectorDefinitions = citySectorManifest;
+  // Paquetes independientes de interiores: en esta fase siguen residentes;
+  // las siguientes fases controlarán su carga y descarga sin reconstruir el mundo.
+  scene.userData.interiorBundles = interiorBundles;
+  scene.userData.getInteriorBundleStats = () => interiorBundles.getStats();
 
   // Sustituir la generación monolítica por el cargador por sectores. Las recetas
   // conservan la identidad; los colliders se separan por sector antes de descargar.
