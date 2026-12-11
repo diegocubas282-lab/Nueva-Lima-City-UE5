@@ -89,7 +89,7 @@ export const MISSION_INTERIOR_VENUES: MissionInteriorVenue[] = [
     { id: 'estacion_central', name: 'Metro L3 · Estación Central', x: 195, z: -260, w: 28, d: 22, h: 6, style: 'station', color: 0x1d4ed8 },
     { id: 'estacion_lima_este', name: 'Metro L3 · Lima Este', x: 402, z: -236, w: 26, d: 20, h: 5, style: 'station', color: 0x1d4ed8 },
     { id: 'estacion_san_pedro', name: 'Metro L3 · San Pedro', x: 1040, z: -345, w: 36, d: 28, h: 7, style: 'station', color: 0x1d4ed8 },
-    { id: 'estacion_villa_santa_rosa', name: 'Metro L3 · Villa Santa Rosa', x: 1380, z: -125, w: 36, d: 28, h: 7, style: 'station', color: 0x1d4ed8 },
+    { id: 'estacion_villa_santa_rosa', name: 'Metro L3 · Villa Santa Rosa', x: 1450, z: -45, w: 34, d: 26, h: 7, style: 'station', color: 0x1d4ed8 },
     { id: 'estacion_la_huerta', name: 'Metro L3 · Anexo La Huerta', x: 1260, z: -95, w: 34, d: 26, h: 6, style: 'station', color: 0x1d4ed8 },
     { id: 'casa_santa_rosa', name: 'Casa de Villa Santa Rosa', x: 1428, z: -214, w: 16, d: 14, h: 5, style: 'sierraHome', color: 0x92400e },
   ];
@@ -2195,8 +2195,16 @@ export function buildLimaWorld(
     return a.minX < bb.maxX && a.maxX > bb.minX && a.minZ < bb.maxZ && a.maxZ > bb.minZ;
   };
   for (const station of missionVenues.filter((v) => v.style === 'station' && v.x > 380)) {
-    const clearance = roadDistanceAt(station.x, station.z);
-    if (clearance < 24) console.warn('[World placement] Sierra station too close to road:', station.id, clearance);
+    // Revisar centro y perímetro: una estación puede tener el centro libre
+    // mientras la marquesina o las esquinas de su huella invaden la calzada.
+    const samples: Array<[number, number]> = [
+      [0, 0],
+      [-v.w / 2, -v.d / 2], [v.w / 2, -v.d / 2],
+      [-v.w / 2, v.d / 2], [v.w / 2, v.d / 2],
+      [0, -v.d / 2], [0, v.d / 2], [-v.w / 2, 0], [v.w / 2, 0],
+    ];
+    const clearance = Math.min(...samples.map(([dx, dz]) => roadDistanceAt(station.x + dx, station.z + dz)));
+    if (clearance < 12) console.warn('[World placement] Sierra station footprint too close to road:', station.id, clearance);
   }
   for (let i = 0; i < missionVenues.length; i++) {
     const venue = missionVenues[i];
