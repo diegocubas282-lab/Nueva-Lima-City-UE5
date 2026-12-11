@@ -271,40 +271,71 @@ export function buildSierraMetro(
     const y = heightAt(st.x, st.z - 15.5);
     deepFlags[index] = y > DEEP_LIMIT;
     if (deepFlags[index]) {
-      // Estación profunda: pozo de ascensor acristalado + quiosco en superficie + cabina en el andén.
+      // Estación de superficie cerrada: el acceso al andén es una escalera interior en U,
+      // con dos tramos largos y descanso intermedio (sin ascensor ni pozo exterior).
       const en = sierraEntrance(index);
       const sx = en.x;
       const sz = en.z;
       const gy = heightAt(sx, sz);
-      const glass = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.3, roughness: 0.1 });
-      const shaft = new THREE.Mesh(new THREE.BoxGeometry(4, gy + 12.4, 4), glass);
-      shaft.position.set(sx, (gy - 12.4) / 2, sz);
-      scene.add(shaft);
-      const kiosk = new THREE.Mesh(new THREE.BoxGeometry(6, 3.6, 6), teal);
-      kiosk.position.set(sx, gy + 1.8, sz);
-      kiosk.castShadow = true;
-      scene.add(kiosk);
-      addCollider(sx, gy + 1.8, sz - 3.6, 6, 3.6, 1.2, 'metro_sierra_kiosk');
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.4, 3.4), glass);
-      cabin.position.set(sx, -10.4, sz);
-      scene.add(cabin);
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(3.6, 3.6, 0.2), teal);
-      frame.position.set(sx, -10.4, sz + 1.8);
-      scene.add(frame);
-      const c2 = document.createElement('canvas');
-      c2.width = 512; c2.height = 96;
-      const g2 = c2.getContext('2d')!;
-      g2.fillStyle = '#0f766e'; g2.fillRect(0, 0, 512, 96);
-      g2.fillStyle = '#fff'; g2.font = 'bold 34px sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
-      g2.fillText('ASCENSOR ▲ SUPERFICIE', 256, 50, 490);
-      const t2 = new THREE.CanvasTexture(c2);
-      t2.colorSpace = THREE.SRGBColorSpace;
-      const lbl = new THREE.Mesh(new THREE.PlaneGeometry(5, 0.95), new THREE.MeshBasicMaterial({ map: t2, side: THREE.DoubleSide }));
-      lbl.position.set(sx, -8.3, sz + 2);
-      scene.add(lbl);
-      const sign2 = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.9), new THREE.MeshBasicMaterial({ map: t2, side: THREE.DoubleSide }));
-      sign2.position.set(sx, gy + 4.8, sz + 3.1);
-      scene.add(sign2);
+      const drop = gy - (-12.15);
+      const shell = new THREE.MeshStandardMaterial({ color: 0xd6d0c2, roughness: 0.82 });
+      const dark = new THREE.MeshStandardMaterial({ color: 0x253746, metalness: 0.45, roughness: 0.48 });
+      const glass = new THREE.MeshStandardMaterial({ color: 0x80c9df, transparent: true, opacity: 0.38, roughness: 0.2 });
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(18, 0.3, 38), concrete);
+      floor.position.set(sx, gy - 0.15, sz + 1);
+      floor.receiveShadow = true; scene.add(floor);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(18.6, 0.42, 38.6), teal);
+      roof.position.set(sx, gy + 5.2, sz + 1); roof.castShadow = true; scene.add(roof);
+      // Muros laterales y posterior; frente abierto hacia la vereda.
+      for (const side of [-1, 1]) {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(0.42, 5.1, 38), shell);
+        wall.position.set(sx + side * 8.8, gy + 2.55, sz + 1); scene.add(wall);
+        addCollider(sx + side * 8.8, gy + 2.55, sz + 1, 0.42, 5.1, 38, 'metro_sierra_station_wall');
+        const window = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 18), glass);
+        window.position.set(sx + side * 8.55, gy + 2.9, sz + 1); scene.add(window);
+      }
+      const rear = new THREE.Mesh(new THREE.BoxGeometry(18, 5.1, 0.42), shell);
+      rear.position.set(sx, gy + 2.55, sz - 18); scene.add(rear);
+      addCollider(sx, gy + 2.55, sz - 18, 18, 5.1, 0.42, 'metro_sierra_station_rear');
+      const fascia = new THREE.Mesh(new THREE.BoxGeometry(12, 1.05, 0.28), teal);
+      fascia.position.set(sx, gy + 4.25, sz + 20.1); scene.add(fascia);
+      const stairWell = new THREE.Mesh(new THREE.BoxGeometry(12.5, Math.max(1, drop), 27), dark);
+      stairWell.position.set(sx, gy - drop/2, sz + 1); scene.add(stairWell);
+      // Dos tramos paralelos con descanso central. Cada peldaño conserva una huella transitable.
+      const run = 17.5, count = Math.max(34, Math.ceil(drop / 0.34));
+      const halfCount = Math.ceil(count / 2);
+      const stepRun = run / halfCount;
+      const stairWidth = 3.4;
+      const xFlights = [sx - 3.0, sx + 3.0];
+      for (let flight = 0; flight < 2; flight++) {
+        for (let step = 0; step < halfCount; step++) {
+          const progress = (flight * halfCount + step + 1) / (halfCount * 2);
+          const topY = gy - drop * progress;
+          const tread = new THREE.Mesh(new THREE.BoxGeometry(stairWidth, Math.max(0.14, drop/(halfCount*2)), stepRun + 0.08), concrete);
+          tread.position.set(xFlights[flight], topY - drop/(halfCount*4), sz + 10 - (step + 0.5) * stepRun);
+          tread.castShadow = true; tread.receiveShadow = true; scene.add(tread);
+        }
+      }
+      const landing = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.28, 2.2), concrete);
+      landing.position.set(sx, gy - drop/2, sz - 8.2); scene.add(landing);
+      for (const side of [-1, 1]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.05, run), dark);
+        rail.position.set(sx + side * 4.95, gy - drop*0.25 + 0.52, sz + 1.25);
+        rail.rotation.x = Math.atan2(drop/2, run); scene.add(rail);
+      }
+      const sign = (label: string, y: number, z: number) => {
+        const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 96;
+        const ctx = canvas.getContext('2d')!;
+        ctx.fillStyle = '#0f766e'; ctx.fillRect(0,0,512,96);
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(label,256,48,490);
+        const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(8,1.5),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));
+        mesh.position.set(sx,y,z); scene.add(mesh);
+      };
+      sign('METRO L3 · ' + st.name.toUpperCase(), gy + 4.4, sz + 20.25);
+      sign('ANDÉN · LÍNEA 3', -8.6, sz - 17.7);
+      // El volumen queda contenido en la parcela de la estación, sin invadir las calles.
       return;
     }
     // Escalera física de superficie al andén: 22 peldaños, hueco central abierto
