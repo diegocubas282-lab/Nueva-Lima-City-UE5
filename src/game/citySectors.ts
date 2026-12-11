@@ -213,10 +213,6 @@ export class CitySectorStreamer {
     this.pinned.delete(key);
     this.lastUpdateX = Number.NaN;
     this.lastUpdateZ = Number.NaN;
-    this.lastSampleX = Number.NaN;
-    this.lastSampleZ = Number.NaN;
-    this.headingX = 0;
-    this.headingZ = 0;
   }
 
   getLoadedSectorKeys(): string[] { return Array.from(this.loaded.keys()).sort(); }
