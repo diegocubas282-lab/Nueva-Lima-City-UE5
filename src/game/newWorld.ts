@@ -8,7 +8,7 @@ import { buildSierra } from './sierra';
 import { buildRiverSource } from './river';
 import type { ProceduralTextures } from './textures';
 import { MISSION_CATALOG } from './missions';
-import { registerCityBuilding, type CitySectorRegistry } from './citySectors';
+import { CitySectorStreamer, registerCityBuilding, type CitySectorRegistry } from './citySectors';
 
 /** Repite las fachadas por metros para evitar estirar una sola imagen sobre todo el edificio. */
 function applyRoundedUVs(geometry: THREE.BufferGeometry, width: number, height: number, depth: number, tile = 14) {
@@ -957,14 +957,53 @@ export function buildNuevaLimaWorld(
     }
   }
 
-  // Manifiesto estable para reconstruir la arquitectura cuando se implemente
-  // la activación/desactivación física de sectores.
-  scene.userData.citySectorDefinitions = Array.from(citySectorDefinitions.values())
+  // Manifiesto inmutable: fuente de verdad para reconstruir cada sector.
+  const citySectorManifest = Array.from(citySectorDefinitions.values())
     .sort((a, b) => a.key.localeCompare(b.key))
     .map((sector) => ({
       ...sector,
       buildings: sector.buildings.slice().sort((a, b) => a.id.localeCompare(b.id)),
     }));
+  scene.userData.citySectorDefinitions = citySectorManifest;
+
+  // Sustituir la generación monolítica por el cargador por sectores. Las recetas
+  // conservan la identidad; los colliders se separan por sector antes de descargar.
+  const oldCityGeometries = new Set<THREE.BufferGeometry>();
+  cityLodObjects.forEach((lod) => {
+    lod.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (mesh.geometry) oldCityGeometries.add(mesh.geometry);
+    });
+    lod.removeFromParent();
+  });
+  oldCityGeometries.forEach((geometry) => geometry.dispose());
+  facadeMaterials.forEach((material) => material.dispose());
+  lodMediumMaterials.forEach((material) => material.dispose());
+  lodFarMaterials.forEach((material) => material.dispose());
+  fillerMediumMaterials.forEach((material) => material.dispose());
+  fillerFarMaterials.forEach((material) => material.dispose());
+  cityLodObjects.length = 0;
+
+  const cityStreamer = new CitySectorStreamer({
+    scene,
+    definitions: citySectorManifest,
+    colliders: WORLD_COLLIDERS,
+    lods: cityLodObjects,
+    textures: {
+      modernBuilding: textures.modernBuilding,
+      colonialBuilding: textures.colonialBuilding,
+      gamarraBuilding: textures.gamarraBuilding,
+      smpBuilding: textures.smpBuilding,
+      cerroBrick: textures.cerroBrick,
+      portContainer: textures.portContainer,
+      concrete: textures.concrete,
+    },
+    roofMaterial: roofMat,
+  });
+  // El JATO es el punto de inicio: se precargan sus sectores y el anillo cercano.
+  cityStreamer.update(65, -621);
+  scene.userData.citySectorStreamer = cityStreamer;
+  scene.userData.updateCitySectors = (x: number, z: number) => cityStreamer.update(x, z);
 
   // Plazoleta peatonal de Gamarra: conecta las entradas de la galería y del taller
   // con la vereda de la manzana; no se coloca calzada ni tráfico dentro de la parcela.
@@ -1645,6 +1684,7 @@ export function buildNuevaLimaWorld(
   const cats = legacy.cats;
   return {
     oceanMesh,
+    cityLodObjects,
     oceanMat: legacy.oceanMat,
     oceanUniforms: legacy.oceanUniforms,
     skyMat,
