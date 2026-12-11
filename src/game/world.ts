@@ -1025,7 +1025,9 @@ export function buildLimaWorld(
     const rMesh = new THREE.Mesh(new THREE.PlaneGeometry(26, 760), hRoadMat);
     rMesh.rotation.x = -Math.PI / 2;
     rMesh.rotation.z = Math.PI / 2;
-    rMesh.position.set(80, 0.12, rz);
+    // La malla horizontal cruza las verticales: una diferencia mínima de altura
+    // evita dos superficies coplanares compitiendo en el depth buffer (z-fighting).
+    rMesh.position.set(80, 0.135, rz);
     rMesh.receiveShadow = true;
     scene.add(rMesh);
   });
