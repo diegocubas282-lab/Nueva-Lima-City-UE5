@@ -895,6 +895,64 @@ export function buildNuevaLimaWorld(
     wardrobe.castShadow = true; scene.add(wardrobe);
     addCollider(home.x+5.4,1.18,home.z+4.1,1.85,2.4,0.76,'interior_wardrobe');
   }
+  // Mercado Don Lucho: edificio completo en el mundo nuevo (el shell legado se descarta al reconstruir la ciudad).
+  {
+    const x=24, z=-96, w=20, d=20, h=3.8, front=z+d/2;
+    const wallMat=new THREE.MeshStandardMaterial({color:0xc9b99f,map:textures.cerroBrick,roughness:0.9});
+    const trimMat=new THREE.MeshStandardMaterial({color:0xf2e5cf,roughness:0.78});
+    const redMat=new THREE.MeshStandardMaterial({color:0x9f2727,roughness:0.58});
+    const glassMat=new THREE.MeshStandardMaterial({color:0x8bc9df,transparent:true,opacity:0.48,roughness:0.18});
+    const metalMat=new THREE.MeshStandardMaterial({color:0x263746,metalness:0.55,roughness:0.4});
+    const addWall=(ww:number,hh:number,dd:number,xx:number,yy:number,zz:number,tag:string)=>{
+      const mesh=new THREE.Mesh(new THREE.BoxGeometry(ww,hh,dd),wallMat);
+      mesh.position.set(xx,yy,zz); mesh.castShadow=true; mesh.receiveShadow=true; scene.add(mesh);
+      addCollider(xx,yy,zz,ww,hh,dd,tag);
+    };
+    const floor=new THREE.Mesh(new THREE.BoxGeometry(w-0.35,0.18,d-0.35),new THREE.MeshStandardMaterial({color:0xb8b2a6,roughness:0.92}));
+    floor.position.set(x,0.04,z); floor.receiveShadow=true; scene.add(floor);
+    // Laterales y fondo cerrados; frente dividido para dejar un acceso real de 2.8 m.
+    addWall(0.32,h,d,x-w/2+0.16,h/2,z,'market_new_west');
+    addWall(0.32,h,d,x+w/2-0.16,h/2,z,'market_new_east');
+    addWall(w,h,0.32,x,h/2,z-d/2+0.16,'market_new_rear');
+    addWall((w-2.8)/2,h,0.32,x-(w+2.8)/4,h/2,front-0.16,'market_new_front_left');
+    addWall((w-2.8)/2,h,0.32,x+(w+2.8)/4,h/2,front-0.16,'market_new_front_right');
+    addWall(2.8,h-2.45,0.32,x,(h+2.45)/2,front-0.16,'market_new_front_header');
+    const roof=new THREE.Mesh(new THREE.BoxGeometry(w+0.6,0.32,d+0.6),wallMat);
+    roof.position.set(x,h+0.16,z); roof.castShadow=true; roof.receiveShadow=true; scene.add(roof);
+    const fascia=new THREE.Mesh(new THREE.BoxGeometry(w+0.2,0.58,0.42),redMat);
+    fascia.position.set(x,h-0.46,front+0.18); fascia.castShadow=true; scene.add(fascia);
+    for(const side of [-1,1]){
+      const wx=x+side*6.1;
+      const frame=new THREE.Mesh(new THREE.BoxGeometry(4.6,1.5,0.18),metalMat);
+      frame.position.set(wx,2.25,front+0.02); scene.add(frame);
+      const pane=new THREE.Mesh(new THREE.BoxGeometry(4.35,1.28,0.09),glassMat);
+      pane.position.set(wx,2.25,front+0.12); scene.add(pane);
+      const sill=new THREE.Mesh(new THREE.BoxGeometry(4.9,0.16,0.34),trimMat);
+      sill.position.set(wx,1.43,front+0.08); scene.add(sill);
+    }
+    for(const side of [-1,1]){
+      const pier=new THREE.Mesh(new THREE.BoxGeometry(0.38,h-0.8,0.42),trimMat);
+      pier.position.set(x+side*(w/2-0.42),h/2-0.1,front+0.12); scene.add(pier);
+    }
+    const doorFrame=new THREE.Mesh(new THREE.BoxGeometry(3.05,2.5,0.18),metalMat);
+    doorFrame.position.set(x,1.25,front+0.02); scene.add(doorFrame);
+    const doorGlass=new THREE.Mesh(new THREE.BoxGeometry(2.72,2.22,0.07),glassMat);
+    doorGlass.position.set(x,1.25,front+0.13); scene.add(doorGlass);
+    const awning=new THREE.Mesh(new THREE.BoxGeometry(11,0.2,1.5),redMat);
+    awning.position.set(x,2.88,front+0.75); awning.castShadow=true; scene.add(awning);
+    const sign=new THREE.Mesh(new THREE.BoxGeometry(8.2,0.9,0.24),redMat);
+    sign.position.set(x,3.35,front+0.28); sign.castShadow=true; scene.add(sign);
+    const signText=document.createElement('canvas');
+    signText.width=512; signText.height=96;
+    const ctx=signText.getContext('2d');
+    if(ctx){ctx.fillStyle='#9f2727';ctx.fillRect(0,0,512,96);ctx.fillStyle='#fff';ctx.font='bold 54px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('MERCADO DON LUCHO',256,48);}
+    const signTexture=new THREE.CanvasTexture(signText);
+    const signLabel=new THREE.Mesh(new THREE.PlaneGeometry(7.8,0.72),new THREE.MeshBasicMaterial({map:signTexture,transparent:true,side:THREE.DoubleSide}));
+    signLabel.position.set(x,3.35,front+0.42); scene.add(signLabel);
+    const sideSign=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.75,4.8),redMat);
+    sideSign.position.set(x+w/2+0.12,2.95,z); scene.add(sideSign);
+  }
+
   // Mercado Don Lucho: estanterías, productos y refrigerador visibles en el nuevo mundo.
   const marketShelfMat = new THREE.MeshStandardMaterial({ color: 0x8b5a35, roughness: 0.78 });
   const marketProductMats = [0xdc6b38, 0xeabf42, 0x4f9b67, 0x477ca8].map(
