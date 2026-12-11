@@ -82,6 +82,9 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
   };
 
   for (const [villageIndex, village] of SIERRA_VILLAGES.entries()) {
+    const isVillaSantaRosa = villageIndex === 1;
+    // Villa Santa Rosa usa una plaza más despejada y manzanas separadas:
+    // el trazado anterior concentraba demasiados elementos en el mismo espacio.
     // Plaza mayor inspirada en Cusco: piedra, jardines, fuente y portales bajos.
     const plazaY = hillHeightAt(village.x, village.z);
     // Pavimento mallado y ajustado vértice a vértice a la ladera: evita
@@ -105,7 +108,7 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     scene.add(plaza);
     // Adoquines como paños subdivididos que siguen la altura del terreno en cada vértice.
     // Se eliminan bordillos y juntas rígidas: atravesaban la pendiente y quedaban flotando.
-    for (let ix = -4; ix <= 4; ix++) {
+    for (let ix = (isVillaSantaRosa ? 1 : -4); ix <= (isVillaSantaRosa ? 0 : 4); ix++) {
       for (let iz = -3; iz <= 3; iz++) {
         const ox = ix * 5.75;
         const oz = iz * 6.05;
@@ -134,7 +137,8 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     const gardenMat = new THREE.MeshStandardMaterial({ color: 0x426b43, roughness: 0.95 });
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x68452d, roughness: 0.95 });
     const leafMat = new THREE.MeshStandardMaterial({ color: 0x477b4c, roughness: 0.9 });
-    for (const [gx, gz] of [[-18, -14], [18, -14], [-18, 14], [18, 14]] as Array<[number, number]>) {
+    const gardenSpots = isVillaSantaRosa ? [] : [[-18, -14], [18, -14], [-18, 14], [18, 14]] as Array<[number, number]>;
+    for (const [gx, gz] of gardenSpots) {
       const gardenX = village.x + gx;
       const gardenZ = village.z + gz;
       const gardenGround = hillHeightAt(gardenX, gardenZ);
@@ -161,12 +165,15 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     }
     // Fuente central de piedra, visible como hito de la plaza.
     const fountainMat = new THREE.MeshStandardMaterial({ color: 0xaaa69e, roughness: 0.58 });
-    const basin = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.5, 0.7, 20), fountainMat);
+    const basin = new THREE.Mesh(
+      new THREE.CylinderGeometry(isVillaSantaRosa ? 2.4 : 3.2, isVillaSantaRosa ? 2.7 : 3.5, 0.7, 20),
+      fountainMat
+    );
     const fountainGround = hillHeightAt(village.x, village.z + 1);
     basin.position.set(village.x, fountainGround + 0.38, village.z + 1);
     basin.castShadow = false;
     scene.add(basin);
-    const fountainCore = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.8, 2.1, 20), fountainMat);
+    const fountainCore = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 1.8, 20), fountainMat);
     fountainCore.position.set(village.x, fountainGround + 1.72, village.z + 1);
     scene.add(fountainCore);
 
@@ -232,7 +239,10 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
       }
     }
     const benchMat = new THREE.MeshStandardMaterial({ color: 0x79543a, roughness: 0.86 });
-    for (const [bx, bz, angle] of [[-22, -2, Math.PI / 2], [22, 2, -Math.PI / 2], [0, 21, 0]] as Array<[number, number, number]>) {
+    const benchSpots = isVillaSantaRosa
+      ? [[-24, 0, Math.PI / 2], [24, 0, -Math.PI / 2]] as Array<[number, number, number]>
+      : [[-22, -2, Math.PI / 2], [22, 2, -Math.PI / 2], [0, 21, 0]] as Array<[number, number, number]>;
+    for (const [bx, bz, angle] of benchSpots) {
       const benchX = village.x + bx;
       const benchZ = village.z + bz;
       const benchGround = hillHeightAt(benchX, benchZ);
@@ -251,28 +261,33 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
 
     // Tejido urbano ordenado: cuatro manzanas definidas alrededor de la plaza.
     // Se eliminó la cuadrícula aleatoria que dejaba viviendas dispersas y sin calles legibles.
-    const blockHomes: Array<[number, number, 'x' | 'z']> = [
-      [-48, -43, 'x'], [0, -61, 'x'], [48, -43, 'x'],
-      [-62, 0, 'z'], [62, 0, 'z'],
-      [-48, 43, 'x'], [0, 61, 'x'], [48, 43, 'x'],
-    ];
+    const blockHomes: Array<[number, number, 'x' | 'z']> = isVillaSantaRosa
+      ? [[-66, -58, 'x'], [66, -58, 'x'], [-66, 58, 'x'], [66, 58, 'x']]
+      : [
+          [-48, -43, 'x'], [0, -61, 'x'], [48, -43, 'x'],
+          [-62, 0, 'z'], [62, 0, 'z'],
+          [-48, 43, 'x'], [0, 61, 'x'], [48, 43, 'x'],
+        ];
     const placedHomes: Array<[number, number]> = [];
     for (const [bx, bz, axis] of blockHomes) {
       // Dos parcelas por manzana, con separación para callejones y accesos peatonales.
+      const parcelOffset = isVillaSantaRosa ? 9.5 : 6.2;
       const parcels: Array<[number, number]> = axis === 'x'
-        ? [[-6.2, 0], [6.2, 0]]
-        : [[0, -6.2], [0, 6.2]];
+        ? [[-parcelOffset, 0], [parcelOffset, 0]]
+        : [[0, -parcelOffset], [0, parcelOffset]];
       for (const [ox, oz] of parcels) {
         const x = village.x + bx + ox;
         const z = village.z + bz + oz;
         const insidePlaza = Math.abs(x - village.x) < 34 && Math.abs(z - village.z) < 30;
-        const tooClose = placedHomes.some(([px, pz]) => Math.hypot(px - x, pz - z) < 11.5);
+        const tooClose = placedHomes.some(([px, pz]) =>
+          Math.hypot(px - x, pz - z) < (isVillaSantaRosa ? 18 : 11.5)
+        );
         if (insidePlaza || tooClose || !free(x, z, 19)) continue;
         if (house(x, z)) placedHomes.push([x, z]);
       }
     }
     // Pequeños locales de esquina que dan actividad a las calles sin invadir la plaza.
-    for (const [ox, oz] of [[-35, -58], [35, -58], [-35, 58], [35, 58]] as Array<[number, number]>) {
+    for (const [ox, oz] of (isVillaSantaRosa ? [] : [[-35, -58], [35, -58], [-35, 58], [35, 58]]) as Array<[number, number]>) {
       const x = village.x + ox;
       const z = village.z + oz;
       if (!free(x, z, 20) || placedHomes.some(([px, pz]) => Math.hypot(px - x, pz - z) < 13)) continue;
@@ -338,7 +353,7 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     addCollider(x + 2.55, wallY, z + 5.79, 2.9, 9, wallT, 'sierra_chapel_front');
     addCollider(x, y + 6.2, z + 5.79, 2.2, 5.6, wallT, 'sierra_chapel_lintel');
     // Portales laterales de la plaza, con arcos sencillos de piedra y teja.
-    for (const side of [-1, 1]) {
+    for (const side of (isVillaSantaRosa ? [] : [-1, 1])) {
       const arcadeX = x + side * 21;
       const arcadeMat = walls[0];
       const arcadeYs: number[] = [];
