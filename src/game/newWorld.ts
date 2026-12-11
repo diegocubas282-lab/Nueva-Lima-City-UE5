@@ -8,6 +8,7 @@ import { buildSierra } from './sierra';
 import { buildRiverSource } from './river';
 import type { ProceduralTextures } from './textures';
 import { MISSION_CATALOG } from './missions';
+import { registerCityBuilding, type CitySectorRegistry } from './citySectors';
 
 /** Repite las fachadas por metros para evitar estirar una sola imagen sobre todo el edificio. */
 function applyRoundedUVs(geometry: THREE.BufferGeometry, width: number, height: number, depth: number, tile = 14) {
@@ -580,6 +581,8 @@ export function buildNuevaLimaWorld(
   // Urbanizaciones y distritos: arquitectura nueva usando las huellas funcionales conocidas.
   const cityLodObjects: THREE.LOD[] = [];
   scene.userData.cityLodObjects = cityLodObjects;
+  // Recetas puras por sector: no dependen de meshes ni de referencias GPU.
+  const citySectorDefinitions: CitySectorRegistry = new Map();
   const lodMediumMaterials = new Map<string, THREE.MeshStandardMaterial>();
   const lodFarMaterials = new Map<string, THREE.MeshBasicMaterial>();
   const fillerMediumMaterials = new Map<number, THREE.MeshStandardMaterial>();
@@ -634,6 +637,11 @@ export function buildNuevaLimaWorld(
     placedFixedBuildings.push({x:buildingX,z:buildingZ,w:b.w,d:b.d});
     // Alinea la base con la cota real para evitar edificios flotantes o enterrados en laderas.
     const baseY = Math.max(b.baseY ?? 0, groundHeightAt(buildingX, buildingZ));
+    registerCityBuilding(citySectorDefinitions, {
+      id: `fixed:${LIMA_BUILDINGS.indexOf(b)}`, kind: 'fixed',
+      x: buildingX, z: buildingZ, width: b.w, depth: b.d, height: b.h,
+      baseY, style: b.style, color: b.color, seed: LIMA_BUILDINGS.indexOf(b) + 1,
+    });
     const materialKey = b.style + ':' + b.color;
     let material = facadeMaterials.get(materialKey);
     if (!material) {
@@ -760,6 +768,7 @@ export function buildNuevaLimaWorld(
     { minX:-245, maxX:-110, minZ:-850, maxZ:-490, count:26, style:'callao' },
     { minX:-45, maxX:390, minZ:-850, maxZ:-480, count:50, style:'smp' },
   ];
+  let fillerRecipeIndex = 0;
   for (const zone of fillerZones) {
     let placed = 0;
     for (let attempt = 0; attempt < zone.count * 8 && placed < zone.count; attempt++) {
@@ -776,6 +785,12 @@ export function buildNuevaLimaWorld(
       const floors = zone.style === 'miraflores' ? 4 + Math.floor(random()*4) : 2 + Math.floor(random()*3);
       const h = floors * 3.1;
       const color = zone.style === 'smp' ? 0xc7b79b : zone.style === 'callao' ? 0x9ca7ad : 0xc5c0b5;
+      registerCityBuilding(citySectorDefinitions, {
+        id: `filler:${fillerRecipeIndex}`, kind: 'filler',
+        x, z, width: w, depth: d, height: h, baseY: groundHeightAt(x, z),
+        style: zone.style, color, seed: 20261129 + fillerRecipeIndex,
+      });
+      fillerRecipeIndex++;
       const fillerTexture = zone.style === 'miraflores' ? textures.modernBuilding
         : zone.style === 'centro' ? textures.colonialBuilding
         : zone.style === 'smp' ? textures.smpBuilding
@@ -941,6 +956,15 @@ export function buildNuevaLimaWorld(
       }
     }
   }
+
+  // Manifiesto estable para reconstruir la arquitectura cuando se implemente
+  // la activación/desactivación física de sectores.
+  scene.userData.citySectorDefinitions = Array.from(citySectorDefinitions.values())
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .map((sector) => ({
+      ...sector,
+      buildings: sector.buildings.slice().sort((a, b) => a.id.localeCompare(b.id)),
+    }));
 
   // Plazoleta peatonal de Gamarra: conecta las entradas de la galería y del taller
   // con la vereda de la manzana; no se coloca calzada ni tráfico dentro de la parcela.
