@@ -2941,6 +2941,8 @@ export class NuevaLimaEngine {
     this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored);
     this.timer.dispose();
+    const cityStreamer = this.scene?.userData.citySectorStreamer as { dispose?: () => void } | undefined;
+    cityStreamer?.dispose?.();
     this.particleMaterials.forEach((material) => material.dispose());
     this.particleMaterials.clear();
     this.renderer.dispose();
