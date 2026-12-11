@@ -1183,7 +1183,8 @@ export function buildNuevaLimaWorld(
   const shopFrameMat = new THREE.MeshStandardMaterial({color:0x374151,metalness:0.55,roughness:0.42});
   const shopGlassMat = new THREE.MeshStandardMaterial({color:0x7dd3fc,transparent:true,opacity:0.36,metalness:0.28,roughness:0.16});
   const shopSignMats = [0x0f766e,0x9a3412,0x1d4ed8].map(color=>new THREE.MeshStandardMaterial({color,roughness:0.5,metalness:0.16}));
-  const shopFronts = [{x:325,z:29.1,label:0},{x:325,z:159.1,label:1},{x:195,z:28.1,label:2}];
+  // Las fachadas miran hacia el acceso peatonal (−Z); antes estaban desplazadas al interior del local.
+  const shopFronts = [{x:325,z:28.62,label:0},{x:325,z:158.62,label:1},{x:195,z:27.62,label:2}];
   for(const shop of shopFronts){
     const sign = new THREE.Mesh(new THREE.BoxGeometry(12.5,0.92,0.24),shopSignMats[shop.label]);
     sign.position.set(shop.x,3.35,shop.z); sign.castShadow=true; scene.add(sign);
