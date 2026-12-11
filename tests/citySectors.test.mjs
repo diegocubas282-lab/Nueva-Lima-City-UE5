@@ -169,8 +169,8 @@ test('shared materials survive one sector unloading and dispose after the last r
   assert.deepEqual(streamer.getLoadedSectorKeys(), [leftKey, rightKey]);
   const left = scene.getObjectByName('city-sector:' + leftKey);
   const right = scene.getObjectByName('city-sector:' + rightKey);
-  const leftHigh = left.children[0].children[0].material;
-  const rightHigh = right.children[0].children[0].material;
+  const leftHigh = left.children[0].children[0].children[0].material;
+  const rightHigh = right.children[0].children[0].children[0].material;
   assert.equal(leftHigh, rightHigh);
   let disposed = 0;
   leftHigh.addEventListener('dispose', () => disposed++);
