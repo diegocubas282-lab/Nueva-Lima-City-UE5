@@ -590,19 +590,44 @@ export function buildNuevaLimaWorld(
   // Objeto auxiliar para construir matrices de los balcones instanciados.
   const dummy = new THREE.Object3D();
 
+  const placedFixedBuildings: Array<{x:number;z:number;w:number;d:number}> = [];
+  const blocksStreetAt = (x:number,z:number,w:number,d:number) =>
+    trafficX.some((roadX) => Math.abs(x - roadX) < (w + verticalWidth(roadX)) * 0.5 + 3) ||
+    trafficZ.some((roadZ) => Math.abs(z - roadZ) < (d + horizontalWidth(roadZ)) * 0.5 + 3);
+  const overlapsPlacedBuilding = (x:number,z:number,w:number,d:number) =>
+    placedFixedBuildings.some((p) => Math.abs(p.x-x) < (p.w+w)*0.5+5 && Math.abs(p.z-z) < (p.d+d)*0.5+5);
+
   for (const b of LIMA_BUILDINGS) {
-    // No colocar edificios genéricos en el espacio de llegada/interacción de objetivos.
-    if (overlapsMissionAccess(b.x, b.z, b.w + 4, b.d + 4)) continue;
-    // Ninguna parcela fija puede ocupar la huella de una avenida o calle.
-    // Se conserva la vía y se omite únicamente el edificio que la invadiría.
-    const blocksStreet = trafficX.some((x) =>
-      Math.abs(b.x - x) < (b.w + verticalWidth(x)) * 0.5 + 3
-    ) || trafficZ.some((z) =>
-      Math.abs(b.z - z) < (b.d + horizontalWidth(z)) * 0.5 + 3
-    );
-    if (blocksStreet) continue;
+    // Si la parcela original tapa una avenida, una puerta o una zona de misión,
+    // buscar otra parcela libre cercana en vez de descartar el edificio (causaba edificios ausentes).
+    let buildingX = b.x, buildingZ = b.z;
+    const validPlot = (x:number,z:number) =>
+      !overlapsMissionAccess(x,z,b.w+4,b.d+4) &&
+      !blocksStreetAt(x,z,b.w,b.d) &&
+      !overlapsPlacedBuilding(x,z,b.w,b.d);
+    if (!validPlot(buildingX,buildingZ)) {
+      let found = false;
+      for (let radius = 42; radius <= 150 && !found; radius += 12) {
+        for (let angle = 0; angle < 360; angle += 15) {
+          const radians = angle * Math.PI / 180;
+          const candidateX = b.x + Math.cos(radians) * radius;
+          const candidateZ = b.z + Math.sin(radians) * radius;
+          if (!validPlot(candidateX,candidateZ)) continue;
+          buildingX = candidateX;
+          buildingZ = candidateZ;
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        console.warn('[World placement] No vacant plot found for building; kept at original lot:', b, 'street overlap:', blocksStreetAt(b.x,b.z,b.w,b.d));
+        buildingX = b.x;
+        buildingZ = b.z;
+      }
+    }
+    placedFixedBuildings.push({x:buildingX,z:buildingZ,w:b.w,d:b.d});
     // Alinea la base con la cota real para evitar edificios flotantes o enterrados en laderas.
-    const baseY = Math.max(b.baseY ?? 0, groundHeightAt(b.x, b.z));
+    const baseY = Math.max(b.baseY ?? 0, groundHeightAt(buildingX, buildingZ));
     const materialKey = b.style + ':' + b.color;
     let material = facadeMaterials.get(materialKey);
     if (!material) {
@@ -627,14 +652,14 @@ export function buildNuevaLimaWorld(
     const bodyGeometry = new RoundedBoxGeometry(b.w, b.h, b.d, 2, cornerR);
     applyRoundedUVs(bodyGeometry, b.w, b.h, b.d, 14);
     const body = new THREE.Mesh(bodyGeometry, material);
-    body.position.set(b.x, baseY + b.h / 2, b.z);
+    body.position.set(buildingX, baseY + b.h / 2, buildingZ);
     body.castShadow = true;
     body.receiveShadow = true;
     body.name = 'nuevo-edificio-' + b.style;
     scene.add(body);
-    addCollider(b.x, baseY + b.h / 2, b.z, b.w, b.h, b.d, 'new_building');
+    addCollider(buildingX, baseY + b.h / 2, buildingZ, b.w, b.h, b.d, 'new_building');
     const roof = new THREE.Mesh(new THREE.BoxGeometry(b.w + 1.2, 0.6, b.d + 1.2), roofMat);
-    roof.position.set(b.x, baseY + b.h + 0.2, b.z);
+    roof.position.set(buildingX, baseY + b.h + 0.2, buildingZ);
     roof.castShadow = true;
     scene.add(roof);
 
@@ -644,25 +669,25 @@ export function buildNuevaLimaWorld(
         const balconyFloors = Math.min(5, Math.floor(b.h / 6.2));
         for (let floor = 1; floor <= balconyFloors; floor += 2) {
           const y = baseY + floor * 3.1 + 0.25;
-          dummy.position.set(b.x, y, b.z + b.d/2 + 0.68);
+          dummy.position.set(buildingX, y, buildingZ + b.d/2 + 0.68);
           dummy.rotation.set(0, 0, 0);
           dummy.updateMatrix();
           balconySlabMatrices.push(dummy.matrix.clone());
-          dummy.position.set(b.x, y + 0.48, b.z + b.d/2 + 1.22);
+          dummy.position.set(buildingX, y + 0.48, buildingZ + b.d/2 + 1.22);
           dummy.updateMatrix();
           balconyRailMatrices.push(dummy.matrix.clone());
         }
       }
     } else {
       const shutter = new THREE.Mesh(new THREE.BoxGeometry(Math.min(12,b.w*0.55), 3.2, 0.18), trimMat);
-      shutter.position.set(b.x, baseY + 2.1, b.z + b.d/2 + 0.12);
+      shutter.position.set(buildingX, baseY + 2.1, buildingZ + b.d/2 + 0.12);
       scene.add(shutter);
     }
 
     // Tanques, cuartos técnicos y paneles solares en azoteas.
     if (b.h > 24) {
       const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,2.8, 20), trimMat);
-      tank.position.set(b.x + b.w*0.23, baseY + b.h + 1.7, b.z - b.d*0.18);
+      tank.position.set(buildingX + b.w*0.23, baseY + b.h + 1.7, buildingZ - b.d*0.18);
       tank.castShadow = true;
       scene.add(tank);
     }
