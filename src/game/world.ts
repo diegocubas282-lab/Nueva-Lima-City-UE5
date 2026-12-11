@@ -84,7 +84,8 @@ export const MISSION_INTERIOR_VENUES: MissionInteriorVenue[] = [
     { id: 'almacen_santa_rosa', name: 'Depósito de Villa Santa Rosa', x: 1452, z: -188, w: 26, d: 22, h: 6, style: 'warehouse', color: 0x92400e },
     { id: 'hangar_privado', name: 'Hangar de Vuelos Privados · Jorge Chávez', x: -195, z: -982, w: 34, d: 26, h: 9, style: 'hangar', color: 0x1d4ed8 },
     { id: 'torre_javier_prado', name: 'Torre Corporativa y Financiera · Javier Prado', x: 0, z: -195, w: 34, d: 32, h: 8, style: 'office', color: 0x0369a1 },
-    { id: 'departamento_malecon', name: 'Departamento · Malecón Cisneros', x: -335, z: -150, w: 24, d: 20, h: 5, style: 'apartment', color: 0x0f766e },
+    // Parcela residencial del Malecón, retirada del corredor vial de Costa Verde (eje x=-335).
+    { id: 'departamento_malecon', name: 'Departamento · Malecón Cisneros', x: -235, z: -88, w: 24, d: 20, h: 5, style: 'apartment', color: 0x0f766e },
     { id: 'estacion_central', name: 'Metro L3 · Estación Central', x: 195, z: -260, w: 28, d: 22, h: 6, style: 'station', color: 0x1d4ed8 },
     { id: 'estacion_lima_este', name: 'Metro L3 · Lima Este', x: 402, z: -236, w: 26, d: 20, h: 5, style: 'station', color: 0x1d4ed8 },
     { id: 'estacion_san_pedro', name: 'Metro L3 · San Pedro', x: 912, z: -472, w: 28, d: 22, h: 5, style: 'station', color: 0x1d4ed8 },
