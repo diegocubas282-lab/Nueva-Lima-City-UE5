@@ -4500,8 +4500,11 @@ export class NuevaLimaEngine {
     for (const o of this.enemies) o.mesh.visible = !o.isRidingWithPlayer && Math.abs(o.x - x) < 150 && Math.abs(o.z - z) < 150;
     // Decoración por celdas: fuera del radio activo no participa en el render.
     for (const c of STREETSCAPE_CELLS) c.mesh.visible = Math.abs(c.cx - x) < 190 && Math.abs(c.cz - z) < 190;
-    // Edificios: cada THREE.LOD selecciona automáticamente detalle alto/medio/bajo.
-    // Fuera de 360 m se omite el bloque completo para evitar dibujar el mapa entero.
+    // Streaming real: crea/retira geometría y sincroniza las colisiones del sector.
+    const updateCitySectors = this.scene.userData.updateCitySectors as ((x: number, z: number) => void) | undefined;
+    updateCitySectors?.(this.px, this.pz);
+    // Los LOD activos mantienen tres niveles de detalle; los sectores descargados
+    // ya no conservan meshes ni colliders en memoria.
     const cityLodObjects = this.scene.userData.cityLodObjects as THREE.LOD[] | undefined;
     if (cityLodObjects) {
       for (const lod of cityLodObjects) {
