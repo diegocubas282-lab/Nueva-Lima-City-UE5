@@ -19,12 +19,9 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
   const adobe = mat(0xb08968);
   // Adoquines físicos reutilizados: el suelo de las plazas gana relieve y variación
   // geométrica, no depende de una imagen plana aplicada sobre el terreno.
-  const plazaTileGeometry = new THREE.BoxGeometry(4.85, 0.14, 4.35);
   const plazaTileMaterials = [
     mat(0xa99d8a), mat(0x938775), mat(0xb7aa96), mat(0x817969),
   ];
-  const plazaBorderGeometry = new THREE.BoxGeometry(5.15, 0.22, 0.42);
-  const plazaBorderMaterial = mat(0x6f6659);
 
   // En la Sierra hay cientos de piezas estáticas. Evitamos que cada detalle
   // proyecte sombras dinámicas: los edificios principales conservan sombras
@@ -46,13 +43,22 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
   // El zócalo entra ligeramente en el suelo para que las fachadas no queden suspendidas.
   const lowest = (x: number, z: number, w: number, d: number) =>
     Math.min(...[-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => hillHeightAt(x + (i * w) / 2, z + (j * d) / 2))));
+  const footprintRelief = (x: number, z: number, w: number, d: number) => {
+    const samples = [-1, 0, 1].flatMap((i) =>
+      [-1, 0, 1].map((j) => hillHeightAt(x + (i * w) / 2, z + (j * d) / 2))
+    );
+    return Math.max(...samples) - Math.min(...samples);
+  };
+  // Las construcciones solo se colocan en parcelas con pendiente moderada.
+  // La base se apoya en la cota inferior y queda parcialmente enterrada, nunca suspendida.
   const foundationY = (x: number, z: number, w: number, d: number) =>
-    hillHeightAt(x, z) - Math.min(0.45, Math.max(0, hillHeightAt(x, z) - lowest(x, z, w, d)) * 0.35);
+    lowest(x, z, w, d) + 0.06;
 
   const house = (x: number, z: number) => {
     const w = 7 + rand() * 4;
     const d = 6 + rand() * 3;
     const h = 3.6 + rand() * 1.6;
+    if (footprintRelief(x, z, w + 0.5, d + 0.5) > 0.72) return false;
     const baseY = foundationY(x, z, w, d);
     const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.35, 0.55, d + 0.35), stone);
     plinth.position.set(x, baseY + 0.275, z);
@@ -68,6 +74,7 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     box(1.3, 2.4, 0.15, wood, x, baseY + 1.75, z + d / 2 + 0.08);
     [-1, 1].forEach((side) => box(1.3, 1.1, 0.15, glass, x + side * w * 0.3, baseY + 2.55, z + d / 2 + 0.08));
     addCollider(x, baseY + (h + 0.55) / 2, z, w, h + 0.55, d, 'sierra_house');
+    return true;
   };
 
   for (const [villageIndex, village] of SIERRA_VILLAGES.entries()) {
@@ -92,60 +99,51 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     plaza.receiveShadow = true;
     plaza.castShadow = false;
     scene.add(plaza);
-    // Adoquinado en piezas individuales, con juntas visibles y alturas tomadas
-    // de la topografía local para que cada plaza se funda con la ladera.
+    // Adoquines como paños subdivididos que siguen la altura del terreno en cada vértice.
+    // Se eliminan bordillos y juntas rígidas: atravesaban la pendiente y quedaban flotando.
     for (let ix = -4; ix <= 4; ix++) {
       for (let iz = -3; iz <= 3; iz++) {
         const ox = ix * 5.75;
         const oz = iz * 6.05;
         const wx = village.x + ox;
         const wz = village.z + oz;
-        // Reservar el espacio de la capilla, puestos, fuente y jardines existentes.
         const nearChapel = Math.abs(ox) < 7.5 && Math.abs(oz) < 9.0;
         const nearStalls = oz < -15 && oz > -24 && Math.abs(ox) < 12;
         const nearGarden = Math.abs(Math.abs(ox) - 18) < 5.5 && Math.abs(Math.abs(oz) - 14) < 5.5;
         if (nearChapel || nearStalls || nearGarden) continue;
-        const tile = new THREE.Mesh(plazaTileGeometry, plazaTileMaterials[(ix * 3 + iz * 5 + villageIndex + 32) % plazaTileMaterials.length]);
-        tile.position.set(wx, hillHeightAt(wx, wz) + 0.17, wz);
+        const tileGeometry = new THREE.PlaneGeometry(4.85, 4.35, 4, 4);
+        tileGeometry.rotateX(-Math.PI / 2);
+        const positions = tileGeometry.attributes.position as THREE.BufferAttribute;
+        for (let vertex = 0; vertex < positions.count; vertex++) {
+          positions.setY(vertex, hillHeightAt(wx + positions.getX(vertex), wz + positions.getZ(vertex)) - hillHeightAt(wx, wz) + 0.035);
+        }
+        tileGeometry.computeVertexNormals();
+        const tile = new THREE.Mesh(tileGeometry, plazaTileMaterials[(ix * 3 + iz * 5 + villageIndex + 32) % plazaTileMaterials.length]);
+        tile.position.set(wx, hillHeightAt(wx, wz), wz);
         tile.rotation.y = ((ix + iz + villageIndex) % 2) * Math.PI * 0.5;
         tile.receiveShadow = true;
         tile.castShadow = false;
         scene.add(tile);
       }
     }
-    // Bordes bajos de piedra que rematan el pavimento sin convertirse en muros
-    // ni bloquear las entradas a la plaza.
-    for (let edge = -3; edge <= 3; edge++) {
-      for (const side of [-1, 1]) {
-        const bx = village.x + edge * 7.1;
-        const bz = village.z + side * 23.3;
-        const border = new THREE.Mesh(plazaBorderGeometry, plazaBorderMaterial);
-        border.position.set(bx, hillHeightAt(bx, bz) + 0.12, bz);
-        border.receiveShadow = true;
-        scene.add(border);
-      }
-    }
-    const paving = new THREE.MeshStandardMaterial({ color: 0xa69b8b, roughness: 0.92 });
-    for (let p = -2; p <= 2; p++) {
-      const seamZ = village.z + p * 8;
-      const seam = new THREE.Mesh(new THREE.BoxGeometry(52, 0.035, 0.12), paving);
-      seam.position.set(village.x, hillHeightAt(village.x, seamZ) + 0.14, seamZ);
-      scene.add(seam);
-      const crossX = village.x + p * 9;
-      const cross = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.035, 46), paving);
-      cross.position.set(crossX, hillHeightAt(crossX, village.z) + 0.14, village.z);
-      scene.add(cross);
-    }
     // Jardines cuadrados y árboles de copa ancha alrededor de la fuente.
     const gardenMat = new THREE.MeshStandardMaterial({ color: 0x426b43, roughness: 0.95 });
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x68452d, roughness: 0.95 });
     const leafMat = new THREE.MeshStandardMaterial({ color: 0x477b4c, roughness: 0.9 });
     for (const [gx, gz] of [[-18, -14], [18, -14], [-18, 14], [18, 14]] as Array<[number, number]>) {
-      const garden = new THREE.Mesh(new THREE.BoxGeometry(9, 0.3, 8), gardenMat);
       const gardenX = village.x + gx;
       const gardenZ = village.z + gz;
       const gardenGround = hillHeightAt(gardenX, gardenZ);
-      garden.position.set(gardenX, gardenGround + 0.15, gardenZ);
+      if (footprintRelief(gardenX, gardenZ, 9, 8) > 0.85) continue;
+      const gardenGeometry = new THREE.PlaneGeometry(9, 8, 4, 4);
+      gardenGeometry.rotateX(-Math.PI / 2);
+      const gardenPositions = gardenGeometry.attributes.position as THREE.BufferAttribute;
+      for (let vertex = 0; vertex < gardenPositions.count; vertex++) {
+        gardenPositions.setY(vertex, hillHeightAt(gardenX + gardenPositions.getX(vertex), gardenZ + gardenPositions.getZ(vertex)) - gardenGround + 0.04);
+      }
+      gardenGeometry.computeVertexNormals();
+      const garden = new THREE.Mesh(gardenGeometry, gardenMat);
+      garden.position.set(gardenX, gardenGround, gardenZ);
       garden.receiveShadow = true;
       scene.add(garden);
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 4.2, 20), trunkMat);
@@ -266,8 +264,7 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
         const insidePlaza = Math.abs(x - village.x) < 34 && Math.abs(z - village.z) < 30;
         const tooClose = placedHomes.some(([px, pz]) => Math.hypot(px - x, pz - z) < 11.5);
         if (insidePlaza || tooClose || !free(x, z, 19)) continue;
-        house(x, z);
-        placedHomes.push([x, z]);
+        if (house(x, z)) placedHomes.push([x, z]);
       }
     }
     // Pequeños locales de esquina que dan actividad a las calles sin invadir la plaza.
