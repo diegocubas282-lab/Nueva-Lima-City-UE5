@@ -47,12 +47,21 @@ test('sector unload/reload preserves recipe identity and restores the same colli
   assert.deepEqual(firstLod.position.toArray(), [recipe.x, recipe.baseY, recipe.z]);
 
   let disposedGeometryCount = 0;
+  let disposedMaterialCount = 0;
   const firstGeometries = new Set();
+  const firstMaterials = new Set();
   firstGroup.traverse((object) => {
     if (object.isMesh && object.geometry) {
       if (!firstGeometries.has(object.geometry)) {
         firstGeometries.add(object.geometry);
         object.geometry.addEventListener('dispose', () => disposedGeometryCount++);
+      }
+    }
+    if (object.isMesh) {
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of materials) if (material && !firstMaterials.has(material)) {
+        firstMaterials.add(material);
+        material.addEventListener('dispose', () => disposedMaterialCount++);
       }
     }
   });
@@ -65,6 +74,7 @@ test('sector unload/reload preserves recipe identity and restores the same colli
   assert.equal(scene.getObjectByName('persistent-interior-door'), persistentDoor);
   assert.equal(scene.getObjectByName(`city-sector:${key}`), undefined);
   assert.equal(disposedGeometryCount, firstGeometries.size);
+  assert.equal(disposedMaterialCount, firstMaterials.size - 1); // El material de techo pertenece al mundo, no al sector.
 
   streamer.update(2, 2);
   assert.deepEqual(streamer.getLoadedSectorKeys(), [key]);
