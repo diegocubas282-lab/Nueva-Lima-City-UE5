@@ -24,7 +24,7 @@ function makeStreamer() {
     definitions: Array.from(registry.values()),
     colliders,
     lods,
-    textures: {},
+    textures: { smpBuilding: new THREE.Texture(), concrete: new THREE.Texture() },
     roofMaterial: new THREE.MeshBasicMaterial({ color: 0xb8b3a8 }),
   });
   return { streamer, scene, lods, colliders, collider, interiorCollider, persistentDoor, recipe };
@@ -50,8 +50,10 @@ test('sector unload/reload preserves recipe identity and restores the same colli
   const firstGeometries = new Set();
   firstGroup.traverse((object) => {
     if (object.isMesh && object.geometry) {
-      firstGeometries.add(object.geometry);
-      object.geometry.addEventListener('dispose', () => disposedGeometryCount++);
+      if (!firstGeometries.has(object.geometry)) {
+        firstGeometries.add(object.geometry);
+        object.geometry.addEventListener('dispose', () => disposedGeometryCount++);
+      }
     }
   });
 
