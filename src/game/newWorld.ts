@@ -1434,12 +1434,45 @@ export function buildNuevaLimaWorld(
       groundEntrance.position.set(entranceX,0.18,sz); scene.add(groundEntrance);
       const entranceRoof=new THREE.Mesh(new THREE.BoxGeometry(13,0.45,9),new THREE.MeshStandardMaterial({color:0x0f766e,metalness:0.32,roughness:0.42}));
       entranceRoof.position.set(entranceX,4.2,sz); entranceRoof.castShadow=true; scene.add(entranceRoof);
-      // Columnas reales bajo el techo, en vez de una placa turquesa suspendida.
+      // Vestíbulo de acceso: cerramiento acristalado, puerta frontal y control de ingreso.
+      // La puerta mira hacia la escalera y queda libre; no se tapa el recorrido peatonal.
+      const stationGlass=new THREE.MeshStandardMaterial({color:0x8bcbdc,transparent:true,opacity:0.42,roughness:0.2,metalness:0.18});
+      const stationFrame=new THREE.MeshStandardMaterial({color:0x263746,metalness:0.62,roughness:0.38});
+      const wallPanel=(w:number,h:number,d:number,px:number,py:number,pz:number,tag:string)=>{
+        const panel=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),stationGlass);
+        panel.position.set(px,py,pz); panel.castShadow=true; panel.receiveShadow=true; scene.add(panel);
+        const frame=new THREE.Mesh(new THREE.BoxGeometry(w+0.12,0.12,d+0.12),stationFrame);
+        frame.position.set(px,py+h/2,pz); scene.add(frame);
+        addCollider(px,py,pz,w,h,d,tag);
+      };
+      // Laterales y fondo acristalados; frente occidental dividido para dejar una puerta de 3.4 m.
+      wallPanel(0.18,3.25,8.0,entranceX+5.0,1.72,sz,'metro_station_hall_east');
+      wallPanel(10.0,3.25,0.18,entranceX,1.72,sz+4.0,'metro_station_hall_north');
+      wallPanel(10.0,3.25,0.18,entranceX,1.72,sz-4.0,'metro_station_hall_south');
+      for(const side of [-1,1]){
+        const segment=new THREE.Mesh(new THREE.BoxGeometry(0.18,3.25,2.3),stationGlass);
+        segment.position.set(entranceX-5.0,1.72,sz+side*2.85); scene.add(segment);
+        addCollider(entranceX-5.0,1.72,sz+side*2.85,0.18,3.25,2.3,'metro_station_hall_door_side');
+      }
       for(const dx of [-5.6,5.6]) for(const dz of [-3.7,3.7]){
-        const support=new THREE.Mesh(new THREE.BoxGeometry(0.42,4.0,0.42),metroConcrete);
+        const support=new THREE.Mesh(new THREE.BoxGeometry(0.32,4.0,0.32),metroConcrete);
         support.position.set(entranceX+dx,2.0,sz+dz);
         support.castShadow=true; support.receiveShadow=true; scene.add(support);
       }
+      // Dos pasos de control separados: dejan un corredor central ancho hacia la escalera.
+      for(const side of [-1,1]){
+        const gate=new THREE.Mesh(new THREE.BoxGeometry(0.65,1.05,0.28),stationFrame);
+        gate.position.set(entranceX+1.5,0.55,sz+side*1.75); scene.add(gate);
+        addCollider(gate.position.x,0.55,gate.position.z,0.68,1.1,0.3,'metro_station_ticket_gate');
+        const arm=new THREE.Mesh(new THREE.BoxGeometry(1.0,0.08,0.08),new THREE.MeshStandardMaterial({color:0xfacc15,metalness:0.72,roughness:0.34}));
+        arm.position.set(entranceX+1.5,1.08,sz+side*1.75); scene.add(arm);
+      }
+      const stationSign=new THREE.Mesh(new THREE.BoxGeometry(8.8,0.9,0.22),new THREE.MeshStandardMaterial({color:0x0f766e,emissive:0x064e3b,emissiveIntensity:0.18,roughness:0.42}));
+      stationSign.position.set(entranceX,4.55,sz-4.35); scene.add(stationSign);
+      const routeBoard=new THREE.Mesh(new THREE.BoxGeometry(3.8,1.35,0.12),stationFrame);
+      routeBoard.position.set(entranceX+3.1,2.65,sz+1.5); scene.add(routeBoard);
+      const routeGlass=new THREE.Mesh(new THREE.BoxGeometry(3.55,1.12,0.08),stationGlass);
+      routeGlass.position.set(routeBoard.position.x,routeBoard.position.y,routeBoard.position.z+0.08); scene.add(routeGlass);
       // Andén alineado con el tren y con ancho suficiente para recibir la escalera.
       const platform=new THREE.Mesh(new THREE.BoxGeometry(34,0.5,34),metroConcrete);
       platform.position.set(x,isElevated?15.55:-12.45,z); platform.receiveShadow=true; scene.add(platform);
