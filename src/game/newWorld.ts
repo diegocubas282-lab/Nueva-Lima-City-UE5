@@ -38,6 +38,7 @@ import { buildSierraMetro } from './metroSierra';
 import { buildIsland } from './island';
 import { buildScrapyard } from './scrapyard';
 import { buildMall, MALL, MALL_SHOP_POINTS } from './mall';
+import { AIRPORT } from './airportLayout';
 
 export function buildNuevaLimaWorld(
   scene: THREE.Scene,
@@ -569,6 +570,13 @@ export function buildNuevaLimaWorld(
   const roofMat = new THREE.MeshStandardMaterial({ color: 0xb8b3a8, map: textures.concrete, normalMap: textures.concreteNormal, normalScale: new THREE.Vector2(0.34, 0.34), roughness: 0.92 });
 
   const placedFixedBuildings: Array<{x:number;z:number;w:number;d:number}> = [];
+  // El recinto aeroportuario es una parcela reservada: ningún edificio urbano
+  // fijo ni de relleno puede desplazarse o generarse dentro de pista, calles de rodaje o plataforma.
+  const overlapsAirport = (x:number,z:number,w:number,d:number) =>
+    x + w * 0.5 > AIRPORT.minX - 12 &&
+    x - w * 0.5 < AIRPORT.maxX + 12 &&
+    z + d * 0.5 > AIRPORT.north - 12 &&
+    z - d * 0.5 < AIRPORT.south + 12;
   const blocksStreetAt = (x:number,z:number,w:number,d:number) =>
     trafficX.some((roadX) => Math.abs(x - roadX) < (w + verticalWidth(roadX)) * 0.5 + 3) ||
     trafficZ.some((roadZ) => Math.abs(z - roadZ) < (d + horizontalWidth(roadZ)) * 0.5 + 3);
@@ -576,10 +584,13 @@ export function buildNuevaLimaWorld(
     placedFixedBuildings.some((p) => Math.abs(p.x-x) < (p.w+w)*0.5+5 && Math.abs(p.z-z) < (p.d+d)*0.5+5);
 
   for (const b of LIMA_BUILDINGS) {
+    // El aeropuerto tiene su propia terminal y hangares; no trasladar edificios urbanos a su recinto.
+    if (overlapsAirport(b.x,b.z,b.w,b.d)) continue;
     // Si la parcela original tapa una avenida, una puerta o una zona de misión,
     // buscar otra parcela libre cercana en vez de descartar el edificio (causaba edificios ausentes).
     let buildingX = b.x, buildingZ = b.z;
     const validPlot = (x:number,z:number) =>
+      !overlapsAirport(x,z,b.w,b.d) &&
       !overlapsMissionAccess(x,z,b.w+4,b.d+4) &&
       !blocksStreetAt(x,z,b.w,b.d) &&
       !overlapsPlacedBuilding(x,z,b.w,b.d);
@@ -658,6 +669,7 @@ export function buildNuevaLimaWorld(
       const z = zone.minZ + random() * (zone.maxZ-zone.minZ);
       const w = 18 + random() * 16;
       const d = 18 + random() * 18;
+      if (overlapsAirport(x,z,w,d)) continue;
       if (!isRoadClearance(x,z,w,d)) continue;
       // Las viviendas de relleno nunca deben tapar el acceso a un objetivo de misión.
       if (overlapsMissionAccess(x, z, w + 4, d + 4)) continue;
