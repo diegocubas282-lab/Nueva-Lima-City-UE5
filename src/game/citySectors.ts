@@ -164,10 +164,10 @@ export class CitySectorStreamer {
     lod.addLevel(high, 0);
     const medium = new THREE.Group();
     const mediumBody = new THREE.Mesh(bodyGeometry, this.materialFor(recipe, 'medium'));
-    mediumBody.position.y = recipe.height * 0.5; medium.add(mediumBody); lod.addLevel(medium, 95);
+    mediumBody.position.y = recipe.height * 0.5; medium.add(mediumBody); lod.addLevel(medium, 80);
     const far = new THREE.Group();
     const farBody = new THREE.Mesh(bodyGeometry, this.materialFor(recipe, 'far'));
-    farBody.position.y = recipe.height * 0.5; far.add(farBody); lod.addLevel(far, 230);
+    farBody.position.y = recipe.height * 0.5; far.add(farBody); lod.addLevel(far, 190);
     return lod;
   }
 
