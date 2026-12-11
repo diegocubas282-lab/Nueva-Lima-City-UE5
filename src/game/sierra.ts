@@ -279,7 +279,9 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
       house(x, z);
     }
     // Capilla con torre y cruz en la plaza
-    const { x, z } = village;
+    // La capilla ocupa un lateral de la plaza; el centro queda libre para la fuente y el tránsito.
+    const x = village.x - 20;
+    const z = village.z;
     if (!free(x, z, 22)) continue;
     const y = foundationY(x, z, 10, 14);
     const churchPlinth = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.16, 14.8), stone);
@@ -438,7 +440,7 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
   for (let n = 0; n < 40; n++) {
     const x = 720 + rand() * 1050;
     const z = -720 + rand() * 1050;
-    if (!free(x, z, 30)) continue;
+    if (!free(x, z, 30) || insideVillageSettlement(x, z, 108)) continue;
     const m = crops[n % crops.length];
     for (let row = 0; row < 7; row++) {
       for (let seg = 0; seg < 4; seg++) {
