@@ -581,7 +581,9 @@ export function buildNuevaLimaWorld(
   const cityLodObjects: THREE.LOD[] = [];
   scene.userData.cityLodObjects = cityLodObjects;
   const lodMediumMaterials = new Map<string, THREE.MeshStandardMaterial>();
-  const lodFarMaterials = new Map<string, THREE.MeshStandardMaterial>();
+  const lodFarMaterials = new Map<string, THREE.MeshBasicMaterial>();
+  const fillerMediumMaterials = new Map<number, THREE.MeshStandardMaterial>();
+  const fillerFarMaterials = new Map<number, THREE.MeshBasicMaterial>();
   const facadeMaterials = new Map<string, THREE.MeshStandardMaterial>();
   const trimMat = new THREE.MeshStandardMaterial({ color: 0xd5d0c5, map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.88 });
   const roofMat = new THREE.MeshStandardMaterial({ color: 0xb8b3a8, map: textures.concrete, normalMap: textures.concreteNormal, normalScale: new THREE.Vector2(0.34, 0.34), roughness: 0.92 });
@@ -791,10 +793,14 @@ export function buildNuevaLimaWorld(
       roofTank.position.set(w*0.22,h+1.1,-d*0.18); roofTank.castShadow = true; fillerHigh.add(roofTank);
       fillerLod.addLevel(fillerHigh,0);
       const fillerMedium = new THREE.Group();
-      const mediumBlock = new THREE.Mesh(block.geometry,new THREE.MeshStandardMaterial({color,roughness:1}));
+      let fillerMediumMat = fillerMediumMaterials.get(color);
+      if (!fillerMediumMat) { fillerMediumMat = new THREE.MeshStandardMaterial({color,roughness:1}); fillerMediumMaterials.set(color,fillerMediumMat); }
+      const mediumBlock = new THREE.Mesh(block.geometry,fillerMediumMat);
       mediumBlock.position.y = h/2; fillerMedium.add(mediumBlock); fillerLod.addLevel(fillerMedium,95);
       const fillerFar = new THREE.Group();
-      const farBlock = new THREE.Mesh(block.geometry,new THREE.MeshBasicMaterial({color}));
+      let fillerFarMat = fillerFarMaterials.get(color);
+      if (!fillerFarMat) { fillerFarMat = new THREE.MeshBasicMaterial({color}); fillerFarMaterials.set(color,fillerFarMat); }
+      const farBlock = new THREE.Mesh(block.geometry,fillerFarMat);
       farBlock.position.y = h/2; fillerFar.add(farBlock); fillerLod.addLevel(fillerFar,230);
       fillerLod.name = 'lod-edificio-relleno'; scene.add(fillerLod); cityLodObjects.push(fillerLod);
       addCollider(x,terrainY+h/2,z,w,h,d,'new_residential_building');
