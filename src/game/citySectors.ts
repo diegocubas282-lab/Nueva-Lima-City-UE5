@@ -269,5 +269,15 @@ export class CitySectorStreamer {
     this.materialRefCounts.clear(); this.materialsBySector.clear();
     this.roofMaterial.dispose();
     this.pinned.clear();
+    this.definitions.clear();
+    this.collidersBySector.clear();
+    this.activeLods.length = 0;
+    if (this.scene.userData.citySectorStreamer === this) {
+      delete this.scene.userData.citySectorStreamer;
+      delete this.scene.userData.getCityStreamingStats;
+      delete this.scene.userData.updateCitySectors;
+      delete this.scene.userData.citySectorDefinitions;
+      delete this.scene.userData.cityLodObjects;
+    }
   }
 }
