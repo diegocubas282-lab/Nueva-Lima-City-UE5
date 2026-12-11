@@ -750,7 +750,7 @@ export function buildNuevaLimaWorld(
   const venueRoofMat = new THREE.MeshStandardMaterial({ color: 0xb8b2a7, map: textures.concrete, roughness: 0.9 });
   const venueFurnitureMat = new THREE.MeshStandardMaterial({ color: 0x79543a, map: textures.cerroBrick, roughness: 0.84 });
   for (const venue of MISSION_INTERIOR_VENUES) {
-    if (venue.id === 'gran_mall' || venue.id === 'taller_lima_interior') continue;
+    if (venue.id === 'gran_mall' || venue.id === 'taller_lima_interior' || venue.id === 'estacion_central') continue;
     const baseY = groundHeightAt(venue.x, venue.z);
     const wallT = 0.46;
     const doorW = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' ? 3.2 : 2.4;
