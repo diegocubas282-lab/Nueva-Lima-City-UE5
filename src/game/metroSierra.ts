@@ -300,9 +300,12 @@ export function buildSierraMetro(
       const shell = new THREE.MeshStandardMaterial({ color: 0xd6d0c2, roughness: 0.82 });
       const dark = new THREE.MeshStandardMaterial({ color: 0x253746, metalness: 0.45, roughness: 0.48 });
       const glass = new THREE.MeshStandardMaterial({ color: 0x80c9df, transparent: true, opacity: 0.38, roughness: 0.2 });
-      const floor = new THREE.Mesh(new THREE.BoxGeometry(18, 0.3, 38), concrete);
-      floor.position.set(sx, gy - 0.15, sz + 1);
-      floor.receiveShadow = true; scene.add(floor);
+      // Suelo en dos bandas laterales: el hueco central queda abierto para ver y recorrer la escalera.
+      for (const side of [-1, 1]) {
+        const floor = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.3, 38), concrete);
+        floor.position.set(sx + side * 7.25, gy - 0.15, sz + 1);
+        floor.receiveShadow = true; scene.add(floor);
+      }
       const roof = new THREE.Mesh(new THREE.BoxGeometry(18.6, 0.42, 38.6), teal);
       roof.position.set(sx, gy + 5.2, sz + 1); roof.castShadow = true; scene.add(roof);
       // Muros laterales y posterior; frente abierto hacia la vereda.
@@ -318,8 +321,6 @@ export function buildSierraMetro(
       addCollider(sx, gy + 2.55, sz - 18, 18, 5.1, 0.42, 'metro_sierra_station_rear');
       const fascia = new THREE.Mesh(new THREE.BoxGeometry(12, 1.05, 0.28), teal);
       fascia.position.set(sx, gy + 4.25, sz + 20.1); scene.add(fascia);
-      const stairWell = new THREE.Mesh(new THREE.BoxGeometry(12.5, Math.max(1, drop), 27), dark);
-      stairWell.position.set(sx, gy - drop/2, sz + 1); scene.add(stairWell);
       // Dos tramos paralelos con descanso central. Cada peldaño conserva una huella transitable.
       const run = 17.5, count = Math.max(34, Math.ceil(drop / 0.34));
       const halfCount = Math.ceil(count / 2);
