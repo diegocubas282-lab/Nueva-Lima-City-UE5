@@ -47,8 +47,8 @@ export class CitySectorStreamer {
   private readonly scene: THREE.Scene;
   private readonly textures: Record<string, THREE.Texture | undefined>;
   private readonly roofMaterial: THREE.Material;
-  private readonly loadRadius = 300;
-  private readonly unloadRadius = 430;
+  private readonly loadRadius = 420;
+  private readonly unloadRadius = 540;
 
   constructor(args: { scene: THREE.Scene; definitions: CitySectorDefinition[]; colliders: CitySectorCollider[];
     lods: THREE.LOD[]; textures: Record<string, THREE.Texture | undefined>; roofMaterial: THREE.Material }) {
@@ -85,18 +85,18 @@ export class CitySectorStreamer {
     this.lastSampleX = x;
     this.lastSampleZ = z;
     // Precarga 170 m por delante para reducir la aparición tardía al conducir.
-    const aheadX = x + this.headingX * 170;
-    const aheadZ = z + this.headingZ * 170;
+    const aheadX = x + this.headingX * 240;
+    const aheadZ = z + this.headingZ * 240;
     for (const sector of this.definitions.values()) {
       const dx = Math.abs(sector.centerX - x), dz = Math.abs(sector.centerZ - z);
       const aheadDx = Math.abs(sector.centerX - aheadX), aheadDz = Math.abs(sector.centerZ - aheadZ);
       const nearPlayer = dx <= this.loadRadius && dz <= this.loadRadius;
-      const nearAhead = aheadDx <= 240 && aheadDz <= 240;
+      const nearAhead = aheadDx <= 300 && aheadDz <= 300;
       if (this.pinned.has(sector.key) || nearPlayer || nearAhead) {
         if (!this.loaded.has(sector.key)) this.loadSector(sector);
       } else if (!this.pinned.has(sector.key) &&
         (dx > this.unloadRadius || dz > this.unloadRadius) &&
-        (aheadDx > 340 || aheadDz > 340) && this.loaded.has(sector.key)) {
+        (aheadDx > 440 || aheadDz > 440) && this.loaded.has(sector.key)) {
         this.unloadSector(sector.key);
       }
     }
