@@ -1104,34 +1104,52 @@ export function buildNuevaLimaWorld(
     }
   }
 
-  // Banco: ventanillas de atención, separadores de fila, caja fuerte y cajero exterior.
+  // Banco: el mobiliario interior se monta como bundle; cajero y rótulo siguen exteriores.
   const bankCounterMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.42, metalness: 0.32 });
   const bankMarbleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.28 });
+  const bankInteriorRoot = new THREE.Group();
+  bankInteriorRoot.name = 'interior-bundle:banco_centro';
+  bankInteriorRoot.userData.interiorId = 'banco_centro';
+  const bankInteriorColliders: WorldColliderDef[] = [];
+  const addBankInteriorCollider = (x:number,y:number,z:number,w:number,h:number,d:number,tag:string) => {
+    const collider = { x, y: y - h / 2, z, w, h, d, tag };
+    bankInteriorColliders.push(collider);
+    WORLD_COLLIDERS.push(collider);
+  };
   const bankCounter = new THREE.Mesh(new THREE.BoxGeometry(1.15,1.08,12),bankCounterMat);
-  bankCounter.position.set(285,0.54,-163); bankCounter.castShadow=true; scene.add(bankCounter);
-  addCollider(285,0.54,-163,1.2,1.1,12,'bank_teller_counter');
+  bankCounter.position.set(285,0.54,-163); bankCounter.castShadow=true; bankInteriorRoot.add(bankCounter);
+  addBankInteriorCollider(285,0.54,-163,1.2,1.1,12,'bank_teller_counter');
   const bankCounterTop = new THREE.Mesh(new THREE.BoxGeometry(1.35,0.12,12.2),bankMarbleMat);
-  bankCounterTop.position.set(284.85,1.12,-163); bankCounterTop.castShadow=true; scene.add(bankCounterTop);
+  bankCounterTop.position.set(284.85,1.12,-163); bankCounterTop.castShadow=true; bankInteriorRoot.add(bankCounterTop);
   const tellerGlassMat = new THREE.MeshStandardMaterial({color:0x9dd7e8,transparent:true,opacity:0.32,roughness:0.12,metalness:0.12});
   for(const z of [-167,-163,-159]){
     const glass = new THREE.Mesh(new THREE.BoxGeometry(0.07,1.05,2.7),tellerGlassMat);
-    glass.position.set(284.35,1.75,z); scene.add(glass);
+    glass.position.set(284.35,1.75,z); bankInteriorRoot.add(glass);
     const slot = new THREE.Mesh(new THREE.BoxGeometry(0.09,0.08,0.62),bankCounterMat);
-    slot.position.set(284.3,1.28,z); scene.add(slot);
+    slot.position.set(284.3,1.28,z); bankInteriorRoot.add(slot);
   }
   for(const z of [-171,-155]){
     for(const x of [279.2,282.2]){
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.07,0.9, 20),bankCounterMat);
-      post.position.set(x,0.45,z); scene.add(post);
+      post.position.set(x,0.45,z); bankInteriorRoot.add(post);
     }
     const queueBelt = new THREE.Mesh(new THREE.BoxGeometry(3.0,0.07,0.07),new THREE.MeshStandardMaterial({color:0x1e293b,roughness:0.72}));
-    queueBelt.position.set(280.7,0.82,z); scene.add(queueBelt);
+    queueBelt.position.set(280.7,0.82,z); bankInteriorRoot.add(queueBelt);
   }
   const vault = new THREE.Mesh(new THREE.BoxGeometry(2.2,2.6,2.8),new THREE.MeshStandardMaterial({color:0x475569,metalness:0.82,roughness:0.3}));
-  vault.position.set(291.5,1.3,-163); vault.castShadow=true; vault.receiveShadow=true; scene.add(vault);
-  addCollider(291.5,1.3,-163,2.3,2.7,2.9,'bank_vault');
+  vault.position.set(291.5,1.3,-163); vault.castShadow=true; vault.receiveShadow=true; bankInteriorRoot.add(vault);
+  addBankInteriorCollider(291.5,1.3,-163,2.3,2.7,2.9,'bank_vault');
   const vaultDoor = new THREE.Mesh(new THREE.CylinderGeometry(0.82,0.82,0.12, 20),new THREE.MeshStandardMaterial({color:0x94a3b8,metalness:0.9,roughness:0.22}));
-  vaultDoor.rotation.z=Math.PI/2; vaultDoor.position.set(290.34,1.48,-163); scene.add(vaultDoor);
+  vaultDoor.rotation.z=Math.PI/2; vaultDoor.position.set(290.34,1.48,-163); bankInteriorRoot.add(vaultDoor);
+  scene.add(bankInteriorRoot);
+  interiorBundles.register({
+    id: 'banco_centro',
+    name: 'Banco Metropolitano · Centro',
+    root: bankInteriorRoot,
+    bounds: { minX:274, maxX:294, minZ:-176, maxZ:-150 },
+    colliders: bankInteriorColliders,
+  });
+  // Cajero y señalética exterior no dependen de que el interior esté cargado.
   const atm = new THREE.Mesh(new THREE.BoxGeometry(0.85,1.9,0.58),bankCounterMat);
   atm.position.set(270.9,0.95,-171.5); atm.castShadow=true; scene.add(atm);
   const atmScreen = new THREE.Mesh(new THREE.BoxGeometry(0.48,0.34,0.045),new THREE.MeshStandardMaterial({color:0x67e8f9,emissive:0x155e75,emissiveIntensity:0.38,roughness:0.2}));
