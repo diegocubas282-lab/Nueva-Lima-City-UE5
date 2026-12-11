@@ -2569,10 +2569,11 @@ export function buildLimaWorld(
     {
       id: 'door_casa_miraflores',
       interiorId: 'casa_miraflores',
+      // Entrada al sur: coincide con el porche y mira a la calle transversal z=195.
       hingeX: -108.1,
       hingeY: 0,
-      hingeZ: 230,
-      baseAngle: 0,
+      hingeZ: 214,
+      baseAngle: Math.PI,
       width: 2.2,
       height: 2.55,
       thickness: 0.12,
@@ -2582,10 +2583,11 @@ export function buildLimaWorld(
     {
       id: 'door_casa_centro',
       interiorId: 'casa_centro',
+      // Entrada al sur: coincide con el porche y mira a la calle transversal z=195.
       hingeX: 213.9,
       hingeY: 0,
-      hingeZ: 230,
-      baseAngle: 0,
+      hingeZ: 214,
+      baseAngle: Math.PI,
       width: 2.2,
       height: 2.55,
       thickness: 0.12,
