@@ -739,7 +739,7 @@ export function buildNuevaLimaWorld(
     if (venue.id === 'gran_mall' || venue.id === 'taller_lima_interior' || venue.style === 'station') continue;
     const baseY = groundHeightAt(venue.x, venue.z);
     const wallT = 0.46;
-    const doorW = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' ? 3.2 : 2.4;
+    const doorW = venue.style === 'mall' || venue.style === 'hangar' ? 3.2 : 2.4;
     const sideW = (venue.w - doorW) / 2;
     const frontZ = venue.z + venue.d / 2 - wallT / 2;
     const walls: Array<[number,number,number,number,number,number,string]> = [
@@ -809,12 +809,6 @@ export function buildNuevaLimaWorld(
         const rack = new THREE.Mesh(new THREE.BoxGeometry(1.0,1.9,Math.max(3,venue.d*0.42)),venueFurnitureMat);
         rack.position.set(venue.x+side*venue.w*0.32,baseY+1.0,venue.z-0.3); rack.castShadow=true; scene.add(rack);
         addCollider(rack.position.x,baseY+1.0,rack.position.z,1.05,1.95,Math.max(3,venue.d*0.42),venue.id+'_rack_'+side);
-      }
-    } else if (venue.style === 'station') {
-      for (const side of [-1,1]) {
-        const bench = new THREE.Mesh(new THREE.BoxGeometry(4.2,0.5,0.9),venueFurnitureMat);
-        bench.position.set(venue.x+side*venue.w*0.3,baseY+0.35,venue.z-1.8); scene.add(bench);
-        addCollider(bench.position.x,baseY+0.35,bench.position.z,4.2,0.55,0.9,venue.id+'_bench_'+side);
       }
     } else if (venue.style === 'workshop' || venue.style === 'warehouse' || venue.style === 'hangar') {
       for (const side of [-1,1]) {
