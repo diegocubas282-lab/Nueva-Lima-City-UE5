@@ -50,7 +50,7 @@ export class InteriorBundleRegistry {
     for (const bundle of this.bundles.values()) {
       const distance = this.distanceToBounds(bundle, x, z);
       const mustStayLoaded = bundle.id === activeId;
-      if (mustStayLoaded || (!bundle.residency && distance <= this.loadRadius)) {
+      if (mustStayLoaded || (bundle.residency === 'unloaded' && distance <= this.loadRadius)) {
         this.setResident(bundle, true);
       } else if (bundle.residency === 'resident' && distance > this.unloadRadius) {
         this.setResident(bundle, false);
