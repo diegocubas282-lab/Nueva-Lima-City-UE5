@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ARM, armendarizNearest } from './armendariz';
 import { buildSierra, SIERRA_VILLAGES } from './sierra';
 import { buildRiverSource } from './river';
-import { buildHills, hillHeightAt, HILL_VILLAGE_LINKS } from './terrain';
+import { buildHills, hillHeightAt, roadDistanceAt, HILL_VILLAGE_LINKS } from './terrain';
 import type { ProceduralTextures } from './textures';
 import type {
   BuildingDef,
@@ -80,7 +80,7 @@ export const MISSION_INTERIOR_VENUES: MissionInteriorVenue[] = [
     { id: 'cevicheria_muelle', name: 'Cevichería El Muelle · Isla Costa Verde', x: -760, z: -220, w: 26, d: 20, h: 5, style: 'restaurant', color: 0x0e7490 },
     { id: 'galerias_gamarra', name: 'Galerías Gamarra', x: 295, z: 112, w: 30, d: 24, h: 7, style: 'gallery', color: 0x9333ea },
     { id: 'taller_textil_gamarra', name: 'Taller Textil · Gamarra', x: 350, z: 150, w: 20, d: 18, h: 5, style: 'textile', color: 0x9a3412 },
-    { id: 'almacen_puerto', name: 'Almacén Portuario · Callao', x: -265, z: -640, w: 30, d: 24, h: 8, style: 'warehouse', color: 0x475569 },
+    { id: 'almacen_puerto', name: 'Almacén Portuario · Callao', x: -300, z: -590, w: 30, d: 24, h: 8, style: 'warehouse', color: 0x475569 },
     { id: 'almacen_santa_rosa', name: 'Depósito de Villa Santa Rosa', x: 1368, z: -278, w: 26, d: 22, h: 7, style: 'warehouse', color: 0x92400e },
     { id: 'hangar_privado', name: 'Hangar de Vuelos Privados · Jorge Chávez', x: -195, z: -982, w: 34, d: 26, h: 9, style: 'hangar', color: 0x1d4ed8 },
     { id: 'torre_javier_prado', name: 'Torre Corporativa y Financiera · Javier Prado', x: 0, z: -195, w: 34, d: 32, h: 8, style: 'office', color: 0x0369a1 },
@@ -88,9 +88,9 @@ export const MISSION_INTERIOR_VENUES: MissionInteriorVenue[] = [
     { id: 'departamento_malecon', name: 'Departamento · Malecón Cisneros', x: -235, z: -88, w: 24, d: 20, h: 5, style: 'apartment', color: 0x0f766e },
     { id: 'estacion_central', name: 'Metro L3 · Estación Central', x: 195, z: -260, w: 28, d: 22, h: 6, style: 'station', color: 0x1d4ed8 },
     { id: 'estacion_lima_este', name: 'Metro L3 · Lima Este', x: 402, z: -236, w: 26, d: 20, h: 5, style: 'station', color: 0x1d4ed8 },
-    { id: 'estacion_san_pedro', name: 'Metro L3 · San Pedro', x: 912, z: -472, w: 28, d: 22, h: 5, style: 'station', color: 0x1d4ed8 },
-    { id: 'estacion_villa_santa_rosa', name: 'Metro L3 · Villa Santa Rosa', x: 1530, z: -196, w: 28, d: 22, h: 5, style: 'station', color: 0x1d4ed8 },
-    { id: 'estacion_la_huerta', name: 'Metro L3 · Anexo La Huerta', x: 1190, z: 38, w: 26, d: 20, h: 5, style: 'station', color: 0x1d4ed8 },
+    { id: 'estacion_san_pedro', name: 'Metro L3 · San Pedro', x: 1040, z: -345, w: 36, d: 28, h: 7, style: 'station', color: 0x1d4ed8 },
+    { id: 'estacion_villa_santa_rosa', name: 'Metro L3 · Villa Santa Rosa', x: 1380, z: -125, w: 36, d: 28, h: 7, style: 'station', color: 0x1d4ed8 },
+    { id: 'estacion_la_huerta', name: 'Metro L3 · Anexo La Huerta', x: 1260, z: -95, w: 34, d: 26, h: 6, style: 'station', color: 0x1d4ed8 },
     { id: 'casa_santa_rosa', name: 'Casa de Villa Santa Rosa', x: 1428, z: -214, w: 16, d: 14, h: 5, style: 'sierraHome', color: 0x92400e },
   ];
 
@@ -2180,6 +2180,10 @@ export function buildLimaWorld(
     const bb = venueBounds(b);
     return a.minX < bb.maxX && a.maxX > bb.minX && a.minZ < bb.maxZ && a.maxZ > bb.minZ;
   };
+  for (const station of missionVenues.filter((v) => v.style === 'station' && v.x > 380)) {
+    const clearance = roadDistanceAt(station.x, station.z);
+    if (clearance < 24) console.warn('[World placement] Sierra station too close to road:', station.id, clearance);
+  }
   for (let i = 0; i < missionVenues.length; i++) {
     const venue = missionVenues[i];
     const bounds = venueBounds(venue);
@@ -2254,16 +2258,46 @@ export function buildLimaWorld(
         addCollider(rack.position.x, baseY + 1.1, rack.position.z, 1.25, 2.2, venue.d * 0.42, venue.id + '_rack');
       }
     } else if (venue.style === 'station') {
+      // Vestíbulo ferroviario urbano: taquilla, bancas y acceso central despejado.
       for (const dx of [-venue.w * 0.28, venue.w * 0.28]) {
-        const bench = new THREE.Mesh(new THREE.BoxGeometry(5, 0.48, 1.1), venueFurnitureMat);
-        bench.position.set(venue.x + dx, baseY + 0.42, venue.z - 2);
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.48, 1.25), venueFurnitureMat);
+        bench.position.set(venue.x + dx, baseY + 0.42, venue.z - 2.5);
         scene.add(bench);
-        addCollider(bench.position.x, baseY + 0.42, bench.position.z, 5, 0.55, 1.1, venue.id + '_bench');
+        addCollider(bench.position.x, baseY + 0.42, bench.position.z, 5.8, 0.55, 1.25, venue.id + '_bench');
       }
-      const ticket = new THREE.Mesh(new THREE.BoxGeometry(4.5, 1.05, 1.0), venueFurnitureMat);
+      const ticket = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.05, 1.25), venueFurnitureMat);
       ticket.position.set(venue.x - venue.w * 0.25, baseY + 0.55, venue.z - venue.d * 0.25);
       scene.add(ticket);
-      addCollider(ticket.position.x, baseY + 0.55, ticket.position.z, 4.5, 1.1, 1.0, venue.id + '_ticket');
+      addCollider(ticket.position.x, baseY + 0.55, ticket.position.z, 5.2, 1.1, 1.25, venue.id + '_ticket');
+      // Lenguaje visual inspirado en terminales ferroviarias de Nueva York:
+      // marquesina metálica, pórticos repetidos, paños acristalados y reloj.
+      const stationSteel = new THREE.MeshStandardMaterial({ color: 0x263746, metalness: 0.72, roughness: 0.32 });
+      const stationGlass = new THREE.MeshStandardMaterial({ color: 0x8dd8ee, metalness: 0.16, roughness: 0.18, transparent: true, opacity: 0.42 });
+      const stationStone = new THREE.MeshStandardMaterial({ color: 0xc7bba5, roughness: 0.86 });
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(venue.w + 5, 0.42, 4.8), stationSteel);
+      canopy.position.set(venue.x, baseY + venue.h + 0.62, frontZ + 1.35);
+      canopy.castShadow = true; scene.add(canopy);
+      for (const dx of [-venue.w * 0.42, -venue.w * 0.14, venue.w * 0.14, venue.w * 0.42]) {
+        const column = new THREE.Mesh(new THREE.BoxGeometry(0.42, venue.h + 0.2, 0.42), stationSteel);
+        column.position.set(venue.x + dx, baseY + (venue.h + 0.2) / 2, frontZ + 3.35);
+        column.castShadow = true; scene.add(column);
+        addCollider(column.position.x, column.position.y, column.position.z, 0.48, venue.h + 0.25, 0.48, venue.id + '_canopy_column');
+      }
+      const glazedFront = new THREE.Mesh(new THREE.BoxGeometry(venue.w - 5, 2.6, 0.12), stationGlass);
+      glazedFront.position.set(venue.x, baseY + 2.55, venue.z + venue.d / 2 - 0.72);
+      scene.add(glazedFront);
+      const clockHousing = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.25, 0.22), stationStone);
+      clockHousing.position.set(venue.x, baseY + venue.h - 1.25, frontZ + 0.22);
+      scene.add(clockHousing);
+      const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.46, 24), new THREE.MeshStandardMaterial({color:0xf8fafc,emissive:0x64748b,emissiveIntensity:0.12}));
+      clockFace.position.set(venue.x, baseY + venue.h - 1.25, frontZ + 0.35);
+      scene.add(clockFace);
+      const entranceSteps = new THREE.Mesh(new THREE.BoxGeometry(venue.w * 0.52, 0.28, 2.6), stationStone);
+      entranceSteps.position.set(venue.x, baseY + 0.14, frontZ + 2.4);
+      scene.add(entranceSteps);
+      const stationNamePlate = new THREE.Mesh(new THREE.BoxGeometry(venue.w * 0.62, 0.72, 0.16), accentMat);
+      stationNamePlate.position.set(venue.x, baseY + venue.h - 0.45, frontZ + 0.32);
+      scene.add(stationNamePlate);
     } else if (venue.style === 'workshop' || venue.style === 'hangar' || venue.style === 'warehouse') {
       const bench = new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w * 0.48, 10), 0.9, 2.2), venueFurnitureMat);
       bench.position.set(venue.x, baseY + 0.5, venue.z - venue.d * 0.22);
