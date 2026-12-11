@@ -3287,7 +3287,9 @@ export class NuevaLimaEngine {
     }
     if (!this.activeVehicle && !this.metroRide) {
       const idx = SIERRA_METRO_STATIONS.findIndex((st) =>
-        Math.abs(this.px - (st.x + 5.8)) < 5 && Math.abs(this.pz - (st.z + 14)) < 6 && this.py < -9
+        this.py < -9 &&
+        Math.abs(this.px - st.x) < 9.5 &&
+        Math.abs(this.pz - st.z) < 17.5
       );
       if (idx >= 0) {
         const state = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
@@ -3363,7 +3365,7 @@ export class NuevaLimaEngine {
       }
       const stationZs = [-430, -320, 230];
       const elevatedNear = this.py > 13.5 && stationZs.some((z) => Math.hypot(this.px - 260, this.pz - z) < 25);
-      const undergroundNear = this.py < -9 && stationZs.some((z) => Math.abs(this.pz - z) < 17 && this.px > 100 && this.px < 150 && this.l2TrainDocked(z));
+      const undergroundNear = this.py < -9 && stationZs.some((z) => Math.abs(this.pz - z) < 20 && this.px >= 100 && this.px <= 150 && this.l2TrainDocked(z));
       if (elevatedNear || undergroundNear) {
         this.metroRideLine = elevatedNear ? 'elevated' : 'underground';
         const stationZ = stationZs.reduce((best,z) =>
@@ -6946,7 +6948,9 @@ export class NuevaLimaEngine {
     }
     if (!this.activeVehicle && !this.metroRide) {
       const platformIndex = SIERRA_METRO_STATIONS.findIndex((st) =>
-        Math.abs(this.px - (st.x + 5.8)) < 5 && Math.abs(this.pz - (st.z + 14)) < 6 && this.py < -9
+        this.py < -9 &&
+        Math.abs(this.px - st.x) < 9.5 &&
+        Math.abs(this.pz - st.z) < 17.5
       );
       if (platformIndex >= 0) {
         const state = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
@@ -6964,7 +6968,7 @@ export class NuevaLimaEngine {
     const elevatedEntranceZ = stationZs.find((z) => Math.hypot(this.px - 302, this.pz - (z === -320 ? -337 : z)) < 8);
     if (!this.activeVehicle && elevatedEntranceZ !== undefined && this.py > -3) return '[E] Subir al andén · Metro elevado Línea 1';
     if (!this.activeVehicle && stationZs.some((z) => Math.hypot(this.px - 260, this.pz - z) < 25 && this.py > 13.5)) return '[E] Subir al tren · Metro elevado Línea 1';
-    if (!this.activeVehicle && this.py < -9 && stationZs.some((z) => Math.abs(this.pz - z) < 17 && this.px > 100 && this.px < 150 && this.l2TrainDocked(z))) return '[E] Subir al Metro subterráneo · Línea 2';
+    if (!this.activeVehicle && this.py < -9 && stationZs.some((z) => Math.abs(this.pz - z) < 20 && this.px >= 100 && this.px <= 150 && this.l2TrainDocked(z))) return '[E] Subir al Metro subterráneo · Línea 2';
     if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) <= 24) {
       return '[E] Reparar vehículo en Taller Lima';
     }
