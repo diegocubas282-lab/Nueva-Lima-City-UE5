@@ -893,6 +893,43 @@ export function buildNuevaLimaWorld(
     }
   }
 
+  // Plazoleta peatonal de Gamarra: conecta las entradas de la galería y del taller
+  // con la vereda de la manzana; no se coloca calzada ni tráfico dentro de la parcela.
+  {
+    const plazaX = 260, plazaZ = 94;
+    const plazaY = groundHeightAt(plazaX, plazaZ);
+    const pavingMat = new THREE.MeshStandardMaterial({ color: 0xb8b2a6, map: textures.concrete, roughness: 0.92 });
+    const plaza = new THREE.Mesh(new THREE.BoxGeometry(72, 0.16, 28), pavingMat);
+    plaza.position.set(plazaX, plazaY + 0.04, plazaZ);
+    plaza.receiveShadow = true;
+    plaza.name = 'plazoleta-peatonal-galerias-gamarra';
+    scene.add(plaza);
+    // Senderos directos desde ambas puertas hacia la plazoleta.
+    for (const x of [238, 282]) {
+      const path = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.12, 17), pavingMat);
+      path.position.set(x, groundHeightAt(x, 85) + 0.08, 85.5);
+      path.receiveShadow = true;
+      scene.add(path);
+    }
+    const planterMat = new THREE.MeshStandardMaterial({ color: 0x626d53, roughness: 0.96 });
+    const planterSoil = new THREE.MeshStandardMaterial({ color: 0x514b3c, roughness: 1 });
+    for (const x of [229, 291]) {
+      const planter = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.72, 3.2), planterMat);
+      planter.position.set(x, plazaY + 0.36, 101.5);
+      planter.castShadow = true; planter.receiveShadow = true; scene.add(planter);
+      const soil = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.12, 2.7), planterSoil);
+      soil.position.set(x, plazaY + 0.77, 101.5); scene.add(soil);
+      for (let i = 0; i < 3; i++) {
+        const shrub = new THREE.Mesh(
+          new THREE.SphereGeometry(0.58 + i * 0.08, 8, 6),
+          new THREE.MeshStandardMaterial({ color: i % 2 ? 0x4e8b54 : 0x6c9d5c, roughness: 0.95 })
+        );
+        shrub.position.set(x + (i - 1) * 0.62, plazaY + 1.35, 101.5 + (i % 2 ? 0.25 : -0.25));
+        shrub.castShadow = true; scene.add(shrub);
+      }
+    }
+  }
+
   for (const wall of COVER_WALLS) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(wall.w, wall.h, wall.d), new THREE.MeshStandardMaterial({ color: 0xa9a49a, map: textures.concrete, roughness: 0.9 }));
     mesh.position.set(wall.x, wall.y + wall.h / 2, wall.z);
