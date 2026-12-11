@@ -178,7 +178,7 @@ export function buildHills(
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
   for (let i = 0; i < pos.count; i++) {
-    pos.setY(i, hillHeightAt(pos.getX(i), pos.getZ(i)));
+    pos.setY(i, heightAt(pos.getX(i), pos.getZ(i)));
     uv.setXY(i, pos.getX(i) / 18, pos.getZ(i) / 18);
   }
   geo.computeVertexNormals();

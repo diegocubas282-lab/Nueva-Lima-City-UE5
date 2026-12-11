@@ -1121,7 +1121,7 @@ export function buildNuevaLimaWorld(
     decorateCasa({ ...base, ox: -107, oz: 222, w: 16, d: 16, tag: 'casa_miraflores', variant: 'miraflores' });
     decorateCasa({ ...base, ox: 215, oz: 222, w: 16, d: 16, tag: 'casa_centro', variant: 'centro' });
     for (const venue of MISSION_INTERIOR_VENUES) {
-      if (venue.id === 'gran_mall' || venue.id === 'taller_lima_interior') continue;
+      if (venue.id === 'gran_mall' || venue.id === 'taller_lima_interior' || venue.id === 'estacion_central') continue;
       decorateVenue({ scene, add: addCollider, ox: venue.x, oy: groundHeightAt(venue.x, venue.z), oz: venue.z, w: venue.w, d: venue.d, h: venue.h, tag: venue.id, color: venue.color, style: venue.style, name: venue.name });
     }
   }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 type AddCollider = (x: number, y: number, z: number, w: number, h: number, d: number, tag: string) => void;
 
@@ -30,21 +31,66 @@ export const sierraEntrance = (i: number) => {
 const SEQUENCE = [0, 1, 2, 3, 4, 3, 2, 1];
 const DWELL = 7;
 const SPEED = 70;
-const legLength = (a: number, b: number) =>
-  Math.hypot(SIERRA_METRO_STATIONS[a].x - SIERRA_METRO_STATIONS[b].x, SIERRA_METRO_STATIONS[a].z - SIERRA_METRO_STATIONS[b].z);
+
+/**
+ * Trazado real: cada andén es largo en Z, así que el tren entra y sale de cada estación alineado con Z y,
+ * entre estaciones, describe una curva suave (Bézier cúbica con tangentes paralelas a los andenes). El túnel
+ * se dibuja sobre la misma curva y el rumbo del tren sale de su tangente: ya no hay giros bruscos en sitio.
+ */
+const DOCK_DIR = [1, -1, 1, 1, 1]; // sentido (±Z) de marcha de ida en el andén de cada estación
+interface Curve { pts: Array<[number, number]>; cum: number[]; length: number }
+const buildCurve = (i: number): Curve => {
+  const a = SIERRA_METRO_STATIONS[i];
+  const b = SIERRA_METRO_STATIONS[i + 1];
+  const len = Math.hypot(b.x - a.x, b.z - a.z);
+  const k = Math.min(200, Math.max(40, len * 0.55));
+  const p1: [number, number] = [a.x, a.z + DOCK_DIR[i] * k];
+  const p2: [number, number] = [b.x, b.z - DOCK_DIR[i + 1] * k];
+  const pts: Array<[number, number]> = [];
+  const N = 240;
+  for (let n = 0; n <= N; n++) {
+    const t = n / N; const u = 1 - t;
+    pts.push([
+      u * u * u * a.x + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * b.x,
+      u * u * u * a.z + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * b.z,
+    ]);
+  }
+  const cum = [0];
+  for (let n = 1; n < pts.length; n++) cum.push(cum[n - 1] + Math.hypot(pts[n][0] - pts[n - 1][0], pts[n][1] - pts[n - 1][1]));
+  return { pts, cum, length: cum[cum.length - 1] };
+};
+const CURVES: Curve[] = [0, 1, 2, 3].map(buildCurve);
+/** Punto y rumbo (dx, dz) a una distancia s del inicio de la curva. */
+const curveAt = (c: Curve, s: number) => {
+  const d = Math.min(c.length, Math.max(0, s));
+  let lo = 0; let hi = c.cum.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (c.cum[mid] <= d) lo = mid; else hi = mid; }
+  const span = c.cum[hi] - c.cum[lo] || 1;
+  const f = (d - c.cum[lo]) / span;
+  const [x0, z0] = c.pts[lo]; const [x1, z1] = c.pts[hi];
+  return { x: x0 + (x1 - x0) * f, z: z0 + (z1 - z0) * f, dx: x1 - x0, dz: z1 - z0 };
+};
+const headingYaw = (dx: number, dz: number) => Math.atan2(-dz, dx);
 const legs = SEQUENCE.map((from, i) => {
   const to = SEQUENCE[(i + 1) % SEQUENCE.length];
-  return { from, to, time: legLength(from, to) / SPEED };
+  const forward = to > from;
+  const curve = CURVES[forward ? from : to];
+  return { from, to, forward, curve, time: curve.length / SPEED };
 });
-/** Rumbo del tren en el andén: siempre a lo largo del eje Z (los andenes son largos en Z). */
-const dockYaw = (from: number, to: number) => {
-  const dz = SIERRA_METRO_STATIONS[to].z - SIERRA_METRO_STATIONS[from].z;
-  return dz >= 0 ? -Math.PI / 2 : Math.PI / 2;
+/** Posición y rumbo sobre una etapa a distancia s desde su estación de salida. */
+const legAt = (leg: (typeof legs)[number], s: number) => {
+  if (leg.forward) {
+    const p = curveAt(leg.curve, s);
+    return { x: p.x, z: p.z, yaw: headingYaw(p.dx, p.dz) };
+  }
+  const p = curveAt(leg.curve, leg.curve.length - s);
+  return { x: p.x, z: p.z, yaw: headingYaw(-p.dx, -p.dz) };
 };
 const lerpAngle = (a: number, b: number, k: number) => {
   let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
   return a + d * k;
 };
+void lerpAngle;
 const PERIOD = legs.reduce((sum, l) => sum + DWELL + l.time, 0);
 
 export interface SierraTrainState {
@@ -104,26 +150,25 @@ export function sierraMetroState(time: number): SierraTrainState {
   let t = ((time % PERIOD) + PERIOD) % PERIOD;
   for (let i = 0; i < legs.length; i++) {
     const leg = legs[i];
-    const a = SIERRA_METRO_STATIONS[leg.from];
-    const b = SIERRA_METRO_STATIONS[leg.to];
-    const heading = Math.atan2(-(b.z - a.z), b.x - a.x);
-    const startYaw = dockYaw(leg.from, leg.to);
-    const nextLeg = legs[(i + 1) % legs.length];
-    const endYaw = dockYaw(nextLeg.from, nextLeg.to);
-    if (t < DWELL) return { x: a.x, z: a.z, yaw: startYaw, station: leg.from, next: leg.to };
+    if (t < DWELL) {
+      // Detenido: en los extremos de la línea el tren invierte su marcha a mitad de la parada.
+      const prev = legs[(i + legs.length - 1) % legs.length];
+      const arrival = legAt(prev, prev.curve.length);
+      const departure = legAt(leg, 0);
+      const yaw = t < DWELL * 0.5 ? arrival.yaw : departure.yaw;
+      return { x: departure.x, z: departure.z, yaw, station: leg.from, next: leg.to };
+    }
     t -= DWELL;
     if (t < leg.time) {
       const k = t / leg.time;
       const e = k * k * (3 - 2 * k);
-      const dist = leg.time * SPEED;
-      const lead = Math.min(0.2, 25 / dist);
-      const yaw = k < lead ? lerpAngle(startYaw, heading, k / lead) : k > 1 - lead ? lerpAngle(heading, endYaw, (k - (1 - lead)) / lead) : heading;
-      return { x: a.x + (b.x - a.x) * e, z: a.z + (b.z - a.z) * e, yaw, station: -1, next: leg.to };
+      const p = legAt(leg, e * leg.curve.length);
+      return { x: p.x, z: p.z, yaw: p.yaw, station: -1, next: leg.to };
     }
     t -= leg.time;
   }
-  const a = SIERRA_METRO_STATIONS[0];
-  return { x: a.x, z: a.z, yaw: dockYaw(0, 1), station: 0, next: 1 };
+  const p = legAt(legs[0], 0);
+  return { x: p.x, z: p.z, yaw: p.yaw, station: 0, next: 1 };
 }
 
 /** Segundos hasta que el tren llegue (y abra puertas) en la estación i. 0 si ya está. */
@@ -143,37 +188,40 @@ export function buildSierraMetro(
   const tunnelMat = new THREE.MeshStandardMaterial({ color: 0x1f2a36, side: THREE.BackSide, roughness: 0.95 });
   const glow = new THREE.MeshBasicMaterial({ color: 0xfff1c2 });
 
-  // Túnel y vía entre estaciones consecutivas
-  const strips = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.2, 2.2), glow, 200);
+  // Túnel y vía entre estaciones consecutivas, siguiendo la curva del trazado
+  const strips = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.2, 2.2), glow, 400);
   const dummy = new THREE.Object3D();
   let stripCount = 0;
-  const drawn = new Set<string>();
-  SEQUENCE.forEach((from, i) => {
-    const to = SEQUENCE[(i + 1) % SEQUENCE.length];
-    const key = [Math.min(from, to), Math.max(from, to)].join('-');
-    if (drawn.has(key)) return;
-    drawn.add(key);
-    const a = SIERRA_METRO_STATIONS[from];
-    const b = SIERRA_METRO_STATIONS[to];
-    const len = Math.hypot(b.x - a.x, b.z - a.z);
-    const yaw = Math.atan2(b.x - a.x, b.z - a.z);
-    const cx = (a.x + b.x) / 2;
-    const cz = (a.z + b.z) / 2;
-    const tunnel = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, len, 20, 1, true).rotateX(Math.PI / 2), tunnelMat);
-    tunnel.position.set(cx, -7.2, cz);
-    tunnel.rotation.y = yaw;
-    scene.add(tunnel);
-    const bed = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.8, len), concrete);
-    bed.position.set(cx, -12.1, cz);
-    bed.rotation.y = yaw;
-    scene.add(bed);
-    for (let d = 20; d < len - 10 && stripCount < 200; d += 28) {
-      dummy.position.set(a.x + Math.sin(yaw) * d, -2.6, a.z + Math.cos(yaw) * d);
-      dummy.rotation.set(0, yaw, 0);
-      dummy.updateMatrix();
-      strips.setMatrixAt(stripCount++, dummy.matrix);
+  const tunnelGeos: THREE.BufferGeometry[] = [];
+  const bedGeos: THREE.BufferGeometry[] = [];
+  const SEG = 10;
+  for (const curve of CURVES) {
+    let nextStrip = 20;
+    for (let d = 0; d < curve.length; d += SEG) {
+      const p0 = curveAt(curve, d);
+      const p1 = curveAt(curve, Math.min(curve.length, d + SEG));
+      const sx = p1.x - p0.x; const sz = p1.z - p0.z;
+      const segLen = Math.hypot(sx, sz);
+      if (segLen < 0.01) continue;
+      const yaw = Math.atan2(sx, sz);
+      const mx = (p0.x + p1.x) / 2; const mz = (p0.z + p1.z) / 2;
+      const tg = new THREE.CylinderGeometry(5.2, 5.2, segLen * 1.12, 20, 1, true).rotateX(Math.PI / 2).rotateY(yaw).translate(mx, -7.2, mz);
+      tunnelGeos.push(tg);
+      const bg = new THREE.BoxGeometry(7.2, 0.8, segLen * 1.12).rotateY(yaw).translate(mx, -12.1, mz);
+      bedGeos.push(bg);
+      if (d >= nextStrip && stripCount < 400) {
+        nextStrip += 28;
+        dummy.position.set(mx, -2.6, mz);
+        dummy.rotation.set(0, yaw, 0);
+        dummy.updateMatrix();
+        strips.setMatrixAt(stripCount++, dummy.matrix);
+      }
     }
-  });
+  }
+  const tunnelMesh = new THREE.Mesh(mergeGeometries(tunnelGeos, false)!, tunnelMat);
+  scene.add(tunnelMesh);
+  const bedMesh = new THREE.Mesh(mergeGeometries(bedGeos, false)!, concrete);
+  scene.add(bedMesh);
   strips.count = stripCount;
   scene.add(strips);
 

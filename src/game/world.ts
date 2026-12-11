@@ -324,7 +324,46 @@ export function metroFloorAt(x: number, z: number, y: number): number | null {
   return null;
 }
 
+/**
+ * Plataformas niveladas bajo los locales construidos en ladera (estaciones del metro, talleres, depósitos y casas
+ * serranas): el terreno se aplana bajo la huella y se funde suavemente con la ladera, de modo que el edificio
+ * nunca queda flotando sobre un lado ni enterrado en el otro, y la puerta queda a ras del suelo.
+ */
+interface VenuePad { x0: number; x1: number; z0: number; z1: number; y: number }
+const PAD_MARGIN_X = 3; const PAD_MARGIN_Z = 4; const PAD_BLEND = 12;
+let venuePads: VenuePad[] | null = null;
+function getVenuePads(): VenuePad[] {
+  if (venuePads) return venuePads;
+  venuePads = [];
+  for (const v of MISSION_INTERIOR_VENUES) {
+    if (v.x < 380 || v.id === 'estacion_central') continue;
+    let mn = Infinity; let mx = -Infinity;
+    for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
+      const h = groundHeightBase(v.x - v.w / 2 + (v.w * i) / 4, v.z - v.d / 2 + (v.d * j) / 4);
+      mn = Math.min(mn, h); mx = Math.max(mx, h);
+    }
+    if (mx - mn < 0.35) continue;
+    const y = groundHeightBase(v.x, v.z + v.d / 2 + 1.5);
+    venuePads.push({ x0: v.x - v.w / 2 - PAD_MARGIN_X, x1: v.x + v.w / 2 + PAD_MARGIN_X, z0: v.z - v.d / 2 - PAD_MARGIN_Z, z1: v.z + v.d / 2 + PAD_MARGIN_Z + 2, y });
+  }
+  return venuePads;
+}
 export function groundHeightAt(x: number, z: number): number {
+  const base = groundHeightBase(x, z);
+  if (x < 380 || x > 1700) return base;
+  for (const pad of getVenuePads()) {
+    const dx = Math.max(pad.x0 - x, 0, x - pad.x1);
+    const dz = Math.max(pad.z0 - z, 0, z - pad.z1);
+    const d = Math.hypot(dx, dz);
+    if (d >= PAD_BLEND) continue;
+    const t = d / PAD_BLEND;
+    const w = 1 - t * t * (3 - 2 * t);
+    return base + (pad.y - base) * w;
+  }
+  return base;
+}
+
+function groundHeightBase(x: number, z: number): number {
   // Muelles transitables e isla nueva: alturas coherentes con sus mallas visibles.
   if (x >= -428 && x <= -386 && z >= -225 && z <= -215) return -22.9;
   if (x >= -662 && x <= -638 && z >= -225 && z <= -215) return -22.9;
