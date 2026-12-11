@@ -961,7 +961,7 @@ export class NuevaLimaEngine {
       ['merchant', 24, -76], // Pollería Don Lucho exterior
       ['citizen', -140, 32], // Malecón Miraflores
       ['citizen', -120, -40],
-      ['merchant', 252, -72], // Galerías Gamarra
+      ['merchant', 238, 77], // Galerías Gamarra, acceso peatonal de la manzana
       ['merchant', 274, -148], // Banco / Centro
       ['citizen', 140, -180], // Metro Línea 2 acceso
       ['citizen', 62, -522], // Parque Mayta Cápac S.M.P.
