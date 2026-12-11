@@ -5035,6 +5035,7 @@ export class NuevaLimaEngine {
 
     if (this.entryTransition) {
       this.updateTrafficAI(dt, elapsed);
+      this.updateInteriorsAndDoors(dt);
       this.updateEntryTransition(dt);
       return;
     }
