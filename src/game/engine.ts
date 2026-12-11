@@ -5001,6 +5001,7 @@ export class NuevaLimaEngine {
     this.camera.lookAt(transition.focus);
     this.cinematicFade = THREE.MathUtils.clamp(1 - Math.abs(t - 0.5) / 0.13, 0, 0.92);
     this.scene.getObjectByName('sky')?.position.set(this.camera.position.x, 0, this.camera.position.z);
+    this.pushHUD(false);
     if (t >= 1) {
       this.entryTransition = null;
       this.cinematicFade = 0;
