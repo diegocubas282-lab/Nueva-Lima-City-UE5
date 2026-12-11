@@ -1472,6 +1472,35 @@ export function buildNuevaLimaWorld(
       platform.position.set(x,isElevated?15.55:-12.45,z); platform.receiveShadow=true; scene.add(platform);
       if(!isElevated&&z===-320){const ext=new THREE.Mesh(new THREE.BoxGeometry(34,0.5,6),metroConcrete);ext.position.set(x,-12.45,-340);scene.add(ext);}
       if(isElevated&&z===-320){const ext=new THREE.Mesh(new THREE.BoxGeometry(34,0.5,6),metroConcrete);ext.position.set(x,15.55,-340);scene.add(ext);}
+      if(isElevated){
+        // Andén elevado legible: marquesina, pilares fuera del gálibo y mobiliario lateral.
+        const canopy=new THREE.Mesh(new THREE.BoxGeometry(27,0.42,12),new THREE.MeshStandardMaterial({color:0x0f766e,metalness:0.22,roughness:0.5}));
+        canopy.position.set(x,20.35,z); canopy.castShadow=true; scene.add(canopy);
+        for(const sx of [-12.2,12.2]) for(const sz of [-5.0,5.0]){
+          const column=new THREE.Mesh(new THREE.BoxGeometry(0.48,4.55,0.48),metroConcrete);
+          column.position.set(x+sx,17.8,z+sz); column.castShadow=true; scene.add(column);
+          addCollider(x+sx,17.8,z+sz,0.5,4.6,0.5,'metro_l1_station_column');
+        }
+        for(const side of [-1,1]){
+          const bench=new THREE.Mesh(new THREE.BoxGeometry(5.2,0.52,0.9),new THREE.MeshStandardMaterial({color:0x334155,metalness:0.45,roughness:0.5}));
+          bench.position.set(x+side*9.1,15.98,z); scene.add(bench);
+          addCollider(bench.position.x,15.98,bench.position.z,5.2,0.55,0.9,'metro_l1_station_bench');
+          const edge=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.035,29),new THREE.MeshBasicMaterial({color:0xfacc15}));
+          edge.position.set(x+side*4.5,15.82,z); scene.add(edge);
+        }
+        const routeSign=new THREE.Mesh(new THREE.BoxGeometry(8,1.1,0.18),new THREE.MeshStandardMaterial({color:0x1d4ed8,emissive:0x0c2d69,emissiveIntensity:0.18,roughness:0.48}));
+        routeSign.position.set(x,18.5,z-5.9); scene.add(routeSign);
+      } else {
+        // En L2, franjas de seguridad y señalética iluminada sobre el andén subterráneo.
+        for(const side of [-1,1]){
+          const edge=new THREE.Mesh(new THREE.BoxGeometry(0.72,0.035,29),new THREE.MeshBasicMaterial({color:0xfacc15}));
+          edge.position.set(x+side*7.0,-12.17,z); scene.add(edge);
+          const light=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.16,26),new THREE.MeshBasicMaterial({color:0xffedbd}));
+          light.position.set(x+side*15.8,-8.2,z); scene.add(light);
+        }
+        const routeSign=new THREE.Mesh(new THREE.BoxGeometry(7.5,1.0,0.16),new THREE.MeshStandardMaterial({color:0x0f766e,emissive:0x064e3b,emissiveIntensity:0.2}));
+        routeSign.position.set(x+12.2,-8.2,z-12.8); scene.add(routeSign);
+      }
       // Escalera modelada con peldaños individuales; no más bloque macizo que
       // atraviese la avenida. La rampa de peldaños conecta el borde del andén
       // con la entrada de superficie a lo largo de 19 m.
