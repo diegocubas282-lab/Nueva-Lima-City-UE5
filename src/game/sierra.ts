@@ -185,10 +185,11 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
       new THREE.MeshStandardMaterial({ color: 0x256d5a, roughness: 0.9, side: THREE.DoubleSide }),
       new THREE.MeshStandardMaterial({ color: 0xd49a35, roughness: 0.9, side: THREE.DoubleSide }),
     ];
+    const stallRowZ = village.z + (isVillaSantaRosa ? 19 : -19);
     const stallSpecs = [
-      { x: village.x - 7.2, z: village.z - 19, name: 'ABARROTES', goods: [0xe0b34f, 0x9b4d35, 0x6d9a45] },
-      { x: village.x, z: village.z - 19, name: 'COMIDA TÍPICA', goods: [0xc66a35, 0xe4b65b, 0x7c4530] },
-      { x: village.x + 7.2, z: village.z - 19, name: 'ARTESANÍAS', goods: [0xc75c86, 0x4e83a8, 0xd8b66a] },
+      { x: village.x - 7.2, z: stallRowZ, name: 'ABARROTES', goods: [0xe0b34f, 0x9b4d35, 0x6d9a45] },
+      { x: village.x, z: stallRowZ, name: 'COMIDA TÍPICA', goods: [0xc66a35, 0xe4b65b, 0x7c4530] },
+      { x: village.x + 7.2, z: stallRowZ, name: 'ARTESANÍAS', goods: [0xc75c86, 0x4e83a8, 0xd8b66a] },
     ];
     for (const [stallIndex, spec] of stallSpecs.entries()) {
       const stallGround = hillHeightAt(spec.x, spec.z);
@@ -282,7 +283,15 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
         const tooClose = placedHomes.some(([px, pz]) =>
           Math.hypot(px - x, pz - z) < (isVillaSantaRosa ? 18 : 11.5)
         );
-        if (insidePlaza || tooClose || !free(x, z, 19)) continue;
+        const overlapsVillaVenue = isVillaSantaRosa && [
+          { x: 1368, z: -278, w: 26, d: 22 }, // depósito
+          { x: 1428, z: -214, w: 16, d: 14 }, // casa con interior
+          { x: 1380, z: -125, w: 36, d: 28 }, // estación
+        ].some((venue) =>
+          Math.abs(x - venue.x) < (venue.w / 2 + 6.5) &&
+          Math.abs(z - venue.z) < (venue.d / 2 + 5.5)
+        );
+        if (insidePlaza || tooClose || overlapsVillaVenue || !free(x, z, 19)) continue;
         if (house(x, z)) placedHomes.push([x, z]);
       }
     }
@@ -295,7 +304,7 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     }
     // Capilla con torre y cruz en la plaza
     // La capilla ocupa un lateral de la plaza; el centro queda libre para la fuente y el tránsito.
-    const x = village.x - 20;
+    const x = village.x + (isVillaSantaRosa ? -40 : -20);
     const z = village.z;
     if (!free(x, z, 22)) continue;
     const y = foundationY(x, z, 10, 14);
