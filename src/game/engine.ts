@@ -358,6 +358,15 @@ export class NuevaLimaEngine {
   private phoneProp: THREE.Mesh | null = null;
   private cinematicBlend = 0;
   private missionCinematic = false;
+  private entryTransition: {
+    elapsed: number;
+    duration: number;
+    fromCamera: THREE.Vector3;
+    toCamera: THREE.Vector3;
+    focus: THREE.Vector3;
+    destination: { x: number; y: number; z: number } | null;
+    arrived: boolean;
+  } | null = null;
   private lastMissionVoicePhase = -1;
   private completedMissionForCutscene: MissionState | null = null;
   private introMissionForCutscene: MissionDefinition | null = null;
@@ -3422,10 +3431,11 @@ export class NuevaLimaEngine {
           this.showBanner(entrance.kind === 'down' ? 'Ascensor · bajando al andén...' : 'Ascensor · subiendo a la superficie...', Math.min(4, this.liftDur));
           return;
         }
-        this.px = entrance.tx; this.py = entrance.ty; this.pz = entrance.tz;
-        this.pvx = this.pvy = this.pvz = 0;
-        this.showBanner(entrance.kind === 'down' ? 'Metro ' + entrance.label + ' · andén subterráneo' : 'Calle · salida del Metro ' + entrance.label, 2.4);
-        this.pushHUD(true);
+        this.beginEntryTransition(
+          new THREE.Vector3(this.px, this.py + 1.1, this.pz),
+          { x: entrance.tx, y: entrance.ty, z: entrance.tz }
+        );
+        this.showBanner(entrance.kind === 'down' ? 'Acceso al Metro ' + entrance.label : 'Salida del Metro ' + entrance.label, 2.4);
         return;
       }
       const stationZs = [-430, -320, 230];
@@ -3511,6 +3521,11 @@ export class NuevaLimaEngine {
         door.isOpen = !door.isOpen;
         door.targetAngle = door.isOpen ? 1.48 : 0;
         soundEngine.playDoorCreak();
+        if (door.isOpen) {
+          this.beginEntryTransition(
+            new THREE.Vector3(doorCenterX, this.py + 1.35, doorCenterZ)
+          );
+        }
         this.pushHUD(true);
         return;
       }
@@ -4942,6 +4957,57 @@ export class NuevaLimaEngine {
     if (this.mission) { this.missionBeacon.visible = true; this.missionRing.visible = true; }
   }
 
+  private beginEntryTransition(
+    focus: THREE.Vector3,
+    destination: { x: number; y: number; z: number } | null = null
+  ) {
+    if (this.entryTransition || this.cinematicActive) return;
+    const target = destination
+      ? new THREE.Vector3(destination.x + Math.sin(this.camYaw) * 3.2, destination.y + 2.1, destination.z + Math.cos(this.camYaw) * 3.2)
+      : new THREE.Vector3(focus.x + 2.8, focus.y + 2.1, focus.z + 4.2);
+    this.entryTransition = {
+      elapsed: 0,
+      duration: destination ? 1.05 : 1.25,
+      fromCamera: this.camera.position.clone(),
+      toCamera: target,
+      focus: focus.clone(),
+      destination,
+      arrived: false,
+    };
+    this.pvx = this.pvy = this.pvz = 0;
+    this.cinematicFade = 0;
+    this.pushHUD(false);
+  }
+
+  private updateEntryTransition(dt: number) {
+    const transition = this.entryTransition;
+    if (!transition) return;
+    transition.elapsed = Math.min(transition.duration, transition.elapsed + dt);
+    const t = transition.elapsed / transition.duration;
+    const smooth = t * t * (3 - 2 * t);
+    if (transition.destination && !transition.arrived && t >= 0.5) {
+      this.px = transition.destination.x;
+      this.py = transition.destination.y;
+      this.pz = transition.destination.z;
+      this.playerRig.group.position.set(this.px, this.py, this.pz);
+      this.playerRig.group.rotation.y = this.pAngle;
+      this.pvx = this.pvy = this.pvz = 0;
+      transition.arrived = true;
+      transition.fromCamera.copy(transition.toCamera);
+      transition.toCamera.set(this.px + Math.sin(this.camYaw) * this.camDist, this.py + 2.0, this.pz + Math.cos(this.camYaw) * this.camDist);
+      transition.focus.set(this.px, this.py + 1.15, this.pz);
+    }
+    this.camera.position.lerpVectors(transition.fromCamera, transition.toCamera, smooth);
+    this.camera.lookAt(transition.focus);
+    this.cinematicFade = THREE.MathUtils.clamp(1 - Math.abs(t - 0.5) / 0.13, 0, 0.92);
+    this.scene.getObjectByName('sky')?.position.set(this.camera.position.x, 0, this.camera.position.z);
+    if (t >= 1) {
+      this.entryTransition = null;
+      this.cinematicFade = 0;
+      this.pushHUD(true);
+    }
+  }
+
   private updateGame(dt: number, elapsed: number) {
     if (this.wardrobeOpen) {
       this.updateWardrobeScene(dt, elapsed);
@@ -4965,6 +5031,12 @@ export class NuevaLimaEngine {
     if (this.autoTimeCycle && !this.weaponWheelOpen) {
       this.timeOfDayHours = (this.timeOfDayHours + dt * 0.1) % 24;
       this.applyWeatherVisuals(this.weather);
+    }
+
+    if (this.entryTransition) {
+      this.updateTrafficAI(dt, elapsed);
+      this.updateEntryTransition(dt);
+      return;
     }
 
     // Story cinematics freeze gameplay but leave the city traffic alive in the background.
