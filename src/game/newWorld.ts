@@ -57,9 +57,9 @@ export function buildNuevaLimaWorld(
     ...legacy.cats,
     ...legacy.props.map((item) => item.mesh),
     ...legacy.pickups.map((item) => item.mesh),
-    ...legacy.interiorDoors.map((door) => door.pivot),
+    ...legacy.interiorDoors.filter((door) => !door.interiorId.startsWith('estacion_')).map((door) => door.pivot),
     ...legacy.interiorLootSpots.map((spot) => spot.markerMesh),
-    ...legacy.interiorZones.map((zone) => zone.light),
+    ...legacy.interiorZones.filter((zone) => !zone.id.startsWith('estacion_')).map((zone) => zone.light),
   ];
   const keepGeometries = new Set<THREE.BufferGeometry>();
   const keepMaterials = new Set<THREE.Material>();
@@ -736,7 +736,7 @@ export function buildNuevaLimaWorld(
   const venueRoofMat = new THREE.MeshStandardMaterial({ color: 0xb8b2a7, map: textures.concrete, roughness: 0.9 });
   const venueFurnitureMat = new THREE.MeshStandardMaterial({ color: 0x79543a, map: textures.cerroBrick, roughness: 0.84 });
   for (const venue of MISSION_INTERIOR_VENUES) {
-    if (venue.id === 'gran_mall' || venue.id === 'taller_lima_interior' || venue.id === 'estacion_central') continue;
+    if (venue.id === 'gran_mall' || venue.id === 'taller_lima_interior' || venue.style === 'station') continue;
     const baseY = groundHeightAt(venue.x, venue.z);
     const wallT = 0.46;
     const doorW = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' ? 3.2 : 2.4;
@@ -1197,7 +1197,7 @@ export function buildNuevaLimaWorld(
     decorateCasa({ ...base, ox: -107, oz: 222, w: 16, d: 16, tag: 'casa_miraflores', variant: 'miraflores' });
     decorateCasa({ ...base, ox: 215, oz: 222, w: 16, d: 16, tag: 'casa_centro', variant: 'centro' });
     for (const venue of MISSION_INTERIOR_VENUES) {
-      if (venue.id === 'gran_mall' || venue.id === 'taller_lima_interior' || venue.id === 'estacion_central') continue;
+      if (venue.id === 'gran_mall' || venue.id === 'taller_lima_interior' || venue.style === 'station') continue;
       decorateVenue({ scene, add: addCollider, ox: venue.x, oy: groundHeightAt(venue.x, venue.z), oz: venue.z, w: venue.w, d: venue.d, h: venue.h, tag: venue.id, color: venue.color, style: venue.style, name: venue.name });
     }
   }
