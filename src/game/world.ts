@@ -2295,7 +2295,7 @@ export function buildLimaWorld(
       const entranceSteps = new THREE.Mesh(new THREE.BoxGeometry(venue.w * 0.52, 0.28, 2.6), stationStone);
       entranceSteps.position.set(venue.x, baseY + 0.14, frontZ + 2.4);
       scene.add(entranceSteps);
-      const stationNamePlate = new THREE.Mesh(new THREE.BoxGeometry(venue.w * 0.62, 0.72, 0.16), accentMat);
+      const stationNamePlate = new THREE.Mesh(new THREE.BoxGeometry(venue.w * 0.62, 0.72, 0.16), venueFurnitureMat);
       stationNamePlate.position.set(venue.x, baseY + venue.h - 0.45, frontZ + 0.32);
       scene.add(stationNamePlate);
     } else if (venue.style === 'workshop' || venue.style === 'hangar' || venue.style === 'warehouse') {
