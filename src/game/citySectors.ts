@@ -33,6 +33,9 @@ export class CitySectorStreamer {
   private readonly collidersBySector = new Map<string, CitySectorCollider[]>();
   private readonly materialCache = new Map<string, THREE.Material>();
   private readonly definitions = new Map<string, CitySectorDefinition>();
+  private readonly pinned = new Set<string>();
+  private lastUpdateX = Number.NaN;
+  private lastUpdateZ = Number.NaN;
   private readonly activeLods: THREE.LOD[];
   private readonly colliderList: CitySectorCollider[];
   private readonly scene: THREE.Scene;
@@ -58,11 +61,15 @@ export class CitySectorStreamer {
   }
 
   update(x: number, z: number): void {
+    // No recorrer el registro completo en cada frame: reevaluar cada 24 m.
+    if (Number.isFinite(this.lastUpdateX) && Math.hypot(x - this.lastUpdateX, z - this.lastUpdateZ) < 24) return;
+    this.lastUpdateX = x;
+    this.lastUpdateZ = z;
     for (const sector of this.definitions.values()) {
       const dx = Math.abs(sector.centerX - x), dz = Math.abs(sector.centerZ - z);
-      if (dx <= this.loadRadius && dz <= this.loadRadius) {
+      if (this.pinned.has(sector.key) || (dx <= this.loadRadius && dz <= this.loadRadius)) {
         if (!this.loaded.has(sector.key)) this.loadSector(sector);
-      } else if ((dx > this.unloadRadius || dz > this.unloadRadius) && this.loaded.has(sector.key)) {
+      } else if (!this.pinned.has(sector.key) && (dx > this.unloadRadius || dz > this.unloadRadius) && this.loaded.has(sector.key)) {
         this.unloadSector(sector.key);
       }
     }
@@ -170,9 +177,24 @@ export class CitySectorStreamer {
     this.loaded.delete(key);
   }
 
+  pinSector(key: string): void {
+    if (!this.definitions.has(key)) return;
+    this.pinned.add(key);
+    const sector = this.definitions.get(key)!;
+    if (!this.loaded.has(key)) this.loadSector(sector);
+  }
+
+  unpinSector(key: string): void {
+    this.pinned.delete(key);
+  }
+
   getLoadedSectorKeys(): string[] { return Array.from(this.loaded.keys()).sort(); }
+  getPinnedSectorKeys(): string[] { return Array.from(this.pinned).sort(); }
+
   dispose(): void {
+
     for (const key of Array.from(this.loaded.keys())) this.unloadSector(key);
     this.materialCache.forEach((material) => material.dispose()); this.materialCache.clear();
+    this.pinned.clear();
   }
 }
