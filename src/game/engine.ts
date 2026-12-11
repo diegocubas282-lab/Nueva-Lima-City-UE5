@@ -4498,8 +4498,18 @@ export class NuevaLimaEngine {
     const { x, z } = this.camera.position;
     for (const o of this.vehicles) o.mesh.visible = Math.abs(o.x - x) < 210 && Math.abs(o.z - z) < 210;
     for (const o of this.enemies) o.mesh.visible = !o.isRidingWithPlayer && Math.abs(o.x - x) < 150 && Math.abs(o.z - z) < 150;
-    // decoración urbana: solo las celdas de 110 m a menos de ~190 m de la cámara
+    // Decoración por celdas: fuera del radio activo no participa en el render.
     for (const c of STREETSCAPE_CELLS) c.mesh.visible = Math.abs(c.cx - x) < 190 && Math.abs(c.cz - z) < 190;
+    // Edificios: cada THREE.LOD selecciona automáticamente detalle alto/medio/bajo.
+    // Fuera de 360 m se omite el bloque completo para evitar dibujar el mapa entero.
+    const cityLodObjects = this.scene.userData.cityLodObjects as THREE.LOD[] | undefined;
+    if (cityLodObjects) {
+      for (const lod of cityLodObjects) {
+        const dx = Math.abs(lod.position.x - x);
+        const dz = Math.abs(lod.position.z - z);
+        lod.visible = dx < 360 && dz < 360;
+      }
+    }
   }
 
   private followSun() {
