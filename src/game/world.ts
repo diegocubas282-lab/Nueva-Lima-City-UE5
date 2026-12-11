@@ -302,8 +302,8 @@ export function waterSurfaceAt(x: number, z: number): number | null {
  */
 /**
  * Superficies caminables de las estaciones de metro (escalones y andenes).
- * Solo se usan si el jugador ya está a esa altura (±1.4 m): así un auto o un
- * peatón en la avenida no "sube" a la estación que pasa por encima.
+ * Se seleccionan por altura y huella: toleran una caída corta para recuperar el andén,
+ * pero nunca elevan a un peatón que sigue caminando por la avenida.
  */
 export function metroFloorAt(x: number, z: number, y: number): number | null {
   for (const x0 of [260, 130]) {
@@ -318,7 +318,7 @@ export function metroFloorAt(x: number, z: number, y: number): number | null {
       } else if (Math.abs(x - x0) <= 17 && (dz <= 17 || (sz === -320 && z >= -343 && z <= -337))) {
         best = elevated ? 15.8 : -12.2;
       }
-      if (best !== null && Math.abs(best - y) <= 1.4) return best;
+      if (best !== null && y <= best + 1.4 && y >= best - 8) return best;
     }
   }
   return null;
