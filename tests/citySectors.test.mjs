@@ -27,6 +27,11 @@ function makeStreamer() {
     textures: { smpBuilding: new THREE.Texture(), concrete: new THREE.Texture() },
     roofMaterial: new THREE.MeshBasicMaterial({ color: 0xb8b3a8 }),
   });
+  scene.userData.citySectorStreamer = streamer;
+  scene.userData.getCityStreamingStats = () => streamer.getStats();
+  scene.userData.updateCitySectors = (...args) => streamer.update(...args);
+  scene.userData.citySectorDefinitions = Array.from(registry.values());
+  scene.userData.cityLodObjects = lods;
   return { streamer, scene, lods, colliders, collider, interiorCollider, persistentDoor, recipe };
 }
 
@@ -97,6 +102,12 @@ test('sector unload/reload preserves recipe identity and restores the same colli
   assert.deepEqual(rebuilt.children[0].position.toArray(), [recipe.x, recipe.baseY, recipe.z]);
 
   streamer.dispose();
+  assert.equal(scene.userData.citySectorStreamer, undefined);
+  assert.equal(scene.userData.getCityStreamingStats, undefined);
+  assert.equal(scene.userData.updateCitySectors, undefined);
+  assert.equal(scene.userData.citySectorDefinitions, undefined);
+  assert.equal(scene.userData.cityLodObjects, undefined);
+  assert.equal(streamer.getStats().totalSectors, 0);
 });
 
 test('pinned sectors stay loaded until explicitly unpinned', () => {
