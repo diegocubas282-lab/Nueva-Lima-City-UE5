@@ -282,7 +282,9 @@ export function buildHills(
     const z = HILLS_MIN_Z + 10 + ((i * 0.754877) % 1) * (d - 20);
     const c = Math.round((x - HILLS_MIN_X) / CELL);
     const r = Math.round((z - HILLS_MIN_Z) / CELL);
-    if (roadDist[r * cols + c] < 18 || (x < MOUNTAIN.x && Math.abs(z - MOUNTAIN.z) < 30)) continue;
+    // No plantar árboles dentro de plazas, calles ni manzanas de los pueblos.
+    const insideVillage = HILL_VILLAGE_GATES.some((village) => Math.hypot(village.x - x, village.z - z) < 118);
+    if (roadDist[r * cols + c] < 18 || insideVillage || (x < MOUNTAIN.x && Math.abs(z - MOUNTAIN.z) < 30)) continue;
     m.makeTranslation(x, hillHeightAt(x, z) + 3.2, z);
     trees.setMatrixAt(placed++, m);
   }
