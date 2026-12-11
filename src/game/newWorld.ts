@@ -7,7 +7,7 @@ import { buildSierra } from './sierra';
 import { buildRiverSource } from './river';
 import type { ProceduralTextures } from './textures';
 import { MISSION_CATALOG } from './missions';
-import { CitySectorStreamer, registerCityBuilding, type CitySectorRegistry } from './citySectors';
+import { CitySectorStreamer, citySectorKey, registerCityBuilding, type CitySectorRegistry } from './citySectors';
 
 function applyBuildingUVs(geometry: THREE.BoxGeometry, width: number, height: number, depth: number, tile = 14) {
   const uv = geometry.attributes.uv as THREE.BufferAttribute;
@@ -854,7 +854,16 @@ export function buildNuevaLimaWorld(
   // El JATO es el punto de inicio: se precargan sus sectores y el anillo cercano.
   cityStreamer.update(65, -621);
   scene.userData.citySectorStreamer = cityStreamer;
-  scene.userData.updateCitySectors = (x: number, z: number) => cityStreamer.update(x, z);
+  let pinnedMissionSector: string | null = null;
+  scene.userData.updateCitySectors = (x: number, z: number, targetX?: number, targetZ?: number) => {
+    const nextPinned = Number.isFinite(targetX) && Number.isFinite(targetZ)
+      ? citySectorKey(targetX as number, targetZ as number)
+      : null;
+    if (pinnedMissionSector && pinnedMissionSector !== nextPinned) cityStreamer.unpinSector(pinnedMissionSector);
+    if (nextPinned && nextPinned !== pinnedMissionSector) cityStreamer.pinSector(nextPinned);
+    pinnedMissionSector = nextPinned;
+    cityStreamer.update(x, z);
+  };
 
   // Plazoleta peatonal de Gamarra: conecta las entradas de la galería y del taller
   // con la vereda de la manzana; no se coloca calzada ni tráfico dentro de la parcela.
