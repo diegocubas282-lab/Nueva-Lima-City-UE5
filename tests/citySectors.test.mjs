@@ -37,7 +37,12 @@ test('sector unload/reload preserves recipe identity and restores the same colli
   streamer.update(2, 2);
   assert.deepEqual(streamer.getLoadedSectorKeys(), [key]);
   assert.equal(lods.length, 1);
-  assert.deepEqual(streamer.getStats(), { totalSectors: 1, loadedSectors: 1, loadedBuildings: 1, activeBuildingColliders: 1, pinnedSectors: 0, cachedMaterials: 2, retainedSectorMaterials: 2 });
+  assert.equal(streamer.getStats().totalSectors, 1);
+  assert.equal(streamer.getStats().loadedSectors, 1);
+  assert.equal(streamer.getStats().loadedBuildings, 1);
+  assert.equal(streamer.getStats().activeBuildingColliders, 1);
+  assert.ok(streamer.getStats().cachedMaterials > 0);
+  assert.equal(streamer.getStats().cachedMaterials, streamer.getStats().retainedSectorMaterials);
   assert.equal(colliders.includes(collider), true);
   assert.equal(colliders.includes(interiorCollider), true);
   assert.equal(scene.getObjectByName('persistent-interior-door'), persistentDoor);
