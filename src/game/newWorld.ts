@@ -578,6 +578,10 @@ export function buildNuevaLimaWorld(
     }));
 
   // Urbanizaciones y distritos: arquitectura nueva usando las huellas funcionales conocidas.
+  const cityLodObjects: THREE.LOD[] = [];
+  scene.userData.cityLodObjects = cityLodObjects;
+  const lodMediumMaterials = new Map<string, THREE.MeshStandardMaterial>();
+  const lodFarMaterials = new Map<string, THREE.MeshStandardMaterial>();
   const facadeMaterials = new Map<string, THREE.MeshStandardMaterial>();
   const trimMat = new THREE.MeshStandardMaterial({ color: 0xd5d0c5, map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.88 });
   const roofMat = new THREE.MeshStandardMaterial({ color: 0xb8b3a8, map: textures.concrete, normalMap: textures.concreteNormal, normalScale: new THREE.Vector2(0.34, 0.34), roughness: 0.92 });
@@ -651,17 +655,29 @@ export function buildNuevaLimaWorld(
     const cornerR = THREE.MathUtils.clamp(Math.min(b.w, b.d) * 0.05, 0.3, b.style === 'modern' ? 1.6 : 0.9);
     const bodyGeometry = new RoundedBoxGeometry(b.w, b.h, b.d, 2, cornerR);
     applyRoundedUVs(bodyGeometry, b.w, b.h, b.d, 14);
+    const lod = new THREE.LOD();
+    lod.position.set(buildingX, baseY, buildingZ);
+    const high = new THREE.Group();
     const body = new THREE.Mesh(bodyGeometry, material);
-    body.position.set(buildingX, baseY + b.h / 2, buildingZ);
-    body.castShadow = true;
-    body.receiveShadow = true;
+    body.position.set(0, b.h / 2, 0);
+    body.castShadow = true; body.receiveShadow = true;
     body.name = 'nuevo-edificio-' + b.style;
-    scene.add(body);
-    addCollider(buildingX, baseY + b.h / 2, buildingZ, b.w, b.h, b.d, 'new_building');
+    high.add(body);
     const roof = new THREE.Mesh(new THREE.BoxGeometry(b.w + 1.2, 0.6, b.d + 1.2), roofMat);
-    roof.position.set(buildingX, baseY + b.h + 0.2, buildingZ);
-    roof.castShadow = true;
-    scene.add(roof);
+    roof.position.set(0, b.h + 0.2, 0); roof.castShadow = true; high.add(roof);
+    lod.addLevel(high, 0);
+    let mediumMat = lodMediumMaterials.get(materialKey);
+    if (!mediumMat) { mediumMat = new THREE.MeshStandardMaterial({ color: b.color, roughness: 0.95 }); lodMediumMaterials.set(materialKey, mediumMat); }
+    const medium = new THREE.Group();
+    const mediumBody = new THREE.Mesh(bodyGeometry, mediumMat); mediumBody.position.y = b.h / 2; medium.add(mediumBody);
+    lod.addLevel(medium, 95);
+    let farMat = lodFarMaterials.get(materialKey);
+    if (!farMat) { farMat = new THREE.MeshBasicMaterial({ color: b.color }); lodFarMaterials.set(materialKey, farMat); }
+    const far = new THREE.Group();
+    const farBody = new THREE.Mesh(bodyGeometry, farMat); farBody.position.y = b.h / 2; far.add(farBody);
+    lod.addLevel(far, 230);
+    lod.name = 'lod-edificio-' + b.style; scene.add(lod); cityLodObjects.push(lod);
+    addCollider(buildingX, baseY + b.h / 2, buildingZ, b.w, b.h, b.d, 'new_building');
 
     if (b.style !== 'cerro' && b.style !== 'port' && b.style !== 'airport') {
       // Balcones de concreto y barandas metálicas: detalle común en edificios residenciales limeños.
@@ -764,22 +780,24 @@ export function buildNuevaLimaWorld(
         : textures.portContainer;
       const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, map:fillerTexture, roughness:0.86 });
       const terrainY = groundHeightAt(x, z);
+      const fillerLod = new THREE.LOD(); fillerLod.position.set(x,terrainY,z);
+      const fillerHigh = new THREE.Group();
       const block = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
-      block.position.set(x,terrainY+h/2,z);
-      block.castShadow = true;
-      block.receiveShadow = true;
-      block.name = 'edificio-relleno-alineado';
-      scene.add(block);
-      addCollider(x,terrainY+h/2,z,w,h,d,'new_residential_building');
+      block.position.y = h/2; block.castShadow = true; block.receiveShadow = true;
+      block.name = 'edificio-relleno-alineado'; fillerHigh.add(block);
       const fillerRoof = new THREE.Mesh(new THREE.BoxGeometry(w+0.65,0.32,d+0.65),roofMat);
-      fillerRoof.position.set(x,terrainY+h+0.12,z);
-      fillerRoof.castShadow = true;
-      fillerRoof.receiveShadow = true;
-      scene.add(fillerRoof);
-      const roofTank = new THREE.Mesh(new THREE.CylinderGeometry(0.9,1.1,1.8, 20),trimMat);
-      roofTank.position.set(x+w*0.22,terrainY+h+1.1,z-d*0.18);
-      roofTank.castShadow = true;
-      scene.add(roofTank);
+      fillerRoof.position.y = h+0.12; fillerRoof.castShadow = true; fillerRoof.receiveShadow = true; fillerHigh.add(fillerRoof);
+      const roofTank = new THREE.Mesh(new THREE.CylinderGeometry(0.9,1.1,1.8,20),trimMat);
+      roofTank.position.set(w*0.22,h+1.1,-d*0.18); roofTank.castShadow = true; fillerHigh.add(roofTank);
+      fillerLod.addLevel(fillerHigh,0);
+      const fillerMedium = new THREE.Group();
+      const mediumBlock = new THREE.Mesh(block.geometry,new THREE.MeshStandardMaterial({color,roughness:1}));
+      mediumBlock.position.y = h/2; fillerMedium.add(mediumBlock); fillerLod.addLevel(fillerMedium,95);
+      const fillerFar = new THREE.Group();
+      const farBlock = new THREE.Mesh(block.geometry,new THREE.MeshBasicMaterial({color}));
+      farBlock.position.y = h/2; fillerFar.add(farBlock); fillerLod.addLevel(fillerFar,230);
+      fillerLod.name = 'lod-edificio-relleno'; scene.add(fillerLod); cityLodObjects.push(fillerLod);
+      addCollider(x,terrainY+h/2,z,w,h,d,'new_residential_building');
       placed++;
     }
   }
