@@ -30,6 +30,8 @@ export function registerCityBuilding(registry: CitySectorRegistry, recipe: CityB
 /** Construye y destruye geometría urbana sin perder recetas ni colisiones de cada sector. */
 export class CitySectorStreamer {
   private readonly loaded = new Map<string, THREE.Group>();
+  private readonly materialsBySector = new Map<string, Set<THREE.Material>>();
+  private readonly materialRefCounts = new Map<THREE.Material, number>();
   private readonly collidersBySector = new Map<string, CitySectorCollider[]>();
   private readonly materialCache = new Map<string, THREE.Material>();
   private readonly definitions = new Map<string, CitySectorDefinition>();
@@ -180,6 +182,16 @@ export class CitySectorStreamer {
     for (const recipe of sector.buildings) {
       const lod = this.buildBuilding(recipe); group.add(lod); this.activeLods.push(lod);
     }
+    const sectorMaterials = new Set<THREE.Material>();
+    group.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (Array.isArray(mesh.material)) mesh.material.forEach((material) => sectorMaterials.add(material));
+      else if (mesh.material) sectorMaterials.add(mesh.material);
+    });
+    sectorMaterials.delete(this.roofMaterial);
+    this.materialsBySector.set(sector.key, sectorMaterials);
+    sectorMaterials.forEach((material) => this.materialRefCounts.set(material, (this.materialRefCounts.get(material) ?? 0) + 1));
     this.scene.add(group); this.loaded.set(sector.key, group);
     for (const collider of this.collidersBySector.get(sector.key) ?? []) {
       if (!this.colliderList.includes(collider)) this.colliderList.push(collider);
@@ -197,6 +209,20 @@ export class CitySectorStreamer {
     group.removeFromParent();
     for (const lod of lods) { const i = this.activeLods.indexOf(lod); if (i >= 0) this.activeLods.splice(i, 1); }
     geometries.forEach((geometry) => geometry.dispose());
+    const sectorMaterials = this.materialsBySector.get(key);
+    if (sectorMaterials) {
+      for (const material of sectorMaterials) {
+        const remaining = (this.materialRefCounts.get(material) ?? 1) - 1;
+        if (remaining <= 0) {
+          material.dispose();
+          this.materialRefCounts.delete(material);
+          for (const [cacheKey, cached] of this.materialCache) {
+            if (cached === material) this.materialCache.delete(cacheKey);
+          }
+        } else this.materialRefCounts.set(material, remaining);
+      }
+      this.materialsBySector.delete(key);
+    }
     const owned = new Set(this.collidersBySector.get(key) ?? []);
     for (let i = this.colliderList.length - 1; i >= 0; i--) if (owned.has(this.colliderList[i])) this.colliderList.splice(i, 1);
     this.loaded.delete(key);
@@ -222,6 +248,7 @@ export class CitySectorStreamer {
 
     for (const key of Array.from(this.loaded.keys())) this.unloadSector(key);
     this.materialCache.forEach((material) => material.dispose()); this.materialCache.clear();
+    this.materialRefCounts.clear(); this.materialsBySector.clear();
     this.roofMaterial.dispose();
     this.pinned.clear();
   }
