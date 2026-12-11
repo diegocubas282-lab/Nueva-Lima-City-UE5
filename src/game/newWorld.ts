@@ -1234,24 +1234,45 @@ export function buildNuevaLimaWorld(
       colliders: shopColliders,
     });
   }
-  // La primera actualización aplica el radio inicial también a las tiendas
-  // registradas después de la construcción de los interiores de campaña.
-  interiorBundles.update(65, -621);
-
   // Mobiliario y decoración detallada de interiores (props fusionados por material).
   {
-    const base = { scene, add: addCollider, oy: 0, w: 20, d: 20, h: 3.8 };
-    decorateBodega({ ...base, ox: 24, oz: -96, tag: 'bodega' });
-    decorateJato({ ...base, ox: 65, oz: -621, tag: 'jato' });
-    decorateBanco({ ...base, ox: 284, oz: -163, w: 20, d: 26, h: 4.2, tag: 'banco' });
-    decorateCasa({ ...base, ox: -107, oz: 222, w: 16, d: 16, tag: 'casa_miraflores', variant: 'miraflores' });
-    decorateCasa({ ...base, ox: 215, oz: 222, w: 16, d: 16, tag: 'casa_centro', variant: 'centro' });
+    const base = { oy: 0, w: 20, d: 20, h: 3.8 };
+    const registerDecorBundle = (
+      id: string, name: string,
+      bounds: { minX:number; maxX:number; minZ:number; maxZ:number },
+      build: (target: THREE.Scene, add: typeof addCollider) => void,
+    ) => {
+      const root = new THREE.Group();
+      root.name = 'interior-bundle:' + id;
+      root.userData.interiorId = id;
+      const decorationScene = new THREE.Scene();
+      const colliders: WorldColliderDef[] = [];
+      const addBundleCollider = (x:number,y:number,z:number,w:number,h:number,d:number,tag:string) => {
+        const collider = { x, y: y - h / 2, z, w, h, d, tag };
+        colliders.push(collider);
+        WORLD_COLLIDERS.push(collider);
+      };
+      build(decorationScene, addBundleCollider);
+      while (decorationScene.children.length) root.add(decorationScene.children[0]);
+      scene.add(root);
+      interiorBundles.register({ id, name, root, bounds, colliders });
+    };
+    registerDecorBundle('bodega_lucho', 'Bodega Don Lucho', { minX:14, maxX:34, minZ:-106, maxZ:-86 },
+      (target, add) => decorateBodega({ ...base, scene:target, add, ox:24, oz:-96, tag:'bodega_lucho' }));
+    // El JATO permanece residente: es el refugio y punto de guardado inicial.
+    decorateJato({ ...base, scene, add:addCollider, ox:65, oz:-621, tag:'jato' });
+    decorateBanco({ ...base, scene, add:addCollider, ox:284, oz:-163, w:20, d:26, h:4.2, tag:'banco' });
+    registerDecorBundle('casa_miraflores', 'Casa Familiar · Miraflores', { minX:-115, maxX:-99, minZ:214, maxZ:230 },
+      (target, add) => decorateCasa({ ...base, scene:target, add, ox:-107, oz:222, w:16, d:16, tag:'casa_miraflores', variant:'miraflores' }));
+    registerDecorBundle('casa_centro', 'Casa Urbana · Lima Centro', { minX:207, maxX:223, minZ:214, maxZ:230 },
+      (target, add) => decorateCasa({ ...base, scene:target, add, ox:215, oz:222, w:16, d:16, tag:'casa_centro', variant:'centro' }));
     for (const venue of MISSION_INTERIOR_VENUES) {
       if (venue.id === 'gran_mall' || venue.id === 'taller_lima_interior' || venue.style === 'station') continue;
       decorateVenue({ scene, add: addCollider, ox: venue.x, oy: groundHeightAt(venue.x, venue.z), oz: venue.z, w: venue.w, d: venue.d, h: venue.h, tag: venue.id, color: venue.color, style: venue.style, name: venue.name });
     }
+    // Registra la residencia inicial de los bundles añadidos después de initialize().
+    interiorBundles.update(65, -621);
   }
-
   // El JATO conserva su parcela original dentro de la manzana de SMP.
   const jatoYard = new THREE.Mesh(
     new THREE.BoxGeometry(23,0.12,25),
