@@ -773,6 +773,45 @@ export function buildNuevaLimaWorld(
     floor.position.set(venue.x,baseY+0.04,venue.z); floor.receiveShadow=true; scene.add(floor);
     const roof = new THREE.Mesh(new THREE.BoxGeometry(venue.w+0.35,0.38,venue.d+0.35),venueRoofMat);
     roof.position.set(venue.x,baseY+venue.h+0.19,venue.z); roof.receiveShadow=true; scene.add(roof);
+
+    // Fachada exterior terminada: los recintos de campaña no deben verse como cajas grises provisionales.
+    const front = venue.z + venue.d/2;
+    const facadeAccent = new THREE.MeshStandardMaterial({ color: venue.color, roughness: 0.58, metalness: 0.12 });
+    const facadeTrim = new THREE.MeshStandardMaterial({ color: 0xe8e1d4, roughness: 0.78 });
+    const facadeMetal = new THREE.MeshStandardMaterial({ color: 0x263746, metalness: 0.58, roughness: 0.4 });
+    const facadeGlass = new THREE.MeshStandardMaterial({ color: 0x78bfd4, roughness: 0.2, metalness: 0.12, transparent: true, opacity: 0.48 });
+    const facadeBase = new THREE.Mesh(new THREE.BoxGeometry(venue.w-0.5,0.34,0.22),facadeMetal);
+    facadeBase.position.set(venue.x,baseY+0.28,front+0.22); scene.add(facadeBase);
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(venue.w-0.7,0.72,0.24),facadeAccent);
+    fascia.position.set(venue.x,baseY+venue.h-0.78,front+0.22); fascia.castShadow=true; scene.add(fascia);
+    const roofCoping = new THREE.Mesh(new THREE.BoxGeometry(venue.w+0.65,0.22,venue.d+0.65),facadeTrim);
+    roofCoping.position.set(venue.x,baseY+venue.h+0.42,venue.z); scene.add(roofCoping);
+    for (const side of [-1,1]) {
+      const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.34,venue.h-1.1,0.34),facadeTrim);
+      pilaster.position.set(venue.x+side*(venue.w/2-0.55),baseY+(venue.h-1.1)/2+0.48,front+0.2);
+      pilaster.castShadow=true; scene.add(pilaster);
+    }
+    // Ventanales laterales al acceso; nunca invaden el vano central de la puerta.
+    const windowWidth = Math.min(venue.w*0.24,5.2);
+    for (const side of [-1,1]) {
+      const wx=venue.x+side*(venue.w*0.31);
+      const wy=baseY+Math.min(2.25,venue.h*0.38);
+      const frame=new THREE.Mesh(new THREE.BoxGeometry(windowWidth+0.24,1.72,0.16),facadeMetal);
+      frame.position.set(wx,wy,front+0.22); scene.add(frame);
+      const pane=new THREE.Mesh(new THREE.BoxGeometry(windowWidth,1.48,0.08),facadeGlass);
+      pane.position.set(wx,wy,front+0.31); scene.add(pane);
+      const sill=new THREE.Mesh(new THREE.BoxGeometry(windowWidth+0.42,0.14,0.34),facadeTrim);
+      sill.position.set(wx,wy-0.91,front+0.28); scene.add(sill);
+    }
+    // Marquesina sobre el vano: el acceso sigue completamente despejado a nivel de suelo.
+    const canopy=new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w*0.42,6.2),0.18,1.35),facadeMetal);
+    canopy.position.set(venue.x,baseY+2.82,front+0.72); canopy.castShadow=true; scene.add(canopy);
+    const canopyLight=new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w*0.36,5.4),0.07,0.12),new THREE.MeshStandardMaterial({color:0xffedbd,emissive:0xffd98a,emissiveIntensity:0.65}));
+    canopyLight.position.set(venue.x,baseY+2.69,front+1.22); scene.add(canopyLight);
+    // Umbral bajo y explanada corta, sin escalones altos ni colisiones que bloqueen el vano.
+    const threshold=new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w*0.42,6.2),0.12,1.15),facadeTrim);
+    threshold.position.set(venue.x,baseY+0.06,front+0.7); threshold.receiveShadow=true; scene.add(threshold);
+
     // Mobiliario funcional mínimo por categoría; el pasillo central queda libre.
     const counterW = Math.min(venue.w*0.32,6.5);
     const counterZ = venue.z-venue.d*0.22;
