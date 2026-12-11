@@ -2200,9 +2200,9 @@ export function buildLimaWorld(
     // mientras la marquesina o las esquinas de su huella invaden la calzada.
     const samples: Array<[number, number]> = [
       [0, 0],
-      [-v.w / 2, -v.d / 2], [v.w / 2, -v.d / 2],
-      [-v.w / 2, v.d / 2], [v.w / 2, v.d / 2],
-      [0, -v.d / 2], [0, v.d / 2], [-v.w / 2, 0], [v.w / 2, 0],
+      [-station.w / 2, -station.d / 2], [station.w / 2, -station.d / 2],
+      [-station.w / 2, station.d / 2], [station.w / 2, station.d / 2],
+      [0, -station.d / 2], [0, station.d / 2], [-station.w / 2, 0], [station.w / 2, 0],
     ];
     const clearance = Math.min(...samples.map(([dx, dz]) => roadDistanceAt(station.x + dx, station.z + dz)));
     if (clearance < 12) console.warn('[World placement] Sierra station footprint too close to road:', station.id, clearance);
