@@ -241,6 +241,24 @@ export class CitySectorStreamer {
     this.lastUpdateZ = Number.NaN;
   }
 
+  getStats() {
+    let loadedBuildings = 0;
+    for (const group of this.loaded.values()) loadedBuildings += group.children.length;
+    let activeBuildingColliders = 0;
+    for (const colliders of this.collidersBySector.values()) {
+      for (const collider of colliders) if (this.colliderList.includes(collider)) activeBuildingColliders++;
+    }
+    return {
+      totalSectors: this.definitions.size,
+      loadedSectors: this.loaded.size,
+      loadedBuildings,
+      activeBuildingColliders,
+      pinnedSectors: this.pinned.size,
+      cachedMaterials: this.materialCache.size,
+      retainedSectorMaterials: this.materialRefCounts.size,
+    };
+  }
+
   getLoadedSectorKeys(): string[] { return Array.from(this.loaded.keys()).sort(); }
   getPinnedSectorKeys(): string[] { return Array.from(this.pinned).sort(); }
 
