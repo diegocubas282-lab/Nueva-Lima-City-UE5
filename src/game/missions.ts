@@ -343,7 +343,7 @@ const actThreeMissions: MissionDefinition[] = [
     'Afueras de Villa Santa Rosa', 'Alta', ['Diego', 'Mateo', 'Chacal', 'Guardias del depósito'],
     ['JATO · NOCHE', 'Mateo marca un edificio aislado en las afueras del pueblo.', 'MATEO: «Los registros señalan un almacén lejos de las viviendas».', 'DIEGO: «Recuperamos lo robado y dejamos la plaza fuera de esto».'],
     ['El depósito queda asegurado y la mercancía se registra para su devolución.', 'CHACAL: «La gente del pueblo podrá reclamar lo que le quitaron».'],
-    [stage('Llega a las afueras', 'Dirígete al depósito aislado fuera de la plaza.', 'checkpoint', 1452, -188, 180), stage('Recupera la mercancía', 'Completa el encuentro y alcanza el punto de salida.', 'eliminate', 1452, -188, 650, 4)]),
+    [stage('Llega a las afueras', 'Dirígete al depósito aislado fuera de la plaza.', 'checkpoint', 1368, -278, 180), stage('Recupera la mercancía', 'Completa el encuentro y alcanza el punto de salida.', 'eliminate', 1368, -278, 650, 4)]),
   storyMission(42, 'travesia-entre-pueblos', actThree, 'Travesía entre Pueblos',
     'Diego acompaña un transporte aliado entre Anexo La Huerta y Villa Santa Rosa para que los suministros lleguen sin interrupciones.',
     'Carretera de los Cerros', 'Alta', ['Diego', 'Mateo', 'Chacal', 'Transportistas aliados'],
