@@ -3279,8 +3279,9 @@ export class NuevaLimaEngine {
     if (this.activeVehicle || this.metroRide || this.flyingAircraft) return null;
     for (const sz of [-430, -320, 230]) {
       const ez = sz === -320 ? -337 : sz;
+      const inCentralTransfer = sz === -320 && this.px >= 138.5 && this.px <= 196 && this.pz > -309 && this.pz < -301;
       if (this.py > -3 && Math.hypot(this.px - 172, this.pz - ez) < 8) return { kind: 'down', label: 'Línea 2', tx: 146, ty: -12.2, tz: sz === -320 ? -330 : sz + 8, sz, line: 2 };
-      if (this.py < -9 && this.px >= 100 && this.px <= 150 && Math.abs(this.pz - sz) < 17) {
+      if (!inCentralTransfer && this.py < -9 && this.px >= 100 && this.px <= 150 && Math.abs(this.pz - sz) < 17) {
         if (this.l2TrainDocked(sz)) return null;
         if (this.px >= 140) return { kind: 'up', label: 'Línea 2', tx: 172, ty: groundHeightAt(172, ez), tz: ez, sz, line: 2 };
         return { kind: 'wait', label: 'Línea 2', tx: 0, ty: 0, tz: 0, sz, line: 2 };
@@ -3392,6 +3393,7 @@ export class NuevaLimaEngine {
       const l2Stations = [-430, -320, 230];
       const l2PlatformZ = l2Stations.find((z) =>
         this.py < -9 && this.px >= 100 && this.px <= 150 &&
+        !(z === -320 && this.px >= 138.5 && this.pz > -309 && this.pz < -301) &&
         Math.abs(this.pz - z) < 20 && this.l2TrainDocked(z)
       );
       if (l2PlatformZ !== undefined) {
@@ -3428,7 +3430,7 @@ export class NuevaLimaEngine {
       }
       const stationZs = [-430, -320, 230];
       const elevatedNear = this.py > 13.5 && stationZs.some((z) => Math.hypot(this.px - 260, this.pz - z) < 25);
-      const undergroundNear = this.py < -9 && stationZs.some((z) => Math.abs(this.pz - z) < 20 && this.px >= 100 && this.px <= 150 && this.l2TrainDocked(z));
+      const undergroundNear = this.py < -9 && stationZs.some((z) => Math.abs(this.pz - z) < 20 && this.px >= 100 && this.px <= 150 && !(z === -320 && this.px >= 138.5 && this.pz > -309 && this.pz < -301) && this.l2TrainDocked(z));
       if (elevatedNear || undergroundNear) {
         this.metroRideLine = elevatedNear ? 'elevated' : 'underground';
         const stationZ = stationZs.reduce((best,z) =>
@@ -7044,7 +7046,7 @@ export class NuevaLimaEngine {
     if (entrancePrompt) {
       return entrancePrompt.kind === 'down' ? '[E] ' + (entrancePrompt.lift ? 'Bajar en ascensor al Metro ' : 'Bajar al Metro ') + entrancePrompt.label : entrancePrompt.kind === 'up' ? (entrancePrompt.lift ? '[E] Subir en ascensor a la superficie' : '[E] Subir a la calle · Metro L2 (tren en camino)') : 'Metro L2 · esperando el tren en el andén';
     }
-    if (!this.activeVehicle && !this.metroRide && this.py < -9 && this.px >= 150 && this.px < 200 && this.pz > -340 && this.pz < -296 && !(this.px > 180 && this.pz > -300)) {
+    if (!this.activeVehicle && !this.metroRide && this.py < -9 && this.px >= 138.5 && this.px < 200 && this.pz > -340 && this.pz < -296 && !(this.px > 180 && this.pz > -300)) {
       return 'Estación Central · Combinación Línea 2 ↔ Línea 3';
     }
     if (!this.activeVehicle && !this.metroRide) {
@@ -7069,7 +7071,7 @@ export class NuevaLimaEngine {
     const elevatedEntranceZ = stationZs.find((z) => Math.hypot(this.px - 302, this.pz - (z === -320 ? -337 : z)) < 8);
     if (!this.activeVehicle && elevatedEntranceZ !== undefined && this.py > -3) return '[E] Subir al andén · Metro elevado Línea 1';
     if (!this.activeVehicle && stationZs.some((z) => Math.hypot(this.px - 260, this.pz - z) < 25 && this.py > 13.5)) return '[E] Subir al tren · Metro elevado Línea 1';
-    if (!this.activeVehicle && this.py < -9 && stationZs.some((z) => Math.abs(this.pz - z) < 20 && this.px >= 100 && this.px <= 150 && this.l2TrainDocked(z))) return '[E] Subir al Metro subterráneo · Línea 2';
+    if (!this.activeVehicle && this.py < -9 && stationZs.some((z) => Math.abs(this.pz - z) < 20 && this.px >= 100 && this.px <= 150 && !(z === -320 && this.px >= 138.5 && this.pz > -309 && this.pz < -301) && this.l2TrainDocked(z))) return '[E] Subir al Metro subterráneo · Línea 2';
     if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) <= 24) {
       return '[E] Reparar vehículo en Taller Lima';
     }
