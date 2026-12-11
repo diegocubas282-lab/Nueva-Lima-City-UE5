@@ -3342,6 +3342,24 @@ export class NuevaLimaEngine {
         this.pushHUD(true);
         return;
       }
+      // El embarque L2 tiene prioridad sobre la salida de escaleras:
+      // la franja x=140..150 pertenece al andén y antes se interpretaba como salida.
+      const l2Stations = [-430, -320, 230];
+      const l2PlatformZ = l2Stations.find((z) =>
+        this.py < -9 && this.px >= 100 && this.px <= 150 &&
+        Math.abs(this.pz - z) < 20 && this.l2TrainDocked(z)
+      );
+      if (l2PlatformZ !== undefined) {
+        this.metroRideLine = 'underground';
+        this.metroBoardingStart.set(this.px, this.py, this.pz);
+        this.metroBoardingTarget.set(130, -12.2, l2PlatformZ);
+        this.metroBoardingTimer = this.metroBoardingDuration;
+        this.playerRig.group.visible = true;
+        this.pvx = this.pvy = this.pvz = 0;
+        this.showBanner('Metro subterráneo Línea 2 · Embarcando...', 1.4);
+        this.pushHUD(true);
+        return;
+      }
       const entrance = this.metroEntranceAt();
       if (entrance) {
         if (entrance.kind === 'wait') {
