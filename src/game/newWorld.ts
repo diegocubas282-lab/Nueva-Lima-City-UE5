@@ -613,7 +613,9 @@ export function buildNuevaLimaWorld(
     });
     addCollider(buildingX, baseY + b.h / 2, buildingZ, b.w, b.h, b.d, 'new_building');
 
-  }  // Relleno de manzanas: casas de dos a cuatro pisos, con variación determinista.
+  }
+
+  // Relleno de manzanas: casas de dos a cuatro pisos, con variación determinista.
   let seed = 20261129;
   const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const occupied = LIMA_BUILDINGS.map((b) => ({ x:b.x, z:b.z, w:b.w+18, d:b.d+18 }));
@@ -664,10 +666,11 @@ export function buildNuevaLimaWorld(
       occupied.push({x,z,w:w+8,d:d+8});
       const floors = zone.style === 'miraflores' ? 4 + Math.floor(random()*4) : 2 + Math.floor(random()*3);
       const h = floors * 3.1;
+      const terrainY = groundHeightAt(x, z);
       const color = zone.style === 'smp' ? 0xc7b79b : zone.style === 'callao' ? 0x9ca7ad : 0xc5c0b5;
       registerCityBuilding(citySectorDefinitions, {
         id: `filler:${fillerRecipeIndex}`, kind: 'filler',
-        x, z, width: w, depth: d, height: h, baseY: groundHeightAt(x, z),
+        x, z, width: w, depth: d, height: h, baseY: terrainY,
         style: zone.style, color, seed: 20261129 + fillerRecipeIndex,
       });
       fillerRecipeIndex++;
