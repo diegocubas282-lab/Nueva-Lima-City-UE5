@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { NpcRole, PickupKind, VehicleEntity, VehicleType } from './types';
-import { CATALOG, type WardrobeItem } from './wardrobe';
+import { CATALOG, patternTexture, type WardrobeItem } from './wardrobe';
 
 export interface PlayerRig {
   group: THREE.Group;
@@ -1071,6 +1071,13 @@ export function createEnemyModel(
   const npcBag = useWardrobe ? chooseWardrobe('backpack', casualStores) : undefined;
   const npcHair = useWardrobe ? chooseWardrobe('hair', ['barberia']) : undefined;
   const npcFacial = useWardrobe ? chooseWardrobe('facial', ['barberia']) : undefined;
+  // Accesorios con probabilidad propia para que no todos lleven de todo.
+  const maybe = (p: number, slot: string, stores: string[]) => (useWardrobe && Math.random() < p ? chooseWardrobe(slot, stores) : undefined);
+  const npcGlasses = maybe(0.24, 'glasses', casualStores);
+  const npcChain = maybe(region === 'sierra' ? 0.06 : 0.17, 'chain', casualStores);
+  const npcWatch = maybe(0.2, 'watch', casualStores);
+  const npcEarring = maybe(0.1, 'earring', ['elegante']);
+  const npcRing = maybe(0.08, 'ring', ['elegante']);
 
   const torsoColor =
     kind === 'suat'
@@ -1085,13 +1092,23 @@ export function createEnemyModel(
   const pantsColor = kind === 'suat' ? 0x111827 : kind === 'police' ? 0x0f172a : (npcLegs?.color ?? palettes.pants[Math.floor(Math.random() * palettes.pants.length)]);
   const shoeColor = kind === 'suat' ? 0x111827 : kind === 'police' ? 0x111827 : (npcShoes?.color ?? palettes.shoes[Math.floor(Math.random() * palettes.shoes.length)]);
   const skinPalette = [0xf0c49d, 0xdca47d, 0xc98d68, 0xa96f50, 0x87583f, 0x704832];
-  const hairPalette = [0x171311, 0x2b211c, 0x49352b, 0x5a4638, 0x171b22];
+  const hairRoll = Math.random();
+  const hairPalette = hairRoll < 0.06 ? [0x8d8d8d, 0xb8b8b8] : hairRoll < 0.1 ? [0xc9a35a, 0x7a3b22] : hairRoll < 0.13 ? [0x2563eb, 0xdb2777, 0x16a34a] : [0x171311, 0x2b211c, 0x49352b, 0x5a4638, 0x171b22];
   const skinMat = new THREE.MeshStandardMaterial({
     color: skinPalette[Math.floor(Math.random() * skinPalette.length)],
     roughness: 0.68,
   });
   const torsoMat = new THREE.MeshStandardMaterial({ color: torsoColor, roughness: 0.56 });
   const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.72 });
+  const applyFabric = (mat: THREE.MeshStandardMaterial, item: WardrobeItem | undefined) => {
+    if (!item?.pattern || item.color === undefined) return;
+    const tex = patternTexture(item.pattern, item.color, item.color2 ?? 0xf8fafc);
+    mat.map = tex;
+    mat.color.setHex(0xffffff);
+    if (item.pattern === 'cuero') { mat.roughness = 0.4; mat.metalness = 0.1; }
+  };
+  if (kind !== 'gang') applyFabric(torsoMat, npcTop);
+  applyFabric(pantsMat, npcLegs);
   const hairMat = new THREE.MeshStandardMaterial({
     color: hairPalette[Math.floor(Math.random() * hairPalette.length)],
     roughness: 0.86,
@@ -1117,6 +1134,14 @@ export function createEnemyModel(
       inner.position.set(0, 1.14, 0.137);
       mesh.add(inner);
     }
+    if (npcTop.tie !== undefined) {
+      const tieMat = new THREE.MeshStandardMaterial({ color: npcTop.tie, roughness: 0.5 });
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.25, 0.012), tieMat);
+      blade.position.set(0, 1.2, 0.166);
+      const knot = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.04, 0.02), tieMat);
+      knot.position.set(0, 1.34, 0.165);
+      mesh.add(blade, knot);
+    }
     if (npcTop.lapel || npcTop.openFront) {
       for (const side of [-1, 1]) {
         const lapel = new THREE.Mesh(createBeveledBoxGeometry(0.095, 0.34, 0.035, 0.012, 2), detailMat);
@@ -1128,14 +1153,6 @@ export function createEnemyModel(
       const zip = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.43, 0.012), new THREE.MeshStandardMaterial({ color: 0xc4cbd3, metalness: 0.7, roughness: 0.35 }));
       zip.position.set(0, 1.16, 0.137);
       mesh.add(zip);
-    }
-    if (npcTop.pattern === 'stripes' || npcTop.pattern === 'vstripes' || npcTop.pattern === 'plaid' || npcTop.pattern === 'andino') {
-      const stripeCount = npcTop.pattern === 'andino' ? 4 : 3;
-      for (let i = 0; i < stripeCount; i++) {
-        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.018, 0.012), detailMat);
-        stripe.position.set(0, 0.99 + i * 0.12, 0.137);
-        mesh.add(stripe);
-      }
     }
   }
 
@@ -1195,14 +1212,67 @@ export function createEnemyModel(
 
   if (useWardrobe && npcCap && npcCap.id !== 'cap_none') {
     const capMat = new THREE.MeshStandardMaterial({ color: npcCap.color ?? 0x334155, roughness: 0.82 });
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.148, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), capMat);
-    cap.scale.set(1.05, 0.72, 1.04);
-    cap.position.set(0, 0.205, 0);
-    headGroup.add(cap);
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.025, 16), capMat);
-    brim.scale.set(1, 1, 0.7);
-    brim.position.set(0, 0.12, 0.055);
-    headGroup.add(brim);
+    const capMat2 = new THREE.MeshStandardMaterial({ color: npcCap.color2 ?? npcCap.color ?? 0xfacc15, roughness: 0.85 });
+    const cs = npcCap.capStyle ?? 'cap';
+    const dome = (r: number, sy: number, y: number, mat: THREE.Material) => {
+      const d = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), mat);
+      d.scale.set(1.05, sy, 1.04); d.position.set(0, y, 0); headGroup.add(d); return d;
+    };
+    const brimAt = (z: number) => {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.025, 16), capMat);
+      b.scale.set(1, 1, 0.7); b.position.set(0, 0.12, z); headGroup.add(b);
+    };
+    if (cs === 'beanie' || cs === 'chullo') {
+      dome(0.152, 0.95, 0.15, capMat);
+      const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.02, 6, 16), cs === 'chullo' ? capMat2 : capMat);
+      cuff.rotation.x = Math.PI / 2; cuff.position.y = 0.13; headGroup.add(cuff);
+      if (cs === 'chullo') {
+        for (const sd of [-1, 1]) {
+          const flap = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.12, 3, 6), capMat);
+          flap.position.set(sd * 0.125, 0.04, 0.01); headGroup.add(flap);
+        }
+        const pom = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), capMat2);
+        pom.position.y = 0.3; headGroup.add(pom);
+      }
+    } else if (cs === 'straw') {
+      dome(0.14, 0.75, 0.15, capMat);
+      const wide = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.012, 20), capMat);
+      wide.position.y = 0.13; headGroup.add(wide);
+    } else if (cs === 'visor') {
+      brimAt(0.055);
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.012, 6, 16), capMat);
+      band.rotation.x = Math.PI / 2; band.position.y = 0.15; headGroup.add(band);
+    } else {
+      dome(0.148, 0.72, 0.205, capMat);
+      brimAt(cs === 'capBack' ? -0.055 : 0.055);
+    }
+  }
+
+  // Lentes
+  if (npcGlasses && kind !== 'suat') {
+    const gs = npcGlasses.glassStyle ?? 'shades';
+    const frame = new THREE.MeshStandardMaterial({ color: gs === 'aviator' || gs === 'round' ? 0xe0b43a : 0x111827, metalness: 0.6, roughness: 0.3 });
+    const lens = new THREE.MeshStandardMaterial({ color: gs === 'round' ? 0xbfdbfe : gs === 'sport' ? 0x38bdf8 : 0x1f2937, roughness: 0.15, metalness: 0.4, transparent: true, opacity: gs === 'round' ? 0.4 : 0.85 });
+    if (gs === 'sport') {
+      const l = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), lens);
+      l.scale.set(1.5, 0.4, 0.5); l.position.set(0, 0.0, 0.118); headGroup.add(l);
+    } else {
+      for (const sd of [-1, 1]) {
+        const l = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 8), lens);
+        l.scale.set(1, gs === 'round' ? 1 : 0.85, 0.3); l.position.set(sd * 0.047, 0.0, 0.128); headGroup.add(l);
+        const r = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.0045, 6, 14), frame);
+        r.position.set(sd * 0.047, 0.0, 0.131); headGroup.add(r);
+      }
+      const br = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.006, 0.006), frame);
+      br.position.set(0, 0.008, 0.133); headGroup.add(br);
+    }
+  }
+  if (npcEarring) {
+    const em = new THREE.MeshStandardMaterial({ color: npcEarring.color ?? 0xfacc15, metalness: 0.85, roughness: 0.25 });
+    for (const sd of [-1, 1]) {
+      const e = npcEarring.jewelStyle === 'hoop' ? new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.004, 6, 12), em) : new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 6), em);
+      e.position.set(sd * 0.127, -0.03, 0.005); e.rotation.y = Math.PI / 2; headGroup.add(e);
+    }
   }
 
   if (kind === 'suat') {
@@ -1238,7 +1308,8 @@ export function createEnemyModel(
     const hairStyle = styleName === 'bald' ? 4
       : styleName === 'buzz' || styleName === 'crew' ? 1
       : styleName === 'pompadour' || styleName === 'mohawk' ? 2
-      : styleName === 'long' || styleName === 'bun' || styleName === 'braids' ? 3
+      : styleName === 'long' || styleName === 'bun' || styleName === 'braids' || styleName === 'mullet' ? 3
+      : styleName === 'fade' || styleName === 'undercut' || styleName === 'afro' || styleName === 'curly' ? 0
       : Math.floor(Math.random() * 4);
     const hair = new THREE.Mesh(
       hairStyle === 0
@@ -1256,6 +1327,29 @@ export function createEnemyModel(
       const crest = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.12, 0.22), hairMat);
       crest.position.set(0, 0.09, -0.005);
       headGroup.add(crest);
+    }
+    if (styleName === 'afro') {
+      const afro = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 10), hairMat);
+      afro.position.set(0, 0.07, -0.01); headGroup.add(afro);
+    }
+    if (styleName === 'curly') {
+      for (let i = 0; i < 11; i++) {
+        const th = (i / 11) * Math.PI * 2, ph = 0.4 + (i % 3) * 0.3;
+        const c = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 6), hairMat);
+        c.position.set(Math.sin(th) * Math.sin(ph) * 0.15, 0.03 + Math.cos(ph) * 0.15, Math.cos(th) * Math.sin(ph) * 0.14 - 0.01);
+        headGroup.add(c);
+      }
+    }
+    if (styleName === 'mullet') {
+      const nape = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), hairMat);
+      nape.scale.set(1.1, 1.5, 0.6); nape.position.set(0, -0.08, -0.115); headGroup.add(nape);
+    }
+    if (styleName === 'braids') {
+      for (let i = 0; i < 7; i++) {
+        const th = ((60 + i * 40) * Math.PI) / 180;
+        const br = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.2, 3, 6), hairMat);
+        br.position.set(Math.sin(th) * 0.13, -0.09, Math.cos(th) * 0.12); headGroup.add(br);
+      }
     }
     if (styleName === 'bun') {
       const bun = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), hairMat);
@@ -1275,19 +1369,57 @@ export function createEnemyModel(
     }
   }
 
+  const npcSleeve: 'long' | 'short' | 'none' = useWardrobe && npcTop ? (npcTop.bare ? 'none' : npcTop.sleeves ?? 'long') : 'long';
+  // Joyería de pecho y muñeca
+  if (npcChain) {
+    const ch = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.008, 6, 20), new THREE.MeshStandardMaterial({ color: npcChain.color ?? 0xfacc15, metalness: 0.9, roughness: 0.22 }));
+    ch.rotation.x = Math.PI / 2 + 0.35; ch.position.set(0, 1.38, 0.04); mesh.add(ch);
+    if (npcChain.pendant) {
+      const dj = new THREE.Mesh(new THREE.OctahedronGeometry(0.022, 0), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.2 }));
+      dj.position.set(0, 1.3, 0.155); mesh.add(dj);
+    }
+  }
   const leftArm = new THREE.Group();
   leftArm.position.set(-0.3, 1.38, 0);
-  const laMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.38, 5, 10), torsoMat);
+  const laMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.38, 5, 10), npcSleeve === 'long' ? torsoMat : skinMat);
   laMesh.position.y = -0.25;
   leftArm.add(laMesh);
+  if (npcSleeve === 'short') {
+    const sl = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.12, 4, 10), torsoMat);
+    sl.position.y = -0.1;
+    leftArm.add(sl);
+  } else if (npcSleeve === 'none') {
+    const strap = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), torsoMat);
+    strap.scale.set(1, 0.6, 1);
+    strap.position.y = -0.01;
+    leftArm.add(strap);
+  }
+  if (npcWatch) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.067, 0.067, 0.035, 12), new THREE.MeshStandardMaterial({ color: npcWatch.color ?? 0x9ca3af, metalness: 0.85, roughness: 0.3 }));
+    w.position.y = -0.46; leftArm.add(w);
+  }
   mesh.add(leftArm);
 
   const rightArm = new THREE.Group();
   rightArm.position.set(0.3, 1.38, 0);
-  const raMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.38, 5, 10), torsoMat);
+  const raMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.38, 5, 10), npcSleeve === 'long' ? torsoMat : skinMat);
   raMesh.position.y = -0.25;
   rightArm.add(raMesh);
+  if (npcSleeve === 'short') {
+    const sl = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.12, 4, 10), torsoMat);
+    sl.position.y = -0.1;
+    rightArm.add(sl);
+  } else if (npcSleeve === 'none') {
+    const strap = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), torsoMat);
+    strap.scale.set(1, 0.6, 1);
+    strap.position.y = -0.01;
+    rightArm.add(strap);
+  }
 
+  if (npcRing) {
+    const rg = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.007, 6, 12), new THREE.MeshStandardMaterial({ color: npcRing.color ?? 0xfacc15, metalness: 0.9, roughness: 0.2 }));
+    rg.rotation.x = Math.PI / 2; rg.position.y = -0.56; rightArm.add(rg);
+  }
   if (kind === 'gang' || kind === 'police' || kind === 'suat') {
     const gun = new THREE.Mesh(
       createBeveledBoxGeometry(0.055, 0.075, 0.32, 0.015, 2),
@@ -1318,6 +1450,28 @@ export function createEnemyModel(
   rightShoe.position.set(0, -0.77, 0.055);
   rightLeg.add(rightShoe);
   mesh.add(rightLeg);
+
+  // Piernas: shorts/bermudas dejan ver la piel; botas, zapatillas altas, sandalias y charol cambian la silueta del calzado.
+  if (useWardrobe && npcLegs?.shorts) {
+    const sl = npcLegs.shortLen ?? 0.55;
+    for (const [leg, lm] of [[leftLeg, llMesh], [rightLeg, rlMesh]] as const) {
+      const skinLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.074, 0.62, 5, 10), skinMat);
+      skinLeg.position.y = -0.42;
+      leg.add(skinLeg);
+      lm.scale.y = sl;
+      lm.position.y = -0.028 - 0.392 * sl;
+    }
+  }
+  const shoeStyle = useWardrobe ? npcShoes?.shoeStyle ?? 'sneaker' : 'sneaker';
+  for (const [leg, shoe] of [[leftLeg, leftShoe], [rightLeg, rightShoe]] as const) {
+    if (shoeStyle === 'boot' || shoeStyle === 'high') {
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.1, shoeStyle === 'boot' ? 0.3 : 0.17, 12), shoeMat);
+      shaft.position.set(0, shoeStyle === 'boot' ? -0.65 : -0.7, 0);
+      leg.add(shaft);
+      if (shoeStyle === 'boot') shoe.scale.set(1.05, 1.1, 1.05);
+    } else if (shoeStyle === 'dress') shoe.scale.set(0.88, 0.9, 1.1);
+    else if (shoeStyle === 'sandal') shoe.scale.set(1, 0.5, 1);
+  }
 
   // Prendas regionales por capas: siluetas reconocibles sin cambiar el esqueleto.
   if (kind !== 'police' && kind !== 'suat') {
@@ -1357,7 +1511,7 @@ export function createEnemyModel(
         mesh.add(apron);
       }
     } else {
-      if (Math.random() < 0.28) {
+      if (!npcTop?.pattern && !npcTop?.lapel && !npcTop?.openFront && !npcTop?.zip && npcSleeve === 'long' && Math.random() < 0.12) {
         const jacket = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.59, 0.29), new THREE.MeshStandardMaterial({ color: [0x27364a, 0x6b6255, 0x7c3841, 0x3c5962][Math.floor(Math.random() * 4)], roughness: 0.82 }));
         jacket.position.set(0, 1.15, -0.018);
         mesh.add(jacket);
@@ -1384,10 +1538,12 @@ export function createEnemyModel(
       roughness: 0.82,
     });
     // Ribete visible en el pecho y mangas, sin cubrir la prenda principal.
-    const chestStripe = new THREE.Mesh(new THREE.BoxGeometry(0.455, 0.055, 0.266), accent);
-    chestStripe.position.set(0, 1.22, 0.145);
-    chestStripe.castShadow = false;
-    mesh.add(chestStripe);
+    if (!npcTop) {
+      const chestStripe = new THREE.Mesh(new THREE.BoxGeometry(0.455, 0.055, 0.266), accent);
+      chestStripe.position.set(0, 1.22, 0.145);
+      chestStripe.castShadow = false;
+      mesh.add(chestStripe);
+    }
 
     if (Math.random() < (region === 'sierra' ? 0.48 : 0.34)) {
       const bagMat = new THREE.MeshStandardMaterial({
@@ -1405,7 +1561,7 @@ export function createEnemyModel(
       mesh.add(strap);
     }
 
-    if (Math.random() < (region === 'island' ? 0.2 : 0.3)) {
+    if (!npcCap && Math.random() < (region === 'island' ? 0.2 : 0.3)) {
       const capMat = new THREE.MeshStandardMaterial({
         color: [0x263746, 0x8b3f32, 0x315b4a, 0x9a633b][Math.floor(Math.random() * 4)],
         roughness: 0.88,

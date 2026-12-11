@@ -406,7 +406,7 @@ function drawTattooArt(ctx: CanvasRenderingContext2D, art: TattooArt, w: number,
 const patternCache = new Map<string, THREE.CanvasTexture>();
 const hex6 = (n: number) => '#' + n.toString(16).padStart(6, '0');
 /** Textura de estampado en lienzo (128 px) repetible: telas con cuadros, rayas, camuflado, etc. */
-function patternTexture(kind: PatternKind, c1: number, c2: number): THREE.CanvasTexture {
+export function patternTexture(kind: PatternKind, c1: number, c2: number): THREE.CanvasTexture {
   const key = `${kind}_${c1}_${c2}`;
   const hit = patternCache.get(key);
   if (hit) return hit;
