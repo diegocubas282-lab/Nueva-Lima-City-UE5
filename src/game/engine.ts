@@ -2909,11 +2909,13 @@ export class NuevaLimaEngine {
     if (this.perfAcc < 0.5) return;
     const fps = this.perfFrames / this.perfAcc;
     const info = this.renderer.info;
+    const sectorStats = this.scene.userData.getCityStreamingStats?.();
     this.perfEl.style.color = fps >= 50 ? '#9ef0b0' : fps >= 30 ? '#ffe08a' : '#ff8a8a';
     this.perfEl.textContent =
       `FPS: ${fps.toFixed(0)}   (${(1000 / Math.max(fps, 0.1)).toFixed(1)} ms, peor ${(this.perfWorst * 1000).toFixed(0)} ms)\n` +
       `Llamadas: ${info.render.calls}   Triángulos: ${(info.render.triangles / 1000).toFixed(0)}k\n` +
-      `Memoria: ${info.memory.geometries} geom, ${info.memory.textures} tex\n` +
+      `Memoria GPU: ${info.memory.geometries} geom, ${info.memory.textures} tex\n` +
+      (sectorStats ? `Ciudad: ${sectorStats.loadedSectors}/${sectorStats.totalSectors} sectores, ${sectorStats.loadedBuildings} edificios, ${sectorStats.activeBuildingColliders} colisiones, ${sectorStats.cachedMaterials} materiales\n` : '') +
       `Resolución: x${this.renderer.getPixelRatio().toFixed(2)}   Sombras: ${this.renderer.shadowMap.enabled ? 'sí' : 'no'}\n` +
       `GPU: ${this.isSoftwareGl ? '(SOFTWARE) ' : ''}${this.gpuName}\n` +
       `[F5] ocultar`;
