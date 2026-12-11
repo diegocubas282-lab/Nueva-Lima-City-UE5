@@ -21,4 +21,4 @@ export function createAirliner(): THREE.Group {
   return plane;
 }
 
-export const PROLOGUE_DURATION = 21;
+export const PROLOGUE_DURATION = 50;

@@ -351,6 +351,9 @@ export class NuevaLimaEngine {
   private cinematicActive = false;
   private cinematicElapsed = 0;
   private cinematicCaption = '';
+  private cinematicSubtitle = '';
+  private cinematicFade = 0;
+  private phoneProp: THREE.Mesh | null = null;
   private cinematicBlend = 0;
   private missionCinematic = false;
   private lastMissionVoicePhase = -1;
@@ -1426,6 +1429,8 @@ export class NuevaLimaEngine {
     this.endPrologue();
     this.cinematicBlend = 1.0;
     this.cinematicCaption = '';
+    this.cinematicSubtitle = '';
+    this.cinematicFade = 0;
     if (this.activeMissionDefinition && this.mission) {
       this.beginMissionIntro(this.activeMissionDefinition);
     } else {
@@ -1490,7 +1495,7 @@ export class NuevaLimaEngine {
     this.cinematicCaption = lines[phase];
     if (phase !== this.lastMissionVoicePhase) {
       this.lastMissionVoicePhase = phase;
-      const spokenLine = lines[phase].match(/^([^:]{2,48}):\s*«([\s\S]+)»$/);
+      const spokenLine = lines[phase].match(/^([^:]{2,48}):\s*«([\s\S]+)»\.?$/);
       if (spokenLine) void soundEngine.playVoiceLine(spokenLine[1].trim(), spokenLine[2].trim());
       else soundEngine.stopVoice();
     }
@@ -4637,6 +4642,7 @@ export class NuevaLimaEngine {
     this.cinematicElapsed += dt;
     const t = this.cinematicElapsed;
     const lerp = THREE.MathUtils.lerp;
+    const sstep = (a: number) => a * a * (3 - 2 * a);
     const part = (from: number, to: number) => THREE.MathUtils.clamp((t - from) / (to - from), 0, 1);
     const cam = this.camera.position;
     if (!this.airliner) {
@@ -4644,65 +4650,167 @@ export class NuevaLimaEngine {
       this.scene.add(this.airliner);
     }
     const plane = this.airliner;
-    const rig = this.playerRig.group;
+    // El marcador de misión no debe verse dentro de la cinemática.
+    this.missionBeacon.visible = false;
+    this.missionRing.visible = false;
+    const rig = this.playerRig;
+    const rg = rig.group;
+    const standX = -195;
+    const standZ = -912;
+    // Cámara en mano: temblor leve en los planos con Diego en tierra.
+    const shake = (amount: number) => {
+      cam.x += Math.sin(t * 7.3) * amount + Math.sin(t * 13.1) * amount * 0.4;
+      cam.y += Math.sin(t * 5.9 + 1) * amount * 0.8;
+      cam.z += Math.cos(t * 6.7) * amount;
+    };
+    let caption = '';
+    let subtitle = '';
+    // Mientras no es plano de Diego, el avatar está oculto/quieto.
+    const idlePose = (breathAmp = 0.012) => {
+      rig.bodyPivot.position.y = Math.sin(t * 2.1) * breathAmp;
+      rig.leftArmPivot.rotation.x = Math.sin(t * 1.3) * 0.03;
+      rig.rightArmPivot.rotation.x = -Math.sin(t * 1.3) * 0.03;
+      rig.leftLegPivot.rotation.x = 0;
+      rig.rightLegPivot.rotation.x = 0;
+    };
 
-    if (t < 5) {
-      // Vuelo sobre el Pacífico
-      const a = part(0, 5);
-      this.cinematicCaption = 'Después de escapar a España, Diego vuelve a su país.';
-      // Aproximación aérea desde el Pacífico hasta la cabecera de la pista
-      plane.position.set(lerp(-900, -520, a), lerp(130, 70, a), lerp(-600, AIRPORT.runwayZ, a));
-      plane.rotation.set(0.02, lerp(2.3, Math.PI / 2, a), Math.sin(t) * 0.025);
-      cam.set(plane.position.x - 36, plane.position.y + 14, plane.position.z + 34);
-      this.camera.lookAt(plane.position.x + 6, plane.position.y - 2, plane.position.z);
-    } else if (t < 10) {
-      // Aterrizaje en el aeropuerto
-      const a = part(5, 10);
-      this.cinematicCaption = 'Vuelo Madrid – Lima · Aeropuerto Jorge Chávez';
-      const touch = THREE.MathUtils.smoothstep(a, 0, 0.72);
-      plane.position.set(lerp(-380, 40, 1 - (1 - a) * (1 - a)), lerp(34, 3.2, touch), AIRPORT.runwayZ);
-      plane.rotation.set(0, Math.PI / 2, 0);
-      cam.set(lerp(-90, -40, a), 12, AIRPORT.runwayZ + 48);
+    if (t < 7) {
+      // 1 · Vuelo sobre el Pacífico, órbita lenta alrededor del avión.
+      const a = part(0, 7);
+      caption = 'Después de escapar a España, Diego vuelve a su país.';
+      subtitle = 'Vuelo Madrid → Lima · Sobre el Pacífico';
+      plane.position.set(lerp(-900, -640, a), lerp(130, 92, a), lerp(-600, AIRPORT.runwayZ, a));
+      plane.rotation.set(0.02, lerp(2.3, Math.PI / 2, a), Math.sin(t) * 0.03);
+      const ang = lerp(2.7, 0.8, a);
+      cam.set(plane.position.x + Math.sin(ang) * 40, plane.position.y + lerp(7, 15, a), plane.position.z + Math.cos(ang) * 40);
+      this.camera.lookAt(plane.position.x + 4, plane.position.y - 1, plane.position.z);
+      rg.visible = false;
+    } else if (t < 14) {
+      // 2 · Pasada rasante sobre la costa: cámara fija abajo, el avión cruza.
+      const a = part(7, 14);
+      caption = 'Lima, Perú · 6:40 p.m. · La garúa cubre el Callao';
+      subtitle = 'Costa Verde · Aproximación final';
+      plane.position.set(lerp(-700, -420, sstep(a)), lerp(70, 40, a), AIRPORT.runwayZ);
+      plane.rotation.set(0, Math.PI / 2, Math.sin(t * 0.8) * 0.02);
+      cam.set(-560, 14 + a * 3, AIRPORT.runwayZ + 52);
       this.camera.lookAt(plane.position.x, plane.position.y, plane.position.z);
-    } else if (t < 15) {
-      // Diego sale del terminal
-      const a = part(10, 15);
-      this.cinematicCaption = 'Diego: «Pensé que nunca volvería a ver Lima».';
+      rg.visible = false;
+    } else if (t < 20) {
+      // 3 · Aterrizaje, travelling lateral que acompaña la carrera de aterrizaje.
+      const a = part(14, 20);
+      caption = 'Aeropuerto Internacional Jorge Chávez';
+      subtitle = 'Pista 15 · Callao';
+      const touch = THREE.MathUtils.smoothstep(a, 0, 0.62);
+      plane.position.set(lerp(-380, 40, 1 - (1 - a) * (1 - a)), lerp(30, 3.2, touch), AIRPORT.runwayZ);
+      plane.rotation.set(lerp(0.05, 0, touch), Math.PI / 2, 0);
+      cam.set(plane.position.x + lerp(-26, 10, a), lerp(6, 3.2, a), AIRPORT.runwayZ + lerp(34, 22, a));
+      this.camera.lookAt(plane.position.x + 2, plane.position.y + 1, plane.position.z);
+      rg.visible = false;
+    } else if (t < 27) {
+      // 4 · Diego sale de la terminal; travelling lateral siguiendo el paso.
+      const a = part(20, 27);
+      caption = a < 0.55 ? '' : 'Diego: «Tres años… y Lima sigue oliendo a garúa y a pollo a la brasa»';
+      subtitle = 'Salida de pasajeros · Terminal';
       plane.position.set(40, 3.2, AIRPORT.runwayZ);
-      const x = -195;
-      const z = lerp(-935, -912, a);
-      // La secuencia de apertura termina donde el jugador queda realmente,
-      // para que la primera misión continúe desde la salida de la terminal.
-      this.px = x;
-      this.pz = z;
-      this.py = groundHeightAt(x, z);
-      rig.visible = true;
-      rig.position.set(x, this.py, z);
-      rig.rotation.y = 0;
-      this.playerRig.bodyPivot.position.y = Math.abs(Math.sin(t * 6)) * 0.05;
-      cam.set(lerp(-201, -202, a), 2.35, z + lerp(5.8, 3.8, a));
-      this.camera.lookAt(x, 1.35, z);
-    } else if (t < PROLOGUE_DURATION - 3) {
-      const a = part(15, 18);
-      this.cinematicCaption = 'Diego: «Esta vez no voy a huir. Vengo a recuperar lo mío».';
-      rig.position.set(this.px, this.py, this.pz);
-      cam.set(lerp(-118, -102, a), lerp(25, 19, a), lerp(-876, -852, a));
-      this.camera.lookAt(-195, 3.4, -928);
+      const z = lerp(standZ - 21, standZ, sstep(Math.min(1, a / 0.9)));
+      const walking = a < 0.9;
+      const ph = t * 7.2;
+      this.px = standX; this.pz = z; this.py = groundHeightAt(standX, z);
+      rg.visible = true; rg.position.set(standX, this.py, z); rg.rotation.y = 0;
+      rig.bodyPivot.position.y = walking ? Math.abs(Math.sin(ph)) * 0.05 : 0;
+      rig.leftLegPivot.rotation.x = walking ? Math.sin(ph) * 0.7 : 0;
+      rig.rightLegPivot.rotation.x = walking ? -Math.sin(ph) * 0.7 : 0;
+      rig.leftArmPivot.rotation.x = walking ? -Math.sin(ph) * 0.5 : 0;
+      rig.rightArmPivot.rotation.x = walking ? Math.sin(ph) * 0.5 : 0;
+      cam.set(standX + lerp(5.4, 3.2, a), this.py + lerp(1.0, 1.7, a), z + lerp(1.0, 3.4, a));
+      this.camera.lookAt(standX, this.py + 1.25, z + 0.6);
+      shake(0.012);
+    } else if (t < 33) {
+      // 5 · Primer plano: mira la ciudad y respira hondo.
+      const a = part(27, 33);
+      caption = a < 0.15 ? '' : 'Diego: «Mamá decía que Lima te cobra lo que le debes. Esta vez vengo a cobrarme yo»';
+      subtitle = 'Miraflores · Lima';
+      this.px = standX; this.pz = standZ; this.py = groundHeightAt(standX, standZ);
+      rg.visible = true; rg.position.set(standX, this.py, standZ); rg.rotation.y = 0;
+      idlePose(0.018);
+      rig.headGroup.rotation.y = Math.sin(a * Math.PI * 1.6) * 0.5;
+      rig.headGroup.rotation.x = -0.06 + Math.sin(a * 3) * 0.04;
+      cam.set(standX + lerp(-0.7, -0.35, a), this.py + 1.66, standZ + lerp(2.4, 1.35, sstep(a)));
+      this.camera.lookAt(standX, this.py + 1.62, standZ);
+      shake(0.004);
+    } else if (t < 40) {
+      // 6 · Llamada del Tío Lucho: saca el celular y contesta.
+      const a = part(33, 40);
+      this.px = standX; this.pz = standZ; this.py = groundHeightAt(standX, standZ);
+      rg.visible = true; rg.position.set(standX, this.py, standZ); rg.rotation.y = 0;
+      if (!this.phoneProp) {
+        this.phoneProp = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.014), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3, metalness: 0.5 }));
+        const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.1), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
+        screen.position.z = 0.0075; this.phoneProp.add(screen);
+        this.phoneProp.position.set(0, -0.56, 0.04);
+        rig.rightArmPivot.add(this.phoneProp);
+      }
+      const ringing = a < 0.2;
+      const up = sstep(THREE.MathUtils.clamp((a - 0.1) / 0.12, 0, 1)) * (1 - sstep(THREE.MathUtils.clamp((a - 0.9) / 0.1, 0, 1)));
+      caption = ringing ? 'Llamada entrante · Tío Lucho'
+        : a < 0.55 ? 'Tío Lucho: «¡Sobrino! Bienvenido. Los de Armendáriz se han adueñado de medio Miraflores».'
+          : 'Tío Lucho: «Ven a verme al parque Kennedy. Aquí hay mucho por recuperar»';
+      subtitle = 'Llamada · Tío Lucho';
+      idlePose(0.012);
+      rig.rightArmPivot.rotation.x = -2.05 * up;
+      rig.rightArmPivot.rotation.z = -0.55 * up;
+      rig.headGroup.rotation.z = -0.1 * up;
+      rig.headGroup.rotation.y = 0.12 * up;
+      cam.set(standX + lerp(-2.6, -1.9, a), this.py + 1.4, standZ + lerp(3.4, 2.7, a));
+      this.camera.lookAt(standX, this.py + 1.45, standZ);
+      shake(0.006);
+    } else if (t < 46) {
+      // 7 · Grúa: órbita ascendente alrededor de Diego con la ciudad detrás.
+      const a = part(40, 46);
+      caption = 'Diego: «Esta vez no voy a huir. Vengo a recuperar lo mío»';
+      subtitle = 'Lima · Perú';
+      if (this.phoneProp) { this.phoneProp.parent?.remove(this.phoneProp); this.phoneProp = null; }
+      this.px = standX; this.pz = standZ; this.py = groundHeightAt(standX, standZ);
+      rg.visible = true; rg.position.set(standX, this.py, standZ); rg.rotation.y = 0;
+      idlePose(0.015);
+      rig.headGroup.rotation.set(-0.04, 0, 0);
+      rig.rightArmPivot.rotation.z = 0;
+      const ang = lerp(-0.2, -2.2, sstep(a));
+      const rad = lerp(4.2, 9.5, a);
+      cam.set(standX + Math.sin(ang) * rad, this.py + lerp(1.3, 5.2, sstep(a)), standZ + Math.cos(ang) * rad);
+      this.camera.lookAt(standX, this.py + lerp(1.55, 3.4, a), standZ);
+      shake(0.004);
     } else if (t < PROLOGUE_DURATION) {
-      const a = part(PROLOGUE_DURATION - 3, PROLOGUE_DURATION);
-      const ease = a * a * (3 - 2 * a);
-      this.cinematicCaption = 'Parque Kennedy, Miraflores · Diego está de regreso';
-      rig.position.set(this.px, this.py, this.pz);
-      rig.rotation.y = this.pAngle;
+      // 8 · La cámara vuelve a la espalda del jugador y cede el control.
+      const a = part(46, PROLOGUE_DURATION);
+      const ease = sstep(a);
+      caption = 'Parque Kennedy, Miraflores · Diego está de regreso';
+      subtitle = 'El juego empieza';
+      rg.visible = true; rg.position.set(this.px, this.py, this.pz); rg.rotation.y = this.pAngle;
+      idlePose(0.01);
+      const fromX = standX + Math.sin(-2.2) * 9.5, fromY = this.py + 5.2, fromZ = standZ + Math.cos(-2.2) * 9.5;
       cam.set(
-        lerp(-112, this.px + Math.sin(this.camYaw) * this.camDist, ease),
-        lerp(20, this.py + 1.48 + Math.sin(this.camPitch) * this.camDist, ease),
-        lerp(-850, this.pz + Math.cos(this.camYaw) * this.camDist, ease)
+        lerp(fromX, this.px + Math.sin(this.camYaw) * this.camDist, ease),
+        lerp(fromY, this.py + 1.48 + Math.sin(this.camPitch) * this.camDist, ease),
+        lerp(fromZ, this.pz + Math.cos(this.camYaw) * this.camDist, ease)
       );
-      this.camera.lookAt(lerp(-195, this.px, ease), lerp(4, this.py + 1.48, ease), lerp(-928, this.pz, ease));
+      this.camera.lookAt(lerp(standX, this.px, ease), lerp(this.py + 3.4, this.py + 1.48, ease), lerp(standZ, this.pz, ease));
     } else {
       this.skipCinematic();
+      return;
     }
+
+    // Subtítulos, voces y fundidos a negro entre planos.
+    if (caption !== this.cinematicCaption) {
+      this.cinematicCaption = caption;
+      const spoken = caption.match(/^([^:]{2,48}):\s*«([\s\S]+)»\.?$/);
+      if (spoken) void soundEngine.playVoiceLine(spoken[1].trim(), spoken[2].trim());
+      else soundEngine.stopVoice();
+    }
+    this.cinematicSubtitle = subtitle;
+    let fade = Math.max(0, 1 - t / 1.6);
+    for (const cut of [7, 14, 20, 27, 33, 40]) fade = Math.max(fade, THREE.MathUtils.clamp(1 - Math.abs(t - cut) / 0.4, 0, 1) * 0.9);
+    this.cinematicFade = fade;
     this.scene.getObjectByName('sky')?.position.set(cam.x, 0, cam.z);
     this.pushHUD(false);
   }
@@ -4715,7 +4823,17 @@ export class NuevaLimaEngine {
     this.playerRig.group.visible = true;
     this.playerRig.group.position.set(this.px, this.py, this.pz);
     this.playerRig.group.rotation.y = this.pAngle;
-    this.playerRig.bodyPivot.position.y = 0;
+    if (this.phoneProp) { this.phoneProp.parent?.remove(this.phoneProp); this.phoneProp = null; }
+    const r = this.playerRig;
+    for (const arm of [r.leftArmPivot, r.rightArmPivot]) arm.rotation.set(0, 0, 0);
+    for (const leg of [r.leftLegPivot, r.rightLegPivot]) leg.rotation.set(0, 0, 0);
+    r.headGroup.rotation.set(0, 0, 0);
+    r.bodyPivot.rotation.set(0, 0, 0);
+    r.bodyPivot.position.y = 0;
+    soundEngine.stopVoice();
+    this.cinematicSubtitle = '';
+    this.cinematicFade = 0;
+    if (this.mission) { this.missionBeacon.visible = true; this.missionRing.visible = true; }
   }
 
   private updateGame(dt: number, elapsed: number) {
@@ -6938,6 +7056,8 @@ export class NuevaLimaEngine {
       pauseMenuOpen: this.pauseMenuOpen,
       cinematicActive: this.cinematicActive,
       cinematicCaption: this.cinematicCaption,
+      cinematicSubtitle: this.cinematicSubtitle,
+      cinematicFade: this.cinematicFade,
       timeOfDayHours: this.timeOfDayHours,
       autoTimeCycle: this.autoTimeCycle,
       radioStation: this.radioStation,

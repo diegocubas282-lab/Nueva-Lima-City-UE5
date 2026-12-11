@@ -377,6 +377,8 @@ export interface HUDState {
   pauseMenuOpen: boolean;
   cinematicActive: boolean;
   cinematicCaption: string;
+  cinematicSubtitle: string;
+  cinematicFade: number;
   timeOfDayHours: number; // 0..24
   autoTimeCycle: boolean;
   radioStation: RadioStationId;

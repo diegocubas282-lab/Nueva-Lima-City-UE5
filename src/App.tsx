@@ -54,6 +54,8 @@ const INITIAL_HUD: HUDState = {
   pauseMenuOpen: false,
   cinematicActive: false,
   cinematicCaption: '',
+  cinematicSubtitle: '',
+  cinematicFade: 0,
   timeOfDayHours: 15.5,
   autoTimeCycle: true,
   radioStation: 'off',

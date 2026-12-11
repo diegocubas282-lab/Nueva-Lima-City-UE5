@@ -250,7 +250,7 @@ export function GameHUD({
 
   // Opening Cinematic Overlay (letterbox + skip)
   if (hud.cinematicActive) {
-    return <OpeningCinematic caption={hud.cinematicCaption} onSkip={onSkipCinematic} />;
+    return <OpeningCinematic caption={hud.cinematicCaption} subtitle={hud.cinematicSubtitle} fade={hud.cinematicFade} onSkip={onSkipCinematic} />;
   }
 
   const gapSpread = Math.max(3, 6 + hud.crosshairSpread + (hud.isAiming ? -3 : 0));
