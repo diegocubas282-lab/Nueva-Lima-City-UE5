@@ -4502,7 +4502,7 @@ export class NuevaLimaEngine {
     for (const c of STREETSCAPE_CELLS) c.mesh.visible = Math.abs(c.cx - x) < 190 && Math.abs(c.cz - z) < 190;
     // Streaming real: crea/retira geometría y sincroniza las colisiones del sector.
     const updateCitySectors = this.scene.userData.updateCitySectors as ((x: number, z: number) => void) | undefined;
-    updateCitySectors?.(this.px, this.pz);
+    updateCitySectors?.(this.px, this.pz, this.mission?.targetX, this.mission?.targetZ);
     // Los LOD activos mantienen tres niveles de detalle; los sectores descargados
     // ya no conservan meshes ni colliders en memoria.
     const cityLodObjects = this.scene.userData.cityLodObjects as THREE.LOD[] | undefined;
