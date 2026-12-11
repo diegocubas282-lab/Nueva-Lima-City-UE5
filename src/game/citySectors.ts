@@ -97,6 +97,36 @@ export class CitySectorStreamer {
     body.name = 'nuevo-edificio-sector'; high.add(body);
     const roof = new THREE.Mesh(new THREE.BoxGeometry(recipe.width + 0.8, 0.45, recipe.depth + 0.8), this.roofMaterial);
     roof.position.y = recipe.height + 0.18; roof.castShadow = true; high.add(roof);
+    // Detalles que pertenecen al mismo edificio y se liberan con su sector.
+    if (recipe.kind === 'fixed' && !['cerro', 'port', 'airport', 'gamarra'].includes(recipe.style) && recipe.height >= 12) {
+      const slabMat = this.sharedMaterial('balcony-slab', () => new THREE.MeshStandardMaterial({ color: 0xb8b4aa, roughness: 0.88 }));
+      const railMat = this.sharedMaterial('balcony-rail', () => new THREE.MeshStandardMaterial({ color: 0x565d60, metalness: 0.62, roughness: 0.48 }));
+      const floors = Math.min(5, Math.floor(recipe.height / 6.2));
+      for (let floor = 1; floor <= floors; floor += 2) {
+        const y = floor * 3.1 + 0.25;
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.18, 1.15), slabMat);
+        slab.position.set(0, y, recipe.depth / 2 + 0.68); slab.castShadow = true; high.add(slab);
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.82, 0.09), railMat);
+        rail.position.set(0, y + 0.48, recipe.depth / 2 + 1.22); high.add(rail);
+      }
+    }
+    if (recipe.kind === 'fixed' && ['cerro', 'port', 'airport'].includes(recipe.style)) {
+      const shutterMat = this.sharedMaterial('shutter', () => new THREE.MeshStandardMaterial({ color: 0xd5d0c5, roughness: 0.88 }));
+      const shutter = new THREE.Mesh(new THREE.BoxGeometry(Math.min(12, recipe.width * 0.55), 3.2, 0.18), shutterMat);
+      shutter.position.set(0, 2.1, recipe.depth / 2 + 0.12); high.add(shutter);
+    }
+    if (recipe.height > 24) {
+      const tankMat = this.sharedMaterial('roof-tank', () => new THREE.MeshStandardMaterial({ color: 0xd5d0c5, roughness: 0.9 }));
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 2.8, 20), tankMat);
+      tank.position.set(recipe.width * 0.23, recipe.height + 1.7, -recipe.depth * 0.18);
+      tank.castShadow = true; high.add(tank);
+    }
+    if (recipe.kind === 'filler') {
+      const tankMat = this.sharedMaterial('filler-roof-tank', () => new THREE.MeshStandardMaterial({ color: 0xd5d0c5, roughness: 0.9 }));
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 1.8, 20), tankMat);
+      tank.position.set(recipe.width * 0.22, recipe.height + 1.1, -recipe.depth * 0.18);
+      high.add(tank);
+    }
     lod.addLevel(high, 0);
     const medium = new THREE.Group();
     const mediumBody = new THREE.Mesh(bodyGeometry, this.materialFor(recipe, 'medium'));
@@ -105,6 +135,12 @@ export class CitySectorStreamer {
     const farBody = new THREE.Mesh(bodyGeometry, this.materialFor(recipe, 'far'));
     farBody.position.y = recipe.height * 0.5; far.add(farBody); lod.addLevel(far, 230);
     return lod;
+  }
+
+  private sharedMaterial(key: string, create: () => THREE.Material): THREE.Material {
+    const cached = this.materialCache.get(key);
+    if (cached) return cached;
+    const material = create(); this.materialCache.set(key, material); return material;
   }
 
   private loadSector(sector: CitySectorDefinition): void {
