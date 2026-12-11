@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ARM, armendarizNearest, armendarizSamples } from './armendariz';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { decorateGamarraShop, decorateBodega, decorateJato, decorateBanco, decorateCasa, decorateVenue } from './interiorScenes';
 import { applyWorldBoxUVs, buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, COVER_WALLS, WORLD_COLLIDERS, MISSION_INTERIOR_VENUES, GAMARRA_SHOP_INTERIORS, groundHeightAt, type WorldHandles } from './world';
 import { buildHills, HILL_LINKS, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
 import { buildSierra } from './sierra';
@@ -836,25 +837,6 @@ export function buildNuevaLimaWorld(
       const sill = new THREE.Mesh(new THREE.BoxGeometry(0.28,0.14,2.55),homeTrimMat);
       sill.position.set(home.x+side*7.72,1.18,home.z+2.4); scene.add(sill);
     }
-    const bed = new THREE.Mesh(new THREE.BoxGeometry(2.1,0.42,3.2), furnitureFabric);
-    bed.position.set(home.x-3.8,0.24,home.z-3.5);
-    bed.castShadow = true; bed.receiveShadow = true; scene.add(bed);
-    addCollider(home.x-3.8,0.25,home.z-3.5,2.1,0.55,3.2,'interior_bed');
-    const headboard = new THREE.Mesh(new THREE.BoxGeometry(2.2,1.05,0.16), furnitureWood);
-    headboard.position.set(home.x-3.8,0.55,home.z-5.05);
-    headboard.castShadow = true; scene.add(headboard);
-    const table = new THREE.Mesh(new THREE.BoxGeometry(1.5,0.12,1.1), furnitureWood);
-    table.position.set(home.x+3.2,0.82,home.z-2.2);
-    table.castShadow = true; scene.add(table);
-    for (const dx of [-0.58,0.58]) for (const dz of [-0.4,0.4]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.78,0.12), furnitureWood);
-      leg.position.set(home.x+3.2+dx,0.39,home.z-2.2+dz);
-      scene.add(leg);
-    }
-    const wardrobe = new THREE.Mesh(new THREE.BoxGeometry(1.8,2.35,0.72), furnitureWood);
-    wardrobe.position.set(home.x+5.4,1.18,home.z+4.1);
-    wardrobe.castShadow = true; scene.add(wardrobe);
-    addCollider(home.x+5.4,1.18,home.z+4.1,1.85,2.4,0.76,'interior_wardrobe');
   }
   // Mercado Don Lucho: estanterías, productos y refrigerador visibles en el nuevo mundo.
   const marketShelfMat = new THREE.MeshStandardMaterial({ color: 0x8b5a35, roughness: 0.78 });
@@ -1038,7 +1020,21 @@ export function buildNuevaLimaWorld(
     const counter=new THREE.Mesh(new THREE.BoxGeometry(4.4,1.0,0.9),gamarraShelfMat);
     counter.position.set(cx,0.5,shop.frontZ+d-1.1); counter.castShadow=true; scene.add(counter);
     addCollider(counter.position.x,0.5,counter.position.z,4.45,1.05,0.95,shop.id+'_counter');
-    // Punto de vestidor a 2.5 m del mostrador, sin quedar detrás del mueble.
+    decorateGamarraShop({ scene, add: addCollider, ox: cx, oy: 0, oz: cz, rot: 2, w, d, h, tag: shop.id, color: shop.color, theme: shop.shop });
+  }
+
+  // Mobiliario y decoración detallada de interiores (props fusionados por material).
+  {
+    const base = { scene, add: addCollider, oy: 0, w: 20, d: 20, h: 3.8 };
+    decorateBodega({ ...base, ox: 24, oz: -96, tag: 'bodega' });
+    decorateJato({ ...base, ox: 65, oz: -621, tag: 'jato' });
+    decorateBanco({ ...base, ox: 284, oz: -163, w: 20, d: 26, h: 4.2, tag: 'banco' });
+    decorateCasa({ ...base, ox: -107, oz: 222, w: 16, d: 16, tag: 'casa_miraflores', variant: 'miraflores' });
+    decorateCasa({ ...base, ox: 215, oz: 222, w: 16, d: 16, tag: 'casa_centro', variant: 'centro' });
+    for (const venue of MISSION_INTERIOR_VENUES) {
+      if (venue.id === 'gran_mall' || venue.id === 'taller_lima_interior') continue;
+      decorateVenue({ scene, add: addCollider, ox: venue.x, oy: groundHeightAt(venue.x, venue.z), oz: venue.z, w: venue.w, d: venue.d, h: venue.h, tag: venue.id, color: venue.color, style: venue.style, name: venue.name });
+    }
   }
 
   // El JATO conserva su parcela original dentro de la manzana de SMP.
