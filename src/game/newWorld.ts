@@ -1178,6 +1178,17 @@ export function buildNuevaLimaWorld(
   const gamarraInteriorFloor = new THREE.MeshStandardMaterial({color:0xb9b2a6,map:textures.concrete,roughness:0.84});
   const gamarraShelfMat = new THREE.MeshStandardMaterial({color:0x67442f,roughness:0.78});
   for (const shop of GAMARRA_SHOP_INTERIORS) {
+    // Cada tienda conserva su fachada/puerta en escena; el volumen interior y sus
+    // colisiones viven en un bundle independiente que se descarga al alejarse.
+    const shopRoot = new THREE.Group();
+    shopRoot.name = 'interior-bundle:' + shop.id;
+    shopRoot.userData.interiorId = shop.id;
+    const shopColliders: WorldHandles['colliders'] = [];
+    const addShopCollider = (x:number,y:number,z:number,w:number,h:number,d:number,tag:string) => {
+      const collider = { x, y: y - h / 2, z, w, h, d, tag };
+      shopColliders.push(collider);
+      WORLD_COLLIDERS.push(collider);
+    };
     const w=shop.width, d=shop.depth, h=5.8, t=0.34, doorW=2.2;
     const cx=shop.x, cz=shop.frontZ+d/2;
     const frontZ=shop.frontZ+t/2;
@@ -1192,27 +1203,38 @@ export function buildNuevaLimaWorld(
     ];
     for(const [pw,ph,pd,px,py,pz,tag] of pieces){
       const wall=new THREE.Mesh(new THREE.BoxGeometry(pw,ph,pd),gamarraInteriorWall);
-      wall.position.set(px,py,pz); wall.castShadow=true; wall.receiveShadow=true; scene.add(wall);
-      addCollider(px,py,pz,pw,ph,pd,tag);
+      wall.position.set(px,py,pz); wall.castShadow=true; wall.receiveShadow=true; shopRoot.add(wall);
+      addShopCollider(px,py,pz,pw,ph,pd,tag);
     }
     const floor=new THREE.Mesh(new THREE.BoxGeometry(w-0.45,0.16,d-0.3),gamarraInteriorFloor);
-    floor.position.set(cx,0.04,cz); floor.receiveShadow=true; scene.add(floor);
+    floor.position.set(cx,0.04,cz); floor.receiveShadow=true; shopRoot.add(floor);
     const ceiling=new THREE.Mesh(new THREE.BoxGeometry(w+0.25,0.18,d+0.25),gamarraInteriorWall);
-    ceiling.position.set(cx,h-0.09,cz); scene.add(ceiling);
+    ceiling.position.set(cx,h-0.09,cz); shopRoot.add(ceiling);
     for(const side of [-1,1]){
       const rack=new THREE.Mesh(new THREE.BoxGeometry(1.05,2.1,3.5),gamarraShelfMat);
-      rack.position.set(cx+side*3.65,1.05,cz+0.1); rack.castShadow=true; scene.add(rack);
-      addCollider(rack.position.x,1.05,rack.position.z,1.1,2.15,3.55,shop.id+'_rack_'+side);
+      rack.position.set(cx+side*3.65,1.05,cz+0.1); rack.castShadow=true; shopRoot.add(rack);
+      addShopCollider(rack.position.x,1.05,rack.position.z,1.1,2.15,3.55,shop.id+'_rack_'+side);
       for(const level of [0.7,1.35,1.95]){
         const shelf=new THREE.Mesh(new THREE.BoxGeometry(1.12,0.08,3.55),gamarraShelfMat);
-        shelf.position.set(rack.position.x,level,rack.position.z); scene.add(shelf);
+        shelf.position.set(rack.position.x,level,rack.position.z); shopRoot.add(shelf);
       }
     }
     const counter=new THREE.Mesh(new THREE.BoxGeometry(4.4,1.0,0.9),gamarraShelfMat);
-    counter.position.set(cx,0.5,shop.frontZ+d-1.1); counter.castShadow=true; scene.add(counter);
-    addCollider(counter.position.x,0.5,counter.position.z,4.45,1.05,0.95,shop.id+'_counter');
-    decorateGamarraShop({ scene, add: addCollider, ox: cx, oy: 0, oz: cz, rot: 2, w, d, h, tag: shop.id, color: shop.color, theme: shop.shop });
+    counter.position.set(cx,0.5,shop.frontZ+d-1.1); counter.castShadow=true; shopRoot.add(counter);
+    addShopCollider(counter.position.x,0.5,counter.position.z,4.45,1.05,0.95,shop.id+'_counter');
+    decorateGamarraShop({ scene: shopRoot, add: addShopCollider, ox: cx, oy: 0, oz: cz, rot: 2, w, d, h, tag: shop.id, color: shop.color, theme: shop.shop });
+    scene.add(shopRoot);
+    interiorBundles.register({
+      id: shop.id,
+      name: shop.name,
+      root: shopRoot,
+      bounds: { minX: cx - w / 2 - 1, maxX: cx + w / 2 + 1, minZ: shop.frontZ - 1, maxZ: shop.frontZ + d + 1 },
+      colliders: shopColliders,
+    });
   }
+  // La primera actualización aplica el radio inicial también a las tiendas
+  // registradas después de la construcción de los interiores de campaña.
+  interiorBundles.update(65, -621);
 
   // Mobiliario y decoración detallada de interiores (props fusionados por material).
   {
