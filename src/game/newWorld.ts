@@ -583,21 +583,7 @@ export function buildNuevaLimaWorld(
   scene.userData.cityLodObjects = cityLodObjects;
   // Recetas puras por sector: no dependen de meshes ni de referencias GPU.
   const citySectorDefinitions: CitySectorRegistry = new Map();
-  const lodMediumMaterials = new Map<string, THREE.MeshStandardMaterial>();
-  const lodFarMaterials = new Map<string, THREE.MeshBasicMaterial>();
-  const fillerMediumMaterials = new Map<number, THREE.MeshStandardMaterial>();
-  const fillerFarMaterials = new Map<number, THREE.MeshBasicMaterial>();
-  const facadeMaterials = new Map<string, THREE.MeshStandardMaterial>();
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0xd5d0c5, map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.88 });
   const roofMat = new THREE.MeshStandardMaterial({ color: 0xb8b3a8, map: textures.concrete, normalMap: textures.concreteNormal, normalScale: new THREE.Vector2(0.34, 0.34), roughness: 0.92 });
-  const balconySlabMatrices: THREE.Matrix4[] = [];
-  const balconyRailMatrices: THREE.Matrix4[] = [];
-  const balconyMat = new THREE.MeshStandardMaterial({ color: 0xb8b4aa, map: textures.concrete, roughness: 0.88 });
-  const balconyRailMat = new THREE.MeshStandardMaterial({ color: 0x565d60, metalness: 0.62, roughness: 0.48 });
-  const balconySlabGeo = new THREE.BoxGeometry(4.8, 0.18, 1.15);
-  const balconyRailGeo = new THREE.BoxGeometry(4.8, 0.82, 0.09);
-  // Objeto auxiliar para construir matrices de los balcones instanciados.
-  const dummy = new THREE.Object3D();
 
   const placedFixedBuildings: Array<{x:number;z:number;w:number;d:number}> = [];
   const blocksStreetAt = (x:number,z:number,w:number,d:number) =>
@@ -642,51 +628,6 @@ export function buildNuevaLimaWorld(
       x: buildingX, z: buildingZ, width: b.w, depth: b.d, height: b.h,
       baseY, style: b.style, color: b.color, seed: LIMA_BUILDINGS.indexOf(b) + 1,
     });
-    const materialKey = b.style + ':' + b.color;
-    let material = facadeMaterials.get(materialKey);
-    if (!material) {
-      const facadeTexture = b.style === 'modern' ? textures.modernBuilding
-        : b.style === 'colonial' ? textures.colonialBuilding
-        : b.style === 'gamarra' ? textures.gamarraBuilding
-        : b.style === 'smp' ? textures.smpBuilding
-        : b.style === 'cerro' ? textures.cerroBrick
-        : b.style === 'port' ? textures.portContainer
-        : textures.concrete;
-      material = new THREE.MeshStandardMaterial({
-        color: 0xffffff, map: facadeTexture,
-        normalMap: b.style === 'cerro' ? textures.brickNormal : (b.style === 'smp' || b.style === 'colonial' || b.style === 'gamarra' ? textures.concreteNormal : undefined),
-        normalScale: new THREE.Vector2(b.style === 'cerro' ? 0.72 : 0.28, b.style === 'cerro' ? 0.72 : 0.28),
-        roughness: b.style === 'modern' ? 0.58 : 0.86,
-        metalness: b.style === 'modern' ? 0.16 : 0.035,
-      });
-      facadeMaterials.set(materialKey, material);
-    }
-    // Bordes redondeados: menos aspecto de caja poligonal, mejor lectura de luz en las esquinas.
-    const cornerR = THREE.MathUtils.clamp(Math.min(b.w, b.d) * 0.05, 0.3, b.style === 'modern' ? 1.6 : 0.9);
-    const bodyGeometry = new RoundedBoxGeometry(b.w, b.h, b.d, 2, cornerR);
-    applyRoundedUVs(bodyGeometry, b.w, b.h, b.d, 14);
-    const lod = new THREE.LOD();
-    lod.position.set(buildingX, baseY, buildingZ);
-    const high = new THREE.Group();
-    const body = new THREE.Mesh(bodyGeometry, material);
-    body.position.set(0, b.h / 2, 0);
-    body.castShadow = true; body.receiveShadow = true;
-    body.name = 'nuevo-edificio-' + b.style;
-    high.add(body);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(b.w + 1.2, 0.6, b.d + 1.2), roofMat);
-    roof.position.set(0, b.h + 0.2, 0); roof.castShadow = true; high.add(roof);
-    lod.addLevel(high, 0);
-    let mediumMat = lodMediumMaterials.get(materialKey);
-    if (!mediumMat) { mediumMat = new THREE.MeshStandardMaterial({ color: b.color, roughness: 0.95 }); lodMediumMaterials.set(materialKey, mediumMat); }
-    const medium = new THREE.Group();
-    const mediumBody = new THREE.Mesh(bodyGeometry, mediumMat); mediumBody.position.y = b.h / 2; medium.add(mediumBody);
-    lod.addLevel(medium, 95);
-    let farMat = lodFarMaterials.get(materialKey);
-    if (!farMat) { farMat = new THREE.MeshBasicMaterial({ color: b.color }); lodFarMaterials.set(materialKey, farMat); }
-    const far = new THREE.Group();
-    const farBody = new THREE.Mesh(bodyGeometry, farMat); farBody.position.y = b.h / 2; far.add(farBody);
-    lod.addLevel(far, 230);
-    lod.name = 'lod-edificio-' + b.style; scene.add(lod); cityLodObjects.push(lod);
     addCollider(buildingX, baseY + b.h / 2, buildingZ, b.w, b.h, b.d, 'new_building');
 
     if (b.style !== 'cerro' && b.style !== 'port' && b.style !== 'airport') {
@@ -719,19 +660,7 @@ export function buildNuevaLimaWorld(
     }
   }
 
-  const balconySlabs = new THREE.InstancedMesh(balconySlabGeo, balconyMat, balconySlabMatrices.length);
-  balconySlabMatrices.forEach((matrix, index) => balconySlabs.setMatrixAt(index, matrix));
-  balconySlabs.instanceMatrix.needsUpdate = true;
-  balconySlabs.name = 'balcones-concreto-lima';
-  balconySlabs.castShadow = true;
-  balconySlabs.receiveShadow = true;
-  scene.add(balconySlabs);
-  const balconyRails = new THREE.InstancedMesh(balconyRailGeo, balconyRailMat, balconyRailMatrices.length);
-  balconyRailMatrices.forEach((matrix, index) => balconyRails.setMatrixAt(index, matrix));
-  balconyRails.instanceMatrix.needsUpdate = true;
-  balconyRails.name = 'barandas-balcones-lima';
-  balconyRails.castShadow = true;
-  scene.add(balconyRails);
+
 
   // Relleno de manzanas: casas de dos a cuatro pisos, con variación determinista.
   let seed = 20261129;
@@ -791,33 +720,6 @@ export function buildNuevaLimaWorld(
         style: zone.style, color, seed: 20261129 + fillerRecipeIndex,
       });
       fillerRecipeIndex++;
-      const fillerTexture = zone.style === 'miraflores' ? textures.modernBuilding
-        : zone.style === 'centro' ? textures.colonialBuilding
-        : zone.style === 'smp' ? textures.smpBuilding
-        : textures.portContainer;
-      const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, map:fillerTexture, roughness:0.86 });
-      const terrainY = groundHeightAt(x, z);
-      const fillerLod = new THREE.LOD(); fillerLod.position.set(x,terrainY,z);
-      const fillerHigh = new THREE.Group();
-      const block = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
-      block.position.y = h/2; block.castShadow = true; block.receiveShadow = true;
-      block.name = 'edificio-relleno-alineado'; fillerHigh.add(block);
-      const fillerRoof = new THREE.Mesh(new THREE.BoxGeometry(w+0.65,0.32,d+0.65),roofMat);
-      fillerRoof.position.y = h+0.12; fillerRoof.castShadow = true; fillerRoof.receiveShadow = true; fillerHigh.add(fillerRoof);
-      const roofTank = new THREE.Mesh(new THREE.CylinderGeometry(0.9,1.1,1.8,20),trimMat);
-      roofTank.position.set(w*0.22,h+1.1,-d*0.18); roofTank.castShadow = true; fillerHigh.add(roofTank);
-      fillerLod.addLevel(fillerHigh,0);
-      const fillerMedium = new THREE.Group();
-      let fillerMediumMat = fillerMediumMaterials.get(color);
-      if (!fillerMediumMat) { fillerMediumMat = new THREE.MeshStandardMaterial({color,roughness:1}); fillerMediumMaterials.set(color,fillerMediumMat); }
-      const mediumBlock = new THREE.Mesh(block.geometry,fillerMediumMat);
-      mediumBlock.position.y = h/2; fillerMedium.add(mediumBlock); fillerLod.addLevel(fillerMedium,95);
-      const fillerFar = new THREE.Group();
-      let fillerFarMat = fillerFarMaterials.get(color);
-      if (!fillerFarMat) { fillerFarMat = new THREE.MeshBasicMaterial({color}); fillerFarMaterials.set(color,fillerFarMat); }
-      const farBlock = new THREE.Mesh(block.geometry,fillerFarMat);
-      farBlock.position.y = h/2; fillerFar.add(farBlock); fillerLod.addLevel(fillerFar,230);
-      fillerLod.name = 'lod-edificio-relleno'; scene.add(fillerLod); cityLodObjects.push(fillerLod);
       addCollider(x,terrainY+h/2,z,w,h,d,'new_residential_building');
       placed++;
     }
@@ -977,11 +879,6 @@ export function buildNuevaLimaWorld(
     lod.removeFromParent();
   });
   oldCityGeometries.forEach((geometry) => geometry.dispose());
-  facadeMaterials.forEach((material) => material.dispose());
-  lodMediumMaterials.forEach((material) => material.dispose());
-  lodFarMaterials.forEach((material) => material.dispose());
-  fillerMediumMaterials.forEach((material) => material.dispose());
-  fillerFarMaterials.forEach((material) => material.dispose());
   cityLodObjects.length = 0;
 
   const cityStreamer = new CitySectorStreamer({
