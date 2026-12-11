@@ -274,8 +274,9 @@ export function buildNuevaLimaWorld(
   islandInterior.position.set(-760,-22.9,-220);
   islandInterior.receiveShadow=true;
   scene.add(islandInterior);
-  const islandPeak = new THREE.Mesh(new THREE.ConeGeometry(34,15,24),islandRock);
-  islandPeak.position.set(-770,groundHeightAt(-770,-232)+7.5,-232);
+  // Cerro bajo en el borde noroeste: deja libre la parcela y la fachada de la cevichería.
+  const islandPeak = new THREE.Mesh(new THREE.ConeGeometry(20,8,24),islandRock);
+  islandPeak.position.set(-800,groundHeightAt(-800,-235)+4,-235);
   islandPeak.castShadow=true;
   scene.add(islandPeak);
   buildIsland(scene, addCollider, groundHeightAt);
