@@ -443,11 +443,11 @@ export class NuevaLimaEngine {
     this.scene = new THREE.Scene();
     // Coastal Lima grade: soft overcast sky, readable midtones and atmospheric distance.
     this.scene.background = new THREE.Color(0x87949c);
-    this.scene.fog = new THREE.FogExp2(0xaab4b8, 0.00072);
+    this.scene.fog = new THREE.FogExp2(0xaab4b8, 0.00112);
 
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(68, w / h, 0.2, 1650);
+    this.camera = new THREE.PerspectiveCamera(68, w / h, 0.2, 1200);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
@@ -486,7 +486,7 @@ export class NuevaLimaEngine {
     this.dirLight.shadow.mapSize.set(this.isSoftwareGl ? 384 : 1024, this.isSoftwareGl ? 384 : 1024);
     // Frustum más ajustado alrededor del jugador: más texeles útiles y menos sombras lavadas.
     this.dirLight.shadow.camera.near = 10;
-    this.dirLight.shadow.camera.far = 680;
+    this.dirLight.shadow.camera.far = 520;
     const d = 190;
     this.dirLight.shadow.camera.left = -d;
     this.dirLight.shadow.camera.right = d;
@@ -719,7 +719,7 @@ export class NuevaLimaEngine {
     fogColor.lerp(dawnTint, goldenHour * (mode === 'garua_nocturna' ? 0.18 : 0.45));
 
     this.scene.background = fogColor.clone();
-    this.scene.fog = new THREE.FogExp2(fogColor.getHex(), THREE.MathUtils.lerp(0.00082, fogDensity * 0.78, daylight));
+    this.scene.fog = new THREE.FogExp2(fogColor.getHex(), THREE.MathUtils.lerp(0.00102, fogDensity * 0.94, daylight));
     this.world.skyMat.color.copy(skyColor);
     this.world.sunMesh.visible = sunVisibility;
 
@@ -4500,10 +4500,10 @@ export class NuevaLimaEngine {
   /** Vehículos y personas lejanos no se dibujan: la neblina ya casi los oculta. */
   private cullDistant() {
     const { x, z } = this.camera.position;
-    for (const o of this.vehicles) o.mesh.visible = Math.abs(o.x - x) < 210 && Math.abs(o.z - z) < 210;
-    for (const o of this.enemies) o.mesh.visible = !o.isRidingWithPlayer && Math.abs(o.x - x) < 150 && Math.abs(o.z - z) < 150;
+    for (const o of this.vehicles) o.mesh.visible = Math.abs(o.x - x) < 185 && Math.abs(o.z - z) < 185;
+    for (const o of this.enemies) o.mesh.visible = !o.isRidingWithPlayer && Math.abs(o.x - x) < 135 && Math.abs(o.z - z) < 135;
     // Decoración por celdas: fuera del radio activo no participa en el render.
-    for (const c of STREETSCAPE_CELLS) c.mesh.visible = Math.abs(c.cx - x) < 190 && Math.abs(c.cz - z) < 190;
+    for (const c of STREETSCAPE_CELLS) c.mesh.visible = Math.abs(c.cx - x) < 165 && Math.abs(c.cz - z) < 165;
     // Streaming real: crea/retira geometría y sincroniza las colisiones del sector.
     const updateCitySectors = this.scene.userData.updateCitySectors as ((x: number, z: number, targetX?: number, targetZ?: number) => void) | undefined;
     updateCitySectors?.(this.px, this.pz, this.mission?.targetX, this.mission?.targetZ);
@@ -4514,7 +4514,7 @@ export class NuevaLimaEngine {
       for (const lod of cityLodObjects) {
         const dx = Math.abs(lod.position.x - x);
         const dz = Math.abs(lod.position.z - z);
-        lod.visible = dx < 360 && dz < 360;
+        lod.visible = dx < 300 && dz < 300;
       }
     }
   }
