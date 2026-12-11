@@ -946,9 +946,12 @@ export function buildLimaWorld(
     roughnessMap: vRoadRough,
     roughness: 0.55,
     metalness: 0.25,
+    // Todas las superficies de la malla urbana usan el mismo sesgo de profundidad.
+    // Diferentes offsets en cruces coplanares provocaban z-fighting/parpadeo.
     polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    depthWrite: true,
   });
   roadMaterials.push(vRoadMat);
 
@@ -957,7 +960,7 @@ export function buildLimaWorld(
     if (isBridgeAxis) {
       const rMesh = new THREE.Mesh(new THREE.PlaneGeometry(26, 1320), vRoadMat);
       rMesh.rotation.x = -Math.PI / 2;
-      rMesh.position.set(rx, 0.05, -240);
+      rMesh.position.set(rx, 0.12, -240);
       rMesh.receiveShadow = true;
       scene.add(rMesh);
 
@@ -982,13 +985,13 @@ export function buildLimaWorld(
     } else {
       const southPart = new THREE.Mesh(new THREE.PlaneGeometry(26, 760), vRoadMat);
       southPart.rotation.x = -Math.PI / 2;
-      southPart.position.set(rx, 0.05, 34);
+      southPart.position.set(rx, 0.12, 34);
       southPart.receiveShadow = true;
       scene.add(southPart);
 
       const northPart = new THREE.Mesh(new THREE.PlaneGeometry(26, 480), vRoadMat);
       northPart.rotation.x = -Math.PI / 2;
-      northPart.position.set(rx, 0.05, -654);
+      northPart.position.set(rx, 0.12, -654);
       northPart.receiveShadow = true;
       scene.add(northPart);
     }
@@ -997,16 +1000,24 @@ export function buildLimaWorld(
   const hRoadTex = textures.road.clone();
   hRoadTex.needsUpdate = true;
   hRoadTex.repeat.set(1, 24);
+  const hRoadNorm = textures.roadNormal.clone();
+  hRoadNorm.needsUpdate = true;
+  hRoadNorm.repeat.set(1, 24);
+  const hRoadRough = textures.roadRoughness.clone();
+  hRoadRough.needsUpdate = true;
+  hRoadRough.repeat.set(1, 24);
   const hRoadMat = new THREE.MeshStandardMaterial({
     map: hRoadTex,
-    normalMap: vRoadNorm,
+    normalMap: hRoadNorm,
     normalScale: new THREE.Vector2(0.55, 0.55),
-    roughnessMap: vRoadRough,
+    roughnessMap: hRoadRough,
     roughness: 0.55,
     metalness: 0.25,
+    // Mantener exactamente el mismo depth bias que las avenidas longitudinales.
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
+    depthWrite: true,
   });
   roadMaterials.push(hRoadMat);
 
@@ -1014,7 +1025,7 @@ export function buildLimaWorld(
     const rMesh = new THREE.Mesh(new THREE.PlaneGeometry(26, 760), hRoadMat);
     rMesh.rotation.x = -Math.PI / 2;
     rMesh.rotation.z = Math.PI / 2;
-    rMesh.position.set(80, 0.08, rz);
+    rMesh.position.set(80, 0.12, rz);
     rMesh.receiveShadow = true;
     scene.add(rMesh);
   });
@@ -1031,6 +1042,7 @@ export function buildLimaWorld(
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
+    depthWrite: true,
   });
   const diagonalSidewalkMat = new THREE.MeshStandardMaterial({
     map: textures.concrete,
