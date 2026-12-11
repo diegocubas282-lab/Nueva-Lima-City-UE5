@@ -1012,14 +1012,6 @@ export function buildNuevaLimaWorld(
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.12, 0.035), new THREE.MeshStandardMaterial({ color: [0xf59e0b,0x22c55e,0x38bdf8][i], emissive: [0x78350f,0x14532d,0x0c4a6e][i], emissiveIntensity: 0.25 }));
     stripe.position.set(19.5+i*4.5, 3.28, -105.56); scene.add(stripe);
   }
-  const marketExteriorSign = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.9, 0.22), new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.48, metalness: 0.12 }));
-  marketExteriorSign.position.set(24, 3.35, -85.72); marketExteriorSign.castShadow = true; scene.add(marketExteriorSign);
-  const marketAwning = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.22, 1.35), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.72 }));
-  marketAwning.position.set(24, 2.82, -85.15); marketAwning.castShadow = true; scene.add(marketAwning);
-  for (let i=0;i<8;i++) {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.27,0.025,1.36), new THREE.MeshStandardMaterial({ color: i%2 ? 0xfef3c7 : 0xb45309, roughness: 0.85 }));
-    stripe.position.set(19.55+i*1.27,2.69,-85.15); scene.add(stripe);
-  }
   for (const x of [17.2,30.8]) {
     const produceCrate = new THREE.Mesh(new THREE.BoxGeometry(1.35,0.72,1.15), marketCounterMat);
     produceCrate.position.set(x,0.36,-88.4); produceCrate.castShadow=true; scene.add(produceCrate);
