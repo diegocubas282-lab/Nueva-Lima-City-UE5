@@ -854,6 +854,7 @@ export function buildNuevaLimaWorld(
   // El JATO es el punto de inicio: se precargan sus sectores y el anillo cercano.
   cityStreamer.update(65, -621);
   scene.userData.citySectorStreamer = cityStreamer;
+  scene.userData.getCityStreamingStats = () => cityStreamer.getStats();
   let pinnedMissionSector: string | null = null;
   scene.userData.updateCitySectors = (x: number, z: number, targetX?: number, targetZ?: number) => {
     const nextPinned = Number.isFinite(targetX) && Number.isFinite(targetZ)
