@@ -241,7 +241,7 @@ const actTwoMissions: MissionDefinition[] = [
     'Circuito de playas · Costa Verde', 'Alta', ['Diego', 'Mateo', 'Contador del puerto'],
     ['EXTERIOR · CIRCUITO DE PLAYAS', 'Mateo localiza un vehículo que transporta el registro.', 'MATEO: «El contador lleva las claves. Si llega al puerto, los registros pueden desaparecer».', 'DIEGO: «Lo alcanzaremos. Mantén la señal activa».'],
     ['El vehículo queda detenido y las claves son recuperadas.', 'MATEO: «Ya puedo vincular los registros con las empresas del Callao».'],
-    [stage('Alcanza el circuito', 'Llega a la vía costera indicada.', 'checkpoint', -335, -150, 180), stage('Recupera las claves', 'Alcanza el punto final de la persecución.', 'courier', -295, -300, 620)]),
+    [stage('Alcanza el circuito', 'Llega a la vía costera indicada.', 'checkpoint', -335, -150, 180), stage('Entrega el paquete', 'Llega al punto de entrega junto a la vía del circuito.', 'courier', -340, -300, 620)]),
   storyMission(26, 'asedio-isla', actTwo, 'Asedio en la Isla',
     'Diego protege el muelle y evacúa a los trabajadores durante un ataque nocturno a Isla Costa Verde.',
     'Muelle de Isla Costa Verde', 'Alta', ['Diego', 'Mateo', 'Lancheros', 'Grupo rival'],
