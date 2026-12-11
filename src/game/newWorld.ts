@@ -1222,7 +1222,9 @@ export function buildNuevaLimaWorld(
     const counter=new THREE.Mesh(new THREE.BoxGeometry(4.4,1.0,0.9),gamarraShelfMat);
     counter.position.set(cx,0.5,shop.frontZ+d-1.1); counter.castShadow=true; shopRoot.add(counter);
     addShopCollider(counter.position.x,0.5,counter.position.z,4.45,1.05,0.95,shop.id+'_counter');
-    decorateGamarraShop({ scene: shopRoot, add: addShopCollider, ox: cx, oy: 0, oz: cz, rot: 2, w, d, h, tag: shop.id, color: shop.color, theme: shop.shop });
+    const shopDecorationScene = new THREE.Scene();
+    decorateGamarraShop({ scene: shopDecorationScene, add: addShopCollider, ox: cx, oy: 0, oz: cz, rot: 2, w, d, h, tag: shop.id, color: shop.color, theme: shop.shop });
+    while (shopDecorationScene.children.length) shopRoot.add(shopDecorationScene.children[0]);
     scene.add(shopRoot);
     interiorBundles.register({
       id: shop.id,
