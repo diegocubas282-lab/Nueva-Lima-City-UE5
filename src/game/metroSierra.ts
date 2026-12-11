@@ -117,7 +117,26 @@ export function sierraMetroFloorAt(
     if (x >= h.x0 && x <= h.x1 + h.halfB && Math.abs(z - h.zA) <= h.halfA) return -12.15;
     if (Math.abs(x - h.xB) <= h.halfB && z >= h.zB0 - 6 && z <= h.zB1 + 1) return -12.15;
   }
-  for (const station of SIERRA_METRO_STATIONS) {
+  for (let stationIndex = 1; stationIndex < SIERRA_METRO_STATIONS.length; stationIndex++) {
+    const station = SIERRA_METRO_STATIONS[stationIndex];
+    if (deepFlags[stationIndex]) {
+      const en = sierraEntrance(stationIndex);
+      const surfaceY = heightAt(en.x, en.z);
+      const drop = surfaceY - (-12.15);
+      const run = 17.5;
+      const xFlights = [en.x - 3.0, en.x + 3.0];
+      for (let flight = 0; flight < 2; flight++) {
+        const inFlight = Math.abs(x - xFlights[flight]) <= 2.0;
+        if (!inFlight) continue;
+        const progress = flight === 0
+          ? (en.z + 10 - z) / run
+          : (z - (en.z - 7.5)) / run;
+        if (progress < 0 || progress > 1) continue;
+        const floorY = surfaceY - drop * (flight * 0.5 + progress * 0.5);
+        if (Math.abs(y - floorY) <= 1.5) return floorY;
+      }
+      if (Math.abs(x - en.x) <= 4.8 && Math.abs(z - (en.z - 7.5)) <= 1.5 && Math.abs(y - (surfaceY - drop/2)) <= 1.5) return surfaceY - drop/2;
+    }
     const stairX = station.x + 5.8;
     const startZ = station.z - 15.5;
     const run = 31;
@@ -312,12 +331,15 @@ export function buildSierraMetro(
           const progress = (flight * halfCount + step + 1) / (halfCount * 2);
           const topY = gy - drop * progress;
           const tread = new THREE.Mesh(new THREE.BoxGeometry(stairWidth, Math.max(0.14, drop/(halfCount*2)), stepRun + 0.08), concrete);
-          tread.position.set(xFlights[flight], topY - drop/(halfCount*4), sz + 10 - (step + 0.5) * stepRun);
+          const treadZ = flight === 0
+            ? sz + 10 - (step + 0.5) * stepRun
+            : sz - 7.5 + (step + 0.5) * stepRun;
+          tread.position.set(xFlights[flight], topY - drop/(halfCount*4), treadZ);
           tread.castShadow = true; tread.receiveShadow = true; scene.add(tread);
         }
       }
       const landing = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.28, 2.2), concrete);
-      landing.position.set(sx, gy - drop/2, sz - 8.2); scene.add(landing);
+      landing.position.set(sx, gy - drop/2, sz - 7.5); scene.add(landing);
       for (const side of [-1, 1]) {
         const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.05, run), dark);
         rail.position.set(sx + side * 4.95, gy - drop*0.25 + 0.52, sz + 1.25);
