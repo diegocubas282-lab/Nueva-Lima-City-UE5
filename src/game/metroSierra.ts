@@ -103,7 +103,7 @@ export interface SierraTrainState {
 }
 
 /** Pasillo de combinación L2 ↔ L3 (Estación Central), a la cota de los andenes. */
-export const CENTRAL_HUB = { x0: 146, x1: 192, zA: -305, halfA: 3.2, zB0: -303, zB1: -276, xB: 192, halfB: 3.2 };
+export const CENTRAL_HUB = { x0: 138.5, x1: 192, zA: -305, halfA: 3.2, zB0: -303, zB1: -276, xB: 192, halfB: 3.2 };
 
 /** Altura transitable de las escaleras y andenes de la Línea 3. */
 export function sierraMetroFloorAt(
