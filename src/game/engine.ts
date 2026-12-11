@@ -3286,8 +3286,14 @@ export class NuevaLimaEngine {
       const st = SIERRA_METRO_STATIONS[i];
       const en = sierraEntrance(i);
       if (sierraStationIsDeep(i)) {
-        if (this.py > -3 && Math.hypot(this.px - en.x, this.pz - en.z) < 6) return { kind: 'down', label: 'Línea 3 · ' + st.name + ' (ascensor)', tx: en.x, ty: -12.15, tz: en.z + 2, sz: i, line: 3, lift: true };
-        if (this.py < -9 && Math.abs(this.px - st.x) < 10 && Math.abs(this.pz - st.z) < 18 && Math.hypot(this.px - en.x, this.pz - en.z) < 6) return { kind: 'up', label: 'Línea 3 · ' + st.name + ' (ascensor)', tx: en.x, ty: groundHeightAt(en.x, en.z), tz: en.z, sz: i, line: 3, lift: true };
+        const stairBottomX = en.x + 3;
+        const stairBottomZ = en.z + 10;
+        if (this.py > -3 && Math.hypot(this.px - en.x, this.pz - en.z) < 7) {
+          return { kind: 'down', label: 'Línea 3 · ' + st.name + ' (escaleras)', tx: stairBottomX, ty: -12.15, tz: stairBottomZ, sz: i, line: 3 };
+        }
+        if (this.py < -9 && Math.hypot(this.px - stairBottomX, this.pz - stairBottomZ) < 8) {
+          return { kind: 'up', label: 'Línea 3 · ' + st.name + ' (escaleras)', tx: en.x, ty: groundHeightAt(en.x, en.z), tz: en.z, sz: i, line: 3 };
+        }
       } else if (this.py > -3 && Math.hypot(this.px - en.x, this.pz - en.z) < 8) {
         return { kind: 'down', label: 'Línea 3 · ' + st.name, tx: st.x + 5.8, ty: -12.15, tz: st.z + 9, sz: i, line: 3 };
       }
