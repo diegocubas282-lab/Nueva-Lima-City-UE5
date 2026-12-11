@@ -1,57 +1,142 @@
-/**
- * Datos deterministas de arquitectura agrupados por sector espacial.
- *
- * Esta capa no crea ni destruye meshes: conserva las recetas necesarias para que
- * el siguiente paso pueda reconstruir una manzana sin depender de objetos Three.js
- * que ya hayan sido liberados.
- */
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+
 export const CITY_SECTOR_SIZE = 128;
-
 export interface CityBuildingRecipe {
-  readonly id: string;
-  readonly kind: 'fixed' | 'filler';
-  readonly x: number;
-  readonly z: number;
-  readonly width: number;
-  readonly depth: number;
-  readonly height: number;
-  readonly baseY: number;
-  readonly style: string;
-  readonly color: number;
-  /** Semilla estable para cualquier variación visual futura del edificio. */
-  readonly seed: number;
+  readonly id: string; readonly kind: 'fixed' | 'filler'; readonly x: number; readonly z: number;
+  readonly width: number; readonly depth: number; readonly height: number; readonly baseY: number;
+  readonly style: string; readonly color: number; readonly seed: number;
 }
-
 export interface CitySectorDefinition {
-  readonly key: string;
-  readonly centerX: number;
-  readonly centerZ: number;
-  readonly buildings: CityBuildingRecipe[];
+  readonly key: string; readonly centerX: number; readonly centerZ: number; readonly buildings: CityBuildingRecipe[];
 }
-
 export type CitySectorRegistry = Map<string, CitySectorDefinition>;
+export interface CitySectorCollider { x: number; y: number; z: number; w: number; h: number; d: number; tag: string; }
 
 export function citySectorKey(x: number, z: number): string {
-  const sx = Math.floor(x / CITY_SECTOR_SIZE);
-  const sz = Math.floor(z / CITY_SECTOR_SIZE);
-  return `city:${sx}:${sz}`;
+  return `city:${Math.floor(x / CITY_SECTOR_SIZE)}:${Math.floor(z / CITY_SECTOR_SIZE)}`;
 }
-
-export function registerCityBuilding(
-  registry: CitySectorRegistry,
-  recipe: CityBuildingRecipe,
-): void {
+export function registerCityBuilding(registry: CitySectorRegistry, recipe: CityBuildingRecipe): void {
   const key = citySectorKey(recipe.x, recipe.z);
   let sector = registry.get(key);
   if (!sector) {
     const [sx, sz] = key.split(':').slice(1).map(Number);
-    sector = {
-      key,
-      centerX: (sx + 0.5) * CITY_SECTOR_SIZE,
-      centerZ: (sz + 0.5) * CITY_SECTOR_SIZE,
-      buildings: [],
-    };
+    sector = { key, centerX: (sx + 0.5) * CITY_SECTOR_SIZE, centerZ: (sz + 0.5) * CITY_SECTOR_SIZE, buildings: [] };
     registry.set(key, sector);
   }
   sector.buildings.push(Object.freeze({ ...recipe }));
+}
+
+/** Construye y destruye geometría urbana sin perder recetas ni colisiones de cada sector. */
+export class CitySectorStreamer {
+  private readonly loaded = new Map<string, THREE.Group>();
+  private readonly collidersBySector = new Map<string, CitySectorCollider[]>();
+  private readonly materialCache = new Map<string, THREE.Material>();
+  private readonly definitions = new Map<string, CitySectorDefinition>();
+  private readonly activeLods: THREE.LOD[];
+  private readonly colliderList: CitySectorCollider[];
+  private readonly scene: THREE.Scene;
+  private readonly textures: Record<string, THREE.Texture | undefined>;
+  private readonly roofMaterial: THREE.Material;
+  private readonly loadRadius = 300;
+  private readonly unloadRadius = 430;
+
+  constructor(args: { scene: THREE.Scene; definitions: CitySectorDefinition[]; colliders: CitySectorCollider[];
+    lods: THREE.LOD[]; textures: Record<string, THREE.Texture | undefined>; roofMaterial: THREE.Material }) {
+    this.scene = args.scene; this.activeLods = args.lods; this.colliderList = args.colliders;
+    this.textures = args.textures; this.roofMaterial = args.roofMaterial;
+    for (const sector of args.definitions) this.definitions.set(sector.key, sector);
+    const buildingTags = new Set(['new_building', 'new_residential_building']);
+    const retained: CitySectorCollider[] = [];
+    for (const collider of this.colliderList) {
+      if (!buildingTags.has(collider.tag)) { retained.push(collider); continue; }
+      const key = citySectorKey(collider.x, collider.z);
+      const bucket = this.collidersBySector.get(key) ?? [];
+      bucket.push(collider); this.collidersBySector.set(key, bucket);
+    }
+    this.colliderList.splice(0, this.colliderList.length, ...retained);
+  }
+
+  update(x: number, z: number): void {
+    for (const sector of this.definitions.values()) {
+      const dx = Math.abs(sector.centerX - x), dz = Math.abs(sector.centerZ - z);
+      if (dx <= this.loadRadius && dz <= this.loadRadius) {
+        if (!this.loaded.has(sector.key)) this.loadSector(sector);
+      } else if ((dx > this.unloadRadius || dz > this.unloadRadius) && this.loaded.has(sector.key)) {
+        this.unloadSector(sector.key);
+      }
+    }
+  }
+
+  private materialFor(recipe: CityBuildingRecipe, level: 'high' | 'medium' | 'far'): THREE.Material {
+    const key = `${recipe.style}:${recipe.color}:${level}`;
+    const cached = this.materialCache.get(key); if (cached) return cached;
+    const texture = recipe.style === 'modern' || recipe.style === 'miraflores' ? this.textures.modernBuilding
+      : recipe.style === 'colonial' || recipe.style === 'centro' ? this.textures.colonialBuilding
+      : recipe.style === 'gamarra' ? this.textures.gamarraBuilding
+      : recipe.style === 'smp' ? this.textures.smpBuilding
+      : recipe.style === 'cerro' ? this.textures.cerroBrick
+      : recipe.style === 'port' || recipe.style === 'callao' ? this.textures.portContainer : this.textures.concrete;
+    const material = level === 'high'
+      ? new THREE.MeshStandardMaterial({ color: 0xffffff, map: texture, roughness: 0.86, metalness: recipe.style === 'modern' ? 0.16 : 0.035 })
+      : level === 'medium' ? new THREE.MeshStandardMaterial({ color: recipe.color, roughness: 0.95 })
+      : new THREE.MeshBasicMaterial({ color: recipe.color });
+    this.materialCache.set(key, material); return material;
+  }
+
+  private buildBuilding(recipe: CityBuildingRecipe): THREE.LOD {
+    const lod = new THREE.LOD(); lod.name = `city-building:${recipe.id}`;
+    lod.position.set(recipe.x, recipe.baseY, recipe.z);
+    const radius = THREE.MathUtils.clamp(Math.min(recipe.width, recipe.depth) * 0.05, 0.3, 1.1);
+    const bodyGeometry = recipe.kind === 'fixed'
+      ? new RoundedBoxGeometry(recipe.width, recipe.height, recipe.depth, 2, radius)
+      : new THREE.BoxGeometry(recipe.width, recipe.height, recipe.depth);
+    const high = new THREE.Group();
+    const body = new THREE.Mesh(bodyGeometry, this.materialFor(recipe, 'high'));
+    body.position.y = recipe.height * 0.5; body.castShadow = true; body.receiveShadow = true;
+    body.name = 'nuevo-edificio-sector'; high.add(body);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(recipe.width + 0.8, 0.45, recipe.depth + 0.8), this.roofMaterial);
+    roof.position.y = recipe.height + 0.18; roof.castShadow = true; high.add(roof);
+    lod.addLevel(high, 0);
+    const medium = new THREE.Group();
+    const mediumBody = new THREE.Mesh(bodyGeometry, this.materialFor(recipe, 'medium'));
+    mediumBody.position.y = recipe.height * 0.5; medium.add(mediumBody); lod.addLevel(medium, 95);
+    const far = new THREE.Group();
+    const farBody = new THREE.Mesh(bodyGeometry, this.materialFor(recipe, 'far'));
+    farBody.position.y = recipe.height * 0.5; far.add(farBody); lod.addLevel(far, 230);
+    return lod;
+  }
+
+  private loadSector(sector: CitySectorDefinition): void {
+    const group = new THREE.Group(); group.name = `city-sector:${sector.key}`;
+    for (const recipe of sector.buildings) {
+      const lod = this.buildBuilding(recipe); group.add(lod); this.activeLods.push(lod);
+    }
+    this.scene.add(group); this.loaded.set(sector.key, group);
+    for (const collider of this.collidersBySector.get(sector.key) ?? []) {
+      if (!this.colliderList.includes(collider)) this.colliderList.push(collider);
+    }
+  }
+
+  private unloadSector(key: string): void {
+    const group = this.loaded.get(key); if (!group) return;
+    const geometries = new Set<THREE.BufferGeometry>();
+    const lods: THREE.LOD[] = [];
+    group.traverse((object) => {
+      if ((object as THREE.LOD).isLOD) lods.push(object as THREE.LOD);
+      const mesh = object as THREE.Mesh; if (mesh.geometry) geometries.add(mesh.geometry);
+    });
+    group.removeFromParent();
+    for (const lod of lods) { const i = this.activeLods.indexOf(lod); if (i >= 0) this.activeLods.splice(i, 1); }
+    geometries.forEach((geometry) => geometry.dispose());
+    const owned = new Set(this.collidersBySector.get(key) ?? []);
+    for (let i = this.colliderList.length - 1; i >= 0; i--) if (owned.has(this.colliderList[i])) this.colliderList.splice(i, 1);
+    this.loaded.delete(key);
+  }
+
+  getLoadedSectorKeys(): string[] { return Array.from(this.loaded.keys()).sort(); }
+  dispose(): void {
+    for (const key of Array.from(this.loaded.keys())) this.unloadSector(key);
+    this.materialCache.forEach((material) => material.dispose()); this.materialCache.clear();
+  }
 }
