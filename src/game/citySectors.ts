@@ -186,6 +186,8 @@ export class CitySectorStreamer {
 
   unpinSector(key: string): void {
     this.pinned.delete(key);
+    this.lastUpdateX = Number.NaN;
+    this.lastUpdateZ = Number.NaN;
   }
 
   getLoadedSectorKeys(): string[] { return Array.from(this.loaded.keys()).sort(); }
