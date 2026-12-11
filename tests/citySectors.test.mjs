@@ -12,8 +12,12 @@ function makeStreamer() {
   });
   registerCityBuilding(registry, recipe);
   const collider = { x: 2, y: 0, z: 2, w: 12, h: 18, d: 10, tag: 'new_building' };
-  const colliders = [collider];
+  const interiorCollider = { x: 8, y: 0, z: 8, w: 2, h: 3, d: 0.2, tag: 'interior_wall' };
+  const colliders = [collider, interiorCollider];
   const scene = new THREE.Scene();
+  const persistentDoor = new THREE.Group();
+  persistentDoor.name = 'persistent-interior-door';
+  scene.add(persistentDoor);
   const lods = [];
   const streamer = new CitySectorStreamer({
     scene,
@@ -23,17 +27,19 @@ function makeStreamer() {
     textures: {},
     roofMaterial: new THREE.MeshBasicMaterial({ color: 0xb8b3a8 }),
   });
-  return { streamer, scene, lods, colliders, collider, recipe };
+  return { streamer, scene, lods, colliders, collider, interiorCollider, persistentDoor, recipe };
 }
 
 test('sector unload/reload preserves recipe identity and restores the same collider', () => {
-  const { streamer, scene, lods, colliders, collider, recipe } = makeStreamer();
+  const { streamer, scene, lods, colliders, collider, interiorCollider, persistentDoor, recipe } = makeStreamer();
   const key = 'city:0:0';
 
   streamer.update(2, 2);
   assert.deepEqual(streamer.getLoadedSectorKeys(), [key]);
   assert.equal(lods.length, 1);
-  assert.equal(colliders[0], collider);
+  assert.equal(colliders.includes(collider), true);
+  assert.equal(colliders.includes(interiorCollider), true);
+  assert.equal(scene.getObjectByName('persistent-interior-door'), persistentDoor);
   const firstGroup = scene.getObjectByName(`city-sector:${key}`);
   assert.ok(firstGroup);
   const firstLod = firstGroup.children[0];
@@ -53,6 +59,8 @@ test('sector unload/reload preserves recipe identity and restores the same colli
   assert.deepEqual(streamer.getLoadedSectorKeys(), []);
   assert.equal(lods.length, 0);
   assert.equal(colliders.includes(collider), false);
+  assert.equal(colliders.includes(interiorCollider), true);
+  assert.equal(scene.getObjectByName('persistent-interior-door'), persistentDoor);
   assert.equal(scene.getObjectByName(`city-sector:${key}`), undefined);
   assert.equal(disposedGeometryCount, firstGeometries.size);
 
@@ -61,6 +69,8 @@ test('sector unload/reload preserves recipe identity and restores the same colli
   assert.equal(lods.length, 1);
   assert.equal(colliders.includes(collider), true);
   assert.equal(colliders.filter((item) => item === collider).length, 1);
+  assert.equal(colliders.includes(interiorCollider), true);
+  assert.equal(scene.getObjectByName('persistent-interior-door'), persistentDoor);
   const rebuilt = scene.getObjectByName(`city-sector:${key}`);
   assert.ok(rebuilt);
   assert.equal(rebuilt.children[0].name, `city-building:${recipe.id}`);
