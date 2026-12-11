@@ -831,6 +831,8 @@ export function buildNuevaLimaWorld(
         addCollider(shelf.position.x,baseY+1.1,shelf.position.z,1.05,2.25,venue.d*0.42,venue.id+'_shelf_'+side);
       }
     }
+    const venueLight = legacy.interiorZones.find((zone) => zone.id === venue.id)?.light;
+    if (venueLight) bundleRoot.add(venueLight);
     const bundleColliders = WORLD_COLLIDERS.slice(colliderStartIndex);
     interiorBundles.register({
       id: venue.id,
