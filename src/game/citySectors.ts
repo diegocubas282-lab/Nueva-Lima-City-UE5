@@ -222,6 +222,7 @@ export class CitySectorStreamer {
 
     for (const key of Array.from(this.loaded.keys())) this.unloadSector(key);
     this.materialCache.forEach((material) => material.dispose()); this.materialCache.clear();
+    this.roofMaterial.dispose();
     this.pinned.clear();
   }
 }
