@@ -78,6 +78,21 @@ export const HILL_VILLAGE_LINKS = HILL_VILLAGE_GATES.map((village) => {
   return { ...village, loopIndex, points };
 });
 
+// Calles interiores cortas: conectan cada pórtico con el borde de su plaza
+// sin atravesar el centro ni cortar entre edificios.
+export const HILL_VILLAGE_STREETS: Pt[][] = HILL_VILLAGE_GATES.map((village) => {
+  const endX = village.gateX + (village.x - village.gateX) * 0.55;
+  const endZ = village.gateZ + (village.z - village.gateZ) * 0.55;
+  const curve = new THREE.CatmullRomCurve3(
+    [[village.gateX, village.gateZ], [(village.gateX + endX) * 0.5, (village.gateZ + endZ) * 0.5], [endX, endZ]]
+      .map(([x, z]) => new THREE.Vector3(x, 0, z)),
+    false,
+    'centripetal'
+  );
+  return curve.getSpacedPoints(Math.max(4, Math.ceil(curve.getLength() / 8)))
+    .map((point): Pt => [point.x, point.z]);
+});
+
 // Relieve seco y quebrado de la sierra central: lomas amplias, quebradas y crestas.
 const rawHills = (x: number, z: number) =>
   28 + 24 * Math.sin(x * 0.0063 + 1.3) * Math.cos(z * 0.0071) +
@@ -99,6 +114,7 @@ function sampleLine(line: Pt[]) {
 sampleLine([...HILL_LOOP, HILL_LOOP[0]]);
 HILL_LINKS.forEach((l) => sampleLine([[405, l.cityZ], ...l.points, HILL_LOOP[l.loopIndex]]));
 HILL_VILLAGE_LINKS.forEach((link) => sampleLine(link.points));
+HILL_VILLAGE_STREETS.forEach((street) => sampleLine(street));
 
 /** Gran cerro andino al este de Lima, también origen elevado del río. */
 export const MOUNTAIN = { x: 640, z: -380, radius: 285, height: 245 };
@@ -260,6 +276,7 @@ export function buildHills(
     { line: [...HILL_LOOP, HILL_LOOP[0]], width: 18 },
     ...HILL_LINKS.map((l) => ({ line: [[405, l.cityZ], ...l.points, HILL_LOOP[l.loopIndex]] as Pt[], width: 18 })),
     ...HILL_VILLAGE_LINKS.map((link) => ({ line: link.points, width: 12 })),
+    ...HILL_VILLAGE_STREETS.map((line) => ({ line, width: 10 })),
   ];
   roadLines.forEach(({ line, width }) => {
     // En los cruces, la interpolación del terreno entre celdas de 6 m puede
