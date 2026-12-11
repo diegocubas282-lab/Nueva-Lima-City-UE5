@@ -13,6 +13,7 @@ test('interior bundles unload geometry and colliders, then reload once near the 
   root.add(new THREE.Mesh(geometry, material));
   const collider = { x: 0, y: 0, z: 0, w: 2, h: 2, d: 2, tag: 'venue_a_wall' };
   scene.add(root);
+  colliders.push(collider);
   registry.register({ id: 'venue_a', name: 'Venue A', root, bounds: { minX: -5, maxX: 5, minZ: -5, maxZ: 5 }, colliders: [collider] });
   let geometryDisposed = 0;
   geometry.addEventListener('dispose', () => geometryDisposed++);
