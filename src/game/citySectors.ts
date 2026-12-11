@@ -36,6 +36,10 @@ export class CitySectorStreamer {
   private readonly pinned = new Set<string>();
   private lastUpdateX = Number.NaN;
   private lastUpdateZ = Number.NaN;
+  private lastSampleX = Number.NaN;
+  private lastSampleZ = Number.NaN;
+  private headingX = 0;
+  private headingZ = 0;
   private readonly activeLods: THREE.LOD[];
   private readonly colliderList: CitySectorCollider[];
   private readonly scene: THREE.Scene;
@@ -65,11 +69,32 @@ export class CitySectorStreamer {
     if (Number.isFinite(this.lastUpdateX) && Math.hypot(x - this.lastUpdateX, z - this.lastUpdateZ) < 24) return;
     this.lastUpdateX = x;
     this.lastUpdateZ = z;
+    if (Number.isFinite(this.lastSampleX)) {
+      const moveX = x - this.lastSampleX, moveZ = z - this.lastSampleZ;
+      const moveLength = Math.hypot(moveX, moveZ);
+      if (moveLength > 0.5 && moveLength < 350) {
+        this.headingX = moveX / moveLength;
+        this.headingZ = moveZ / moveLength;
+      } else if (moveLength >= 350) {
+        this.headingX = 0;
+        this.headingZ = 0;
+      }
+    }
+    this.lastSampleX = x;
+    this.lastSampleZ = z;
+    // Precarga 170 m por delante para reducir la aparición tardía al conducir.
+    const aheadX = x + this.headingX * 170;
+    const aheadZ = z + this.headingZ * 170;
     for (const sector of this.definitions.values()) {
       const dx = Math.abs(sector.centerX - x), dz = Math.abs(sector.centerZ - z);
-      if (this.pinned.has(sector.key) || (dx <= this.loadRadius && dz <= this.loadRadius)) {
+      const aheadDx = Math.abs(sector.centerX - aheadX), aheadDz = Math.abs(sector.centerZ - aheadZ);
+      const nearPlayer = dx <= this.loadRadius && dz <= this.loadRadius;
+      const nearAhead = aheadDx <= 240 && aheadDz <= 240;
+      if (this.pinned.has(sector.key) || nearPlayer || nearAhead) {
         if (!this.loaded.has(sector.key)) this.loadSector(sector);
-      } else if (!this.pinned.has(sector.key) && (dx > this.unloadRadius || dz > this.unloadRadius) && this.loaded.has(sector.key)) {
+      } else if (!this.pinned.has(sector.key) &&
+        (dx > this.unloadRadius || dz > this.unloadRadius) &&
+        (aheadDx > 340 || aheadDz > 340) && this.loaded.has(sector.key)) {
         this.unloadSector(sector.key);
       }
     }
@@ -188,6 +213,10 @@ export class CitySectorStreamer {
     this.pinned.delete(key);
     this.lastUpdateX = Number.NaN;
     this.lastUpdateZ = Number.NaN;
+    this.lastSampleX = Number.NaN;
+    this.lastSampleZ = Number.NaN;
+    this.headingX = 0;
+    this.headingZ = 0;
   }
 
   getLoadedSectorKeys(): string[] { return Array.from(this.loaded.keys()).sort(); }
