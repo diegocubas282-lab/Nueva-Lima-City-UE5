@@ -390,16 +390,23 @@ export function buildSierraMetro(
       rail.rotation.x = handrailAngle;
       scene.add(rail);
     }
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(18, 0.5, 12), teal);
-    roof.position.set(st.x, y + 4.6, st.z);
+    // Pabellón alargado: cubre toda la escalera y la mantiene dentro de la estación.
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.5, 39), teal);
+    roof.position.set(stairX, y + 4.6, st.z);
     roof.castShadow = true;
     scene.add(roof);
-    for (const dx of [-8, 8]) for (const dz of [-5, 5]) {
-      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.5, 9, 0.5), concrete);
-      pillar.position.set(st.x + dx, y + 0.3, st.z + dz);
+    for (const side of [-1, 1]) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.38, 4.2, 38), new THREE.MeshStandardMaterial({color:0xd8d2c5,roughness:0.82}));
+      wall.position.set(stairX + side * 7.35, y + 2.1, st.z);
+      wall.castShadow = true; scene.add(wall);
+      addCollider(stairX + side * 7.35, y + 2.1, st.z, 0.38, 4.2, 38, 'metro_sierra_station_side');
+    }
+    for (const dx of [-7, 7]) for (const dz of [-18, 18]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.5, 4.2, 0.5), concrete);
+      pillar.position.set(stairX + dx, y + 2.1, st.z + dz);
       pillar.castShadow = true;
       scene.add(pillar);
-      addCollider(st.x + dx, y + 2.3, st.z + dz, 0.6, 4.4, 0.6, 'metro_sierra_pillar');
+      addCollider(stairX + dx, y + 2.1, st.z + dz, 0.6, 4.2, 0.6, 'metro_sierra_pillar');
     }
     const canvas = document.createElement('canvas');
     canvas.width = 512;
