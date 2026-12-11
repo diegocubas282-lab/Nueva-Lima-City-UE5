@@ -42,6 +42,8 @@ import {
 import {
   COVER_WALLS,
   INTERIOR_MARKER_LOCATIONS,
+  GAMARRA_SHOP_INTERIORS,
+  MISSION_INTERIOR_VENUES,
   INTERIOR_WALLS,
   LIMA_BUILDINGS,
   ROADWORK_ZONES,
@@ -1039,6 +1041,39 @@ export class NuevaLimaEngine {
       ['citizen', 1165, -85], ['citizen', 1245, -35], ['merchant', 1210, -95],
     ];
     citizens.forEach(([role, cx, cz]) => this.spawnEnemy(role, cx, cz));
+    this.spawnAttendants();
+  }
+
+  /** Empleados en sus puestos: hacen creíbles los robos a cajas, bancos y tiendas. */
+  private spawnAttendants() {
+    const posts: Array<[NpcRole, number, number, number, string]> = [
+      // Bodega Don Lucho: cajero tras el mostrador y vendedora de pollos a la brasa.
+      ['merchant', 22.3, -101.4, 0, 'Cajero · Bodega Don Lucho'],
+      ['merchant', 25.6, -101.4, 0, 'Vendedora · Pollería'],
+      // Banco Metropolitano: cajeros tras las ventanillas y gerente en su escritorio.
+      ['citizen', 286.3, -167, -Math.PI / 2, 'Cajero · Banco'],
+      ['citizen', 286.3, -163, -Math.PI / 2, 'Cajera · Banco'],
+      ['citizen', 286.3, -159, -Math.PI / 2, 'Cajero · Banco'],
+      ['citizen', 290.9, -154.5, -Math.PI / 2, 'Gerente · Banco'],
+    ];
+    for (const shop of GAMARRA_SHOP_INTERIORS) {
+      posts.push(['merchant', shop.x + 1.3, shop.frontZ + shop.depth - 0.55, Math.PI, 'Vendedor · ' + shop.name]);
+    }
+    for (const v of MISSION_INTERIOR_VENUES) {
+      if (!['gallery', 'textile', 'restaurant', 'station', 'office'].includes(v.style)) continue;
+      const role: NpcRole = v.style === 'office' || v.style === 'station' ? 'citizen' : 'merchant';
+      const label = v.style === 'restaurant' ? 'Mozo' : v.style === 'station' ? 'Boletería' : v.style === 'office' ? 'Recepcionista' : 'Vendedor';
+      if (v.style === 'restaurant') posts.push([role, v.x, v.z - v.d / 2 + 1.0, 0, label + ' · ' + v.name]);
+      else if (v.style === 'office') posts.push([role, v.x, v.z + v.d * 0.28 - 1.1, 0, label + ' · ' + v.name]);
+      else posts.push([role, v.x + v.w * 0.22, v.z - v.d * 0.22 - 1.0, 0, label + ' · ' + v.name]);
+    }
+    for (const [role, x, z, angle, label] of posts) {
+      const e = this.spawnEnemy(role, x, z);
+      const y = groundHeightAt(x, z);
+      e.x = x; e.y = y; e.z = z; e.homeX = x; e.homeZ = z; e.angle = angle;
+      e.mesh.position.set(x, y, z); e.mesh.rotation.y = angle;
+      e.post = { x, z, angle, label };
+    }
   }
 
   private spawnEnemy(kind: NpcRole, x: number, z: number): EnemyEntity {
@@ -6419,9 +6454,14 @@ export class NuevaLimaEngine {
         e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, 0, 8, dt);
       }
 
+      if (e.post) {
+        // Un golpe o disparo los saca de su puesto: pasan a ser civiles que huyen.
+        if (e.hp < e.maxHp - 0.01) { e.post = undefined; e.alertScore = 100; }
+        else { e.vx = 0; e.vz = 0; e.x = e.post.x; e.z = e.post.z; }
+      }
       e.x += e.vx * dt;
       e.z += e.vz * dt;
-      [e.x, e.z] = this.resolveBuildingCollision(e.x, e.y, e.z, 0.45);
+      if (!e.post) [e.x, e.z] = this.resolveBuildingCollision(e.x, e.y, e.z, 0.45);
       e.y = groundHeightAt(e.x, e.z);
 
       e.mesh.position.set(e.x, e.y, e.z);
@@ -6465,6 +6505,25 @@ export class NuevaLimaEngine {
         e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, 0, 5, dt);
         e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, 0, 5, dt);
         e.mesh.rotation.x = THREE.MathUtils.damp(e.mesh.rotation.x, 0, 4, dt);
+      }
+
+      if (e.post) {
+        // Postura de atención: mira al cliente cercano; con arma apuntada o robo en curso levanta las manos.
+        const robSpot = this.activeRobbery ? this.world.interiorLootSpots.find((sp) => sp.id === this.activeRobbery!.spotId) : undefined;
+        const robberyNear = !!robSpot && Math.hypot(robSpot.x - e.x, robSpot.z - e.z) < 14;
+        const handsUp = robberyNear || isAimedAt || e.behaviorState === 'fleeing';
+        e.angle = dist < 9 || handsUp ? Math.atan2(dx, dz) : e.post.angle;
+        e.mesh.rotation.y = e.angle;
+        const bob = Math.sin(elapsed * 1.7 + e.expressionSeed);
+        if (handsUp) {
+          e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, -2.75, 9, dt);
+          e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, -2.75, 9, dt);
+          e.mouth.scale.y = 1.5;
+          e.mesh.rotation.x = -0.08;
+        } else {
+          e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, -0.55 + bob * 0.08, 6, dt);
+          e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, -0.75 + Math.sin(elapsed * 2.3 + e.expressionSeed) * 0.18, 6, dt);
+        }
       }
 
       if (e.hitFlash > 0) {

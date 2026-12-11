@@ -234,6 +234,8 @@ export interface EnemyEntity {
   companionSlot?: number;
   /** Oculto y transportado junto al jugador mientras viaja en vehículo. */
   isRidingWithPlayer?: boolean;
+  /** Empleado fijo en su puesto (cajero, vendedor, etc.): no deambula y levanta las manos ante un robo. */
+  post?: { x: number; z: number; angle: number; label: string };
   homeX: number;
   homeZ: number;
   wanderAngle: number;
