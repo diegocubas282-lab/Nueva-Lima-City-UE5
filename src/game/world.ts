@@ -463,6 +463,7 @@ export function getFactionControl(x: number, z: number): string {
 }
 
 export interface WorldHandles {
+  cityLodObjects: THREE.LOD[];
   oceanMesh: THREE.Mesh;
   oceanMat: THREE.MeshStandardMaterial;
   oceanUniforms: { uTime: { value: number } };
