@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { ARM, armendarizNearest, armendarizSamples } from './armendariz';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { decorateGamarraShop, decorateBodega, decorateJato, decorateBanco, decorateCasa, decorateVenue } from './interiorScenes';
 import { applyWorldBoxUVs, buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, COVER_WALLS, WORLD_COLLIDERS, MISSION_INTERIOR_VENUES, GAMARRA_SHOP_INTERIORS, groundHeightAt, type WorldHandles } from './world';
 import { buildHills, HILL_LINKS, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
@@ -9,22 +8,6 @@ import { buildRiverSource } from './river';
 import type { ProceduralTextures } from './textures';
 import { MISSION_CATALOG } from './missions';
 import { CitySectorStreamer, registerCityBuilding, type CitySectorRegistry } from './citySectors';
-
-/** Repite las fachadas por metros para evitar estirar una sola imagen sobre todo el edificio. */
-function applyRoundedUVs(geometry: THREE.BufferGeometry, width: number, height: number, depth: number, tile = 14) {
-  // Mapeo por normal dominante: sirve igual para cajas con bordes redondeados.
-  const pos = geometry.attributes.position as THREE.BufferAttribute;
-  const nor = geometry.attributes.normal as THREE.BufferAttribute;
-  const uv = geometry.attributes.uv as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    const ax = Math.abs(nor.getX(i)), ay = Math.abs(nor.getY(i)), az = Math.abs(nor.getZ(i));
-    const x = pos.getX(i) + width / 2, y = pos.getY(i) + height / 2, z = pos.getZ(i) + depth / 2;
-    if (ax >= ay && ax >= az) uv.setXY(i, z / tile, y / tile);
-    else if (ay >= az) uv.setXY(i, x / tile, z / tile);
-    else uv.setXY(i, x / tile, y / tile);
-  }
-  uv.needsUpdate = true;
-}
 
 function applyBuildingUVs(geometry: THREE.BoxGeometry, width: number, height: number, depth: number, tile = 14) {
   const uv = geometry.attributes.uv as THREE.BufferAttribute;
@@ -630,39 +613,7 @@ export function buildNuevaLimaWorld(
     });
     addCollider(buildingX, baseY + b.h / 2, buildingZ, b.w, b.h, b.d, 'new_building');
 
-    if (b.style !== 'cerro' && b.style !== 'port' && b.style !== 'airport') {
-      // Balcones de concreto y barandas metálicas: detalle común en edificios residenciales limeños.
-      if (b.h >= 12 && b.style !== 'gamarra') {
-        const balconyFloors = Math.min(5, Math.floor(b.h / 6.2));
-        for (let floor = 1; floor <= balconyFloors; floor += 2) {
-          const y = baseY + floor * 3.1 + 0.25;
-          dummy.position.set(buildingX, y, buildingZ + b.d/2 + 0.68);
-          dummy.rotation.set(0, 0, 0);
-          dummy.updateMatrix();
-          balconySlabMatrices.push(dummy.matrix.clone());
-          dummy.position.set(buildingX, y + 0.48, buildingZ + b.d/2 + 1.22);
-          dummy.updateMatrix();
-          balconyRailMatrices.push(dummy.matrix.clone());
-        }
-      }
-    } else {
-      const shutter = new THREE.Mesh(new THREE.BoxGeometry(Math.min(12,b.w*0.55), 3.2, 0.18), trimMat);
-      shutter.position.set(buildingX, baseY + 2.1, buildingZ + b.d/2 + 0.12);
-      scene.add(shutter);
-    }
-
-    // Tanques, cuartos técnicos y paneles solares en azoteas.
-    if (b.h > 24) {
-      const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,2.8, 20), trimMat);
-      tank.position.set(buildingX + b.w*0.23, baseY + b.h + 1.7, buildingZ - b.d*0.18);
-      tank.castShadow = true;
-      scene.add(tank);
-    }
-  }
-
-
-
-  // Relleno de manzanas: casas de dos a cuatro pisos, con variación determinista.
+  }  // Relleno de manzanas: casas de dos a cuatro pisos, con variación determinista.
   let seed = 20261129;
   const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const occupied = LIMA_BUILDINGS.map((b) => ({ x:b.x, z:b.z, w:b.w+18, d:b.d+18 }));
