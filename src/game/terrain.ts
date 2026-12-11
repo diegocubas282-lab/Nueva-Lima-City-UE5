@@ -262,10 +262,11 @@ export function buildHills(
     ...HILL_VILLAGE_LINKS.map((link) => ({ line: link.points, width: 12 })),
   ];
   roadLines.forEach(({ line, width }) => {
-    // El asfalto queda apenas elevado sobre el terreno aplanado para evitar
-    // el efecto de cinta flotante en las laderas; la pintura conserva un margen fino.
-    ribbon(line, width, 0.28, asphalt);
-    ribbon(line, 0.35, 0.34, paint);
+    // En los cruces, la interpolación del terreno entre celdas de 6 m puede
+    // sobresalir ligeramente sobre la calzada. Se deja una holgura uniforme
+    // para que el relieve no tape el asfalto ni las uniones de las vías.
+    ribbon(line, width, 0.48, asphalt);
+    ribbon(line, 0.35, 0.56, paint);
   });
 
   // Árboles para dar escala y referencia a las distancias
