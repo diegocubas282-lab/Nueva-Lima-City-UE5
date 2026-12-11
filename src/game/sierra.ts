@@ -39,6 +39,10 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     add(new THREE.BoxGeometry(w, h, d), m, x, y, z);
   const free = (x: number, z: number, margin: number) =>
     roadDistanceAt(x, z) > margin && !(x < MOUNTAIN.x + 10 && Math.abs(z - MOUNTAIN.z) < 32);
+  // Mantener despejados los cascos urbanos: la decoración natural no debe invadir
+  // plazas, calles, fachadas ni tejados de los pueblos.
+  const insideVillageSettlement = (x: number, z: number, radius = 102) =>
+    SIERRA_VILLAGES.some((v) => Math.hypot(v.x - x, v.z - z) < radius);
   // Cimientos calculados con la cota del terreno en el centro de cada huella.
   // El zócalo entra ligeramente en el suelo para que las fachadas no queden suspendidas.
   const lowest = (x: number, z: number, w: number, d: number) =>
@@ -453,7 +457,7 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
     for (let i = 0; i < count * 3 && placed < count; i++) {
       const x = 530 + rand() * 1350;
       const z = -875 + rand() * 1290;
-      if (!free(x, z, margin)) continue;
+      if (!free(x, z, margin) || insideVillageSettlement(x, z, 108)) continue;
       const s = minS + rand() * (maxS - minS);
       dummy.position.set(x, hillHeightAt(x, z) + lift * s, z);
       dummy.rotation.set(0, rand() * Math.PI * 2, 0);
@@ -467,14 +471,14 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
   };
   scatter(new THREE.DodecahedronGeometry(1.4), 0x8b8378, 450, 15, 0.4, 0.5, 2.2);
   scatter(new THREE.IcosahedronGeometry(0.9), 0x567d3c, 1400, 13, 0.5, 0.6, 1.5);
-  scatter(new THREE.OctahedronGeometry(0.35), 0xf2c14e, 900, 12, 0.6, 0.6, 1.3);
+  // Se eliminan los octaedros dorados dispersos: parecían objetos flotantes sin función.
 
   // Llamas
   const llamaFur = [white, adobe, wood];
   for (let n = 0; n < 45; n++) {
     const x = 700 + rand() * 1100;
     const z = -700 + rand() * 1000;
-    if (!free(x, z, 17)) continue;
+    if (!free(x, z, 17) || insideVillageSettlement(x, z, 112)) continue;
     const y = hillHeightAt(x, z);
     const m = llamaFur[n % 3];
     box(0.7, 0.8, 1.6, m, x, y + 1.25, z);
