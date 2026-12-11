@@ -2345,6 +2345,7 @@ export function buildLimaWorld(
         addProp(new THREE.CylinderGeometry(0.09, 0.09, 2.6, 8), accentMat, venue.x + dx, baseY + 1.3, venue.z + venue.d * 0.22);
       }
     }
+    if (venue.id === 'estacion_central') continue; // La estación queda despejada del cruce; el Metro conserva su lógica de embarque.
     missionVenueZones.push({
       id: venue.id,
       name: venue.name,
@@ -2565,7 +2566,7 @@ export function buildLimaWorld(
       color: 0x3f6f8a,
       glass: true,
     },
-    ...MISSION_INTERIOR_VENUES.filter((venue) => venue.id !== 'gran_mall' && venue.id !== 'taller_lima_interior').map((venue) => {
+    ...MISSION_INTERIOR_VENUES.filter((venue) => venue.id !== 'gran_mall' && venue.id !== 'taller_lima_interior' && venue.id !== 'estacion_central').map((venue) => {
       const width = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' ? 3.2 : 2.4;
       return {
         id: 'door_' + venue.id, interiorId: venue.id,

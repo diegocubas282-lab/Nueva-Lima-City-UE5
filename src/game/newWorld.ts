@@ -751,7 +751,7 @@ export function buildNuevaLimaWorld(
   const venueRoofMat = new THREE.MeshStandardMaterial({ color: 0xb8b2a7, map: textures.concrete, roughness: 0.9 });
   const venueFurnitureMat = new THREE.MeshStandardMaterial({ color: 0x79543a, map: textures.cerroBrick, roughness: 0.84 });
   for (const venue of MISSION_INTERIOR_VENUES) {
-    if (venue.id === 'gran_mall' || venue.id === 'taller_lima_interior') continue;
+    if (venue.id === 'gran_mall' || venue.id === 'taller_lima_interior' || venue.id === 'estacion_central') continue;
     const baseY = groundHeightAt(venue.x, venue.z);
     const wallT = 0.46;
     const doorW = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' ? 3.2 : 2.4;
@@ -774,6 +774,45 @@ export function buildNuevaLimaWorld(
     floor.position.set(venue.x,baseY+0.04,venue.z); floor.receiveShadow=true; scene.add(floor);
     const roof = new THREE.Mesh(new THREE.BoxGeometry(venue.w+0.35,0.38,venue.d+0.35),venueRoofMat);
     roof.position.set(venue.x,baseY+venue.h+0.19,venue.z); roof.receiveShadow=true; scene.add(roof);
+
+    // Fachada exterior terminada: los recintos de campaña no deben verse como cajas grises provisionales.
+    const front = venue.z + venue.d/2;
+    const facadeAccent = new THREE.MeshStandardMaterial({ color: venue.color, roughness: 0.58, metalness: 0.12 });
+    const facadeTrim = new THREE.MeshStandardMaterial({ color: 0xe8e1d4, roughness: 0.78 });
+    const facadeMetal = new THREE.MeshStandardMaterial({ color: 0x263746, metalness: 0.58, roughness: 0.4 });
+    const facadeGlass = new THREE.MeshStandardMaterial({ color: 0x78bfd4, roughness: 0.2, metalness: 0.12, transparent: true, opacity: 0.48 });
+    const facadeBase = new THREE.Mesh(new THREE.BoxGeometry(venue.w-0.5,0.34,0.22),facadeMetal);
+    facadeBase.position.set(venue.x,baseY+0.28,front+0.22); scene.add(facadeBase);
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(venue.w-0.7,0.72,0.24),facadeAccent);
+    fascia.position.set(venue.x,baseY+venue.h-0.78,front+0.22); fascia.castShadow=true; scene.add(fascia);
+    const roofCoping = new THREE.Mesh(new THREE.BoxGeometry(venue.w+0.65,0.22,venue.d+0.65),facadeTrim);
+    roofCoping.position.set(venue.x,baseY+venue.h+0.42,venue.z); scene.add(roofCoping);
+    for (const side of [-1,1]) {
+      const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.34,venue.h-1.1,0.34),facadeTrim);
+      pilaster.position.set(venue.x+side*(venue.w/2-0.55),baseY+(venue.h-1.1)/2+0.48,front+0.2);
+      pilaster.castShadow=true; scene.add(pilaster);
+    }
+    // Ventanales laterales al acceso; nunca invaden el vano central de la puerta.
+    const windowWidth = Math.min(venue.w*0.24,5.2);
+    for (const side of [-1,1]) {
+      const wx=venue.x+side*(venue.w*0.31);
+      const wy=baseY+Math.min(2.25,venue.h*0.38);
+      const frame=new THREE.Mesh(new THREE.BoxGeometry(windowWidth+0.24,1.72,0.16),facadeMetal);
+      frame.position.set(wx,wy,front+0.22); scene.add(frame);
+      const pane=new THREE.Mesh(new THREE.BoxGeometry(windowWidth,1.48,0.08),facadeGlass);
+      pane.position.set(wx,wy,front+0.31); scene.add(pane);
+      const sill=new THREE.Mesh(new THREE.BoxGeometry(windowWidth+0.42,0.14,0.34),facadeTrim);
+      sill.position.set(wx,wy-0.91,front+0.28); scene.add(sill);
+    }
+    // Marquesina sobre el vano: el acceso sigue completamente despejado a nivel de suelo.
+    const canopy=new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w*0.42,6.2),0.18,1.35),facadeMetal);
+    canopy.position.set(venue.x,baseY+2.82,front+0.72); canopy.castShadow=true; scene.add(canopy);
+    const canopyLight=new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w*0.36,5.4),0.07,0.12),new THREE.MeshStandardMaterial({color:0xffedbd,emissive:0xffd98a,emissiveIntensity:0.65}));
+    canopyLight.position.set(venue.x,baseY+2.69,front+1.22); scene.add(canopyLight);
+    // Umbral bajo y explanada corta, sin escalones altos ni colisiones que bloqueen el vano.
+    const threshold=new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w*0.42,6.2),0.12,1.15),facadeTrim);
+    threshold.position.set(venue.x,baseY+0.06,front+0.7); threshold.receiveShadow=true; scene.add(threshold);
+
     // Mobiliario funcional mínimo por categoría; el pasillo central queda libre.
     const counterW = Math.min(venue.w*0.32,6.5);
     const counterZ = venue.z-venue.d*0.22;
@@ -838,6 +877,64 @@ export function buildNuevaLimaWorld(
       sill.position.set(home.x+side*7.72,1.18,home.z+2.4); scene.add(sill);
     }
   }
+  // Mercado Don Lucho: edificio completo en el mundo nuevo (el shell legado se descarta al reconstruir la ciudad).
+  {
+    const x=24, z=-96, w=20, d=20, h=3.8, front=z+d/2;
+    const wallMat=new THREE.MeshStandardMaterial({color:0xc9b99f,map:textures.cerroBrick,roughness:0.9});
+    const trimMat=new THREE.MeshStandardMaterial({color:0xf2e5cf,roughness:0.78});
+    const redMat=new THREE.MeshStandardMaterial({color:0x9f2727,roughness:0.58});
+    const glassMat=new THREE.MeshStandardMaterial({color:0x8bc9df,transparent:true,opacity:0.48,roughness:0.18});
+    const metalMat=new THREE.MeshStandardMaterial({color:0x263746,metalness:0.55,roughness:0.4});
+    const addWall=(ww:number,hh:number,dd:number,xx:number,yy:number,zz:number,tag:string)=>{
+      const mesh=new THREE.Mesh(new THREE.BoxGeometry(ww,hh,dd),wallMat);
+      mesh.position.set(xx,yy,zz); mesh.castShadow=true; mesh.receiveShadow=true; scene.add(mesh);
+      addCollider(xx,yy,zz,ww,hh,dd,tag);
+    };
+    const floor=new THREE.Mesh(new THREE.BoxGeometry(w-0.35,0.18,d-0.35),new THREE.MeshStandardMaterial({color:0xb8b2a6,roughness:0.92}));
+    floor.position.set(x,0.04,z); floor.receiveShadow=true; scene.add(floor);
+    // Laterales y fondo cerrados; frente dividido para dejar un acceso real de 2.8 m.
+    addWall(0.32,h,d,x-w/2+0.16,h/2,z,'market_new_west');
+    addWall(0.32,h,d,x+w/2-0.16,h/2,z,'market_new_east');
+    addWall(w,h,0.32,x,h/2,z-d/2+0.16,'market_new_rear');
+    addWall((w-2.8)/2,h,0.32,x-(w+2.8)/4,h/2,front-0.16,'market_new_front_left');
+    addWall((w-2.8)/2,h,0.32,x+(w+2.8)/4,h/2,front-0.16,'market_new_front_right');
+    addWall(2.8,h-2.45,0.32,x,(h+2.45)/2,front-0.16,'market_new_front_header');
+    const roof=new THREE.Mesh(new THREE.BoxGeometry(w+0.6,0.32,d+0.6),wallMat);
+    roof.position.set(x,h+0.16,z); roof.castShadow=true; roof.receiveShadow=true; scene.add(roof);
+    const fascia=new THREE.Mesh(new THREE.BoxGeometry(w+0.2,0.58,0.42),redMat);
+    fascia.position.set(x,h-0.46,front+0.18); fascia.castShadow=true; scene.add(fascia);
+    for(const side of [-1,1]){
+      const wx=x+side*6.1;
+      const frame=new THREE.Mesh(new THREE.BoxGeometry(4.6,1.5,0.18),metalMat);
+      frame.position.set(wx,2.25,front+0.02); scene.add(frame);
+      const pane=new THREE.Mesh(new THREE.BoxGeometry(4.35,1.28,0.09),glassMat);
+      pane.position.set(wx,2.25,front+0.12); scene.add(pane);
+      const sill=new THREE.Mesh(new THREE.BoxGeometry(4.9,0.16,0.34),trimMat);
+      sill.position.set(wx,1.43,front+0.08); scene.add(sill);
+    }
+    for(const side of [-1,1]){
+      const pier=new THREE.Mesh(new THREE.BoxGeometry(0.38,h-0.8,0.42),trimMat);
+      pier.position.set(x+side*(w/2-0.42),h/2-0.1,front+0.12); scene.add(pier);
+    }
+    const doorFrame=new THREE.Mesh(new THREE.BoxGeometry(3.05,2.5,0.18),metalMat);
+    doorFrame.position.set(x,1.25,front+0.02); scene.add(doorFrame);
+    const doorGlass=new THREE.Mesh(new THREE.BoxGeometry(2.72,2.22,0.07),glassMat);
+    doorGlass.position.set(x,1.25,front+0.13); scene.add(doorGlass);
+    const awning=new THREE.Mesh(new THREE.BoxGeometry(11,0.2,1.5),redMat);
+    awning.position.set(x,2.88,front+0.75); awning.castShadow=true; scene.add(awning);
+    const sign=new THREE.Mesh(new THREE.BoxGeometry(8.2,0.9,0.24),redMat);
+    sign.position.set(x,3.35,front+0.28); sign.castShadow=true; scene.add(sign);
+    const signText=document.createElement('canvas');
+    signText.width=512; signText.height=96;
+    const ctx=signText.getContext('2d');
+    if(ctx){ctx.fillStyle='#9f2727';ctx.fillRect(0,0,512,96);ctx.fillStyle='#fff';ctx.font='bold 54px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('MERCADO DON LUCHO',256,48);}
+    const signTexture=new THREE.CanvasTexture(signText);
+    const signLabel=new THREE.Mesh(new THREE.PlaneGeometry(7.8,0.72),new THREE.MeshBasicMaterial({map:signTexture,transparent:true,side:THREE.DoubleSide}));
+    signLabel.position.set(x,3.35,front+0.42); scene.add(signLabel);
+    const sideSign=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.75,4.8),redMat);
+    sideSign.position.set(x+w/2+0.12,2.95,z); scene.add(sideSign);
+  }
+
   // Mercado Don Lucho: estanterías, productos y refrigerador visibles en el nuevo mundo.
   const marketShelfMat = new THREE.MeshStandardMaterial({ color: 0x8b5a35, roughness: 0.78 });
   const marketProductMats = [0xdc6b38, 0xeabf42, 0x4f9b67, 0x477ca8].map(
@@ -896,14 +993,6 @@ export function buildNuevaLimaWorld(
     board.position.set(19.5+i*4.5, 3.05, -105.65); board.castShadow = true; scene.add(board);
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.12, 0.035), new THREE.MeshStandardMaterial({ color: [0xf59e0b,0x22c55e,0x38bdf8][i], emissive: [0x78350f,0x14532d,0x0c4a6e][i], emissiveIntensity: 0.25 }));
     stripe.position.set(19.5+i*4.5, 3.28, -105.56); scene.add(stripe);
-  }
-  const marketExteriorSign = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.9, 0.22), new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.48, metalness: 0.12 }));
-  marketExteriorSign.position.set(24, 3.35, -85.72); marketExteriorSign.castShadow = true; scene.add(marketExteriorSign);
-  const marketAwning = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.22, 1.35), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.72 }));
-  marketAwning.position.set(24, 2.82, -85.15); marketAwning.castShadow = true; scene.add(marketAwning);
-  for (let i=0;i<8;i++) {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.27,0.025,1.36), new THREE.MeshStandardMaterial({ color: i%2 ? 0xfef3c7 : 0xb45309, roughness: 0.85 }));
-    stripe.position.set(19.55+i*1.27,2.69,-85.15); scene.add(stripe);
   }
   for (const x of [17.2,30.8]) {
     const produceCrate = new THREE.Mesh(new THREE.BoxGeometry(1.35,0.72,1.15), marketCounterMat);

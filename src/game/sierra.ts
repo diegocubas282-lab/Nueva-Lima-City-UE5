@@ -247,14 +247,35 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
       }
     }
 
-    // Tejido urbano compacto: casonas de dos pisos y techos de teja alrededor del centro.
-    for (let gx = -3; gx <= 3; gx++) {
-      for (let gz = -3; gz <= 3; gz++) {
-        const x = village.x + gx * 15 + rand() * 3;
-        const z = village.z + gz * 14 + rand() * 3;
-        const plazaClear = Math.abs(x - village.x) < 31 && Math.abs(z - village.z) < 27;
-        if (!plazaClear && rand() < 0.9 && free(x, z, 17)) house(x, z);
+    // Tejido urbano ordenado: cuatro manzanas definidas alrededor de la plaza.
+    // Se eliminó la cuadrícula aleatoria que dejaba viviendas dispersas y sin calles legibles.
+    const blockHomes: Array<[number, number, 'x' | 'z']> = [
+      [-48, -43, 'x'], [0, -61, 'x'], [48, -43, 'x'],
+      [-62, 0, 'z'], [62, 0, 'z'],
+      [-48, 43, 'x'], [0, 61, 'x'], [48, 43, 'x'],
+    ];
+    const placedHomes: Array<[number, number]> = [];
+    for (const [bx, bz, axis] of blockHomes) {
+      // Dos parcelas por manzana, con separación para callejones y accesos peatonales.
+      const parcels: Array<[number, number]> = axis === 'x'
+        ? [[-6.2, 0], [6.2, 0]]
+        : [[0, -6.2], [0, 6.2]];
+      for (const [ox, oz] of parcels) {
+        const x = village.x + bx + ox;
+        const z = village.z + bz + oz;
+        const insidePlaza = Math.abs(x - village.x) < 34 && Math.abs(z - village.z) < 30;
+        const tooClose = placedHomes.some(([px, pz]) => Math.hypot(px - x, pz - z) < 11.5);
+        if (insidePlaza || tooClose || !free(x, z, 19)) continue;
+        house(x, z);
+        placedHomes.push([x, z]);
       }
+    }
+    // Pequeños locales de esquina que dan actividad a las calles sin invadir la plaza.
+    for (const [ox, oz] of [[-35, -58], [35, -58], [-35, 58], [35, 58]] as Array<[number, number]>) {
+      const x = village.x + ox;
+      const z = village.z + oz;
+      if (!free(x, z, 20) || placedHomes.some(([px, pz]) => Math.hypot(px - x, pz - z) < 13)) continue;
+      house(x, z);
     }
     // Capilla con torre y cruz en la plaza
     const { x, z } = village;

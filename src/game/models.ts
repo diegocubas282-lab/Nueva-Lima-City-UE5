@@ -754,11 +754,19 @@ export function createVehicleModel(
     if (type === 'metropolitano') {
       const upperSilver = new THREE.Mesh(
         createBeveledBoxGeometry(width * 0.96, 1.06, length * 0.98, 0.12, 3),
-        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.36, metalness: 0.28 })
+        new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.38, metalness: 0.22 })
       );
+      upperSilver.name = 'metropolitano-red-upper-body';
       upperSilver.position.set(0, groundClear + height + 0.48, 0);
       upperSilver.castShadow = true;
       chassisGroup.add(upperSilver);
+      const roofPanel = new THREE.Mesh(
+        createBeveledBoxGeometry(width * 0.82, 0.12, length * 0.82, 0.06, 2),
+        new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.42, metalness: 0.18 })
+      );
+      roofPanel.name = 'metropolitano-roof-panel';
+      roofPanel.position.set(0, groundClear + height + 1.04, 0);
+      chassisGroup.add(roofPanel);
 
       const bellows = new THREE.Mesh(
         createBeveledBoxGeometry(width * 0.92, height + 1.0, 1.05, 0.08, 2),
