@@ -138,3 +138,41 @@ test('preloads a sector ahead in the direction of travel', () => {
   assert.ok(scene.getObjectByName('city-sector:city:3:0'));
   streamer.dispose();
 });
+
+
+test('shared materials survive one sector unloading and dispose after the last reference', () => {
+  const registry = new Map();
+  const base = { kind: 'filler', z: 2, width: 12, depth: 10, height: 9, baseY: 0, style: 'smp', color: 0xc7b79b, seed: 90 };
+  registerCityBuilding(registry, { ...base, id: 'filler:left', x: 2 });
+  registerCityBuilding(registry, { ...base, id: 'filler:right', x: 130 });
+  const colliders = [
+    { x: 2, y: 4.5, z: 2, w: 12, h: 9, d: 10, tag: 'new_residential_building' },
+    { x: 130, y: 4.5, z: 2, w: 12, h: 9, d: 10, tag: 'new_residential_building' },
+  ];
+  const scene = new THREE.Scene();
+  const streamer = new CitySectorStreamer({ scene, definitions: Array.from(registry.values()), colliders, lods: [], textures: { smpBuilding: new THREE.Texture() }, roofMaterial: new THREE.MeshBasicMaterial({ color: 0xb8b3a8 }) });
+  const leftKey = 'city:0:0';
+  const rightKey = 'city:1:0';
+  streamer.pinSector(leftKey);
+  streamer.update(100, 2);
+  assert.deepEqual(streamer.getLoadedSectorKeys(), [leftKey, rightKey]);
+  const left = scene.getObjectByName('city-sector:' + leftKey);
+  const right = scene.getObjectByName('city-sector:' + rightKey);
+  const leftHigh = left.children[0].children[0].material;
+  const rightHigh = right.children[0].children[0].material;
+  assert.equal(leftHigh, rightHigh);
+  let disposed = 0;
+  leftHigh.addEventListener('dispose', () => disposed++);
+  streamer.update(900, 900);
+  assert.deepEqual(streamer.getLoadedSectorKeys(), [leftKey]);
+  assert.equal(disposed, 0);
+  assert.equal(colliders.includes(colliders[0]), true);
+  assert.equal(colliders.includes(colliders[1]), false);
+  streamer.unpinSector(leftKey);
+  streamer.update(900, 900);
+  assert.deepEqual(streamer.getLoadedSectorKeys(), []);
+  assert.equal(disposed, 1);
+  assert.equal(streamer.getStats().cachedMaterials, 0);
+  assert.equal(colliders.includes(colliders[0]), false);
+  streamer.dispose();
+});
