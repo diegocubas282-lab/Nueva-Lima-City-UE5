@@ -4499,7 +4499,8 @@ export class NuevaLimaEngine {
 
   /** Vehículos y personas lejanos no se dibujan: la neblina ya casi los oculta. */
   private cullDistant() {
-    const { x, z } = this.camera.position;
+    const x = this.px;
+    const z = this.pz;
     for (const o of this.vehicles) o.mesh.visible = Math.abs(o.x - x) < 185 && Math.abs(o.z - z) < 185;
     for (const o of this.enemies) o.mesh.visible = !o.isRidingWithPlayer && Math.abs(o.x - x) < 135 && Math.abs(o.z - z) < 135;
     // Decoración por celdas: fuera del radio activo no participa en el render.
@@ -4514,7 +4515,7 @@ export class NuevaLimaEngine {
       for (const lod of cityLodObjects) {
         const dx = Math.abs(lod.position.x - x);
         const dz = Math.abs(lod.position.z - z);
-        lod.visible = dx < 300 && dz < 300;
+        lod.visible = dx < 450 && dz < 450;
       }
     }
   }
