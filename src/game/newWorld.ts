@@ -410,24 +410,38 @@ export function buildNuevaLimaWorld(
       const aZ = trafficZ[i], bZ = trafficZ[i + 1];
       // El cauce solo se cruza por los cuatro puentes construidos.
       if (aZ === -465 && !bridgeXs.has(x)) continue;
-      addRoadSegment(new THREE.Vector3(x,0,aZ), new THREE.Vector3(x,0,bZ), verticalWidth(x), 0.12, true);
+      if (x === 0 && aZ === -325 && bZ === -195) {
+        addRoadSegment(new THREE.Vector3(x,0,aZ), new THREE.Vector3(x,0,-244), verticalWidth(x), 0.12, true);
+      } else if (x === 0 && aZ === -195 && bZ === -65) {
+        addRoadSegment(new THREE.Vector3(x,0,-146), new THREE.Vector3(x,0,bZ), verticalWidth(x), 0.12, true);
+      } else {
+        addRoadSegment(new THREE.Vector3(x,0,aZ), new THREE.Vector3(x,0,bZ), verticalWidth(x), 0.12, true);
+      }
     }
   });
 
   // Avenidas este-oeste y calles transversales que cierran las manzanas.
   trafficZ.forEach((z) => {
     for (let i = 0; i < trafficX.length - 1; i++) {
-      addRoadSegment(
-        new THREE.Vector3(trafficX[i],0,z),
-        new THREE.Vector3(trafficX[i+1],0,z),
-        horizontalWidth(z), 0.12, true
-      );
+      if (z === -195 && trafficX[i] === -130 && trafficX[i+1] === 0) {
+        addRoadSegment(new THREE.Vector3(-130,0,z), new THREE.Vector3(-49,0,z), horizontalWidth(z), 0.12, true);
+      } else if (z === -195 && trafficX[i] === 0 && trafficX[i+1] === 130) {
+        addRoadSegment(new THREE.Vector3(49,0,z), new THREE.Vector3(130,0,z), horizontalWidth(z), 0.12, true);
+      } else {
+        addRoadSegment(
+          new THREE.Vector3(trafficX[i],0,z),
+          new THREE.Vector3(trafficX[i+1],0,z),
+          horizontalWidth(z), 0.12, true
+        );
+      }
     }
   });
 
   // Tapas de intersección: evitan pequeñas juntas triangulares entre los
   // segmentos ortogonales y mantienen continua la superficie de rodadura.
   trafficX.forEach((x) => trafficZ.forEach((z) => {
+    // La intersección ocupada por la Torre Corporativa se sustituye por una rotonda.
+    if (x === 0 && z === -195) return;
     const y = groundHeightAt(x, z) + 0.12;
     const asphaltJunction = new THREE.Mesh(
       new THREE.BoxGeometry(verticalWidth(x) + 0.12, 0.16, horizontalWidth(z) + 0.12),
@@ -438,6 +452,45 @@ export function buildNuevaLimaWorld(
     asphaltJunction.name = 'empalme-asfaltado-continuo';
     scene.add(asphaltJunction);
   }));
+
+  // Rotonda de Javier Prado alrededor de la Torre Corporativa y Financiera.
+  // Se elimina el cruce recto bajo el edificio y se conectan las cuatro aproximaciones
+  // a un anillo continuo; el centro queda reservado para el edificio y su parcela.
+  const towerRoundaboutX = 0, towerRoundaboutZ = -195;
+  const towerRoundaboutY = groundHeightAt(towerRoundaboutX, towerRoundaboutZ) + 0.19;
+  const roundaboutSidewalk = new THREE.Mesh(
+    new THREE.RingGeometry(24.5, 32.5, 96), sidewalkMat
+  );
+  roundaboutSidewalk.rotation.x = -Math.PI / 2;
+  roundaboutSidewalk.position.set(towerRoundaboutX, towerRoundaboutY, towerRoundaboutZ);
+  roundaboutSidewalk.receiveShadow = true;
+  roundaboutSidewalk.name = 'vereda-circular-torre-javier-prado';
+  scene.add(roundaboutSidewalk);
+  const roundaboutAsphalt = new THREE.Mesh(
+    new THREE.RingGeometry(32.5, 48.5, 128), roadMat
+  );
+  roundaboutAsphalt.rotation.x = -Math.PI / 2;
+  roundaboutAsphalt.position.set(towerRoundaboutX, towerRoundaboutY + 0.035, towerRoundaboutZ);
+  roundaboutAsphalt.receiveShadow = true;
+  roundaboutAsphalt.name = 'rotonda-javier-prado-anillo-vial';
+  scene.add(roundaboutAsphalt);
+  const roundaboutLane = new THREE.Mesh(
+    new THREE.RingGeometry(39.7, 40.05, 128), laneWhite
+  );
+  roundaboutLane.rotation.x = -Math.PI / 2;
+  roundaboutLane.position.set(towerRoundaboutX, towerRoundaboutY + 0.12, towerRoundaboutZ);
+  scene.add(roundaboutLane);
+  const roundaboutCurbMat = new THREE.MeshStandardMaterial({ color: 0xb7b6ac, roughness: 0.9 });
+  for (const radius of [32.35, 48.55]) {
+    const curb = new THREE.Mesh(
+      new THREE.TorusGeometry(radius, 0.28, 6, 128),
+      roundaboutCurbMat
+    );
+    curb.rotation.x = Math.PI / 2;
+    curb.position.set(towerRoundaboutX, towerRoundaboutY + 0.14, towerRoundaboutZ);
+    curb.receiveShadow = true;
+    scene.add(curb);
+  }
 
   // Vía costera independiente, pegada al acantilado y fuera de los barrios residenciales.
   const coastRoadZ = [-855,-500,-150,150,325];
