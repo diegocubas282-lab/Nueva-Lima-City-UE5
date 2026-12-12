@@ -413,11 +413,11 @@ export function buildSierraMetro(
       const slab = new THREE.Mesh(new THREE.BoxGeometry(28, 0.42, 48), shell);
       slab.position.set(st.x, -8.6, st.z - 2);
       scene.add(slab);
-      const floor = new THREE.Mesh(new THREE.BoxGeometry(27.2, 0.42, 47.2), floorMat);
-      floor.position.set(st.x, -12.38, st.z - 2);
-      floor.receiveShadow = true;
-      floor.name = 'estacion-central-l3-piso-subterraneo';
-      scene.add(floor);
+      const centralUnderFloor = new THREE.Mesh(new THREE.BoxGeometry(27.2, 0.42, 47.2), floorMat);
+      centralUnderFloor.position.set(st.x, -12.38, st.z - 2);
+      centralUnderFloor.receiveShadow = true;
+      centralUnderFloor.name = 'estacion-central-l3-piso-subterraneo';
+      scene.add(centralUnderFloor);
       const wall = (cx: number, cz: number, w: number, d: number, visible = true) => {
         if (visible) {
           const m = new THREE.Mesh(new THREE.BoxGeometry(w, 3.6, d), shell);
