@@ -241,7 +241,7 @@ export interface EnemyEntity {
   /** Peatón de población dinámica: puede descargarse al alejarse sin afectar NPC de misiones. */
   isAmbient?: boolean;
   /** Rutina ligera de compra en un comercio cercano. */
-  ambientShopping?: { phase: 'toShop' | 'browsing' | 'returning'; x: number; z: number; timer: number };
+  ambientShopping?: { phase: 'toShop' | 'browsing' | 'returning'; x: number; z: number; timer: number; purchaseRecorded?: boolean };
   homeX: number;
   homeZ: number;
   wanderAngle: number;
