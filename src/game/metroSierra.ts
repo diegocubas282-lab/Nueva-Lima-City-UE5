@@ -94,6 +94,36 @@ const lerpAngle = (a: number, b: number, k: number) => {
 void lerpAngle;
 const PERIOD = legs.reduce((sum, l) => sum + DWELL + l.time, 0);
 
+/** Estaciones compartidas por los corredores elevados L1 y subterráneo L2. */
+export const LINEAR_METRO_STATIONS = [-430, -320, 230] as const;
+const LINEAR_METRO_SEQUENCE = [0, 1, 2, 1] as const;
+const LINEAR_METRO_DWELL = 7;
+const LINEAR_METRO_SPEED = 70;
+const LINEAR_METRO_LEGS = LINEAR_METRO_SEQUENCE.map((from, index) => {
+  const to = LINEAR_METRO_SEQUENCE[(index + 1) % LINEAR_METRO_SEQUENCE.length];
+  return { from, to, distance: Math.abs(LINEAR_METRO_STATIONS[to] - LINEAR_METRO_STATIONS[from]), direction: Math.sign(LINEAR_METRO_STATIONS[to] - LINEAR_METRO_STATIONS[from]) };
+});
+const LINEAR_METRO_PERIOD = LINEAR_METRO_LEGS.reduce((sum, leg) => sum + LINEAR_METRO_DWELL + leg.distance / LINEAR_METRO_SPEED, 0);
+
+/** Ciclo de tren con parada real en cada estación; phase permite desfase entre L1 y L2. */
+export function linearMetroState(time: number, phase = 0): { z: number; station: number; next: number; direction: 1 | -1 } {
+  let t = ((time + phase) % LINEAR_METRO_PERIOD + LINEAR_METRO_PERIOD) % LINEAR_METRO_PERIOD;
+  for (const leg of LINEAR_METRO_LEGS) {
+    const direction: 1 | -1 = leg.direction >= 0 ? 1 : -1;
+    if (t < LINEAR_METRO_DWELL) {
+      return { z: LINEAR_METRO_STATIONS[leg.from], station: leg.from, next: leg.to, direction };
+    }
+    t -= LINEAR_METRO_DWELL;
+    const travelTime = leg.distance / LINEAR_METRO_SPEED;
+    if (t < travelTime) {
+      const k = t / travelTime;
+      return { z: LINEAR_METRO_STATIONS[leg.from] + (LINEAR_METRO_STATIONS[leg.to] - LINEAR_METRO_STATIONS[leg.from]) * k, station: -1, next: leg.to, direction };
+    }
+    t -= travelTime;
+  }
+  return { z: LINEAR_METRO_STATIONS[0], station: 0, next: 1, direction: 1 };
+}
+
 export interface SierraTrainState {
   x: number;
   z: number;
