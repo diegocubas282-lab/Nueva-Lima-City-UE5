@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 export const CITY_SECTOR_SIZE = 128;
+// Activar temporalmente para inspeccionar las huellas físicas de los edificios cargados.
+export const DEBUG_COLLIDERS = false;
 export interface CityBuildingRecipe {
   readonly id: string; readonly kind: 'fixed' | 'filler'; readonly x: number; readonly z: number;
   readonly width: number; readonly depth: number; readonly height: number; readonly baseY: number;
@@ -33,6 +35,7 @@ export class CitySectorStreamer {
   private readonly materialsBySector = new Map<string, Set<THREE.Material>>();
   private readonly materialRefCounts = new Map<THREE.Material, number>();
   private readonly collidersBySector = new Map<string, CitySectorCollider[]>();
+  private readonly colliderHelpersBySector = new Map<string, THREE.Box3Helper[]>();
   private readonly materialCache = new Map<string, THREE.Material>();
   private readonly definitions = new Map<string, CitySectorDefinition>();
   private readonly pinned = new Set<string>();
@@ -193,8 +196,22 @@ export class CitySectorStreamer {
     this.materialsBySector.set(sector.key, sectorMaterials);
     sectorMaterials.forEach((material) => this.materialRefCounts.set(material, (this.materialRefCounts.get(material) ?? 0) + 1));
     this.scene.add(group); this.loaded.set(sector.key, group);
-    for (const collider of this.collidersBySector.get(sector.key) ?? []) {
+    const sectorColliders = this.collidersBySector.get(sector.key) ?? [];
+    for (const collider of sectorColliders) {
       if (!this.colliderList.includes(collider)) this.colliderList.push(collider);
+    }
+    if (DEBUG_COLLIDERS) {
+      const helpers = sectorColliders.map((collider) => {
+        const box = new THREE.Box3(
+          new THREE.Vector3(collider.x - collider.w / 2, collider.y, collider.z - collider.d / 2),
+          new THREE.Vector3(collider.x + collider.w / 2, collider.y + collider.h, collider.z + collider.d / 2),
+        );
+        const helper = new THREE.Box3Helper(box, 0xff00ff);
+        helper.name = "debug-collider:" + collider.tag;
+        this.scene.add(helper);
+        return helper;
+      });
+      this.colliderHelpersBySector.set(sector.key, helpers);
     }
   }
 
@@ -223,6 +240,11 @@ export class CitySectorStreamer {
       }
       this.materialsBySector.delete(key);
     }
+    for (const helper of this.colliderHelpersBySector.get(key) ?? []) {
+      helper.removeFromParent();
+      helper.dispose();
+    }
+    this.colliderHelpersBySector.delete(key);
     const owned = new Set(this.collidersBySector.get(key) ?? []);
     for (let i = this.colliderList.length - 1; i >= 0; i--) if (owned.has(this.colliderList[i])) this.colliderList.splice(i, 1);
     this.loaded.delete(key);
