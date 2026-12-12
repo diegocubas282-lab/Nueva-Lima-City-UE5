@@ -145,7 +145,7 @@ export const LIMA_BUILDINGS: BuildingDef[] = [
   { x: 432, z: -690, w: 24, d: 26, h: 14, color: 0xa84e32, neon: 0x38bdf8, style: 'cerro', baseY: 5 },
 
   // Zona 4: Callao Puerto & Nuevo Terminal Jorge Chávez (Noroeste)
-  { x: -195, z: -530, w: 54, d: 50, h: 14, color: 0x9ca7ad, neon: 0xf97316, style: 'port' },
+  // Retirado: este pabellón portuario azul se superponía al almacén principal.
   { x: -195, z: -660, w: 58, d: 52, h: 14, color: 0x9ca7ad, neon: 0x38bdf8, style: 'port' },
 
   // Hospital Metropolitano de Lima Norte: manzana libre entre las avenidas del sector.
