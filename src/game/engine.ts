@@ -3916,6 +3916,8 @@ export class NuevaLimaEngine {
 
     // World static colliders (stations, BRT barriers, Metro piers/entrances, roadworks, monuments, cranes, counters)
     for (const wc of WORLD_COLLIDERS) {
+      // La escalera se resuelve como una rampa continua en floorY; sus cajas visuales no deben bloquear al jugador.
+      if (wc.tag.startsWith('torre_escalera_')) continue;
       if (y >= wc.y + wc.h - 0.15 || y + entityHeight <= wc.y) continue;
       const hw = wc.w / 2 + radius;
       const hd = wc.d / 2 + radius;
@@ -5455,7 +5457,20 @@ export class NuevaLimaEngine {
       this.pz += this.pvz * dt;
       [this.px, this.pz] = this.resolveBuildingCollision(this.px, this.py, this.pz, 0.42, true);
 
-      const floorY = metroFloorAt(this.px, this.pz, this.py) ?? sierraMetroFloorAt(this.px, this.pz, this.py, groundHeightAt) ?? groundHeightAt(this.px, this.pz);
+      const towerStairX = -10.4;
+      const towerStairZ = -206.2;
+      const towerStairWidth = 3.0;
+      const towerStairLength = 5.2;
+      const towerStoryHeight = 4.2;
+      const towerBaseY = groundHeightAt(0, -195);
+      let towerStairFloor: number | null = null;
+      if (Math.abs(this.px - towerStairX) <= towerStairWidth * 0.5 + 0.35 &&
+          this.pz >= towerStairZ - 0.25 && this.pz <= towerStairZ + towerStairLength + 0.25) {
+        const level = THREE.MathUtils.clamp(Math.floor(Math.max(0, this.py - towerBaseY) / towerStoryHeight), 0, 16);
+        const progress = THREE.MathUtils.clamp((this.pz - towerStairZ) / towerStairLength, 0, 1);
+        towerStairFloor = towerBaseY + level * towerStoryHeight + progress * towerStoryHeight;
+      }
+      const floorY = towerStairFloor ?? metroFloorAt(this.px, this.pz, this.py) ?? sierraMetroFloorAt(this.px, this.pz, this.py, groundHeightAt) ?? groundHeightAt(this.px, this.pz);
       this.pvy -= 22 * dt;
       this.py += this.pvy * dt;
 
