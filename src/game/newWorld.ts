@@ -58,7 +58,7 @@ export function buildNuevaLimaWorld(
     ...legacy.cats,
     ...legacy.props.map((item) => item.mesh),
     ...legacy.pickups.map((item) => item.mesh),
-    ...legacy.interiorDoors.filter((door) => !door.interiorId.startsWith('estacion_')).map((door) => door.pivot),
+    ...legacy.interiorDoors.filter((door) => !door.interiorId.startsWith('estacion_') && door.interiorId !== 'mercado_san_martin').map((door) => door.pivot),
     ...legacy.interiorLootSpots.map((spot) => spot.markerMesh),
     ...legacy.interiorZones.filter((zone) => !zone.id.startsWith('estacion_')).map((zone) => zone.light),
   ];
@@ -756,7 +756,7 @@ export function buildNuevaLimaWorld(
     bundleRoot.userData.residency = 'resident';
     const baseY = groundHeightAt(venue.x, venue.z);
     const wallT = 0.46;
-    const doorW = venue.style === 'mall' || venue.style === 'hangar' ? 3.2 : 2.4;
+    const doorW = venue.style === 'mall' || venue.style === 'hangar' || venue.id === 'mercado_san_martin' ? 3.2 : 2.4;
     const sideW = (venue.w - doorW) / 2;
     const frontZ = venue.z + venue.d / 2 - wallT / 2;
     const walls: Array<[number,number,number,number,number,number,string]> = [
