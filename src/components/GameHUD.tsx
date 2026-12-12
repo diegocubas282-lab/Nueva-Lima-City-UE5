@@ -585,6 +585,7 @@ export function GameHUD({
           bankMoney={hud.bankMoney}
           onBuyItem={onBuyMarketItem}
           onClose={onCloseMarket}
+          restaurant={hud.marketMenuRestaurant}
         />
       )}
 
