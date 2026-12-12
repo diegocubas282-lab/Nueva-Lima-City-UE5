@@ -1727,12 +1727,44 @@ export function buildLimaWorld(
   const trainBodyMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, metalness: 0.42, roughness: 0.32 });
   const trainStripeMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, metalness: 0.35, roughness: 0.3 });
   const trainBody = new THREE.Mesh(new THREE.BoxGeometry(21, 3.0, 3.65), trainBodyMat);
+  trainBody.name = 'metro-exterior-body';
   trainBody.position.y = 1.65;
   trainBody.castShadow = true;
   metroTrain.add(trainBody);
   const trainStripe = new THREE.Mesh(new THREE.BoxGeometry(21.1, 0.52, 3.72), trainStripeMat);
+  trainStripe.name = 'metro-exterior-stripe';
   trainStripe.position.y = 1.05;
   metroTrain.add(trainStripe);
+  const metroInterior = new THREE.Group();
+  metroInterior.name = 'metro-interior-fittings';
+  const interiorSeatMat = new THREE.MeshStandardMaterial({color:0x087e86,roughness:0.72});
+  const interiorMetalMat = new THREE.MeshStandardMaterial({color:0x64748b,metalness:0.72,roughness:0.35});
+  for (const sx of [-7,-3,1,5,8]) {
+    for (const side of [-1,1]) {
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(2.4,0.22,0.72),interiorSeatMat);
+      seat.position.set(sx,0.72,side*1.12);
+      seat.castShadow=true;
+      metroInterior.add(seat);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(2.4,0.82,0.16),interiorSeatMat);
+      back.position.set(sx,1.16,side*1.48);
+      metroInterior.add(back);
+    }
+  }
+  for (const sx of [-8,-4,0,4,8]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.045,1.9,10),interiorMetalMat);
+    pole.position.set(sx,1.42,0);
+    metroInterior.add(pole);
+  }
+  const interiorRoof = new THREE.Mesh(new THREE.BoxGeometry(20.4,0.12,3.15),new THREE.MeshStandardMaterial({color:0xd5dde5,roughness:0.62}));
+  interiorRoof.position.y=2.92;
+  metroInterior.add(interiorRoof);
+  const interiorLightMat = new THREE.MeshBasicMaterial({color:0xffedc2});
+  for (const sx of [-7,-2,3,7]) {
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.8,0.05,0.65),interiorLightMat);
+    lamp.position.set(sx,2.82,0);
+    metroInterior.add(lamp);
+  }
+  metroTrain.add(metroInterior);
   for (const side of [-1, 1]) {
     for (let wx = -8; wx <= 8; wx += 4) {
       const window = new THREE.Mesh(new THREE.BoxGeometry(2.65, 1.05, 0.08), metroGlassMat);
