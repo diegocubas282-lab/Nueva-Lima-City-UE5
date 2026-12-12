@@ -401,6 +401,113 @@ function drawTattooArt(ctx: CanvasRenderingContext2D, art: TattooArt, w: number,
        for(let q=0;q<4;q++){const d=s*(.22+q*.2);ctx.strokeRect(-d,-d,d*2,d*2);}
        ctx.beginPath();ctx.moveTo(-s*.65,0);ctx.lineTo(-s*.25,0);ctx.lineTo(-s*.25,s*.4);ctx.lineTo(s*.25,s*.4);ctx.lineTo(s*.25,-s*.4);ctx.lineTo(s*.65,-s*.4);ctx.stroke();break;
   }
+
+  // Segunda pasada de flash tradicional: líneas finas, tramas, puntos y pequeños ornamentos.
+  // Se mantiene tinta azul marino; los acentos azules/rojos de las referencias se reservan
+  // para diseños concretos y no se convierten en colores chillones sobre la piel.
+  ctx.save();
+  ctx.strokeStyle = 'rgba(18,24,58,0.82)';
+  ctx.fillStyle = 'rgba(18,24,58,0.82)';
+  ctx.lineWidth = Math.max(1, w * 0.009);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const fine = Math.max(1, w * 0.006);
+  const dot = (x: number, y: number, r = w * 0.006) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
+  const sparkle = (x: number, y: number, r: number) => {
+    ctx.beginPath(); ctx.moveTo(x, y-r); ctx.lineTo(x+r*.18,y-r*.18); ctx.lineTo(x+r,y);
+    ctx.lineTo(x+r*.18,y+r*.18); ctx.lineTo(x,y+r); ctx.lineTo(x-r*.18,y+r*.18);
+    ctx.lineTo(x-r,y); ctx.lineTo(x-r*.18,y-r*.18); ctx.closePath(); ctx.fill();
+  };
+  const leaf = (x: number, y: number, a: number, r: number) => {
+    ctx.save(); ctx.translate(x,y); ctx.rotate(a);
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.quadraticCurveTo(r*.95,-r*.8,r*1.55,0);
+    ctx.quadraticCurveTo(r*.8,r*.8,0,0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.quadraticCurveTo(r*.7,0,r*1.48,0); ctx.stroke();
+    for(let q=1;q<=3;q++){ctx.beginPath();ctx.moveTo(r*q*.32,0);ctx.lineTo(r*q*.38,-r*.18);ctx.moveTo(r*q*.32,0);ctx.lineTo(r*q*.38,r*.18);ctx.stroke();}
+    ctx.restore();
+  };
+  const hatch = (x: number, y: number, count: number, gap: number, len: number) => {
+    for(let q=0;q<count;q++){ctx.beginPath();ctx.moveTo(x+q*gap,y);ctx.lineTo(x+q*gap-len,y+len*.72);ctx.stroke();}
+  };
+  switch (art) {
+    case 'rosa':
+    case 'rosas':
+      // Pétalos superpuestos, nervaduras y hojas grabadas.
+      for(let ring=1;ring<=3;ring++){
+        ctx.beginPath(); ctx.ellipse(0,-s*.18,s*(.13+ring*.105),s*(.1+ring*.075),ring*.22,0,Math.PI*2); ctx.stroke();
+      }
+      for(let q=0;q<8;q++){const a=q*Math.PI/4;ctx.beginPath();ctx.moveTo(Math.cos(a)*s*.12, -s*.18+Math.sin(a)*s*.1);ctx.quadraticCurveTo(Math.cos(a)*s*.42,-s*.18+Math.sin(a)*s*.42,Math.cos(a)*s*.62,-s*.18+Math.sin(a)*s*.55);ctx.stroke();}
+      leaf(-s*.48,s*.52,-.65,s*.42); leaf(s*.12,s*.62,-2.55,s*.38);
+      hatch(-s*.4,s*.5,5,s*.055,s*.12);
+      break;
+    case 'calavera':
+      ctx.beginPath();ctx.ellipse(0,-s*.12,s*.78,s*.82,0,0,Math.PI*2);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(-s*.12,s*.18);ctx.lineTo(0,s*.36);ctx.lineTo(s*.12,s*.18);ctx.closePath();ctx.stroke();
+      ctx.beginPath();ctx.moveTo(-s*.42,s*.58);ctx.quadraticCurveTo(0,s*.78,s*.42,s*.58);ctx.stroke();
+      for(let q=-3;q<=3;q++){ctx.beginPath();ctx.moveTo(q*s*.12,s*.43);ctx.lineTo(q*s*.12,s*.66);ctx.stroke();}
+      for(let q=-2;q<=2;q++){dot(q*s*.19,-s*.78,s*.018);}
+      hatch(-s*.68,s*.28,5,s*.07,s*.15);
+      break;
+    case 'alas':
+    case 'condor':
+      for(const side of [-1,1]){
+        for(let q=0;q<7;q++){
+          const y=-s*.28+q*s*.17;
+          ctx.beginPath();ctx.moveTo(side*s*.08,y);ctx.quadraticCurveTo(side*s*(.55+q*.035),y-s*.18,side*s*(.98-q*.055),y+s*.22);ctx.stroke();
+          ctx.beginPath();ctx.moveTo(side*s*.25,y+s*.02);ctx.lineTo(side*s*(.78-q*.035),y+s*.2);ctx.stroke();
+        }
+      }
+      break;
+    case 'ancla':
+      for(let q=0;q<7;q++){const y=-s*.52+q*s*.16;ctx.beginPath();ctx.ellipse(0,y,s*.09,s*.045,0,0,Math.PI*2);ctx.stroke();}
+      ctx.beginPath();ctx.arc(0,s*.25,s*.58,.12,Math.PI-.12);ctx.stroke();
+      hatch(-s*.4,s*.3,5,s*.075,s*.12);
+      break;
+    case 'serpiente':
+    case 'dragon':
+    case 'tigre':
+      for(let q=0;q<7;q++){
+        const y=-s*.62+q*s*.19;
+        ctx.beginPath();ctx.arc(0,y,s*(.32+(q%2)*.04),Math.PI*.08,Math.PI*.92);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(-s*.22,y+s*.06);ctx.lineTo(-s*.36,y+s*.13);ctx.moveTo(s*.22,y+s*.06);ctx.lineTo(s*.36,y+s*.13);ctx.stroke();
+      }
+      for(let q=0;q<5;q++){dot(-s*.52+q*s*.26,s*.78,s*.014);}
+      break;
+    case 'leon':
+    case 'puma':
+      for(let q=0;q<12;q++){const a=q*Math.PI/6;ctx.beginPath();ctx.moveTo(Math.cos(a)*s*.48,Math.sin(a)*s*.48);ctx.quadraticCurveTo(Math.cos(a)*s*.82,Math.sin(a)*s*.82,Math.cos(a)*s*.92,Math.sin(a)*s*.92);ctx.stroke();}
+      for(const side of [-1,1]){ctx.beginPath();ctx.moveTo(side*s*.12,s*.12);ctx.quadraticCurveTo(side*s*.48,s*.22,side*s*.58,s*.06);ctx.stroke();for(let q=0;q<3;q++)dot(side*s*(.48+q*.07),s*(.18+q*.06),s*.012);}
+      break;
+    case 'brujula':
+    case 'mandala':
+    case 'geometrico':
+    case 'laberinto':
+      for(let ring=1;ring<=3;ring++){ctx.beginPath();ctx.arc(0,0,s*(.22+ring*.18),0,Math.PI*2);ctx.stroke();}
+      for(let q=0;q<16;q++){const a=q*Math.PI/8;ctx.beginPath();ctx.moveTo(Math.cos(a)*s*.68,Math.sin(a)*s*.68);ctx.lineTo(Math.cos(a)*s*.78,Math.sin(a)*s*.78);ctx.stroke();}
+      break;
+    case 'mariposa':
+      for(const side of [-1,1]){for(let q=0;q<5;q++){ctx.beginPath();ctx.moveTo(0,-s*.2);ctx.quadraticCurveTo(side*s*(.2+q*.1),-s*(.55-q*.04),side*s*(.55+q*.07),-s*(.28-q*.05));ctx.stroke();}}
+      break;
+    case 'sol':
+      for(let q=0;q<24;q++){const a=q*Math.PI/12;ctx.beginPath();ctx.moveTo(Math.cos(a)*s*.58,Math.sin(a)*s*.58);ctx.lineTo(Math.cos(a)*s*.72,Math.sin(a)*s*.72);ctx.stroke();}
+      break;
+    case 'reloj':
+      for(let q=0;q<60;q++){const a=q*Math.PI/30;const r=q%5===0?s*.58:s*.62;ctx.beginPath();ctx.moveTo(Math.cos(a)*r,Math.sin(a)*r);ctx.lineTo(Math.cos(a)*s*.68,Math.sin(a)*s*.68);ctx.stroke();}
+      break;
+    case 'montanas':
+      for(let q=0;q<5;q++){ctx.beginPath();ctx.moveTo(-s*.42+q*s*.13,s*.35);ctx.lineTo(-s*.12+q*s*.13,-s*.1);ctx.stroke();}
+      break;
+    default:
+      // Microtrama de sombreado lateral y puntos de acabado para el resto del catálogo.
+      hatch(-s*.52,s*.42,6,s*.09,s*.16);
+      for(let q=0;q<5;q++)dot(s*.58+q*s*.035,-s*.35+q*s*.12,s*.012);
+      break;
+  }
+  // Destellos pequeños estilo lámina de tatuajes tradicional.
+  sparkle(-s*.92,-s*.72,s*.075);
+  sparkle(s*.92,s*.58,s*.06);
+  dot(-s*.78,s*.82,s*.018); dot(s*.78,-s*.82,s*.018);
+  ctx.restore();
   ctx.restore();
 }
 
