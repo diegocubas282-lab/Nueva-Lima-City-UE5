@@ -3475,7 +3475,7 @@ export class NuevaLimaEngine {
     }
     // Accesos L3 unificados: todas las estaciones serranas conectan la entrada
     // de superficie con el andén lateral, sin depender de la altura de la ladera.
-    for (let i = 1; i < SIERRA_METRO_STATIONS.length; i++) {
+    for (let i = 0; i < SIERRA_METRO_STATIONS.length; i++) {
       const st = SIERRA_METRO_STATIONS[i];
       const en = sierraEntrance(i);
       const platformX = st.x + 6.2;
@@ -3542,11 +3542,12 @@ export class NuevaLimaEngine {
     }
     if (!this.activeVehicle && !this.metroRide) {
       // La salida L3 tiene prioridad sobre la detección de espera/embarque del tren.
+      const l3State = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
       const l3ExitStation = SIERRA_METRO_STATIONS.findIndex((st, i) =>
-        i > 0 &&
         this.py < -9 &&
         Math.abs(this.px - (st.x + 6.2)) < 7 &&
-        Math.abs(this.pz - (st.z + 12)) < 8
+        Math.abs(this.pz - (st.z + 12)) < 8 &&
+        l3State.station !== i
       );
       if (l3ExitStation >= 0) {
         const en = sierraEntrance(l3ExitStation);
@@ -7524,7 +7525,6 @@ export class NuevaLimaEngine {
     }
     if (!this.activeVehicle && !this.metroRide) {
       const platformIndex = SIERRA_METRO_STATIONS.findIndex((st, i) =>
-        i > 0 &&
         this.py < -9 &&
         Math.abs(this.px - (st.x + 6.2)) < 7 &&
         Math.abs(this.pz - (st.z + 12)) < 8
