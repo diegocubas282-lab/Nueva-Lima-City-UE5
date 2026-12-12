@@ -820,8 +820,8 @@ export function buildNuevaLimaWorld(
     if (venue.id === 'torre_javier_prado') {
       // La torre deja de ser una carcasa alta: cada nivel tiene losa 3D,
       // distribución interior propia y una escalera continua desde el lobby.
-      const storyHeight = 3.25;
-      const storyCount = 19;
+      const storyHeight = 4.2;
+      const storyCount = 17;
       const slabThickness = 0.22;
       const towerFloorMat = new THREE.MeshStandardMaterial({ color:0xc7cbd0, map:textures.concrete, roughness:0.86 });
       const towerColumnMat = new THREE.MeshStandardMaterial({ color:0x64748b, metalness:0.42, roughness:0.48 });
@@ -847,7 +847,7 @@ export function buildNuevaLimaWorld(
         slab.receiveShadow=true; slab.castShadow=true; bundleRoot.add(slab);
         addCollider(cx,y-slabThickness/2,cz,w,slabThickness,d,tag);
       };
-      const stairSteps = 16;
+      const stairSteps = 20;
       const stepRise = storyHeight/stairSteps;
       const tread = stairLength/stairSteps;
       for (let level=1; level<=storyCount; level++) {
@@ -858,7 +858,7 @@ export function buildNuevaLimaWorld(
         addTowerSlab(venue.x,(frontEdge+stairZStart)/2,venue.w-0.8,stairZStart-frontEdge,levelY,'torre_piso_'+level+'_frente');
         addTowerSlab(venue.x,(holeBack+backEdge)/2,venue.w-0.8,backEdge-holeBack,levelY,'torre_piso_'+level+'_fondo');
 
-        // Escalera de hormigón: 16 peldaños físicos por tramo, repetidos hasta el piso 20.
+        // Escalera de hormigón: 20 peldaños visuales por tramo; la locomoción usa una rampa lógica.
         const stairBaseY = baseY + (level-1)*storyHeight;
         for (let step=0; step<stairSteps; step++) {
           const height = stepRise*(step+1);
