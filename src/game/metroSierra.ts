@@ -26,7 +26,7 @@ export const sierraEntrance = (i: number) => {
     const off = LIFT_OFFSET[i] ?? [-6, -16]; // se aleja de caminos y aldeas
     return { x: st.x + off[0], z: st.z + off[1] };
   }
-  return { x: st.x + 5.8, z: st.z - 19 };
+  return { x: st.x + 11.5, z: st.z - 19 };
 };
 
 const SEQUENCE = [0, 1, 2, 3, 4, 3, 2, 1];
@@ -172,7 +172,7 @@ export function sierraMetroFloorAt(
       }
       if (Math.abs(x - en.x) <= 4.8 && Math.abs(z - (en.z - 7.5)) <= 1.5 && y <= surfaceY - drop/2 + 1.5 && y >= surfaceY - drop/2 - 8) return surfaceY - drop/2;
     }
-    const stairX = station.x + 5.8;
+    const stairX = station.x + 11.5;
     const startZ = station.z - 15.5;
     const run = 31;
     const count = 22;
@@ -546,7 +546,7 @@ export function buildSierraMetro(
     }
     // Escalera física de superficie al andén: 22 peldaños, hueco central abierto
     // y pasamanos laterales. La escalera queda fuera del eje del tren.
-    const stairX = st.x + 5.8;
+    const stairX = st.x + 11.5;
     const stairStartZ = st.z - 15.5;
     const stairRun = 31;
     const stairCount = 22;
@@ -578,9 +578,10 @@ export function buildSierraMetro(
     const undergroundWallMat = new THREE.MeshStandardMaterial({ color: 0x344454, roughness: 0.86 });
     for (const side of [-1, 1]) {
       const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.38, 4.0, 40), undergroundWallMat);
-      sideWall.position.set(st.x + side * 10.2, -10.15, st.z);
+      const wallX = side < 0 ? st.x - 10.2 : st.x + 15.2;
+      sideWall.position.set(wallX, -10.15, st.z);
       scene.add(sideWall);
-      addCollider(st.x + side * 10.2, -10.15, st.z, 0.38, 4.0, 40, 'metro_l3_underground_side_wall');
+      addCollider(wallX, -10.15, st.z, 0.38, 4.0, 40, 'metro_l3_underground_side_wall');
     }
     for (const end of [-1, 1]) {
       const endWall = new THREE.Mesh(new THREE.BoxGeometry(20.5, 4.0, 0.38), undergroundWallMat);
