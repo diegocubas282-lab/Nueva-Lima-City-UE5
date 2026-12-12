@@ -3664,6 +3664,10 @@ export class NuevaLimaEngine {
       }
       const entrance = this.metroEntranceAt();
       if (entrance) {
+        if ((entrance.line === 2 || entrance.line === 3) && !entrance.lift) {
+          this.showBanner('Usa las escaleras de la estación para subir o bajar; el recorrido es peatonal.', 2.2);
+          return;
+        }
         if (entrance.kind === 'wait') {
           this.showBanner('Metro L2 · espera el tren en el andén', 1.8);
           return;
@@ -7539,7 +7543,9 @@ export class NuevaLimaEngine {
     if (mallShop) return '[E] Entrar · ' + mallShop.name;
     const entrancePrompt = this.metroEntranceAt();
     if (entrancePrompt) {
-      return entrancePrompt.kind === 'down' ? '[E] ' + (entrancePrompt.lift ? 'Bajar en ascensor al Metro ' : 'Bajar al Metro ') + entrancePrompt.label : entrancePrompt.kind === 'up' ? (entrancePrompt.lift ? '[E] Subir en ascensor a la superficie' : '[E] Subir a la calle · Metro L2 (tren en camino)') : 'Metro L2 · esperando el tren en el andén';
+      return entrancePrompt.lift
+        ? (entrancePrompt.kind === 'down' ? '[E] Bajar en ascensor · ' + entrancePrompt.label : '[E] Subir en ascensor a superficie')
+        : 'Escaleras · Camina para subir o bajar · ' + entrancePrompt.label;
     }
     if (!this.activeVehicle && !this.metroRide && this.py < -9 && this.px >= 138.5 && this.px < 200 && this.pz > -340 && this.pz < -296 && !(this.px > 180 && this.pz > -300)) {
       return 'Estación Central · Combinación Línea 2 ↔ Línea 3';
