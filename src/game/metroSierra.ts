@@ -383,6 +383,18 @@ export function buildSierraMetro(
       }
       const fascia = new THREE.Mesh(new THREE.BoxGeometry(30,2.4,0.35),darkMat);
       fascia.position.set(cx,gy+8.2,cz-d/2-0.48); scene.add(fascia);
+      const surfaceSignCanvas = document.createElement('canvas');
+      surfaceSignCanvas.width = 1024; surfaceSignCanvas.height = 192;
+      const surfaceSignCtx = surfaceSignCanvas.getContext('2d')!;
+      surfaceSignCtx.fillStyle = '#123b46'; surfaceSignCtx.fillRect(0,0,1024,192);
+      surfaceSignCtx.fillStyle = '#ffffff'; surfaceSignCtx.font = 'bold 76px sans-serif';
+      surfaceSignCtx.textAlign = 'center'; surfaceSignCtx.textBaseline = 'middle';
+      surfaceSignCtx.fillText('ESTACIÓN CENTRAL',512,82);
+      surfaceSignCtx.font = '32px sans-serif'; surfaceSignCtx.fillText('METRO L2  ·  METRO L3  ·  CONEXIONES',512,148);
+      const surfaceSignTexture = new THREE.CanvasTexture(surfaceSignCanvas);
+      surfaceSignTexture.colorSpace = THREE.SRGBColorSpace;
+      const surfaceSign = new THREE.Mesh(new THREE.PlaneGeometry(27,5),new THREE.MeshBasicMaterial({map:surfaceSignTexture}));
+      surfaceSign.position.set(cx,gy+8.2,cz-d/2-0.68); scene.add(surfaceSign);
       const c = document.createElement('canvas');
       c.width = 512; c.height = 96;
       const g = c.getContext('2d')!;
