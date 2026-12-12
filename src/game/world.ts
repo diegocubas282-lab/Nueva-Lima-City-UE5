@@ -315,8 +315,9 @@ export function metroFloorAt(x: number, z: number, y: number): number | null {
       const stairDz = Math.abs(z - (sz === -320 ? -337 : sz));
       let best: number | null = null;
       if (stairDz <= 2.4 && x >= x0 + 17 && x <= x0 + 36) {
-        const step = Math.min(13, Math.floor((x - (x0 + 17)) / (19 / 14)));
-        best = elevated ? 15.4 * (1 - step / 13) : -12.6 + 12.6 * ((step + 1) / 14);
+        // 70 peldaños regulares: 17.5 cm de contrahuella y huella de 27 cm.
+        const step = Math.min(69, Math.max(0, Math.floor((x - (x0 + 17)) / (19 / 70))));
+        best = elevated ? 15.4 * (1 - step / 69) : -12.15 + 12.15 * ((step + 1) / 70);
       } else if (elevated && Math.abs(x - x0) <= 17 && (dz <= 17 || (sz === -320 && z >= -343 && z <= -337))) {
         best = 15.8;
       } else if (!elevated && Math.abs(x - x0) <= 9.0 && dz <= 19) {
@@ -1847,6 +1848,7 @@ export function buildLimaWorld(
       scene.add(canopy);
       const wall = new THREE.Mesh(new THREE.BoxGeometry(0.28,5.9,37),l2WallMat);
       wall.position.set(130+side*8.85,-7.55,sz); wall.receiveShadow=true; scene.add(wall);
+      addCollider(130+side*8.85,-7.55,sz,0.28,5.9,37,'metro_l2_platform_side_wall');
       for(const dz of [-15,-5,5,15]) {
         const panel=new THREE.Mesh(new THREE.BoxGeometry(0.12,1.15,3.4),l2PanelMat);
         panel.position.set(130+side*8.68,-7.65,sz+dz); scene.add(panel);
@@ -1857,6 +1859,32 @@ export function buildLimaWorld(
       screen.position.set(130+side*8.55,-6.2,sz-2); scene.add(screen);
       const screenGlow=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.08,2.1),l2LightMat);
       screenGlow.position.set(130+side*8.43,-5.72,sz-2); scene.add(screenGlow);
+    }
+    // Cierres de los extremos del recinto subterráneo: evitan salir del andén
+    // hacia el túnel o atravesar la estación por fuera de sus muros.
+    for (const end of [-1, 1]) {
+      const endWall = new THREE.Mesh(new THREE.BoxGeometry(18.2, 5.9, 0.3), l2WallMat);
+      endWall.position.set(130, -7.55, sz + end * 18.7);
+      scene.add(endWall);
+      addCollider(130, -7.55, sz + end * 18.7, 18.2, 5.9, 0.3, 'metro_l2_platform_end_wall');
+    }
+    // Escalera física de 70 peldaños desde el vestíbulo hasta superficie.
+    const stairMat = new THREE.MeshStandardMaterial({ color: 0x8b9295, roughness: 0.88 });
+    const stairX0 = 147;
+    const stairLength = 19;
+    const stairRise = 12.15 / 70;
+    for (let step = 0; step < 70; step++) {
+      const topY = -12.15 + stairRise * (step + 1);
+      const tread = new THREE.Mesh(new THREE.BoxGeometry(stairLength / 70 + 0.035, stairRise, 5.2), stairMat);
+      tread.position.set(stairX0 + (step + 0.5) * stairLength / 70, topY - stairRise / 2, sz);
+      tread.receiveShadow = true;
+      scene.add(tread);
+    }
+    for (const side of [-1, 1]) {
+      const stairWall = new THREE.Mesh(new THREE.BoxGeometry(19.2, 12.6, 0.35), l2WallMat);
+      stairWall.position.set(156.5, -5.85, sz + side * 2.85);
+      scene.add(stairWall);
+      addCollider(156.5, -5.85, sz + side * 2.85, 19.2, 12.6, 0.35, 'metro_l2_stair_side_wall');
     }
     // Vestíbulo central amplio: conexión peatonal libre entre ambos andenes.
     const concourse = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.32, 36), concreteMat);
