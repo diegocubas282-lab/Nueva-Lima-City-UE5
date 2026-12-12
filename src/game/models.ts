@@ -61,6 +61,104 @@ function createBeveledBoxGeometry(
   return geo;
 }
 
+
+/** Interpola un perfil [t, valor] con spline cúbica Hermite (sin mesetas entre claves). */
+function profileAt(keys: Array<[number, number]>, t: number): number {
+  const n = keys.length;
+  if (t <= keys[0][0]) return keys[0][1];
+  if (t >= keys[n - 1][0]) return keys[n - 1][1];
+  let i = 1;
+  while (i < n - 1 && t > keys[i][0]) i++;
+  const [t0, v0] = keys[i - 1]; const [t1, v1] = keys[i];
+  const tan = (j: number) => {
+    const lo = Math.max(0, j - 1), hi = Math.min(n - 1, j + 1);
+    return (keys[hi][1] - keys[lo][1]) / (keys[hi][0] - keys[lo][0]);
+  };
+  const dt = t1 - t0; const u = (t - t0) / dt;
+  const u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * v0 + (u3 - 2 * u2 + u) * dt * tan(i - 1) + (-2 * u3 + 3 * u2) * v1 + (u3 - u2) * dt * tan(i);
+}
+
+/**
+ * Torso atlético en V: hombros y trapecios anchos, cintura estrecha, pectorales, línea central y abdominales marcados.
+ * Centrado en el origen (como la caja anterior); +z es el frente.
+ */
+function createAthleticTorsoGeometry(w: number, h: number, d: number, ring = 32, rows = 30): THREE.BufferGeometry {
+  const widthKeys: Array<[number, number]> = [[0, 0.82], [0.18, 0.76], [0.42, 0.88], [0.68, 0.98], [0.84, 1.06], [0.93, 0.92], [1, 0.42]];
+  const depthKeys: Array<[number, number]> = [[0, 0.88], [0.18, 0.84], [0.42, 0.92], [0.68, 1.0], [0.86, 0.96], [0.95, 0.8], [1, 0.52]];
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const g = (v: number, s: number) => Math.exp(-(v * v) / (s * s));
+  for (let r = 0; r <= rows; r++) {
+    const t = r / rows;
+    const y = (t - 0.5) * h;
+    const hw = (w / 2) * profileAt(widthKeys, t);
+    const hd = (d / 2) * profileAt(depthKeys, t);
+    for (let k = 0; k < ring; k++) {
+      const a = (k / ring) * Math.PI * 2;
+      const c = Math.cos(a), sn = Math.sin(a);
+      const x = Math.sign(c) * Math.pow(Math.abs(c), 0.78) * hw;
+      let z = Math.sign(sn) * Math.pow(Math.abs(sn), 0.85) * hd;
+      if (sn > 0.15) {
+        const f = (sn - 0.15) / 0.85;
+        const nx = x / (w / 2);
+        // Pectorales (dos masas) y surco central
+        const pec = g(Math.abs(nx) - 0.42, 0.26) * g(t - 0.74, 0.1);
+        z += 0.028 * pec * f;
+        z -= 0.012 * g(nx, 0.07) * g(t - 0.74, 0.14) * f;
+        // Abdominales: bloques con surcos horizontales y línea alba
+        const abMask = g(nx / 0.42, 1) * THREE.MathUtils.smoothstep(t, 0.08, 0.2) * (1 - THREE.MathUtils.smoothstep(t, 0.5, 0.58));
+        z += 0.011 * abMask * (0.5 + 0.5 * Math.cos((t * h) / 0.085 * Math.PI * 2)) * f;
+        z -= 0.009 * abMask * g(nx, 0.045) * f;
+      } else if (sn < -0.15) {
+        // Espalda: dorsales anchos arriba
+        z -= 0.012 * g(t - 0.7, 0.16) * (-sn);
+      }
+      pos.push(x, y, z);
+    }
+  }
+  for (let r = 0; r < rows; r++) for (let k = 0; k < ring; k++) {
+    const a = r * ring + k, b = r * ring + (k + 1) % ring, c = (r + 1) * ring + k, e = (r + 1) * ring + (k + 1) % ring;
+    idx.push(a, b, c, b, e, c);
+  }
+  const bottomC = pos.length / 3; pos.push(0, -h / 2, 0);
+  const topC = bottomC + 1; pos.push(0, h / 2, 0);
+  for (let k = 0; k < ring; k++) {
+    idx.push(bottomC, (k + 1) % ring, k);
+    const o = rows * ring;
+    idx.push(topC, o + k, o + (k + 1) % ring);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Miembro con musculatura: perfil de revolución (t=0 arriba → t=1 abajo, radios en metros) centrado en el origen.
+ * Sirve para brazo (bíceps/antebrazo) y pierna (muslo/rodilla/pantorrilla).
+ */
+function createMuscularLimbGeometry(length: number, profile: Array<[number, number]>, radial = 16, steps = 22): THREE.BufferGeometry {
+  const pts: THREE.Vector2[] = [];
+  const cap = profile[0][1] * 0.55;
+  pts.push(new THREE.Vector2(0.0001, length / 2));
+  pts.push(new THREE.Vector2(cap, length / 2 - 0.006));
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    pts.push(new THREE.Vector2(profileAt(profile, t), length / 2 - t * length));
+  }
+  const rEnd = profile[profile.length - 1][1];
+  pts.push(new THREE.Vector2(rEnd * 0.6, -length / 2 - 0.004));
+  pts.push(new THREE.Vector2(0.0001, -length / 2 - 0.008));
+  pts.reverse(); // de abajo hacia arriba: las caras quedan hacia afuera
+  const geo = new THREE.LatheGeometry(pts, radial);
+  geo.computeVertexNormals();
+  return geo;
+}
+const ARM_PROFILE: Array<[number, number]> = [[0, 0.062], [0.16, 0.074], [0.34, 0.07], [0.5, 0.05], [0.62, 0.058], [0.8, 0.046], [1, 0.034]];
+const LEG_PROFILE: Array<[number, number]> = [[0, 0.098], [0.18, 0.1], [0.4, 0.084], [0.5, 0.064], [0.64, 0.07], [0.82, 0.05], [1, 0.042]];
+
 /**
  * Generates a sculpted automotive body shell from a 2D side silhouette (Y/Z) extruded along X
  * with rounded bevels for smooth fenders, hood slope, and cabin curves.
@@ -160,7 +258,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   const shadeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.16, metalness: 0.78 });
 
   // Sculpted Torso & Collar (smooth beveled chest + capsule shoulders)
-  const torso = new THREE.Mesh(createBeveledBoxGeometry(0.46, 0.56, 0.26, 0.065, 3), jacketMat);
+  const torso = new THREE.Mesh(createAthleticTorsoGeometry(0.46, 0.56, 0.26), jacketMat);
   torso.position.y = 1.15;
   torso.castShadow = true;
   bodyPivot.add(torso);
@@ -197,7 +295,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   headGroup.position.set(0, 1.46, 0);
   bodyPivot.add(headGroup);
 
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.12, 20), skinMat);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.092, 0.13, 20), skinMat);
   neck.position.y = 0.02;
   headGroup.add(neck);
 
@@ -257,16 +355,16 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   leftArmPivot.position.set(-0.31, 1.4, 0);
   bodyPivot.add(leftArmPivot);
 
-  const leftShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.082, 24, 16), jacketMat);
+  const leftShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.09, 24, 16), jacketMat);
   leftArmPivot.add(leftShoulder);
 
-  const leftSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.18, 6, 12), jacketMat);
-  leftSleeve.position.y = -0.13;
+  const leftSleeve = new THREE.Mesh(createMuscularLimbGeometry(0.3, [[0, 0.07], [0.3, 0.085], [0.65, 0.08], [1, 0.062]]), jacketMat);
+  leftSleeve.position.y = -0.14;
   leftSleeve.castShadow = true;
   leftArmPivot.add(leftSleeve);
 
-  const leftForearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.24, 6, 12), skinMat);
-  leftForearm.position.y = -0.37;
+  const leftForearm = new THREE.Mesh(createMuscularLimbGeometry(0.28, [[0, 0.062], [0.25, 0.066], [0.7, 0.048], [1, 0.036]]), skinMat);
+  leftForearm.position.y = -0.39;
   leftForearm.castShadow = true;
   leftArmPivot.add(leftForearm);
 
@@ -274,16 +372,16 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   rightArmPivot.position.set(0.31, 1.4, 0);
   bodyPivot.add(rightArmPivot);
 
-  const rightShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.082, 24, 16), jacketMat);
+  const rightShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.09, 24, 16), jacketMat);
   rightArmPivot.add(rightShoulder);
 
-  const rightSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.18, 6, 12), jacketMat);
-  rightSleeve.position.y = -0.13;
+  const rightSleeve = new THREE.Mesh(createMuscularLimbGeometry(0.3, [[0, 0.07], [0.3, 0.085], [0.65, 0.08], [1, 0.062]]), jacketMat);
+  rightSleeve.position.y = -0.14;
   rightSleeve.castShadow = true;
   rightArmPivot.add(rightSleeve);
 
-  const rightForearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.24, 6, 12), skinMat);
-  rightForearm.position.y = -0.37;
+  const rightForearm = new THREE.Mesh(createMuscularLimbGeometry(0.28, [[0, 0.062], [0.25, 0.066], [0.7, 0.048], [1, 0.036]]), skinMat);
+  rightForearm.position.y = -0.39;
   rightForearm.castShadow = true;
   rightArmPivot.add(rightForearm);
 
@@ -306,8 +404,8 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   leftLegPivot.position.set(-0.135, 0.84, 0);
   bodyPivot.add(leftLegPivot);
 
-  const leftLegMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.088, 0.56, 6, 12), pantsMat);
-  leftLegMesh.position.y = -0.37;
+  const leftLegMesh = new THREE.Mesh(createMuscularLimbGeometry(0.76, LEG_PROFILE, 18, 26), pantsMat);
+  leftLegMesh.position.y = -0.38;
   leftLegMesh.castShadow = true;
   leftLegPivot.add(leftLegMesh);
 
@@ -319,8 +417,8 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   rightLegPivot.position.set(0.135, 0.84, 0);
   bodyPivot.add(rightLegPivot);
 
-  const rightLegMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.088, 0.56, 6, 12), pantsMat);
-  rightLegMesh.position.y = -0.37;
+  const rightLegMesh = new THREE.Mesh(createMuscularLimbGeometry(0.76, LEG_PROFILE, 18, 26), pantsMat);
+  rightLegMesh.position.y = -0.38;
   rightLegMesh.castShadow = true;
   rightLegPivot.add(rightLegMesh);
 
@@ -1127,7 +1225,7 @@ export function createEnemyModel(
   const browMat = new THREE.MeshStandardMaterial({ color: hairMat.color, roughness: 0.9 });
   const mouthMat = new THREE.MeshStandardMaterial({ color: 0x713f3a, roughness: 0.82 });
 
-  const torso = new THREE.Mesh(createBeveledBoxGeometry(0.44, 0.56, 0.25, 0.06, 3), torsoMat);
+  const torso = new THREE.Mesh(createAthleticTorsoGeometry(0.44, 0.56, 0.25), torsoMat);
   torso.position.y = 1.15;
   torso.castShadow = true;
   mesh.add(torso);
@@ -1389,12 +1487,12 @@ export function createEnemyModel(
   }
   const leftArm = new THREE.Group();
   leftArm.position.set(-0.3, 1.38, 0);
-  const laMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.38, 5, 10), npcSleeve === 'long' ? torsoMat : skinMat);
+  const laMesh = new THREE.Mesh(createMuscularLimbGeometry(0.5, ARM_PROFILE), npcSleeve === 'long' ? torsoMat : skinMat);
   laMesh.position.y = -0.25;
   leftArm.add(laMesh);
   if (npcSleeve === 'short') {
-    const sl = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.12, 4, 10), torsoMat);
-    sl.position.y = -0.1;
+    const sl = new THREE.Mesh(createMuscularLimbGeometry(0.22, [[0, 0.072], [0.5, 0.08], [1, 0.07]]), torsoMat);
+    sl.position.y = -0.11;
     leftArm.add(sl);
   } else if (npcSleeve === 'none') {
     const strap = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), torsoMat);
@@ -1410,12 +1508,12 @@ export function createEnemyModel(
 
   const rightArm = new THREE.Group();
   rightArm.position.set(0.3, 1.38, 0);
-  const raMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.38, 5, 10), npcSleeve === 'long' ? torsoMat : skinMat);
+  const raMesh = new THREE.Mesh(createMuscularLimbGeometry(0.5, ARM_PROFILE), npcSleeve === 'long' ? torsoMat : skinMat);
   raMesh.position.y = -0.25;
   rightArm.add(raMesh);
   if (npcSleeve === 'short') {
-    const sl = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.12, 4, 10), torsoMat);
-    sl.position.y = -0.1;
+    const sl = new THREE.Mesh(createMuscularLimbGeometry(0.22, [[0, 0.072], [0.5, 0.08], [1, 0.07]]), torsoMat);
+    sl.position.y = -0.11;
     rightArm.add(sl);
   } else if (npcSleeve === 'none') {
     const strap = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), torsoMat);
@@ -1441,7 +1539,7 @@ export function createEnemyModel(
   const shoeMat = new THREE.MeshStandardMaterial({ color: shoeColor, roughness: 0.86 });
   const leftLeg = new THREE.Group();
   leftLeg.position.set(-0.13, 0.84, 0);
-  const llMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.62, 5, 10), pantsMat);
+  const llMesh = new THREE.Mesh(createMuscularLimbGeometry(0.784, LEG_PROFILE, 16, 24), pantsMat);
   llMesh.position.y = -0.42;
   leftLeg.add(llMesh);
   const leftShoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.11, 0.28), shoeMat);
@@ -1451,7 +1549,7 @@ export function createEnemyModel(
 
   const rightLeg = new THREE.Group();
   rightLeg.position.set(0.13, 0.84, 0);
-  const rlMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.62, 5, 10), pantsMat);
+  const rlMesh = new THREE.Mesh(createMuscularLimbGeometry(0.784, LEG_PROFILE, 16, 24), pantsMat);
   rlMesh.position.y = -0.42;
   rightLeg.add(rlMesh);
   const rightShoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.11, 0.28), shoeMat);
@@ -1463,7 +1561,7 @@ export function createEnemyModel(
   if (useWardrobe && npcLegs?.shorts) {
     const sl = npcLegs.shortLen ?? 0.55;
     for (const [leg, lm] of [[leftLeg, llMesh], [rightLeg, rlMesh]] as const) {
-      const skinLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.074, 0.62, 5, 10), skinMat);
+      const skinLeg = new THREE.Mesh(createMuscularLimbGeometry(0.784, LEG_PROFILE, 16, 24), skinMat);
       skinLeg.position.y = -0.42;
       leg.add(skinLeg);
       lm.scale.y = sl;
