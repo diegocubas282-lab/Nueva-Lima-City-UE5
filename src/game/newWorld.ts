@@ -816,6 +816,96 @@ export function buildNuevaLimaWorld(
     }
     const floor = new THREE.Mesh(new THREE.BoxGeometry(venue.w-0.8,0.16,venue.d-0.8),venueFloorMat);
     floor.position.set(venue.x,baseY+0.04,venue.z); floor.receiveShadow=true; bundleRoot.add(floor);
+
+    if (venue.id === 'torre_javier_prado') {
+      // La torre deja de ser una carcasa alta: cada nivel tiene losa 3D,
+      // distribución interior propia y una escalera continua desde el lobby.
+      const storyHeight = 3.25;
+      const storyCount = 19;
+      const slabThickness = 0.22;
+      const towerFloorMat = new THREE.MeshStandardMaterial({ color:0xc7cbd0, map:textures.concrete, roughness:0.86 });
+      const towerColumnMat = new THREE.MeshStandardMaterial({ color:0x64748b, metalness:0.42, roughness:0.48 });
+      const towerPartitionMat = new THREE.MeshStandardMaterial({ color:0x9aa8b5, transparent:true, opacity:0.34, metalness:0.18, roughness:0.3 });
+      const towerDeskMat = new THREE.MeshStandardMaterial({ color:0x654b38, roughness:0.76 });
+      const towerScreenMat = new THREE.MeshStandardMaterial({ color:0x172b3d, emissive:0x163c59, emissiveIntensity:0.32, roughness:0.32 });
+      // Hueco de escalera lateral: las losas se construyen en cuatro paños para no taparlo.
+      const stairX = venue.x - 10.4;
+      const stairZStart = venue.z - 11.2;
+      const stairWidth = 3.0;
+      const stairLength = 5.2;
+      const leftEdge = venue.x - (venue.w-0.8)/2;
+      const rightEdge = venue.x + (venue.w-0.8)/2;
+      const frontEdge = venue.z - (venue.d-0.8)/2;
+      const backEdge = venue.z + (venue.d-0.8)/2;
+      const holeLeft = stairX - stairWidth/2;
+      const holeRight = stairX + stairWidth/2;
+      const holeBack = stairZStart + stairLength;
+      const addTowerSlab = (cx:number,cz:number,w:number,d:number,y:number,tag:string) => {
+        if (w <= 0.1 || d <= 0.1) return;
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(w,slabThickness,d),towerFloorMat);
+        slab.position.set(cx,y-slabThickness/2,cz);
+        slab.receiveShadow=true; slab.castShadow=true; bundleRoot.add(slab);
+        addCollider(cx,y-slabThickness/2,cz,w,slabThickness,d,tag);
+      };
+      const stairSteps = 16;
+      const stepRise = storyHeight/stairSteps;
+      const tread = stairLength/stairSteps;
+      for (let level=1; level<=storyCount; level++) {
+        const levelY = baseY + level*storyHeight;
+        // Paños laterales + extremos: abertura real para subir al siguiente piso.
+        addTowerSlab((leftEdge+holeLeft)/2,venue.z,holeLeft-leftEdge,backEdge-frontEdge,levelY, 'torre_piso_'+level+'_oeste');
+        addTowerSlab((holeRight+rightEdge)/2,venue.z,rightEdge-holeRight,backEdge-frontEdge,levelY, 'torre_piso_'+level+'_este');
+        addTowerSlab(venue.x,(frontEdge+stairZStart)/2,venue.w-0.8,stairZStart-frontEdge,levelY,'torre_piso_'+level+'_frente');
+        addTowerSlab(venue.x,(holeBack+backEdge)/2,venue.w-0.8,backEdge-holeBack,levelY,'torre_piso_'+level+'_fondo');
+
+        // Escalera de hormigón: 16 peldaños físicos por tramo, repetidos hasta el piso 20.
+        const stairBaseY = baseY + (level-1)*storyHeight;
+        for (let step=0; step<stairSteps; step++) {
+          const height = stepRise*(step+1);
+          const z = stairZStart + (step+0.5)*tread;
+          const treadMesh = new THREE.Mesh(new THREE.BoxGeometry(stairWidth-0.28,height,tread+0.035),towerFloorMat);
+          treadMesh.position.set(stairX,stairBaseY+height/2,z);
+          treadMesh.castShadow=true; treadMesh.receiveShadow=true; bundleRoot.add(treadMesh);
+          addCollider(stairX,stairBaseY+height/2,z,stairWidth-0.28,height,tread+0.035,'torre_escalera_'+level+'_'+step);
+        }
+
+        // Columnas estructurales y oficinas abiertas: geometría real, no una imagen plana.
+        for (const dx of [-14.2,14.2]) for (const dz of [-13.2,13.2]) {
+          const column = new THREE.Mesh(new THREE.BoxGeometry(0.42,storyHeight-0.22,0.42),towerColumnMat);
+          column.position.set(venue.x+dx,levelY-storyHeight/2+0.02,venue.z+dz);
+          column.castShadow=true; bundleRoot.add(column);
+          addCollider(column.position.x,column.position.y,column.position.z,0.42,storyHeight-0.22,0.42,'torre_columna_'+level+'_'+dx+'_'+dz);
+        }
+        for (let deskIndex=0; deskIndex<4; deskIndex++) {
+          const dx = deskIndex%2===0 ? -3.8 : 3.8;
+          const dz = deskIndex<2 ? -3.0 : 5.0;
+          const desk = new THREE.Mesh(new THREE.BoxGeometry(2.6,0.12,1.25),towerDeskMat);
+          desk.position.set(venue.x+dx,levelY-storyHeight+0.82,venue.z+dz);
+          bundleRoot.add(desk);
+          const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.72,0.48,0.08),towerScreenMat);
+          monitor.position.set(venue.x+dx,levelY-storyHeight+1.12,venue.z+dz-0.28);
+          bundleRoot.add(monitor);
+        }
+        // Mamparas de vidrio en las oficinas perimetrales, dejando libre el núcleo y la circulación.
+        if (level%3===0) {
+          const partition = new THREE.Mesh(new THREE.BoxGeometry(0.1,2.15,8.5),towerPartitionMat);
+          partition.position.set(venue.x+7.8,levelY-storyHeight+1.18,venue.z+2.5);
+          bundleRoot.add(partition);
+        }
+      }
+      // Barandas del hueco de escalera para evitar caídas al cambiar de nivel.
+      const railMat = new THREE.MeshStandardMaterial({ color:0x334155, metalness:0.68, roughness:0.38 });
+      for (let level=1; level<=storyCount; level++) {
+        const y=baseY+level*storyHeight+0.52;
+        for (const side of [-1,1]) {
+          const rail=new THREE.Mesh(new THREE.BoxGeometry(0.09,1.04,stairLength),railMat);
+          rail.position.set(stairX+side*(stairWidth/2-0.08),y,stairZStart+stairLength/2);
+          bundleRoot.add(rail);
+          addCollider(rail.position.x,rail.position.y,rail.position.z,0.09,1.04,stairLength,'torre_baranda_'+level+'_'+side);
+        }
+      }
+    }
+
     const roof = new THREE.Mesh(new THREE.BoxGeometry(venue.w+0.35,0.38,venue.d+0.35),venueRoofMat);
     roof.position.set(venue.x,baseY+venue.h+0.19,venue.z); roof.receiveShadow=true; if (venue.style !== 'hangar') facadeRoot.add(roof);
 
