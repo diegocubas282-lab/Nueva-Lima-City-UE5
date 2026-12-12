@@ -344,6 +344,7 @@ export interface HUDState {
   armor: number;
   maxArmor: number;
   stamina: number;
+  hunger: number;
   nitro: number;
   money: number; // Soles en efectivo
   bankMoney: number; // Cuenta bancaria
