@@ -5708,7 +5708,14 @@ export class NuevaLimaEngine {
         }
       }
       const metroFloor = metroFloorAt(this.px, this.pz, this.py);
-      const floorY = towerFloor ?? metroFloor ?? sierraMetroFloorAt(this.px, this.pz, this.py, groundHeightAt) ?? groundHeightAt(this.px, this.pz);
+      const sierraFloor = sierraMetroFloorAt(this.px, this.pz, this.py, groundHeightAt);
+      // Dentro de la caja transitable de Estación Central, la cota válida es
+      // siempre la del andén; nunca se debe usar el terreno de superficie como fallback.
+      const inCentralUnderground = this.py < -8 &&
+        this.px >= 181 && this.px <= 209 &&
+        this.pz >= -286 && this.pz <= -238;
+      const floorY = towerFloor ?? metroFloor ?? sierraFloor ??
+        (inCentralUnderground ? -12.15 : groundHeightAt(this.px, this.pz));
       this.pvy -= 22 * dt;
       this.py += this.pvy * dt;
 
@@ -7339,10 +7346,11 @@ export class NuevaLimaEngine {
 
     this.freeCamX = THREE.MathUtils.clamp(this.freeCamX + (lookX * fwd + rightX * right) * flySpeed * dt, -760, 560);
     this.freeCamZ = THREE.MathUtils.clamp(this.freeCamZ + (lookZ * fwd + rightZ * right) * flySpeed * dt, -980, 500);
-    const floorUnder = groundHeightAt(this.freeCamX, this.freeCamZ);
+    // La cámara libre debe poder atravesar la cota del terreno para inspeccionar
+    // túneles, andenes y recintos subterráneos; solo conserva un límite inferior global.
     this.freeCamY = THREE.MathUtils.clamp(
       this.freeCamY + (lookY * fwd + up) * flySpeed * dt,
-      floorUnder + 0.8,
+      -32,
       260
     );
 
