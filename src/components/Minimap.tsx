@@ -1,6 +1,11 @@
+import { armendarizPath } from '../game/armendariz';
 import { useEffect, useRef } from 'react';
 import type { MapWaypoint, MinimapBlip, MissionState } from '../game/types';
 import { buildWaypointRoute } from '../game/mapRouting';
+import { MALL } from '../game/mall';
+import { AIRPORT, AIRPORT_ROADS } from '../game/airportLayout';
+import { HILL_LOOP, HILL_LINKS, HILL_VILLAGE_LINKS } from '../game/terrain';
+import { INTERIOR_MARKER_LOCATIONS, LIMA_BUILDINGS, RIMAC_BRIDGE_XS } from '../game/world';
 
 interface MinimapProps {
   playerX:number; playerZ:number; playerYaw:number; camYaw:number; wanted:number;
@@ -8,7 +13,6 @@ interface MinimapProps {
   nitro:number; inVehicle:boolean; mission:MissionState|null;
   waypoint:MapWaypoint|null; blips:MinimapBlip[];
 }
-const XR=[-335,-265,-130,0,130,260,390], ZR=[-855,-725,-595,-465,-325,-195,-65,65,195,325];
 
 export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealth,armor,maxArmor,stamina,nitro,inVehicle,mission,waypoint,blips}:MinimapProps) {
  const canvasRef=useRef<HTMLCanvasElement|null>(null);
@@ -18,33 +22,72 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
   ctx.clearRect(0,0,w,h);ctx.fillStyle='#383838';ctx.fillRect(0,0,w,h);
   ctx.save();ctx.translate(cx,cy);ctx.rotate(camYaw);
   const p=(x:number,z:number)=>({x:(x-playerX)*scale,y:(z-playerZ)*scale});
-  // Urban blocks and individual building footprints.
-  for(let i=0;i<XR.length-1;i++)for(let j=0;j<ZR.length-1;j++){
-   const a=p(XR[i]+10,ZR[j]+10),b=p(XR[i+1]-10,ZR[j+1]-10);
-   if(b.x< -250||a.x>250||b.y< -150||a.y>150)continue;
-   const seed=(i*17+j*31)%5;ctx.fillStyle=seed===0?'#56585a':'#484a4c';ctx.fillRect(a.x,a.y,b.x-a.x,b.y-a.y);
-   const cols=seed%2?2:3,rows=seed%3===0?3:2;
-   for(let x=0;x<cols;x++)for(let z=0;z<rows;z++){
-    const padX=5+(i+x*3)%4,padZ=5+(j+z*2)%4,bw=(b.x-a.x-padX*2)/cols-3,bh=(b.y-a.y-padZ*2)/rows-3;
-    if(bw>2&&bh>2){ctx.fillStyle=(x+z+seed)%4===0?'#a1a1a1':'#858789';ctx.fillRect(a.x+padX+x*(bw+3),a.y+padZ+z*(bh+3),bw,bh);}
-   }
-  }
-  const road=(pts:Array<[number,number]>,width:number)=>{
+  const road=(pts:Array<[number,number]>,width:number,color='#c9cacc')=>{
    ctx.beginPath();pts.forEach(([x,z],i)=>{const q=p(x,z);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y);});
    ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#242526';ctx.lineWidth=width+5;ctx.stroke();
-   ctx.strokeStyle='#c9cacc';ctx.lineWidth=width;ctx.stroke();
+   ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
   };
-  XR.forEach(x=>road([[x,-920],[x,-402],[x,-358],[x,400]],8));
-  ZR.forEach(z=>road([[-430,z],[430,z]],8));
-  road([[-410,-25],[-300,-18],[-190,-8],[-95,-20],[0,-62],[105,-120],[220,-170],[410,-178]],16);
-  road([[-410,245],[-280,245],[-150,250],[-40,230],[60,185],[160,130],[280,85],[420,95]],13);
-  road([[-365,-500],[-250,-460],[-145,-400],[-60,-310],[20,-220],[105,-140]],11);
-  road([[-30,390],[-25,230],[10,90],[55,-40],[130,-160],[200,-280],[265,-410]],10);
-  // Parks and waterfront.
-  [[65,0,52,48],[65,-530,58,52]].forEach(([x,z,bw,bh])=>{const q=p(x,z);ctx.fillStyle='#626b62';ctx.fillRect(q.x-bw*scale/2,q.y-bh*scale/2,bw*scale,bh*scale);});
+  // Costa Verde, playa y canal del Rímac: mismas coordenadas del escenario 3D.
+  const coastTop=p(-386,-1090),coastBottom=p(-386,420);
+  ctx.fillStyle='#17445b';ctx.fillRect(coastTop.x-220,coastTop.y,220,coastBottom.y-coastTop.y);
+  const cliffTop=p(-386,-1090),cliffBottom=p(-290,420);
+  ctx.fillStyle='#71675a';ctx.fillRect(cliffTop.x,cliffTop.y,cliffBottom.x-cliffTop.x,cliffBottom.y-cliffTop.y);
+  const riverA=p(-290,-402),riverB=p(405,-358);
+  ctx.fillStyle='#176b8b';ctx.fillRect(riverA.x,riverA.y,riverB.x-riverA.x,riverB.y-riverA.y);
+  const mouthA=p(-337,-409),mouthB=p(-432,-397);
+  ctx.beginPath();ctx.moveTo(mouthA.x,mouthA.y);ctx.lineTo(mouthB.x,mouthB.y);ctx.lineWidth=58*scale;ctx.strokeStyle='#176b8b';ctx.stroke();
+  // Huellas reales de edificios y manzanas, sin bloques inventados ni calles diagonales antiguas.
+  for(const b of LIMA_BUILDINGS){
+   const a=p(b.x-b.w/2,b.z-b.d/2),q=p(b.x+b.w/2,b.z+b.d/2);
+   ctx.fillStyle=b.style==='modern'?'#858e91':b.style==='colonial'?'#a99a7f':b.style==='smp'?'#a58c70':'#777b7c';
+   ctx.fillRect(a.x,a.y,q.x-a.x,q.y-a.y);
+  }
+  {const a=p(MALL.x-MALL.w/2,MALL.z-MALL.d/2),q=p(MALL.x+MALL.w/2,MALL.z+MALL.d/2);ctx.fillStyle='#d9a0c0';ctx.fillRect(a.x,a.y,q.x-a.x,q.y-a.y);}
+  const xs=[-265,-130,0,130,260,390],zs=[-855,-725,-595,-465,-325,-195,-65,65,195,325];
+  const north=-855;
+  xs.forEach(x=>{
+   if(RIMAC_BRIDGE_XS.includes(x))road([[x,north],[x,420]],7);
+   else {road([[x,north],[x,-402]],7);road([[x,-358],[x,420]],7);}
+  });
+  zs.forEach(z=>road([[-265,z],[390,z]],7));
+  road([[0,-250],[0,260]],2,'#e45b5b');
+  road([[260,-470],[260,270]],2,'#56c7e9');
+  for(const z of [-430,-320,230]){
+   const q=p(260,z);ctx.fillStyle='#dff7ff';ctx.strokeStyle='#087eae';ctx.lineWidth=1.5;
+   ctx.beginPath();ctx.arc(q.x,q.y,3.2,0,Math.PI*2);ctx.fill();ctx.stroke();
+  }
+  ctx.save();ctx.setLineDash([7,5]);road([[130,-470],[130,270]],2,'#c084fc');ctx.restore();
+  road([[-335,-855],[-335,325]],8);
+  // Aeropuerto: pista, plataforma, rodajes y acceso
+  AIRPORT_ROADS.forEach(line=>road(line,6));
+  road([[AIRPORT.runwayFrom,AIRPORT.runwayZ],[AIRPORT.runwayTo,AIRPORT.runwayZ]],14,'#8b9097');
+  road([[-250,AIRPORT.apronZ],[30,AIRPORT.apronZ]],12,'#8b9097');
+  AIRPORT.taxiwaysX.forEach(x=>road([[x,AIRPORT.apronZ],[x,AIRPORT.runwayZ]],5,'#8b9097'));
+  // Bajada Armendáriz y carretera costera.
+  road(armendarizPath(10),8,'#e2e0d8');
+  road([[-335,225],[-335,325]],7);
+  // Carreteras serranas y accesos que llegan a los pórticos de los pueblos.
+  [[...HILL_LOOP,HILL_LOOP[0]],...HILL_LINKS.map(l=>[[405,l.cityZ] as [number,number],...l.points,HILL_LOOP[l.loopIndex]]),...HILL_VILLAGE_LINKS.map(l=>l.points)].forEach(line=>road(line,7,'#b7a58b'));
+  HILL_LINKS.forEach(l=>road([[390,l.cityZ],[405,l.cityZ]],7,'#b7a58b'));
+  // Isla Costa Verde, muelles y línea del ferry.
+  const island=p(-760,-220);
+  ctx.fillStyle='#b6a47d';ctx.beginPath();ctx.ellipse(island.x,island.y,100*scale,66*scale,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#58754c';ctx.beginPath();ctx.ellipse(island.x,island.y,72*scale,50*scale,0,0,Math.PI*2);ctx.fill();
+  road([[-386,-220],[-428,-220]],3,'#d0b58a');
+  road([[-639,-220],[-661,-220]],3,'#d0b58a');
+  road([[-407,-220],[-650,-220]],2,'#e6d4ad');
+  // Parques.
+  [[65,0,92,82],[65,-530,96,76]].forEach(([x,z,bw,bh])=>{const q=p(x,z);ctx.fillStyle='#526f51';ctx.fillRect(q.x-bw*scale/2,q.y-bh*scale/2,bw*scale,bh*scale);});
   const target=waypoint?{x:waypoint.x,z:waypoint.z,color:'#40c9ed'}:mission?{x:mission.targetX,z:mission.targetZ,color:'#f2d34c'}:null;
   if(target){const pts=buildWaypointRoute(playerX,playerZ,target.x,target.z);ctx.beginPath();pts.forEach(([x,z],i)=>{const q=p(x,z);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y);});ctx.strokeStyle=target.color;ctx.lineWidth=3.5;ctx.lineJoin='round';ctx.stroke();}
-  for(const b of blips){if(b.kind==='mission'||b.kind==='waypoint')continue;const q=p(b.x,b.z);ctx.fillStyle=b.kind==='police'?(flash?'#4abef0':'#ed4b59'):b.kind==='enemy'?'#c74343':b.kind==='interior'?'#f2d15b':b.kind==='pickup'?'#75b96b':'#c5c6c7';ctx.beginPath();ctx.arc(q.x,q.y,b.kind==='police'?4:2.5,0,Math.PI*2);ctx.fill();}
+  // Negocios y servicios: iconos permanentes, incluso cuando el jugador está lejos.
+  for(const poi of INTERIOR_MARKER_LOCATIONS){
+   const q=p(poi.x,poi.z);
+   ctx.fillStyle=poi.color;ctx.strokeStyle='#111';ctx.lineWidth=1.5;
+   ctx.beginPath();ctx.arc(q.x,q.y,6.5,0,Math.PI*2);ctx.fill();ctx.stroke();
+   ctx.fillStyle='#101010';ctx.font='bold 8px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(poi.symbol,q.x,q.y+0.5);
+  }
+  for(const b of blips){if(b.kind==='mission'||b.kind==='waypoint'||b.kind==='interior')continue;const q=p(b.x,b.z);ctx.fillStyle=b.kind==='police'?(flash?'#4abef0':'#ed4b59'):b.kind==='enemy'?'#c74343':b.kind==='pickup'?'#75b96b':'#c5c6c7';ctx.beginPath();ctx.arc(q.x,q.y,b.kind==='police'?4:2.5,0,Math.PI*2);ctx.fill();}
   const marker=(x:number,z:number,color:string,label:string)=>{const q=p(x,z);ctx.fillStyle=color;ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(q.x-10,q.y-10,20,20,4);ctx.fill();ctx.stroke();ctx.fillStyle='#fff';ctx.font='bold 14px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,q.x,q.y+1);};
   if(mission)marker(mission.targetX,mission.targetZ,'#168ed0','A');if(waypoint)marker(waypoint.x,waypoint.z,'#159dbf','◆');
   ctx.restore();
@@ -52,9 +95,12 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
   ctx.strokeStyle='#080808';ctx.lineWidth=7;ctx.strokeRect(2,2,w-4,h-4);
  },[playerX,playerZ,playerYaw,camYaw,wanted,mission,waypoint,blips]);
  const hp=Math.max(0,Math.min(100,health/maxHealth*100)),ap=Math.max(0,Math.min(100,armor/maxArmor*100)),sp=Math.max(0,Math.min(100,inVehicle?nitro:stamina));
- return <div className="w-[min(420px,42vw)] min-w-[250px] overflow-hidden border-[5px] border-black bg-black p-1.5 shadow-[0_12px_34px_rgba(0,0,0,.55)]">
-  <canvas ref={canvasRef} width={420} height={224} className="block h-auto w-full"/>
-  <div className="mt-1.5 grid grid-cols-3 gap-1.5 px-0.5 pb-0.5">
+ return <div className="w-[min(230px,34vw)] min-w-[170px] p-1.5 drop-shadow-[0_8px_18px_rgba(0,0,0,.6)]">
+  <div className="relative mx-auto aspect-square w-full overflow-hidden rounded-full border-[6px] border-fuchsia-400 bg-black shadow-[0_0_0_2px_#000,inset_0_0_0_3px_#000]">
+   <canvas ref={canvasRef} width={420} height={224} className="absolute left-1/2 top-0 block h-full w-auto max-w-none -translate-x-1/2"/>
+   <div className="absolute left-1/2 top-0 -translate-x-1/2 rounded-full bg-black px-1.5 text-[11px] font-black leading-4 text-white">N</div>
+  </div>
+  <div className="mt-2 grid grid-cols-3 gap-1.5 px-0.5 pb-0.5">
    <div className="h-2.5 bg-[#222]"><div className="h-full bg-[#438c4a]" style={{width:`${hp}%`}}/></div>
    <div className="h-2.5 bg-[#222]"><div className="h-full bg-[#347da5]" style={{width:`${ap}%`}}/></div>
    <div className="h-2.5 bg-[#222]"><div className="h-full bg-[#b18a2b]" style={{width:`${sp}%`}}/></div>

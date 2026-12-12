@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { ARM, armendarizNearest } from './armendariz';
 import { buildSierra, SIERRA_VILLAGES } from './sierra';
 import { buildRiverSource } from './river';
-import { buildHills, hillHeightAt, HILL_VILLAGE_LINKS } from './terrain';
+import { buildHills, hillHeightAt, roadDistanceAt, HILL_VILLAGE_LINKS } from './terrain';
 import type { ProceduralTextures } from './textures';
 import type {
   BuildingDef,
@@ -39,7 +40,7 @@ export const WORLD_COLLIDERS: WorldColliderDef[] = [];
  * brick, and concrete textures maintain crisp, unstretched texel density
  * regardless of building width, height, or depth.
  */
-function applyWorldBoxUVs(
+export function applyWorldBoxUVs(
   geo: THREE.BoxGeometry,
   w: number,
   h: number,
@@ -67,70 +68,102 @@ function applyWorldBoxUVs(
   uv.needsUpdate = true;
 }
 
+export type MissionVenueStyle = 'mall' | 'workshop' | 'gallery' | 'textile' | 'restaurant' | 'warehouse' | 'hangar' | 'office' | 'apartment' | 'station' | 'sierraHome';
+export interface MissionInteriorVenue {
+  id: string; name: string; x: number; z: number; w: number; d: number; h: number;
+  style: MissionVenueStyle; color: number;
+}
+export const MISSION_INTERIOR_VENUES: MissionInteriorVenue[] = [
+    { id: 'gran_mall', name: 'Gran Mall Nueva Lima', x: -197.5, z: -790, w: 76, d: 54, h: 10, style: 'mall', color: 0xdb2777 },
+    { id: 'taller_lima_interior', name: 'Taller Lima', x: 130, z: -300, w: 22, d: 18, h: 6, style: 'workshop', color: 0x7c3aed },
+    { id: 'taller_chacal', name: 'Taller de Chacal · San Pedro', x: 1020, z: -420, w: 30, d: 22, h: 6, style: 'workshop', color: 0xb45309 },
+    { id: 'cevicheria_muelle', name: 'Cevichería El Muelle · Isla Costa Verde', x: -760, z: -220, w: 26, d: 20, h: 5, style: 'restaurant', color: 0x0e7490 },
+    { id: 'galerias_gamarra', name: 'Galerías Gamarra', x: 295, z: 112, w: 30, d: 24, h: 7, style: 'gallery', color: 0x9333ea },
+    { id: 'taller_textil_gamarra', name: 'Taller Textil · Gamarra', x: 350, z: 150, w: 20, d: 18, h: 5, style: 'textile', color: 0x9a3412 },
+    { id: 'almacen_puerto', name: 'Almacén Portuario · Callao', x: -195, z: -545, w: 30, d: 24, h: 8, style: 'warehouse', color: 0x475569 },
+    { id: 'almacen_santa_rosa', name: 'Depósito de Villa Santa Rosa', x: 1368, z: -278, w: 26, d: 22, h: 7, style: 'warehouse', color: 0x92400e },
+    { id: 'hangar_privado', name: 'Hangar de Vuelos Privados · Jorge Chávez', x: -195, z: -982, w: 34, d: 26, h: 9, style: 'hangar', color: 0x1d4ed8 },
+    { id: 'torre_javier_prado', name: 'Torre Corporativa y Financiera · Javier Prado', x: 0, z: -195, w: 34, d: 32, h: 8, style: 'office', color: 0x0369a1 },
+    // Parcela residencial del Malecón, retirada del corredor vial de Costa Verde (eje x=-335).
+    { id: 'departamento_malecon', name: 'Departamento · Malecón Cisneros', x: -235, z: -88, w: 24, d: 20, h: 5, style: 'apartment', color: 0x0f766e },
+    { id: 'estacion_central', name: 'Metro L3 · Estación Central', x: 195, z: -260, w: 28, d: 22, h: 6, style: 'station', color: 0x1d4ed8 },
+    { id: 'estacion_lima_este', name: 'Metro L3 · Lima Este', x: 402, z: -236, w: 26, d: 20, h: 5, style: 'station', color: 0x1d4ed8 },
+    { id: 'estacion_san_pedro', name: 'Metro L3 · San Pedro', x: 1040, z: -345, w: 36, d: 28, h: 7, style: 'station', color: 0x1d4ed8 },
+    { id: 'estacion_villa_santa_rosa', name: 'Metro L3 · Villa Santa Rosa', x: 1450, z: -45, w: 34, d: 26, h: 7, style: 'station', color: 0x1d4ed8 },
+    { id: 'estacion_la_huerta', name: 'Metro L3 · Anexo La Huerta', x: 1260, z: -95, w: 34, d: 26, h: 6, style: 'station', color: 0x1d4ed8 },
+    { id: 'casa_santa_rosa', name: 'Casa de Villa Santa Rosa', x: 1428, z: -214, w: 16, d: 14, h: 5, style: 'sierraHome', color: 0x92400e },
+  ];
+
+export const GAMARRA_SHOP_INTERIORS = [
+  { id: 'gamarra_shop_1', name: 'Urban Lima Sport', x: 325, frontZ: 29.1, width: 10, depth: 8.5, color: 0x1d4ed8, shop: 'urbano' as const },
+  { id: 'gamarra_shop_2', name: 'Textiles Gamarra', x: 325, frontZ: 159.1, width: 10, depth: 8.5, color: 0x9a3412, shop: 'barrio' as const },
+  { id: 'gamarra_shop_3', name: 'Moda La Victoria', x: 195, frontZ: 28.1, width: 10, depth: 8.5, color: 0x0f766e, shop: 'elegante' as const },
+];
+
 export const LIMA_BUILDINGS: BuildingDef[] = [
   // Zona 2: Centro Histórico + Gamarra / La Victoria (Casonas Republicanas & Galerías Comerciales)
-  { x: 195, z: -260, w: 58, d: 52, h: 34, color: 0xd97706, neon: 0xf59e0b, style: 'colonial' },
-  { x: 195, z: -130, w: 62, d: 48, h: 38, color: 0xb45309, neon: 0xfef3c7, style: 'colonial' },
-  { x: 325, z: -260, w: 54, d: 54, h: 36, color: 0xca8a04, neon: 0xfacc15, style: 'colonial' },
-  { x: 325, z: -130, w: 56, d: 56, h: 42, color: 0xb45309, neon: 0xf59e0b, style: 'gamarra' },
-  { x: 325, z: 0, w: 54, d: 58, h: 44, color: 0xd97706, neon: 0x0284c7, style: 'gamarra' },
+  // Estación Central se construye como interior transitable en missionVenues.
+  { x: 195, z: -130, w: 62, d: 48, h: 16, color: 0xd8bd91, neon: 0xfef3c7, style: 'colonial' },
+  { x: 325, z: -260, w: 54, d: 54, h: 16, color: 0xd8bd91, neon: 0xfacc15, style: 'colonial' },
+  { x: 325, z: -130, w: 46, d: 56, h: 18, color: 0xb58a5a, neon: 0xf59e0b, style: 'gamarra' },
+  { x: 325, z: 0, w: 54, d: 58, h: 18, color: 0xb58a5a, neon: 0x0284c7, style: 'gamarra' },
 
   // Zona 1: Miraflores / Malecón Cisneros (Edificios residenciales y corporativos)
-  { x: -195, z: -130, w: 52, d: 52, h: 85, color: 0x1e293b, neon: 0x38bdf8, style: 'modern' },
-  { x: -195, z: 0, w: 54, d: 54, h: 98, color: 0x1e293b, neon: 0xe2e8f0, style: 'modern' },
-  { x: -195, z: 130, w: 50, d: 52, h: 74, color: 0x0f172a, neon: 0x94a3b8, style: 'modern' },
-  { x: -195, z: 260, w: 54, d: 50, h: 68, color: 0x1e293b, neon: 0x38bdf8, style: 'modern' },
+  { x: -195, z: -130, w: 52, d: 52, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
+  { x: -195, z: 0, w: 54, d: 54, h: 31, color: 0xc5c0b5, neon: 0xe2e8f0, style: 'modern' },
+  { x: -195, z: 130, w: 50, d: 52, h: 31, color: 0xc5c0b5, neon: 0x94a3b8, style: 'modern' },
+  { x: -195, z: 260, w: 54, d: 50, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
 
   // San Isidro Financiero / Eje Vía Expresa - Javier Prado
-  { x: -65, z: -260, w: 56, d: 56, h: 120, color: 0x0f172a, neon: 0x38bdf8, style: 'modern' },
-  { x: -65, z: -130, w: 58, d: 58, h: 148, color: 0x0f172a, neon: 0xe2e8f0, style: 'modern' },
-  { x: -65, z: 0, w: 54, d: 54, h: 108, color: 0x1e293b, neon: 0xfacc15, style: 'modern' },
-  { x: -65, z: 130, w: 56, d: 56, h: 92, color: 0x0f172a, neon: 0x38bdf8, style: 'modern' },
-  { x: -65, z: 260, w: 58, d: 54, h: 112, color: 0x1e293b, neon: 0xe2e8f0, style: 'modern' },
+  { x: -65, z: -260, w: 56, d: 56, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
+  { x: -65, z: -130, w: 58, d: 58, h: 31, color: 0xc5c0b5, neon: 0xe2e8f0, style: 'modern' },
+  { x: -65, z: 0, w: 54, d: 54, h: 31, color: 0xc5c0b5, neon: 0xfacc15, style: 'modern' },
+  { x: -65, z: 130, w: 56, d: 56, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
+  { x: -65, z: 260, w: 58, d: 54, h: 31, color: 0xc5c0b5, neon: 0xe2e8f0, style: 'modern' },
 
   // Zona Parque Kennedy / Barranco / La Victoria Galerías
-  { x: 65, z: -260, w: 56, d: 52, h: 95, color: 0x111827, neon: 0xe2e8f0, style: 'modern' },
-  { x: 65, z: -130, w: 56, d: 56, h: 114, color: 0x0f172a, neon: 0x38bdf8, style: 'modern' },
-  { x: 65, z: 130, w: 54, d: 54, h: 64, color: 0x1e293b, neon: 0xf59e0b, style: 'modern' },
-  { x: 65, z: 260, w: 58, d: 52, h: 76, color: 0x0f172a, neon: 0xe2e8f0, style: 'modern' },
-  { x: 195, z: 0, w: 56, d: 54, h: 56, color: 0x334155, neon: 0xf59e0b, style: 'gamarra' },
-  { x: 195, z: 130, w: 54, d: 52, h: 46, color: 0xb45309, neon: 0xfacc15, style: 'colonial' },
-  { x: 195, z: 260, w: 58, d: 54, h: 62, color: 0x1e293b, neon: 0x38bdf8, style: 'modern' },
-  { x: 325, z: 130, w: 52, d: 56, h: 48, color: 0xca8a04, neon: 0xf97316, style: 'gamarra' },
-  { x: -195, z: -260, w: 60, d: 60, h: 90, color: 0x0f172a, neon: 0x38bdf8, style: 'modern' },
+  { x: 65, z: -260, w: 56, d: 52, h: 31, color: 0xc5c0b5, neon: 0xe2e8f0, style: 'modern' },
+  { x: 65, z: -130, w: 46, d: 56, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
+  { x: 65, z: 130, w: 54, d: 54, h: 31, color: 0xc5c0b5, neon: 0xf59e0b, style: 'modern' },
+  { x: 65, z: 260, w: 58, d: 52, h: 31, color: 0xc5c0b5, neon: 0xe2e8f0, style: 'modern' },
+  { x: 195, z: 0, w: 56, d: 54, h: 18, color: 0xb58a5a, neon: 0xf59e0b, style: 'gamarra' },
+  { x: 195, z: 130, w: 54, d: 52, h: 16, color: 0xd8bd91, neon: 0xfacc15, style: 'colonial' },
+  { x: 195, z: 260, w: 58, d: 54, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
+  { x: 325, z: 130, w: 52, d: 56, h: 18, color: 0xb58a5a, neon: 0xf97316, style: 'gamarra' },
+  { x: -195, z: -260, w: 60, d: 60, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
 
   // Zona 3b: Cerros y Laderas (Autoconstrucción progresiva de ladrillo y concreto)
-  { x: 432, z: -228, w: 22, d: 24, h: 16, color: 0x9a3412, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
-  { x: 432, z: -120, w: 24, d: 26, h: 18, color: 0x9a3412, neon: 0x38bdf8, style: 'cerro', baseY: 5 },
-  { x: 432, z: 20, w: 24, d: 24, h: 16, color: 0x9a3412, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
-  { x: 432, z: 150, w: 22, d: 26, h: 17, color: 0x9a3412, neon: 0xfacc15, style: 'cerro', baseY: 5 },
-  { x: 472, z: -160, w: 26, d: 28, h: 19, color: 0x9a3412, neon: 0x38bdf8, style: 'cerro', baseY: 12 },
-  { x: 472, z: -40, w: 26, d: 28, h: 21, color: 0x9a3412, neon: 0xf97316, style: 'cerro', baseY: 12 },
-  { x: 472, z: 95, w: 26, d: 28, h: 18, color: 0x9a3412, neon: 0xfacc15, style: 'cerro', baseY: 12 },
-  { x: 432, z: -540, w: 24, d: 24, h: 16, color: 0x9a3412, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
-  { x: 432, z: -690, w: 24, d: 26, h: 18, color: 0x9a3412, neon: 0x38bdf8, style: 'cerro', baseY: 5 },
+  { x: 432, z: -228, w: 22, d: 24, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
+  { x: 432, z: -120, w: 24, d: 26, h: 14, color: 0xa84e32, neon: 0x38bdf8, style: 'cerro', baseY: 5 },
+  { x: 432, z: 20, w: 24, d: 24, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
+  { x: 432, z: 150, w: 22, d: 26, h: 14, color: 0xa84e32, neon: 0xfacc15, style: 'cerro', baseY: 5 },
+  { x: 472, z: -160, w: 26, d: 28, h: 14, color: 0xa84e32, neon: 0x38bdf8, style: 'cerro', baseY: 12 },
+  { x: 472, z: -40, w: 26, d: 28, h: 14, color: 0xa84e32, neon: 0xf97316, style: 'cerro', baseY: 12 },
+  { x: 472, z: 95, w: 26, d: 28, h: 14, color: 0xa84e32, neon: 0xfacc15, style: 'cerro', baseY: 12 },
+  { x: 432, z: -540, w: 24, d: 24, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
+  { x: 432, z: -690, w: 24, d: 26, h: 14, color: 0xa84e32, neon: 0x38bdf8, style: 'cerro', baseY: 5 },
 
   // Zona 4: Callao Puerto & Nuevo Terminal Jorge Chávez (Noroeste)
-  { x: -195, z: -530, w: 54, d: 50, h: 22, color: 0x1e3a5f, neon: 0xf97316, style: 'port' },
-  { x: -195, z: -660, w: 58, d: 52, h: 24, color: 0x1e3a5f, neon: 0x38bdf8, style: 'port' },
-  { x: -195, z: -790, w: 68, d: 58, h: 32, color: 0x1e293b, neon: 0x38bdf8, style: 'airport' },
+  { x: -195, z: -530, w: 54, d: 50, h: 14, color: 0x9ca7ad, neon: 0xf97316, style: 'port' },
+  { x: -195, z: -660, w: 58, d: 52, h: 14, color: 0x9ca7ad, neon: 0x38bdf8, style: 'port' },
 
   // Zona 3: Lima Norte / S.M.P. / Independencia (Av. Perú, Habich, Tomás Valle y Plaza Norte)
-  { x: -65, z: -530, w: 56, d: 52, h: 28, color: 0x0284c7, neon: 0x38bdf8, style: 'smp' },
-  { x: 195, z: -530, w: 54, d: 50, h: 26, color: 0x0284c7, neon: 0xf59e0b, style: 'smp' },
-  { x: 325, z: -530, w: 52, d: 52, h: 22, color: 0x9a3412, neon: 0xfacc15, style: 'cerro' },
+  { x: -65, z: -530, w: 56, d: 52, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
+  { x: 195, z: -530, w: 54, d: 50, h: 13, color: 0xc7b79b, neon: 0xf59e0b, style: 'smp' },
+  { x: 325, z: -530, w: 52, d: 52, h: 14, color: 0xa84e32, neon: 0xfacc15, style: 'cerro' },
 
   // Corredor Av. José Granda / Habich
-  { x: -65, z: -660, w: 54, d: 52, h: 34, color: 0x0284c7, neon: 0xf97316, style: 'smp' },
-  { x: 65, z: -660, w: 54, d: 50, h: 28, color: 0x0ea5e9, neon: 0xfacc15, style: 'smp' },
-  { x: 195, z: -660, w: 56, d: 54, h: 32, color: 0x0284c7, neon: 0x38bdf8, style: 'smp' },
-  { x: 325, z: -660, w: 54, d: 52, h: 24, color: 0x9a3412, neon: 0xf59e0b, style: 'cerro' },
+  { x: -65, z: -660, w: 54, d: 52, h: 13, color: 0xc7b79b, neon: 0xf97316, style: 'smp' },
+  // Local vecinal de Mayta Cápac: se conserva su ubicación y se habilita un interior explorable.
+  { x: 65, z: -660, w: 54, d: 42, h: 13, color: 0xc7b79b, neon: 0xfacc15, style: 'smp' },
+  { x: 195, z: -660, w: 56, d: 54, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
+  { x: 325, z: -660, w: 54, d: 52, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro' },
 
   // Hub Comercial Lima Norte (Plaza Norte / Panamericana Norte / Túpac Amaru)
-  { x: -65, z: -790, w: 84, d: 68, h: 42, color: 0x0f172a, neon: 0xfacc15, style: 'modern' },
-  { x: 65, z: -790, w: 56, d: 54, h: 32, color: 0x0ea5e9, neon: 0x38bdf8, style: 'smp' },
-  { x: 195, z: -790, w: 56, d: 54, h: 29, color: 0x0284c7, neon: 0x38bdf8, style: 'smp' },
-  { x: 325, z: -790, w: 54, d: 54, h: 26, color: 0x9a3412, neon: 0xf97316, style: 'cerro' },
+  { x: -65, z: -790, w: 84, d: 68, h: 18, color: 0xc5c0b5, neon: 0xfacc15, style: 'modern' },
+  { x: 65, z: -790, w: 56, d: 54, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
+  { x: 195, z: -790, w: 56, d: 54, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
+  { x: 325, z: -790, w: 54, d: 54, h: 14, color: 0xa84e32, neon: 0xf97316, style: 'cerro' },
 ];
 
 export interface CoverWallDef {
@@ -146,8 +179,8 @@ export interface CoverWallDef {
 export const COVER_WALLS: CoverWallDef[] = [
   { x: 35, y: 0, z: -38, w: 9.5, h: 1.32, d: 0.9 },
   { x: 95, y: 0, z: 38, w: 9.5, h: 1.32, d: 0.9 },
-  { x: -130, y: 0, z: -90, w: 0.9, h: 1.32, d: 10.5 },
-  { x: 130, y: 0, z: 95, w: 10.5, h: 1.32, d: 0.9 },
+  { x: -141, y: 0, z: -90, w: 0.9, h: 1.32, d: 10.5 },
+  { x: 141, y: 0, z: 95, w: 0.9, h: 1.32, d: 10.5 },
   { x: 416, y: 5, z: -40, w: 0.9, h: 1.32, d: 11.5 },
   { x: 454, y: 12, z: -95, w: 0.9, h: 1.32, d: 10.5 },
   { x: -20, y: 0, z: -505, w: 10.5, h: 1.32, d: 0.9 },
@@ -185,31 +218,41 @@ export const INTERIOR_WALLS: InteriorWallDef[] = [
   { x: 274, y: 2.65, z: -163, w: 0.5, h: 1.55, d: 2.2 },
 
   // 4. Casa familiar Miraflores: puerta sur con vano de 2.2 m.
-  { x: -115, y: 0, z: 197, w: 16, h: 3.8, d: 0.45 },
-  { x: -123, y: 0, z: 205, w: 0.45, h: 16, d: 0.45 },
-  { x: -107, y: 0, z: 205, w: 0.45, h: 16, d: 0.45 },
-  { x: -120.5, y: 0, z: 213, w: 9, h: 3.8, d: 0.45 },
-  { x: -109.5, y: 0, z: 213, w: 9, h: 3.8, d: 0.45 },
-  { x: -115, y: 2.55, z: 213, w: 2.2, h: 1.25, d: 0.45 },
+  { x: -107, y: 0, z: 214, w: 16, h: 3.8, d: 0.45 },
+  { x: -115, y: 0, z: 222, w: 0.45, h: 3.8, d: 16 },
+  { x: -99, y: 0, z: 222, w: 0.45, h: 3.8, d: 16 },
+  { x: -112.5, y: 0, z: 230, w: 9, h: 3.8, d: 0.45 },
+  { x: -101.5, y: 0, z: 230, w: 9, h: 3.8, d: 0.45 },
+  { x: -107, y: 2.55, z: 230, w: 2.2, h: 1.25, d: 0.45 },
 
   // 5. Casa urbana Lima Centro: segundo interior residencial explorable.
-  { x: 130, y: 0, z: 197, w: 16, h: 3.8, d: 0.45 },
-  { x: 122, y: 0, z: 205, w: 0.45, h: 16, d: 0.45 },
-  { x: 138, y: 0, z: 205, w: 0.45, h: 16, d: 0.45 },
-  { x: 125.5, y: 0, z: 213, w: 7, h: 3.8, d: 0.45 },
-  { x: 134.5, y: 0, z: 213, w: 7, h: 3.8, d: 0.45 },
-  { x: 130, y: 2.55, z: 213, w: 2.2, h: 1.25, d: 0.45 },
+  { x: 215, y: 0, z: 214, w: 16, h: 3.8, d: 0.45 },
+  { x: 207, y: 0, z: 222, w: 0.45, h: 3.8, d: 16 },
+  { x: 223, y: 0, z: 222, w: 0.45, h: 3.8, d: 16 },
+  { x: 210.5, y: 0, z: 230, w: 7, h: 3.8, d: 0.45 },
+  { x: 219.5, y: 0, z: 230, w: 7, h: 3.8, d: 0.45 },
+  { x: 215, y: 2.55, z: 230, w: 2.2, h: 1.25, d: 0.45 },
 ];
 
-export const INTERIOR_MARKER_LOCATIONS: Array<{ x: number; z: number; name: string }> = [
-  { x: 24, z: -86, name: 'Pollería Don Lucho' },
-  { x: 65, z: -609, name: 'JATO · San Martín de Porres' },
-  { x: 130, z: -300, name: 'Taller Lima · Reparación' },
-  { x: 274, z: -163, name: 'Banco Metropolitano' },
-  { x: -115, z: 213, name: 'Casa Familiar · Miraflores' },
-  { x: 130, z: 213, name: 'Casa Urbana · Lima Centro' },
-];
+export type WorldPoiType = 'market' | 'home' | 'workshop' | 'bank';
 
+export const INTERIOR_MARKER_LOCATIONS: Array<{
+  x: number;
+  z: number;
+  name: string;
+  type: WorldPoiType;
+  symbol: string;
+  color: string;
+}> = [
+  { x: 24, z: -86, name: 'Mercado Don Lucho', type: 'market', symbol: 'M', color: '#f59e0b' },
+  { x: 65, z: -609, name: 'JATO · San Martín de Porres', type: 'home', symbol: 'H', color: '#38bdf8' },
+  { x: 65, z: -638, name: 'Mercado SMP · JATO', type: 'market', symbol: 'M', color: '#f59e0b' },
+  { x: 130, z: -300, name: 'Taller Lima · Reparación', type: 'workshop', symbol: 'T', color: '#a78bfa' },
+  { x: 274, z: -163, name: 'Banco Metropolitano', type: 'bank', symbol: '$', color: '#34d399' },
+  { x: -107, z: 230, name: 'Casa Familiar · Miraflores', type: 'home', symbol: 'H', color: '#38bdf8' },
+  { x: 215, z: 230, name: 'Casa Urbana · Lima Centro', type: 'home', symbol: 'H', color: '#38bdf8' },
+  { x: -197.5, z: -790, name: 'Gran Mall Nueva Lima', type: 'market', symbol: 'C', color: '#f472b6' },
+];
 export interface SpeedBumpDef {
   x: number;
   z: number;
@@ -234,15 +277,19 @@ export const RIMAC_BRIDGE_XS = [-130, 0, 130, 260];
 
 export function isOnBridge(x: number, z: number): boolean {
   if (z < -416 || z > -344) return false;
-  return RIMAC_BRIDGE_XS.some((bx) => Math.abs(x - bx) < 16);
+  // El tablero del puente mide 34 m de ancho (±17 m desde el eje).
+  // La exclusión de agua y el suelo deben cubrir todo el tablero, no solo 32 m.
+  return RIMAC_BRIDGE_XS.some((bx) => Math.abs(x - bx) < 17);
 }
 
 export function waterSurfaceAt(x: number, z: number): number | null {
   if (x < -386) {
     return -24.6;
   }
-  if (x >= -290 && x <= 405 && z >= -402 && z <= -358 && !isOnBridge(x, z)) {
-    return -3.2;
+  // Superficie real del cauce urbano: coincide con la malla del río (-0.10 m).
+  // La zona de desembocadura al oeste conserva su caída escalonada anterior.
+  if (x >= -337 && x <= 405 && z >= -409 && z <= -351 && !isOnBridge(x, z)) {
+    return -0.1;
   }
   return null;
 }
@@ -255,30 +302,105 @@ export function waterSurfaceAt(x: number, z: number): number | null {
  *   Walkable stepped descent down to -1.2 m concourse landing.
  * - Pacific Ocean seabed, Bajada Armendáriz ramp, Río Rímac channel, and Cerro stairs.
  */
+/**
+ * Superficies caminables de las estaciones de metro (escalones y andenes).
+ * Se seleccionan por altura y huella: toleran una caída corta para recuperar el andén,
+ * pero nunca elevan a un peatón que sigue caminando por la avenida.
+ */
+export function metroFloorAt(x: number, z: number, y: number): number | null {
+  for (const x0 of [260, 130]) {
+    const elevated = x0 === 260;
+    for (const sz of [-430, -320, 230]) {
+      const dz = Math.abs(z - sz);
+      const stairDz = Math.abs(z - (sz === -320 ? -337 : sz));
+      let best: number | null = null;
+      if (stairDz <= 2.4 && x >= x0 + 17 && x <= x0 + 36) {
+        const step = Math.min(13, Math.floor((x - (x0 + 17)) / (19 / 14)));
+        best = elevated ? 15.4 * (1 - step / 13) : -12.6 + 12.6 * ((step + 1) / 14);
+      } else if (Math.abs(x - x0) <= 17 && (dz <= 17 || (sz === -320 && z >= -343 && z <= -337))) {
+        best = elevated ? 15.8 : -12.2;
+      }
+      if (best !== null && y <= best + 1.4 && y >= best - 8) return best;
+    }
+  }
+  return null;
+}
+
+/**
+ * Plataformas niveladas bajo los locales construidos en ladera (estaciones del metro, talleres, depósitos y casas
+ * serranas): el terreno se aplana bajo la huella y se funde suavemente con la ladera, de modo que el edificio
+ * nunca queda flotando sobre un lado ni enterrado en el otro, y la puerta queda a ras del suelo.
+ */
+interface VenuePad { x0: number; x1: number; z0: number; z1: number; y: number }
+const PAD_MARGIN_X = 3; const PAD_MARGIN_Z = 4; const PAD_BLEND = 12;
+let venuePads: VenuePad[] | null = null;
+function getVenuePads(): VenuePad[] {
+  if (venuePads) return venuePads;
+  venuePads = [];
+  for (const v of MISSION_INTERIOR_VENUES) {
+    if (v.x < 380 || v.id === 'estacion_central') continue;
+    // Los pueblos de la sierra construyen su plaza, calles y casas sobre el relieve original: no se toca su entorno.
+    if (SIERRA_VILLAGES.some((vl) => Math.hypot(vl.x - v.x, vl.z - v.z) < 100)) continue;
+    let mn = Infinity; let mx = -Infinity;
+    for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
+      const h = groundHeightBase(v.x - v.w / 2 + (v.w * i) / 4, v.z - v.d / 2 + (v.d * j) / 4);
+      mn = Math.min(mn, h); mx = Math.max(mx, h);
+    }
+    if (mx - mn < 0.35) continue;
+    const y = groundHeightBase(v.x, v.z + v.d / 2 + 1.5);
+    venuePads.push({ x0: v.x - v.w / 2 - PAD_MARGIN_X, x1: v.x + v.w / 2 + PAD_MARGIN_X, z0: v.z - v.d / 2 - PAD_MARGIN_Z, z1: v.z + v.d / 2 + PAD_MARGIN_Z + 2, y });
+  }
+  return venuePads;
+}
 export function groundHeightAt(x: number, z: number): number {
+  const base = groundHeightBase(x, z);
+  if (x < 380 || x > 1700) return base;
+  for (const pad of getVenuePads()) {
+    const dx = Math.max(pad.x0 - x, 0, x - pad.x1);
+    const dz = Math.max(pad.z0 - z, 0, z - pad.z1);
+    const d = Math.hypot(dx, dz);
+    if (d >= PAD_BLEND) continue;
+    const t = d / PAD_BLEND;
+    const w = 1 - t * t * (3 - 2 * t);
+    return base + (pad.y - base) * w;
+  }
+  return base;
+}
+
+function groundHeightBase(x: number, z: number): number {
+  // Muelles transitables e isla nueva: alturas coherentes con sus mallas visibles.
+  if (x >= -428 && x <= -386 && z >= -225 && z <= -215) return -22.9;
+  if (x >= -662 && x <= -638 && z >= -225 && z <= -215) return -22.9;
+  const islandBeachR = Math.hypot((x + 760) / 100, (z + 220) / 66);
+  if (islandBeachR <= 1) {
+    const islandHillR = Math.hypot((x + 760) / 72, (z + 220) / 50);
+    return islandHillR < 1 ? -22.9 + 4.2 * Math.sqrt(Math.max(0, 1 - islandHillR * islandHillR)) : -22.9;
+  }
+  // Lecho sumergido del Rímac. La altura queda por debajo de la lámina
+  // de agua para activar natación, salvo en los puentes transitables.
+  if (x >= -337 && x <= 405 && z >= -409 && z <= -351 && !isOnBridge(x, z)) return -5.2;
+
+  // Corredor de la Bajada Armendáriz: se conserva por encima del suelo de playa
+  // para que la rampa conecte exactamente con sus dos vías de acceso.
+  // Calzada curva de la bajada: la cota sigue la misma curva que la malla.
+  const arm = armendarizNearest(x, z, ARM.halfRoad + 0.4);
+  if (arm) return arm.y;
+
+  // La malla de arena ocupa x=-398..-310 y z=-880..440. Mantener la misma
+  // cota en la colisión evita que el jugador caiga al lecho marino bajo la playa.
+  if (x >= -398 && x <= -310 && z >= -880 && z <= 440) return -23.8;
+
+  // Fondo marino únicamente fuera de la plataforma de arena transitable.
   if (x < -386) {
     const seaT = THREE.MathUtils.clamp((-386 - x) / 60, 0, 1);
     return -24 - seaT * 8;
   }
-  if (x < -290) {
-    if (x >= -338 && z >= 55 && z <= 225) {
-      const t = THREE.MathUtils.clamp((z - 55) / (225 - 55), 0, 1);
-      return -24 * t;
-    }
-    return -24;
-  }
+  if (x < -290) return -24;
   if (x > 490) return hillHeightAt(x, z);
   if (x > 405) {
     const t = THREE.MathUtils.clamp((x - 405) / 85, 0, 1);
     return t * 14;
   }
-  if (z >= -414 && z <= -346 && !isOnBridge(x, z)) {
-    const distFromCenter = Math.abs(z + 380);
-    if (distFromCenter <= 20) return -7.2;
-    const bankT = THREE.MathUtils.clamp((34 - distFromCenter) / 14, 0, 1);
-    return -7.2 * bankT;
-  }
-
   // Metropolitano Station Platforms (x in [-2.6, 2.6], z around -125 and 115)
   if (Math.abs(x) <= 2.6) {
     for (const sz of [-125, 115]) {
@@ -297,6 +419,7 @@ export function groundHeightAt(x: number, z: number): number {
 }
 
 export function getDistrictName(x: number, z: number): string {
+  if (Math.hypot((x + 760) / 100, (z + 220) / 66) <= 1) return 'Isla Costa Verde';
   if (x < -386) return 'Océano Pacífico · Costa Verde';
   const village = SIERRA_VILLAGES.find((v) => Math.hypot(v.x - x, v.z - z) < 60);
   if (village) return village.name;
@@ -307,7 +430,9 @@ export function getDistrictName(x: number, z: number): string {
     return isOnBridge(x, z) ? 'Puente Evitamiento · Río Rímac' : 'Río Rímac · Ribera';
   }
   if (z < -404) {
-    if (x < -140 && z < -695) return 'Nuevo Jorge Chávez · Callao';
+    if (z < -875 && x < 195) return 'Aeropuerto Jorge Chávez · Callao';
+    if (Math.abs(x + 197.5) < 52 && Math.abs(z + 790) < 46) return 'Gran Mall Nueva Lima · Callao';
+    if (x < -140 && z < -695) return 'Av. Faucett · Callao';
     if (x < -140) return 'Puerto del Callao · Zona Logística';
     if (Math.abs(x - 65) < 55 && Math.abs(z + 530) < 55) {
       return 'Parque Mayta Cápac · S.M.P.';
@@ -342,6 +467,7 @@ export function getFactionControl(x: number, z: number): string {
 }
 
 export interface WorldHandles {
+  cityLodObjects?: THREE.LOD[];
   oceanMesh: THREE.Mesh;
   oceanMat: THREE.MeshStandardMaterial;
   oceanUniforms: { uTime: { value: number } };
@@ -356,7 +482,10 @@ export interface WorldHandles {
   interiorDoors: InteractiveDoorState[];
   interiorLootSpots: InteriorLootSpot[];
   metroTrain: THREE.Group;
+  updateAirport?: (elapsed: number) => void;
+  sierraMetroTrain?: THREE.Group;
   metroUndergroundTrain: THREE.Group;
+  ferryBoat?: THREE.Group;
 }
 
 function createPalmTree(
@@ -392,7 +521,7 @@ function createPalmTree(
   group.add(trunk);
 
   // Curved arched palm fronds
-  const frondGeo = new THREE.CylinderGeometry(0.06, 0.55, 4.4, 8, 5);
+  const frondGeo = new THREE.CylinderGeometry(0.06, 0.55, 4.4, 20, 5);
   const fPos = frondGeo.attributes.position;
   for (let i = 0; i < fPos.count; i++) {
     const fy = Math.max(0, fPos.getY(i) + 2.2); // 0..4.4
@@ -426,7 +555,7 @@ function createKennedyCat(x: number, z: number, colorHex: number): THREE.Group {
   body.rotation.x = Math.PI / 2;
   body.position.y = 0.16;
   cat.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), mat);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 24, 16), mat);
   head.position.set(0, 0.28, 0.23);
   cat.add(head);
   [-0.055, 0.055].forEach((ex) => {
@@ -692,7 +821,7 @@ export function buildLimaWorld(
   for (let z = 65; z <= 215; z += 30) {
     const y = groundHeightAt(-314, z);
     [-335, -293].forEach((bx) => {
-      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 1.05, 8), bollardMat);
+      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 1.05, 20), bollardMat);
       bollard.position.set(bx, y + 0.52, z);
       scene.add(bollard);
       addCollider(bx, y, z, 0.45, 1.1, 0.45, 'bollard');
@@ -820,9 +949,12 @@ export function buildLimaWorld(
     roughnessMap: vRoadRough,
     roughness: 0.55,
     metalness: 0.25,
+    // Todas las superficies de la malla urbana usan el mismo sesgo de profundidad.
+    // Diferentes offsets en cruces coplanares provocaban z-fighting/parpadeo.
     polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    depthWrite: true,
   });
   roadMaterials.push(vRoadMat);
 
@@ -831,7 +963,7 @@ export function buildLimaWorld(
     if (isBridgeAxis) {
       const rMesh = new THREE.Mesh(new THREE.PlaneGeometry(26, 1320), vRoadMat);
       rMesh.rotation.x = -Math.PI / 2;
-      rMesh.position.set(rx, 0.05, -240);
+      rMesh.position.set(rx, 0.12, -240);
       rMesh.receiveShadow = true;
       scene.add(rMesh);
 
@@ -856,13 +988,13 @@ export function buildLimaWorld(
     } else {
       const southPart = new THREE.Mesh(new THREE.PlaneGeometry(26, 760), vRoadMat);
       southPart.rotation.x = -Math.PI / 2;
-      southPart.position.set(rx, 0.05, 34);
+      southPart.position.set(rx, 0.12, 34);
       southPart.receiveShadow = true;
       scene.add(southPart);
 
       const northPart = new THREE.Mesh(new THREE.PlaneGeometry(26, 480), vRoadMat);
       northPart.rotation.x = -Math.PI / 2;
-      northPart.position.set(rx, 0.05, -654);
+      northPart.position.set(rx, 0.12, -654);
       northPart.receiveShadow = true;
       scene.add(northPart);
     }
@@ -871,16 +1003,24 @@ export function buildLimaWorld(
   const hRoadTex = textures.road.clone();
   hRoadTex.needsUpdate = true;
   hRoadTex.repeat.set(1, 24);
+  const hRoadNorm = textures.roadNormal.clone();
+  hRoadNorm.needsUpdate = true;
+  hRoadNorm.repeat.set(1, 24);
+  const hRoadRough = textures.roadRoughness.clone();
+  hRoadRough.needsUpdate = true;
+  hRoadRough.repeat.set(1, 24);
   const hRoadMat = new THREE.MeshStandardMaterial({
     map: hRoadTex,
-    normalMap: vRoadNorm,
+    normalMap: hRoadNorm,
     normalScale: new THREE.Vector2(0.55, 0.55),
-    roughnessMap: vRoadRough,
+    roughnessMap: hRoadRough,
     roughness: 0.55,
     metalness: 0.25,
+    // Mantener exactamente el mismo depth bias que las avenidas longitudinales.
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
+    depthWrite: true,
   });
   roadMaterials.push(hRoadMat);
 
@@ -888,7 +1028,9 @@ export function buildLimaWorld(
     const rMesh = new THREE.Mesh(new THREE.PlaneGeometry(26, 760), hRoadMat);
     rMesh.rotation.x = -Math.PI / 2;
     rMesh.rotation.z = Math.PI / 2;
-    rMesh.position.set(80, 0.08, rz);
+    // La malla horizontal cruza las verticales: una diferencia mínima de altura
+    // evita dos superficies coplanares compitiendo en el depth buffer (z-fighting).
+    rMesh.position.set(80, 0.135, rz);
     rMesh.receiveShadow = true;
     scene.add(rMesh);
   });
@@ -905,6 +1047,7 @@ export function buildLimaWorld(
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
+    depthWrite: true,
   });
   const diagonalSidewalkMat = new THREE.MeshStandardMaterial({
     map: textures.concrete,
@@ -982,7 +1125,7 @@ export function buildLimaWorld(
   const bumpMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.65 });
   SPEED_BUMPS.forEach((sb) => {
     const by = groundHeightAt(sb.x, sb.z);
-    const bump = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 24, 8), bumpMat);
+    const bump = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 24, 20), bumpMat);
     bump.rotation.z = Math.PI / 2;
     bump.position.set(sb.x, by + 0.08, sb.z);
     scene.add(bump);
@@ -1028,7 +1171,7 @@ export function buildLimaWorld(
     if (z > -415 && z < -345) continue;
     [-145, -15, 115, 245].forEach((x) => {
       const lamp = new THREE.Group();
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.20, 6.2, 8), poleMat);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.20, 6.2, 20), poleMat);
       pole.position.y = 3.1;
       pole.castShadow = true;
       lamp.add(pole);
@@ -1093,7 +1236,7 @@ export function buildLimaWorld(
   scene.add(fountainWater);
 
   const fountainTier = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.0, 2.7, 2.6, 16),
+    new THREE.CylinderGeometry(2.0, 2.7, 2.6, 20),
     new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.42 })
   );
   fountainTier.position.set(65, 1.85, 0);
@@ -1149,7 +1292,7 @@ export function buildLimaWorld(
   addCollider(0, 0, -595, 21.0, 14.0, 21.0, 'ovalo_habich');
 
   const ovaloPillar = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.3, 2.0, 11.5, 12),
+    new THREE.CylinderGeometry(1.3, 2.0, 11.5, 20),
     new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.38, metalness: 0.55 })
   );
   ovaloPillar.position.set(0, 6.2, -595);
@@ -1166,7 +1309,7 @@ export function buildLimaWorld(
   // 10. Faro de Miraflores
   const lighthouseGroup = new THREE.Group();
   const lhBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(3.2, 4.4, 24, 16),
+    new THREE.CylinderGeometry(3.2, 4.4, 24, 20),
     new THREE.MeshStandardMaterial({ color: 0x1e3a8a, normalMap: textures.concreteNormal, roughness: 0.45 })
   );
   lhBase.position.y = 12;
@@ -1174,7 +1317,7 @@ export function buildLimaWorld(
   lighthouseGroup.add(lhBase);
 
   const lhStripe = new THREE.Mesh(
-    new THREE.CylinderGeometry(3.55, 3.9, 7, 16),
+    new THREE.CylinderGeometry(3.55, 3.9, 7, 20),
     new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42 })
   );
   lhStripe.position.y = 12;
@@ -1183,7 +1326,7 @@ export function buildLimaWorld(
   const lighthouseTop = new THREE.Group();
   lighthouseTop.position.y = 25.8;
   const lhBulb = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.8, 2.8, 3.6, 16),
+    new THREE.CylinderGeometry(2.8, 2.8, 3.6, 20),
     new THREE.MeshBasicMaterial({ color: 0xfef08a })
   );
   lighthouseTop.add(lhBulb);
@@ -1276,28 +1419,87 @@ export function buildLimaWorld(
       });
     }
 
-    const mesh = new THREE.Mesh(geo, [
-      wallMat,
-      wallMat,
-      concreteRoofMat,
-      concreteRoofMat,
-      wallMat,
-      wallMat,
-    ]);
-    mesh.position.set(b.x, baseY + b.h / 2, b.z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    scene.add(mesh);
+    const isMaytaLocal = b.style === 'smp' && b.x === 65 && b.z === -660;
+    if (isMaytaLocal) {
+      // Fachada con vano peatonal: se construye como cuatro muros en lugar de una caja maciza.
+      const wall = new THREE.MeshStandardMaterial({ map: textures.smpBuilding, normalMap: textures.concreteNormal, roughness: 0.76 });
+      const y = baseY + b.h / 2;
+      const frontZ = b.z + facadeD / 2;
+      const backZ = b.z - facadeD / 2;
+      const sideW = 1.1;
+      const doorW = 3.4;
+      const sideSpan = (facadeW - doorW) / 2;
+      const pieces: Array<[number,number,number,number,number,number,string]> = [
+        [sideSpan, b.h, 1.1, b.x - (doorW + sideSpan) / 2, y, frontZ, 'mayta_front_left'],
+        [sideSpan, b.h, 1.1, b.x + (doorW + sideSpan) / 2, y, frontZ, 'mayta_front_right'],
+        [doorW, b.h - 2.8, 1.1, b.x, baseY + (b.h - 2.8) / 2 + 2.8, frontZ, 'mayta_front_header'],
+        [1.1, b.h, facadeD, b.x - facadeW / 2 + 0.55, y, b.z, 'mayta_west'],
+        [1.1, b.h, facadeD, b.x + facadeW / 2 - 0.55, y, b.z, 'mayta_east'],
+        [facadeW, b.h, 1.1, b.x, y, backZ, 'mayta_rear'],
+      ];
+      for (const [ww,hh,dd,xx,yy,zz,tag] of pieces) {
+        const part = new THREE.Mesh(new THREE.BoxGeometry(ww,hh,dd), wall);
+        part.position.set(xx,yy,zz);
+        part.castShadow = true;
+        part.receiveShadow = true;
+        scene.add(part);
+        addCollider(xx, baseY, zz, ww, hh, dd, tag);
+      }
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(facadeW - 2.2, 0.22, facadeD - 2.2), concreteRoofMat);
+      floor.position.set(b.x, baseY + 0.05, b.z);
+      floor.receiveShadow = true;
+      scene.add(floor);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(facadeW + 0.12, 0.7, facadeD + 0.12), parapetMat);
+      roof.position.set(b.x, baseY + b.h - 0.25, b.z);
+      roof.receiveShadow = true;
+      scene.add(roof);
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(15, 1.6, 0.24), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.5 }));
+      sign.position.set(b.x, baseY + b.h - 2.4, frontZ + 0.62);
+      scene.add(sign);
+      const light = new THREE.PointLight(0xffe4b5, 14, 28, 2);
+      light.position.set(b.x, 3.1, b.z);
+      scene.add(light);
+      const localCounterMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.68 });
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(12, 1.05, 2.2), localCounterMat);
+      counter.position.set(b.x + 9, 0.65, b.z - 9);
+      scene.add(counter);
+      addCollider(b.x + 9, 0, b.z - 9, 12, 1.1, 2.2, 'mayta_counter');
+      const shelfMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 });
+      for (const z of [b.z - 15, b.z + 5]) {
+        const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.6, 13), shelfMat);
+        shelf.position.set(b.x - 18, 1.3, z);
+        scene.add(shelf);
+        addCollider(b.x - 18, 0, z, 2.1, 2.7, 13, 'mayta_shelf');
+      }
+      const seats = new THREE.Mesh(new THREE.BoxGeometry(8, 0.55, 2.2), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.8 }));
+      seats.position.set(b.x - 5, 0.5, b.z + 10);
+      scene.add(seats);
+      addCollider(b.x - 5, 0, b.z + 10, 8, 0.7, 2.2, 'mayta_seats');
+    } else {
+      const mesh = new THREE.Mesh(geo, [
+        wallMat,
+        wallMat,
+        concreteRoofMat,
+        concreteRoofMat,
+        wallMat,
+        wallMat,
+      ]);
+      mesh.position.set(b.x, baseY + b.h / 2, b.z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
 
-    if (b.style !== 'cerro') {
-      const parapet = new THREE.Mesh(new THREE.BoxGeometry(facadeW + 0.12, 0.55, facadeD + 0.12), parapetMat);
-      parapet.position.set(b.x, baseY + b.h - 0.28, b.z);
-      scene.add(parapet);
+      if (b.style !== 'cerro') {
+        const parapet = new THREE.Mesh(new THREE.BoxGeometry(facadeW + 0.12, 0.55, facadeD + 0.12), parapetMat);
+        parapet.position.set(b.x, baseY + b.h - 0.28, b.z);
+        scene.add(parapet);
+      }
     }
+
 
     if (b.style === 'cerro' || b.style === 'smp') {
       const tank = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.95, 0.95, 1.85, 10),
+        new THREE.CylinderGeometry(0.95, 0.95, 1.85, 20),
         new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 })
       );
       tank.position.set(b.x + 3, baseY + b.h + 0.92, b.z - 2);
@@ -1318,11 +1520,11 @@ export function buildLimaWorld(
       scene.add(hvac);
 
       if (b.h >= 100) {
-        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.65, 14, 6), hvacMat);
+        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.65, 14, 20), hvacMat);
         spire.position.set(b.x + b.w * 0.2, baseY + b.h + 7, b.z - b.d * 0.18);
         scene.add(spire);
         const beacon = new THREE.Mesh(
-          new THREE.SphereGeometry(0.5, 8, 8),
+          new THREE.SphereGeometry(0.5, 24, 16),
           new THREE.MeshBasicMaterial({ color: 0xef4444 })
         );
         beacon.position.set(b.x + b.w * 0.2, baseY + b.h + 14.2, b.z - b.d * 0.18);
@@ -1401,7 +1603,7 @@ export function buildLimaWorld(
 
     // Central structural columns & turnstile pillars (with colliders)
     [-12, 0, 12].forEach((pz) => {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.20, 3.6, 10), poleMat);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.20, 3.6, 20), poleMat);
       post.position.set(0, 0.85 + 1.8, sz + pz);
       post.castShadow = true;
       scene.add(post);
@@ -1543,7 +1745,7 @@ export function buildLimaWorld(
   trainFront.position.set(10.55, 1.6, 0);
   metroTrain.add(trainFront);
   for (const z of [-1.05, 1.05]) {
-    const light = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfef3c7 }));
+    const light = new THREE.Mesh(new THREE.SphereGeometry(0.22, 24, 16), new THREE.MeshBasicMaterial({ color: 0xfef3c7 }));
     light.position.set(10.68, 1.15, z);
     metroTrain.add(light);
   }
@@ -1617,14 +1819,14 @@ export function buildLimaWorld(
     scene.add(boom);
   });
 
-  const atcTower = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3.4, 48, 12), concreteMat);
+  const atcTower = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3.4, 48, 20), concreteMat);
   atcTower.position.set(-238, 24, -805);
   atcTower.castShadow = true;
   scene.add(atcTower);
   addCollider(-238, 0, -805, 6.8, 48, 6.8, 'atc_tower');
 
   const atcCab = new THREE.Mesh(
-    new THREE.CylinderGeometry(5.2, 4.0, 5.2, 12),
+    new THREE.CylinderGeometry(5.2, 4.0, 5.2, 20),
     new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.15, metalness: 0.8 })
   );
   atcCab.position.set(-238, 49, -805);
@@ -1673,7 +1875,7 @@ export function buildLimaWorld(
   const runwayLightMat = new THREE.MeshBasicMaterial({ color: 0xbfdbfe });
   for (let z = -970; z <= -730; z += 24) {
     for (const x of [-149, -111]) {
-      const light = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), runwayLightMat);
+      const light = new THREE.Mesh(new THREE.SphereGeometry(0.22, 24, 16), runwayLightMat);
       light.position.set(x, 0.42, z);
       scene.add(light);
     }
@@ -1683,7 +1885,7 @@ export function buildLimaWorld(
   const airportPlane = new THREE.Group();
   const aircraftBodyMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.34, metalness: 0.32 });
   const aircraftAccentMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.42, metalness: 0.28 });
-  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 28, 14), aircraftBodyMat);
+  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 28, 20), aircraftBodyMat);
   fuselage.rotation.x = Math.PI / 2;
   fuselage.position.y = 2.15;
   airportPlane.add(fuselage);
@@ -1702,7 +1904,7 @@ export function buildLimaWorld(
   airportPlane.add(fin);
   const engineMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.72, roughness: 0.32 });
   for (const side of [-1, 1]) {
-    const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 3.2, 12), engineMat);
+    const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 3.2, 20), engineMat);
     engine.rotation.x = Math.PI / 2;
     engine.position.set(side * 8.5, 1.35, -1.5);
     airportPlane.add(engine);
@@ -1880,6 +2082,31 @@ export function buildLimaWorld(
     return light;
   };
 
+  // Techo residencial a dos aguas: faldones inclinados, alero y cumbrera visibles desde la calle.
+  const buildResidentialRoof = (cx: number, cz: number, wallHeight: number) => {
+    const tileMat = new THREE.MeshStandardMaterial({ color: 0x9b4b32, roughness: 0.86, metalness: 0.02 });
+    const roofWidth = 8.8;
+    const roofDepth = 17.1;
+    const pitch = 0.24;
+    for (const side of [-1, 1]) {
+      const panelGeo = new THREE.BoxGeometry(roofWidth, 0.22, roofDepth);
+      applyWorldBoxUVs(panelGeo, roofWidth, 0.22, roofDepth, 5, 8);
+      const panel = new THREE.Mesh(panelGeo, tileMat);
+      panel.position.set(cx + side * 4.25, wallHeight + 1.05, cz);
+      panel.rotation.z = side === -1 ? pitch : -pitch;
+      panel.castShadow = true;
+      panel.receiveShadow = true;
+      scene.add(panel);
+    }
+    const ridge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.38, 0.3, roofDepth + 0.35),
+      new THREE.MeshStandardMaterial({ color: 0x71351f, roughness: 0.78 })
+    );
+    ridge.position.set(cx, wallHeight + 2.1, cz);
+    ridge.castShadow = true;
+    scene.add(ridge);
+  };
+
   // A) Pollería & Bodega "Don Lucho" (1.05 m metric counter, h = 3.8 m)
   const bodegaLight = buildInteriorShell(24, -96, 20, 20, 3.8, 0xfef3c7, interiorTileMat);
   const bodegaCounter = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.05, 1.1), woodCounterMat);
@@ -1892,6 +2119,7 @@ export function buildLimaWorld(
   );
   bodegaSign.position.set(24, 3.25, -85.6);
   scene.add(bodegaSign);
+
 
   // B) JATO de San Martín de Porres, zona Av. Habich / José Granda (h = 3.8 m)
   const refugioLight = buildInteriorShell(65, -621, 20, 20, 3.8, 0xe0f2fe, woodCounterMat);
@@ -1927,26 +2155,340 @@ export function buildLimaWorld(
   scene.add(bancoSign);
 
   // Dos viviendas con interiores completos y accesibles a pie.
-  const casaMirafloresLight = buildInteriorShell(-115, 205, 16, 16, 3.8, 0xfef3c7, woodCounterMat);
+  const casaMirafloresLight = buildInteriorShell(-107, 222, 16, 16, 3.8, 0xfef3c7, woodCounterMat);
+  buildResidentialRoof(-107, 222, 3.8);
   const casaMirafloresBed = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.55, 2.3), bankMarbleMat);
-  casaMirafloresBed.position.set(-119, 0.35, 201);
+  casaMirafloresBed.position.set(-111, 0.35, 218);
   scene.add(casaMirafloresBed);
   const casaMirafloresTable = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.78, 1.4), woodCounterMat);
-  casaMirafloresTable.position.set(-111, 0.39, 208);
+  casaMirafloresTable.position.set(-103, 0.39, 225);
   scene.add(casaMirafloresTable);
 
-  const casaCentroLight = buildInteriorShell(130, 205, 16, 16, 3.8, 0xdbeafe, interiorTileMat);
+  const casaCentroLight = buildInteriorShell(215, 222, 16, 16, 3.8, 0xdbeafe, interiorTileMat);
+  buildResidentialRoof(215, 222, 3.8);
   const casaCentroSofa = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.85, 1.25), woodCounterMat);
-  casaCentroSofa.position.set(134, 0.43, 201);
+  casaCentroSofa.position.set(219, 0.43, 218);
   scene.add(casaCentroSofa);
   const casaCentroTable = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.72, 1.5), bankMarbleMat);
-  casaCentroTable.position.set(126, 0.36, 208);
+  casaCentroTable.position.set(211, 0.36, 225);
   scene.add(casaCentroTable);
+
+  const maytaLocalLight = new THREE.PointLight(0xffe4b5, 12, 30, 2);
+  maytaLocalLight.position.set(65, 3.1, -660);
+  scene.add(maytaLocalLight);
+
+  // Interiores de campaña: espacios transitables para los escenarios citados en las 100 misiones.
+  // Cada local tiene suelo, techo, muros con acceso, colisiones, iluminación y mobiliario.
+  const missionVenues = MISSION_INTERIOR_VENUES;
+
+  // Validación de implantación: los interiores no deben quedar montados
+  // encima de edificios del mapa ni invadir el volumen de otro interior.
+  // Se comprueba en planta (X/Z), antes de crear geometría y colisiones.
+  const venueBounds = (v: { x: number; z: number; w: number; d: number }) => ({
+    minX: v.x - v.w / 2,
+    maxX: v.x + v.w / 2,
+    minZ: v.z - v.d / 2,
+    maxZ: v.z + v.d / 2,
+  });
+  const overlapsBounds = (
+    a: ReturnType<typeof venueBounds>,
+    b: { x: number; z: number; w: number; d: number }
+  ) => {
+    const bb = venueBounds(b);
+    return a.minX < bb.maxX && a.maxX > bb.minX && a.minZ < bb.maxZ && a.maxZ > bb.minZ;
+  };
+  for (const station of missionVenues.filter((v) => v.style === 'station' && v.x > 380)) {
+    // Revisar centro y perímetro: una estación puede tener el centro libre
+    // mientras la marquesina o las esquinas de su huella invaden la calzada.
+    const samples: Array<[number, number]> = [
+      [0, 0],
+      [-station.w / 2, -station.d / 2], [station.w / 2, -station.d / 2],
+      [-station.w / 2, station.d / 2], [station.w / 2, station.d / 2],
+      [0, -station.d / 2], [0, station.d / 2], [-station.w / 2, 0], [station.w / 2, 0],
+    ];
+    const clearance = Math.min(...samples.map(([dx, dz]) => roadDistanceAt(station.x + dx, station.z + dz)));
+    if (clearance < 12) console.warn('[World placement] Sierra station footprint too close to road:', station.id, clearance);
+  }
+  for (let i = 0; i < missionVenues.length; i++) {
+    const venue = missionVenues[i];
+    const bounds = venueBounds(venue);
+    for (const building of LIMA_BUILDINGS) {
+      if (overlapsBounds(bounds, building)) {
+        console.warn('[World placement] Interior intersects city building:', venue.id, building);
+      }
+    }
+    for (let j = i + 1; j < missionVenues.length; j++) {
+      if (overlapsBounds(bounds, missionVenues[j])) {
+        console.warn('[World placement] Interior intersects another interior:', venue.id, missionVenues[j].id);
+      }
+    }
+  }
+
+  const missionVenueZones: InteriorZoneDef[] = [];
+  const venueWallMat = new THREE.MeshStandardMaterial({ map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.78 });
+  const venueFloorMat = new THREE.MeshStandardMaterial({ map: textures.concrete, normalMap: textures.concreteNormal, roughness: 0.62 });
+  const venueRoofMat = new THREE.MeshStandardMaterial({ map: textures.concrete, roughness: 0.88 });
+  const venueFurnitureMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.72 });
+  for (const venue of missionVenues) {
+    const baseY = groundHeightAt(venue.x, venue.z);
+    const frontZ = venue.z + venue.d / 2;
+    const wallT = 0.48;
+    const doorW = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' ? 3.2 : 2.4;
+    const sideW = (venue.w - doorW) / 2;
+    const wallParts: Array<[number, number, number, number, number, number, string]> = [
+      [wallT, venue.h, venue.d, venue.x - venue.w / 2 + wallT / 2, baseY + venue.h / 2, venue.z, venue.id + '_west'],
+      [wallT, venue.h, venue.d, venue.x + venue.w / 2 - wallT / 2, baseY + venue.h / 2, venue.z, venue.id + '_east'],
+      [venue.w, venue.h, wallT, venue.x, baseY + venue.h / 2, venue.z - venue.d / 2 + wallT / 2, venue.id + '_rear'],
+      [sideW, venue.h, wallT, venue.x - (doorW + sideW) / 2, baseY + venue.h / 2, frontZ - wallT / 2, venue.id + '_front_left'],
+      [sideW, venue.h, wallT, venue.x + (doorW + sideW) / 2, baseY + venue.h / 2, frontZ - wallT / 2, venue.id + '_front_right'],
+      [doorW, venue.h - 2.65, wallT, venue.x, baseY + (venue.h + 2.65) / 2, frontZ - wallT / 2, venue.id + '_front_header'],
+    ];
+    for (const [ww, hh, dd, xx, yy, zz, tag] of wallParts) {
+      if (venue.id === 'taller_lima_interior' && tag.includes('_front_')) continue;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(ww, hh, dd), venueWallMat);
+      mesh.position.set(xx, yy, zz);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      scene.add(mesh);
+      addCollider(xx, yy, zz, ww, hh, dd, tag);
+    }
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(venue.w - 0.9, 0.16, venue.d - 0.9), venueFloorMat);
+    floor.position.set(venue.x, baseY + 0.04, venue.z);
+    floor.receiveShadow = true;
+    scene.add(floor);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(venue.w + 0.5, 0.42, venue.d + 0.5), venueRoofMat);
+    roof.position.set(venue.x, baseY + venue.h + 0.21, venue.z);
+    roof.castShadow = false;
+    roof.receiveShadow = false;
+    scene.add(roof);
+    const light = new THREE.PointLight(0xffe8c7, isSoftwareGl ? 1.6 : 2.2, Math.max(16, venue.w * 0.85), 1.8);
+    light.position.set(venue.x, baseY + venue.h - 0.65, venue.z);
+    scene.add(light);
+    const sign = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.min(venue.w * 0.68, 13), 0.85, 0.18),
+      new THREE.MeshStandardMaterial({ color: venue.color, emissive: venue.color, emissiveIntensity: 0.12, roughness: 0.42 })
+    );
+    sign.position.set(venue.x, baseY + venue.h - 1.15, frontZ + 0.15);
+    scene.add(sign);
+    // Mobiliario básico por función, siempre dejando libre el eje central de acceso.
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w * 0.34, 7), 0.95, 1.25), venueFurnitureMat);
+    counter.position.set(venue.x + venue.w * 0.22, baseY + 0.52, venue.z - venue.d * 0.22);
+    scene.add(counter);
+    addCollider(counter.position.x, baseY + 0.52, counter.position.z, Math.min(venue.w * 0.34, 7), 1.0, 1.25, venue.id + '_counter');
+    if (venue.style === 'mall' || venue.style === 'gallery' || venue.style === 'textile') {
+      for (const dx of [-venue.w * 0.28, venue.w * 0.28]) {
+        const rack = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.1, venue.d * 0.42), venueFurnitureMat);
+        rack.position.set(venue.x + dx, baseY + 1.1, venue.z - 1.5);
+        scene.add(rack);
+        addCollider(rack.position.x, baseY + 1.1, rack.position.z, 1.25, 2.2, venue.d * 0.42, venue.id + '_rack');
+      }
+    } else if (venue.style === 'station') {
+      // Vestíbulo ferroviario urbano: taquilla, bancas y acceso central despejado.
+      for (const dx of [-venue.w * 0.28, venue.w * 0.28]) {
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.48, 1.25), venueFurnitureMat);
+        bench.position.set(venue.x + dx, baseY + 0.42, venue.z - 2.5);
+        scene.add(bench);
+        addCollider(bench.position.x, baseY + 0.42, bench.position.z, 5.8, 0.55, 1.25, venue.id + '_bench');
+      }
+      const ticket = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.05, 1.25), venueFurnitureMat);
+      ticket.position.set(venue.x - venue.w * 0.25, baseY + 0.55, venue.z - venue.d * 0.25);
+      scene.add(ticket);
+      addCollider(ticket.position.x, baseY + 0.55, ticket.position.z, 5.2, 1.1, 1.25, venue.id + '_ticket');
+      // Lenguaje visual inspirado en terminales ferroviarias de Nueva York:
+      // marquesina metálica, pórticos repetidos, paños acristalados y reloj.
+      const stationSteel = new THREE.MeshStandardMaterial({ color: 0x263746, metalness: 0.72, roughness: 0.32 });
+      const stationGlass = new THREE.MeshStandardMaterial({ color: 0x8dd8ee, metalness: 0.16, roughness: 0.18, transparent: true, opacity: 0.42 });
+      const stationStone = new THREE.MeshStandardMaterial({ color: 0xc7bba5, roughness: 0.86 });
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(venue.w + 5, 0.42, 4.8), stationSteel);
+      canopy.position.set(venue.x, baseY + venue.h + 0.62, frontZ + 1.35);
+      canopy.castShadow = true; scene.add(canopy);
+      for (const dx of [-venue.w * 0.42, -venue.w * 0.14, venue.w * 0.14, venue.w * 0.42]) {
+        const column = new THREE.Mesh(new THREE.BoxGeometry(0.42, venue.h + 0.2, 0.42), stationSteel);
+        column.position.set(venue.x + dx, baseY + (venue.h + 0.2) / 2, frontZ + 3.35);
+        column.castShadow = true; scene.add(column);
+        addCollider(column.position.x, column.position.y, column.position.z, 0.48, venue.h + 0.25, 0.48, venue.id + '_canopy_column');
+      }
+      const glazedFront = new THREE.Mesh(new THREE.BoxGeometry(venue.w - 5, 2.6, 0.12), stationGlass);
+      glazedFront.position.set(venue.x, baseY + 2.55, venue.z + venue.d / 2 - 0.72);
+      scene.add(glazedFront);
+      const clockHousing = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.25, 0.22), stationStone);
+      clockHousing.position.set(venue.x, baseY + venue.h - 1.25, frontZ + 0.22);
+      scene.add(clockHousing);
+      const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.46, 24), new THREE.MeshStandardMaterial({color:0xf8fafc,emissive:0x64748b,emissiveIntensity:0.12}));
+      clockFace.position.set(venue.x, baseY + venue.h - 1.25, frontZ + 0.35);
+      scene.add(clockFace);
+      const entranceSteps = new THREE.Mesh(new THREE.BoxGeometry(venue.w * 0.52, 0.28, 2.6), stationStone);
+      entranceSteps.position.set(venue.x, baseY + 0.14, frontZ + 2.4);
+      scene.add(entranceSteps);
+      const stationNamePlate = new THREE.Mesh(new THREE.BoxGeometry(venue.w * 0.62, 0.72, 0.16), venueFurnitureMat);
+      stationNamePlate.position.set(venue.x, baseY + venue.h - 0.45, frontZ + 0.32);
+      scene.add(stationNamePlate);
+    } else if (venue.style === 'workshop' || venue.style === 'hangar' || venue.style === 'warehouse') {
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w * 0.48, 10), 0.9, 2.2), venueFurnitureMat);
+      bench.position.set(venue.x, baseY + 0.5, venue.z - venue.d * 0.22);
+      scene.add(bench);
+      addCollider(bench.position.x, baseY + 0.5, bench.position.z, Math.min(venue.w * 0.48, 10), 1.0, 2.2, venue.id + '_workbench');
+      for (const dx of [-venue.w * 0.28, venue.w * 0.28]) {
+        const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.4, venue.d * 0.48), venueFurnitureMat);
+        shelf.position.set(venue.x + dx, baseY + 1.2, venue.z);
+        scene.add(shelf);
+        addCollider(shelf.position.x, baseY + 1.2, shelf.position.z, 1.2, 2.5, venue.d * 0.48, venue.id + '_shelf');
+      }
+    }
+    // Acabados arquitectónicos compartidos: zócalos, vigas, luminarias y señalética.
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xe2d8c8, roughness: 0.7 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x263746, metalness: 0.62, roughness: 0.38 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x8bc9df, roughness: 0.2, metalness: 0.12, transparent: true, opacity: 0.38 });
+    const warmLightMat = new THREE.MeshStandardMaterial({ color: 0xffe7b0, emissive: 0xffd78a, emissiveIntensity: 0.65, roughness: 0.35 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: venue.color, roughness: 0.52 });
+    const addProp = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, collider?: [number, number, number]) => {
+      const prop = new THREE.Mesh(geometry, material);
+      prop.position.set(x, y, z);
+      prop.scale.set(sx, sy, sz);
+      prop.castShadow = false;
+      prop.receiveShadow = false;
+      scene.add(prop);
+      if (collider) addCollider(x, y, z, collider[0], collider[1], collider[2], venue.id + '_detail_' + Math.round(x * 10) + '_' + Math.round(z * 10));
+      return prop;
+    };
+    // Zócalos perimetrales y luminarias lineales: aportan escala y evitan paredes vacías.
+    for (const side of [-1, 1]) {
+      const skirting = new THREE.Mesh(new THREE.BoxGeometry(venue.w - 1.2, 0.22, 0.16), darkMetalMat);
+      skirting.position.set(venue.x, baseY + 0.22, venue.z + side * (venue.d / 2 - 0.55));
+      scene.add(skirting);
+      const ceilingStrip = new THREE.Mesh(new THREE.BoxGeometry(Math.max(3, venue.w * 0.52), 0.12, 0.34), warmLightMat);
+      ceilingStrip.position.set(venue.x, baseY + venue.h - 0.48, venue.z + side * 3.1);
+      scene.add(ceilingStrip);
+    }
+    // Señal de orientación interior, visible desde la entrada.
+    const wayfinding = new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w * 0.48, 8), 0.62, 0.12), accentMat);
+    wayfinding.position.set(venue.x, baseY + venue.h - 1.9, venue.z - venue.d * 0.28);
+    scene.add(wayfinding);
+    // Marcos de ventanas altas y paneles de vidrio según el uso del local.
+    if (venue.style === 'office' || venue.style === 'apartment' || venue.style === 'restaurant' || venue.style === 'mall') {
+      for (const side of [-1, 1]) {
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.65, 3.4), darkMetalMat);
+        frame.position.set(venue.x + side * (venue.w / 2 - 0.3), baseY + 3.1, venue.z - venue.d * 0.12);
+        scene.add(frame);
+        const pane = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.38, 3.05), glassMat);
+        pane.position.set(frame.position.x, frame.position.y, frame.position.z);
+        scene.add(pane);
+      }
+    }
+    if (venue.style === 'restaurant') {
+      // Mesas, sillas, carta mural y lámparas cálidas de una cevichería.
+      for (const dx of [-venue.w * 0.25, venue.w * 0.25]) {
+        for (const dz of [-venue.d * 0.18, venue.d * 0.22]) {
+          addProp(new THREE.BoxGeometry(2.7, 0.16, 1.8), venueFurnitureMat, venue.x + dx, baseY + 0.92, venue.z + dz, 1, 1, 1, [2.8, 1.0, 1.9]);
+          for (const chairX of [-1.65, 1.65]) {
+            addProp(new THREE.BoxGeometry(0.72, 0.9, 0.72), accentMat, venue.x + dx + chairX, baseY + 0.48, venue.z + dz, 1, 1, 1, [0.75, 0.95, 0.75]);
+          }
+        }
+      }
+      addProp(new THREE.BoxGeometry(3.8, 0.12, 0.08), trimMat, venue.x, baseY + 3.15, venue.z - venue.d / 2 + 0.7);
+    } else if (venue.style === 'office') {
+      // Recepción ejecutiva, escritorios y monitores.
+      for (const dx of [-venue.w * 0.24, venue.w * 0.24]) {
+        addProp(new THREE.BoxGeometry(4.2, 0.18, 1.8), darkMetalMat, venue.x + dx, baseY + 0.95, venue.z - 2.5, 1, 1, 1, [4.25, 1.0, 1.85]);
+        addProp(new THREE.BoxGeometry(1.05, 0.72, 0.12), darkMetalMat, venue.x + dx, baseY + 1.42, venue.z - 2.9);
+        addProp(new THREE.BoxGeometry(0.72, 0.46, 0.08), glassMat, venue.x + dx, baseY + 1.44, venue.z - 2.82);
+      }
+      addProp(new THREE.BoxGeometry(5.2, 1.15, 1.1), accentMat, venue.x, baseY + 0.58, venue.z + venue.d * 0.28, 1, 1, 1, [5.25, 1.2, 1.15]);
+    } else if (venue.style === 'apartment' || venue.style === 'sierraHome') {
+      // Sala doméstica: sofá, mesa baja, alfombra y cama compacta.
+      addProp(new THREE.BoxGeometry(4.6, 0.72, 1.55), accentMat, venue.x - venue.w * 0.22, baseY + 0.48, venue.z - 2.6, 1, 1, 1, [4.65, 0.8, 1.6]);
+      addProp(new THREE.BoxGeometry(2.6, 0.22, 1.25), venueFurnitureMat, venue.x - venue.w * 0.2, baseY + 0.55, venue.z + 1.0, 1, 1, 1, [2.65, 0.65, 1.3]);
+      addProp(new THREE.BoxGeometry(3.8, 0.48, 2.3), trimMat, venue.x + venue.w * 0.22, baseY + 0.32, venue.z + venue.d * 0.22, 1, 1, 1, [3.85, 0.55, 2.35]);
+      addProp(new THREE.BoxGeometry(2.1, 1.3, 0.12), venueFurnitureMat, venue.x, baseY + 2.25, venue.z - venue.d / 2 + 0.6);
+    } else if (venue.style === 'warehouse' || venue.style === 'hangar') {
+      // Estanterías metálicas, pallets y cajas de carga con pasillo central despejado.
+      for (const side of [-1, 1]) {
+        const rackX = venue.x + side * venue.w * 0.34;
+        addProp(new THREE.BoxGeometry(0.22, 3.4, venue.d * 0.56), darkMetalMat, rackX, baseY + 1.7, venue.z - 1.2, 1, 1, 1, [0.28, 3.5, venue.d * 0.56]);
+        for (const level of [0.85, 1.9, 2.95]) {
+          addProp(new THREE.BoxGeometry(1.1, 0.16, venue.d * 0.54), accentMat, rackX, baseY + level, venue.z - 1.2);
+        }
+        addProp(new THREE.BoxGeometry(1.7, 1.5, 1.5), venueFurnitureMat, rackX - side * 1.1, baseY + 0.78, venue.z + venue.d * 0.22, 1, 1, 1, [1.75, 1.55, 1.55]);
+      }
+      for (const dx of [-2.4, 0, 2.4]) {
+        addProp(new THREE.BoxGeometry(1.8, 0.22, 1.5), venueFurnitureMat, venue.x + dx, baseY + 0.18, venue.z + venue.d * 0.32, 1, 1, 1, [1.85, 0.28, 1.55]);
+      }
+    } else if (venue.style === 'workshop') {
+      // Panel de herramientas, neumáticos y elevador visual para el área mecánica.
+      addProp(new THREE.BoxGeometry(5.8, 2.1, 0.16), darkMetalMat, venue.x, baseY + 2.2, venue.z - venue.d / 2 + 0.65);
+      for (const dx of [-2, -0.7, 0.7, 2]) {
+        addProp(new THREE.BoxGeometry(0.28, 1.0, 0.2), accentMat, venue.x + dx, baseY + 2.2, venue.z - venue.d / 2 + 0.52);
+      }
+      for (const dx of [-venue.w * 0.3, venue.w * 0.3]) {
+        addProp(new THREE.CylinderGeometry(0.72, 0.72, 0.28, 16), darkMetalMat, venue.x + dx, baseY + 0.75, venue.z + venue.d * 0.2, 1, 1, 1, [1.5, 1.5, 1.5]);
+      }
+      addProp(new THREE.BoxGeometry(6.5, 0.16, 2.2), accentMat, venue.x, baseY + 0.15, venue.z + venue.d * 0.28);
+    } else if (venue.style === 'textile') {
+      // Mesas de corte, máquinas de coser y rollos de tela.
+      for (const dx of [-venue.w * 0.27, venue.w * 0.27]) {
+        addProp(new THREE.BoxGeometry(4.4, 0.22, 1.8), venueFurnitureMat, venue.x + dx, baseY + 0.92, venue.z - 1.8, 1, 1, 1, [4.45, 1.0, 1.85]);
+        addProp(new THREE.BoxGeometry(1.0, 0.75, 0.75), darkMetalMat, venue.x + dx, baseY + 1.38, venue.z - 1.8);
+        addProp(new THREE.CylinderGeometry(0.22, 0.22, 1.4, 12), accentMat, venue.x + dx, baseY + 1.65, venue.z + 3.2);
+      }
+    } else if (venue.style === 'gallery' || venue.style === 'mall') {
+      // Mostradores de tienda, maniquíes estilizados y jardineras en zonas laterales.
+      for (const dx of [-venue.w * 0.34, venue.w * 0.34]) {
+        addProp(new THREE.BoxGeometry(2.8, 1.0, 1.2), accentMat, venue.x + dx, baseY + 0.55, venue.z + venue.d * 0.27, 1, 1, 1, [2.85, 1.05, 1.25]);
+        addProp(new THREE.CylinderGeometry(0.34, 0.48, 1.55, 10), trimMat, venue.x + dx, baseY + 1.45, venue.z - venue.d * 0.24);
+        addProp(new THREE.SphereGeometry(0.28, 10, 8), trimMat, venue.x + dx, baseY + 2.35, venue.z - venue.d * 0.24);
+      }
+    } else if (venue.style === 'station') {
+      // Panel de rutas y postes de señalización en andenes.
+      const routeBoard = addProp(new THREE.BoxGeometry(5.2, 1.7, 0.14), darkMetalMat, venue.x, baseY + 3.2, venue.z - venue.d / 2 + 0.55);
+      addProp(new THREE.BoxGeometry(4.7, 1.25, 0.08), glassMat, routeBoard.position.x, routeBoard.position.y, routeBoard.position.z + 0.1);
+      for (const dx of [-venue.w * 0.36, venue.w * 0.36]) {
+        addProp(new THREE.CylinderGeometry(0.09, 0.09, 2.6, 8), accentMat, venue.x + dx, baseY + 1.3, venue.z + venue.d * 0.22);
+      }
+    }
+    if (venue.id === 'estacion_central') continue; // La estación queda despejada del cruce; el Metro conserva su lógica de embarque.
+    missionVenueZones.push({
+      id: venue.id,
+      name: venue.name,
+      kind: venue.style === 'office' ? 'banco' : venue.style === 'apartment' || venue.style === 'sierraHome' ? 'home' : 'bodega',
+      minX: venue.x - venue.w / 2 + 0.65,
+      maxX: venue.x + venue.w / 2 - 0.65,
+      minZ: venue.z - venue.d / 2 + 0.65,
+      maxZ: venue.z + venue.d / 2 - 0.65,
+      roofY: baseY + venue.h,
+      light,
+    });
+  }
+
+  const airportTerminalInteriorLight = new THREE.PointLight(0xffe8cf, isSoftwareGl ? 4.5 : 7.5, 92, 1.5);
+  airportTerminalInteriorLight.position.set(-195, 9.2, -935);
+  scene.add(airportTerminalInteriorLight);
+
+  const gamarraShopLights = GAMARRA_SHOP_INTERIORS.map((shop) => {
+    const light = new THREE.PointLight(0xffe6c2, 2.4, 18, 1.8);
+    light.position.set(shop.x, 4.8, shop.frontZ + shop.depth * 0.5);
+    scene.add(light);
+    return light;
+  });
+  const sierraChapelZones: InteriorZoneDef[] = SIERRA_VILLAGES.map((village, index) => {
+    const light = new THREE.PointLight(0xffe7bd, 1.9, 20, 1.8);
+    const floorY = hillHeightAt(village.x, village.z);
+    light.position.set(village.x, floorY + 6.4, village.z);
+    scene.add(light);
+    return {
+      id: 'sierra_chapel_' + index,
+      name: 'Capilla de ' + village.name,
+      kind: 'home' as const,
+      minX: village.x - 3.55, maxX: village.x + 3.55,
+      minZ: village.z - 5.45, maxZ: village.z + 5.45,
+      roofY: floorY + 9.1,
+      light,
+    };
+  });
 
   const interiorZones: InteriorZoneDef[] = [
     {
       id: 'bodega_lucho',
-      name: 'Bodega y Pollería Don Lucho',
+      name: 'Mercado Don Lucho · Bodega y Comidas',
       kind: 'bodega',
       minX: 14,
       maxX: 34,
@@ -1954,6 +2496,17 @@ export function buildLimaWorld(
       maxZ: -86,
       roofY: 3.8,
       light: bodegaLight,
+    },
+    {
+      id: 'local_mayta_capac',
+      name: 'Local Vecinal Mayta Cápac',
+      kind: 'bodega',
+      minX: 39,
+      maxX: 91,
+      minZ: -680,
+      maxZ: -640,
+      roofY: 13,
+      light: maytaLocalLight,
     },
     {
       id: 'refugio_smp',
@@ -1980,25 +2533,44 @@ export function buildLimaWorld(
     {
       id: 'casa_miraflores',
       name: 'Casa Familiar · Miraflores',
-      kind: 'bodega',
-      minX: -123,
-      maxX: -107,
-      minZ: 197,
-      maxZ: 213,
+      kind: 'home',
+      minX: -115,
+      maxX: -99,
+      minZ: 214,
+      maxZ: 230,
       roofY: 3.8,
       light: casaMirafloresLight,
     },
     {
       id: 'casa_centro',
       name: 'Casa Urbana · Lima Centro',
-      kind: 'bodega',
-      minX: 122,
-      maxX: 138,
-      minZ: 197,
-      maxZ: 213,
+      kind: 'home',
+      minX: 207,
+      maxX: 223,
+      minZ: 214,
+      maxZ: 230,
       roofY: 3.8,
       light: casaCentroLight,
     },
+    {
+      id: 'airport_terminal',
+      name: 'Terminal Internacional Jorge Chávez',
+      kind: 'bodega',
+      minX: -235,
+      maxX: -155,
+      minZ: -947,
+      maxZ: -923,
+      roofY: 12,
+      light: airportTerminalInteriorLight,
+    },
+    ...missionVenueZones,
+    ...GAMARRA_SHOP_INTERIORS.map((shop, index) => ({
+      id: shop.id, name: shop.name, kind: 'bodega' as const,
+      minX: shop.x - shop.width / 2 + 0.35, maxX: shop.x + shop.width / 2 - 0.35,
+      minZ: shop.frontZ + 0.25, maxZ: shop.frontZ + shop.depth - 0.25,
+      roofY: 5.8, light: gamarraShopLights[index],
+    })),
+    ...sierraChapelZones,
   ];
 
   // Physical Hinged Swinging Doors (Metric 2.20 m x 2.55–2.65 m double doors)
@@ -2014,6 +2586,19 @@ export function buildLimaWorld(
       height: 2.55,
       thickness: 0.12,
       color: 0xd97706,
+      glass: true,
+    },
+    {
+      id: 'door_mayta_local',
+      interiorId: 'local_mayta_capac',
+      hingeX: 63.3,
+      hingeY: 0,
+      hingeZ: -639,
+      baseAngle: 0,
+      width: 3.4,
+      height: 2.8,
+      thickness: 0.16,
+      color: 0x0284c7,
       glass: true,
     },
     {
@@ -2045,10 +2630,11 @@ export function buildLimaWorld(
     {
       id: 'door_casa_miraflores',
       interiorId: 'casa_miraflores',
-      hingeX: -116.1,
+      // Entrada al sur: coincide con el porche y mira a la calle transversal z=195.
+      hingeX: -108.1,
       hingeY: 0,
-      hingeZ: 213,
-      baseAngle: 0,
+      hingeZ: 214,
+      baseAngle: Math.PI,
       width: 2.2,
       height: 2.55,
       thickness: 0.12,
@@ -2058,16 +2644,47 @@ export function buildLimaWorld(
     {
       id: 'door_casa_centro',
       interiorId: 'casa_centro',
-      hingeX: 128.9,
+      // Entrada al sur: coincide con el porche y mira a la calle transversal z=195.
+      hingeX: 213.9,
       hingeY: 0,
-      hingeZ: 213,
-      baseAngle: 0,
+      hingeZ: 214,
+      baseAngle: Math.PI,
       width: 2.2,
       height: 2.55,
       thickness: 0.12,
       color: 0x0f766e,
       glass: false,
     },
+    {
+      id: 'door_airport_terminal',
+      interiorId: 'airport_terminal',
+      hingeX: -196.6,
+      hingeY: 0,
+      hingeZ: -922,
+      baseAngle: 0,
+      width: 3.2,
+      height: 2.8,
+      thickness: 0.14,
+      color: 0x3f6f8a,
+      glass: true,
+    },
+    ...MISSION_INTERIOR_VENUES.filter((venue) => venue.id !== 'gran_mall' && venue.id !== 'taller_lima_interior' && venue.style !== 'station').map((venue) => {
+      const width = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' ? 3.2 : 2.4;
+      return {
+        id: 'door_' + venue.id, interiorId: venue.id,
+        hingeX: venue.x - width / 2, hingeY: groundHeightAt(venue.x, venue.z),
+        hingeZ: venue.z + venue.d / 2 - 0.24, baseAngle: 0,
+        width, height: 2.65, thickness: 0.14,
+        color: venue.color, glass: true,
+      };
+    }),
+    ...GAMARRA_SHOP_INTERIORS.map((shop) => ({
+      id: 'door_' + shop.id, interiorId: shop.id,
+      // Alinear la hoja con el centro del vano; dejar la zona de activación accesible desde la vereda.
+      hingeX: shop.x + 1.1, hingeY: 0, hingeZ: shop.frontZ + 0.17,
+      baseAngle: Math.PI, width: 2.2, height: 2.55, thickness: 0.12,
+      color: shop.color, glass: true,
+    })),
   ];
 
   const interiorDoors: InteractiveDoorState[] = doorDefs.map((dd) => {
@@ -2130,6 +2747,28 @@ export function buildLimaWorld(
       wantedIncrease: 0,
     },
     {
+      id: 'loot_casa_familiar',
+      interiorId: 'casa_miraflores',
+      kind: 'home',
+      label: '[E] Casa Familiar: descansar, recuperar salud y guardar partida',
+      x: -103,
+      y: 0,
+      z: 222,
+      rewardCash: 0,
+      wantedIncrease: 0,
+    },
+    {
+      id: 'loot_casa_centro',
+      interiorId: 'casa_centro',
+      kind: 'home',
+      label: '[E] Casa Urbana: descansar, recuperar salud y guardar partida',
+      x: 219,
+      y: 0,
+      z: 222,
+      rewardCash: 0,
+      wantedIncrease: 0,
+    },
+    {
       id: 'loot_banco_vault',
       interiorId: 'banco_centro',
       kind: 'vault',
@@ -2143,7 +2782,7 @@ export function buildLimaWorld(
   ];
 
   const interiorLootSpots: InteriorLootSpot[] = lootDefs.map((ld) => {
-    const markerColor = ld.kind === 'stash' ? 0x38bdf8 : 0xfacc15;
+    const markerColor = ld.kind === 'stash' || ld.kind === 'home' ? 0x38bdf8 : 0xfacc15;
     const markerMesh = new THREE.Mesh(
       new THREE.RingGeometry(0.65, 0.95, 24),
       new THREE.MeshBasicMaterial({ color: markerColor, side: THREE.DoubleSide })

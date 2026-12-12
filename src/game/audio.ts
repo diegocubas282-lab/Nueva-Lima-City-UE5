@@ -1,4 +1,5 @@
 import type { RadioStationId, WeaponId } from './types';
+import { voiceKey } from './voice';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -9,6 +10,12 @@ class SoundEngine {
   private radioStation: RadioStationId = 'off';
   private radioIntervalId: number | null = null;
   private radioStep = 0;
+  private tireSquealSource: AudioBufferSourceNode | null = null;
+  private tireSquealGain: GainNode | null = null;
+  private tireSquealFilter: BiquadFilterNode | null = null;
+  private voiceAudio: HTMLAudioElement | null = null;
+  private voiceManifest: Record<string, string> = {};
+  private voiceManifestPromise: Promise<void> | null = null;
   public muted = false;
 
   private ensureContext(): AudioContext | null {
@@ -48,9 +55,43 @@ class SoundEngine {
 
   public unlock() {
     this.ensureContext();
+    void this.loadVoiceManifest();
+  }
+
+  private loadVoiceManifest(): Promise<void> {
+    if (this.voiceManifestPromise) return this.voiceManifestPromise;
+    this.voiceManifestPromise = fetch('/audio/voices/manifest.json')
+      .then((response) => response.ok ? response.json() as Promise<Record<string, string>> : {})
+      .then((manifest) => { this.voiceManifest = manifest; })
+      .catch(() => { this.voiceManifest = {}; });
+    return this.voiceManifestPromise;
+  }
+
+  public async playVoiceLine(speaker: string, text: string) {
+    if (this.muted || typeof window === 'undefined' || !speaker || !text) return;
+    await this.loadVoiceManifest();
+    if (this.muted) return;
+    const asset = this.voiceManifest[voiceKey(speaker, text)];
+    if (!asset) return;
+    this.stopVoice();
+    const audio = new Audio(asset);
+    audio.preload = 'auto';
+    audio.volume = 0.92;
+    this.voiceAudio = audio;
+    audio.addEventListener('ended', () => { if (this.voiceAudio === audio) this.voiceAudio = null; }, { once: true });
+    audio.addEventListener('error', () => { if (this.voiceAudio === audio) this.voiceAudio = null; }, { once: true });
+    try { await audio.play(); } catch { if (this.voiceAudio === audio) this.voiceAudio = null; }
+  }
+
+  public stopVoice() {
+    if (!this.voiceAudio) return;
+    this.voiceAudio.pause();
+    this.voiceAudio.currentTime = 0;
+    this.voiceAudio = null;
   }
 
   public setMuted(mute: boolean) {
+    if (mute) { this.setTireSqueal(0); this.stopVoice(); }
     this.muted = mute;
     if (mute) {
       this.stopRadioLoop();
@@ -367,6 +408,48 @@ class SoundEngine {
     const strength = Math.max(0.15, Math.min(1, intensity));
     this.playNoise(0.16, 780, 'lowpass', 0.28 * strength, 140);
     this.playTone(115, 38, 'triangle', 0.15, 0.24 * strength);
+  }
+
+  /** Low, restrained tire scrub; avoid the piercing synthetic squeal. */
+  public setTireSqueal(intensity: number) {
+    const level = Math.max(0, Math.min(1, intensity));
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (level < 0.12) {
+      if (this.tireSquealGain) {
+        this.tireSquealGain.gain.setTargetAtTime(0, ctx.currentTime, 0.09);
+        const source = this.tireSquealSource;
+        this.tireSquealSource = null;
+        this.tireSquealGain = null;
+        this.tireSquealFilter = null;
+        if (source) {
+          try { source.stop(ctx.currentTime + 0.28); } catch { /* already stopped */ }
+        }
+      }
+      return;
+    }
+    if (!this.tireSquealSource && this.noiseBuffer && this.masterFilter) {
+      const source = ctx.createBufferSource();
+      source.buffer = this.noiseBuffer;
+      source.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(520, ctx.currentTime);
+      filter.Q.setValueAtTime(0.42, ctx.currentTime);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0, ctx.currentTime);
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.getOutputNode(ctx));
+      source.start();
+      this.tireSquealSource = source;
+      this.tireSquealFilter = filter;
+      this.tireSquealGain = gain;
+    }
+    if (this.tireSquealGain && this.tireSquealFilter) {
+      this.tireSquealGain.gain.setTargetAtTime(0.045 * level, ctx.currentTime, 0.11);
+      this.tireSquealFilter.frequency.setTargetAtTime(420 + level * 520, ctx.currentTime, 0.14);
+    }
   }
 
   public playSplash() {

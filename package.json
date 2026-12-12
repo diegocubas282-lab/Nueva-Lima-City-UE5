@@ -7,11 +7,15 @@
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
+    "audio:generate": "node scripts/generate-voices.mjs",
     "preview": "vite preview",
     "electron:start": "npm run build && electron .",
     "package:win": "npm run build && electron-builder --win nsis portable --x64 --publish never",
     "clean": "rm -rf dist release",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test:sectors": "node --import tsx --test tests/citySectors.test.mjs",
+    "test:interiors": "node --import tsx --test tests/interiorBundles.test.mjs",
+    "test:all": "node --import tsx --test tests/citySectors.test.mjs tests/interiorBundles.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

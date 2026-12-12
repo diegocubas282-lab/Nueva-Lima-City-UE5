@@ -79,6 +79,19 @@ function buildNormalMapFromHeight(
   strength: number,
   aniso: number
 ): THREE.DataTexture {
+  // Suaviza el relieve: el ruido por píxel producía destellos blancos al alejarse
+  const soft = new Float32Array(heights.length);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let sum = 0;
+      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+        sum += heights[((y + oy + size) % size) * size + ((x + ox + size) % size)];
+      }
+      soft[y * size + x] = sum / 9;
+    }
+  }
+  heights = soft;
+  strength *= 0.7;
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     const ym = (y - 1 + size) % size;
@@ -105,6 +118,9 @@ function buildNormalMapFromHeight(
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = aniso;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
 }
@@ -126,7 +142,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   roughCanvas.height = 1024;
   const rgCtx = roughCanvas.getContext('2d')!;
   rgCtx.scale(2, 2);
-  rgCtx.fillStyle = '#b8b8b8';
+  rgCtx.fillStyle = '#e4e4e4';
   rgCtx.fillRect(0, 0, 512, 512);
 
   const roadHeights = new Float32Array(256 * 256);
@@ -134,32 +150,35 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     roadHeights[i] = (Math.random() - 0.5) * 0.4;
   }
 
-  for (let i = 0; i < 18000; i++) {
+  // Asphalt aggregate should read as a fine surface, not white pixel noise at gameplay distance.
+  for (let i = 0; i < 7200; i++) {
     const v = 26 + Math.floor(Math.random() * 24);
     const x = Math.random() * 512;
     const y = Math.random() * 512;
     rCtx.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
-    rCtx.fillRect(x, y, 2, 2);
+    rCtx.fillRect(x, y, 1.35, 1.35);
   }
 
   // Asphalt patches & subtle aggregate cracks
-  rCtx.fillStyle = 'rgba(18, 20, 26, 0.52)';
-  rCtx.fillRect(64, 90, 86, 68);
-  rCtx.fillRect(340, 290, 96, 82);
-  rgCtx.fillStyle = '#909090';
-  rgCtx.fillRect(64, 90, 86, 68);
+  for (const [px, py, pw, ph] of [[64, 90, 86, 68], [340, 290, 96, 82]]) {
+    const g = rCtx.createRadialGradient(px + pw / 2, py + ph / 2, 4, px + pw / 2, py + ph / 2, Math.max(pw, ph) * 0.8);
+    g.addColorStop(0, 'rgba(18, 20, 26, 0.26)');
+    g.addColorStop(1, 'rgba(18, 20, 26, 0)');
+    rCtx.fillStyle = g;
+    rCtx.fillRect(px - 40, py - 40, pw + 80, ph + 80);
+  }
 
   const trackGrad1 = rgCtx.createLinearGradient(85, 0, 175, 0);
-  trackGrad1.addColorStop(0, '#c4c4c4');
-  trackGrad1.addColorStop(0.5, '#686868');
-  trackGrad1.addColorStop(1, '#c4c4c4');
+  trackGrad1.addColorStop(0, '#e4e4e4');
+  trackGrad1.addColorStop(0.5, '#d6d6d6');
+  trackGrad1.addColorStop(1, '#e4e4e4');
   rgCtx.fillStyle = trackGrad1;
   rgCtx.fillRect(85, 0, 90, 512);
 
   const trackGrad2 = rgCtx.createLinearGradient(335, 0, 425, 0);
-  trackGrad2.addColorStop(0, '#c4c4c4');
-  trackGrad2.addColorStop(0.5, '#626262');
-  trackGrad2.addColorStop(1, '#c4c4c4');
+  trackGrad2.addColorStop(0, '#e4e4e4');
+  trackGrad2.addColorStop(0.5, '#d6d6d6');
+  trackGrad2.addColorStop(1, '#e4e4e4');
   rgCtx.fillStyle = trackGrad2;
   rgCtx.fillRect(335, 0, 90, 512);
 
@@ -270,28 +289,47 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const concreteNormal = buildNormalMapFromHeight(concHeights, 256, 1.4, aniso);
 
   // 1c. Cerro Dry Soil & Coastal Cliff Rock (World-Aligned Anti-Stretching)
+  // Tierra/roca de acantilado: ruido de valor tileable en 3 octavas + estratos, sin ruido por píxel.
+  const SOIL = 256;
   const soilCanvas = document.createElement('canvas');
-  soilCanvas.width = 256;
-  soilCanvas.height = 256;
+  soilCanvas.width = SOIL;
+  soilCanvas.height = SOIL;
   const soCtx = soilCanvas.getContext('2d')!;
-  soCtx.fillStyle = '#5c4b3b';
-  soCtx.fillRect(0, 0, 256, 256);
-  const soilHeights = new Float32Array(256 * 256);
-  for (let i = 0; i < 256 * 256; i++) {
-    const n = Math.random();
-    soilHeights[i] = (n - 0.5) * 0.8;
-    if (n > 0.72) {
-      const x = i % 256;
-      const y = (i / 256) | 0;
-      soCtx.fillStyle = n > 0.88 ? '#6f5b48' : '#4a3c2f';
-      soCtx.fillRect(x, y, 3, 2);
+  let soilSeed = 9127;
+  const rnd = () => { soilSeed = (soilSeed * 1664525 + 1013904223) >>> 0; return soilSeed / 0x100000000; };
+  const grids = [8, 16, 32].map((n) => ({ n, v: Float32Array.from({ length: n * n }, () => rnd()) }));
+  const smooth = (t: number) => t * t * (3 - 2 * t);
+  const vnoise = (g: { n: number; v: Float32Array }, x: number, y: number) => {
+    const fx = (x / SOIL) * g.n, fy = (y / SOIL) * g.n;
+    const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = smooth(fx - x0), ty = smooth(fy - y0);
+    const at = (i: number, j: number) => g.v[((j % g.n) * g.n) + (i % g.n)];
+    const a = at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx;
+    const b2 = at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx;
+    return a * (1 - ty) + b2 * ty;
+  };
+  const img = soCtx.createImageData(SOIL, SOIL);
+  const soilHeights = new Float32Array(SOIL * SOIL);
+  for (let y = 0; y < SOIL; y++) {
+    for (let x = 0; x < SOIL; x++) {
+      const h = vnoise(grids[0], x, y) * 0.5 + vnoise(grids[1], x, y) * 0.3 + vnoise(grids[2], x, y) * 0.2;
+      const strata = Math.sin((y / SOIL) * Math.PI * 2 * 6 + h * 4) * 0.5 + 0.5;
+      const k = 0.72 + h * 0.34 + strata * 0.1;
+      const i = (y * SOIL + x) * 4;
+      img.data[i] = Math.min(255, 118 * k);
+      img.data[i + 1] = Math.min(255, 96 * k);
+      img.data[i + 2] = Math.min(255, 74 * k);
+      img.data[i + 3] = 255;
+      soilHeights[y * SOIL + x] = (h - 0.5) * 0.9;
     }
   }
+  soCtx.putImageData(img, 0, 0);
   const cerroSoil = new THREE.CanvasTexture(soilCanvas);
   cerroSoil.colorSpace = THREE.SRGBColorSpace;
   cerroSoil.wrapS = THREE.RepeatWrapping;
   cerroSoil.wrapT = THREE.RepeatWrapping;
   cerroSoil.anisotropy = aniso;
+  cerroSoil.generateMipmaps = true;
+  cerroSoil.minFilter = THREE.LinearMipmapLinearFilter;
   const cerroSoilNormal = buildNormalMapFromHeight(soilHeights, 256, 1.9, aniso);
 
   // 2. Modern Corporate Glass Tower (San Isidro / Miraflores 2026)
@@ -315,14 +353,14 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       const x = padX + c * (winW + padX);
       const y = padY + r * (winH + padY);
       const lit = Math.random();
-      if (lit > 0.74) {
-        mCtx.fillStyle = lit > 0.9 ? '#dbeafe' : '#fef3c7';
-      } else if (lit > 0.34) {
-        mCtx.fillStyle = '#334155';
-      } else {
-        mCtx.fillStyle = '#1e293b';
-      }
+      const g = mCtx.createLinearGradient(x, y, x, y + winH);
+      if (lit > 0.9) { g.addColorStop(0, '#f6e7b4'); g.addColorStop(1, '#e2c680'); }
+      else if (lit > 0.4) { g.addColorStop(0, '#46607c'); g.addColorStop(1, '#2c3f55'); }
+      else { g.addColorStop(0, '#34485f'); g.addColorStop(1, '#202d3e'); }
+      mCtx.fillStyle = g;
       mCtx.fillRect(x, y, winW, winH);
+      mCtx.fillStyle = 'rgba(255,255,255,0.10)';
+      mCtx.fillRect(x, y, winW, 1.5);
     }
   }
   const modernBuilding = new THREE.CanvasTexture(modCanvas);

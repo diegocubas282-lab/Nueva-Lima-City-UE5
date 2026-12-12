@@ -78,12 +78,28 @@ export const HILL_VILLAGE_LINKS = HILL_VILLAGE_GATES.map((village) => {
   return { ...village, loopIndex, points };
 });
 
+// Calles interiores cortas: conectan cada pórtico con el borde de su plaza
+// sin atravesar el centro ni cortar entre edificios.
+export const HILL_VILLAGE_STREETS: Pt[][] = HILL_VILLAGE_GATES.map((village) => {
+  const endX = village.gateX + (village.x - village.gateX) * 0.55;
+  const endZ = village.gateZ + (village.z - village.gateZ) * 0.55;
+  const curve = new THREE.CatmullRomCurve3(
+    [[village.gateX, village.gateZ], [(village.gateX + endX) * 0.5, (village.gateZ + endZ) * 0.5], [endX, endZ]]
+      .map(([x, z]) => new THREE.Vector3(x, 0, z)),
+    false,
+    'centripetal'
+  );
+  return curve.getSpacedPoints(Math.max(4, Math.ceil(curve.getLength() / 8)))
+    .map((point): Pt => [point.x, point.z]);
+});
+
+// Relieve seco y quebrado de la sierra central: lomas amplias, quebradas y crestas.
 const rawHills = (x: number, z: number) =>
-  18 + 13 * Math.sin(x * 0.0113 + 1.3) * Math.cos(z * 0.0097) +
-  7 * Math.sin(x * 0.027 + z * 0.019) + 4 * Math.cos(z * 0.041 - x * 0.013);
+  28 + 24 * Math.sin(x * 0.0063 + 1.3) * Math.cos(z * 0.0071) +
+  13 * Math.sin(x * 0.014 + z * 0.012) + 8 * Math.cos(z * 0.024 - x * 0.011);
 
 const fadeIn = (x: number) => THREE.MathUtils.smoothstep(x, HILLS_MIN_X, HILLS_MIN_X + 130);
-const roadHeight = (x: number, z: number) => BASE_Y + fadeIn(x) * rawHills(x, z) * 0.4;
+const roadHeight = (x: number, z: number) => BASE_Y + fadeIn(x) * (rawHills(x, z) + mountainRise(x, z));
 
 // Muestras finas de todas las carreteras para aplanar el terreno bajo ellas
 const roadSamples: Pt[] = [];
@@ -96,14 +112,19 @@ function sampleLine(line: Pt[]) {
   }
 }
 sampleLine([...HILL_LOOP, HILL_LOOP[0]]);
-HILL_LINKS.forEach((l) => sampleLine([...l.points, HILL_LOOP[l.loopIndex]]));
+HILL_LINKS.forEach((l) => sampleLine([[405, l.cityZ], ...l.points, HILL_LOOP[l.loopIndex]]));
 HILL_VILLAGE_LINKS.forEach((link) => sampleLine(link.points));
+HILL_VILLAGE_STREETS.forEach((street) => sampleLine(street));
 
-/** Montaña donde nace el río. */
-export const MOUNTAIN = { x: 640, z: -380, radius: 130, height: 72 };
+/** Gran cerro andino al este de Lima, también origen elevado del río. */
+export const MOUNTAIN = { x: 640, z: -380, radius: 285, height: 245 };
+const peak = (x: number, z: number, cx: number, cz: number, radius: number, height: number) =>
+  height * Math.pow(Math.max(0, 1 - Math.hypot(x - cx, z - cz) / radius), 1.35);
 const mountainRise = (x: number, z: number) =>
-  MOUNTAIN.height *
-  Math.pow(Math.max(0, 1 - Math.hypot(x - MOUNTAIN.x, z - MOUNTAIN.z) / MOUNTAIN.radius), 1.4);
+  peak(x, z, MOUNTAIN.x, MOUNTAIN.z, MOUNTAIN.radius, MOUNTAIN.height) +
+  peak(x, z, 1120, -650, 360, 205) +
+  peak(x, z, 1510, -245, 330, 175) +
+  peak(x, z, 1690, 175, 300, 150);
 
 const cols = Math.ceil((HILLS_MAX_X - HILLS_MIN_X) / CELL) + 1;
 const rows = Math.ceil((HILLS_MAX_Z - HILLS_MIN_Z) / CELL) + 1;
@@ -134,9 +155,37 @@ for (let r = 0; r < rows; r++) {
     const i = r * cols + c;
     const x = HILLS_MIN_X + c * CELL;
     const z = HILLS_MIN_Z + r * CELL;
-    const natural = BASE_Y + fadeIn(x) * rawHills(x, z) + mountainRise(x, z);
+    const natural = BASE_Y + fadeIn(x) * (rawHills(x, z) + mountainRise(x, z));
     const blend = THREE.MathUtils.smoothstep(roadDist[i], 15, REACH);
     heights[i] = roadDist[i] > REACH ? natural : THREE.MathUtils.lerp(roadY[i], natural, blend);
+  }
+}
+
+// Terraza de cada pueblo: la plaza, los adoquines y los puestos se apoyan sobre un plano nivelado que se
+// funde con la ladera. Sin esto la malla del cerro asomaba entre los paños de la plaza en las pendientes.
+const VILLAGE_TERRACE = { hw: 33, hd: 30, blend: 18 };
+for (const v of HILL_VILLAGE_GATES) {
+  const sampleAt = (x: number, z: number) => {
+    const c = THREE.MathUtils.clamp(Math.round((x - HILLS_MIN_X) / CELL), 0, cols - 1);
+    const r = THREE.MathUtils.clamp(Math.round((z - HILLS_MIN_Z) / CELL), 0, rows - 1);
+    return heights[r * cols + c];
+  };
+  let sum = 0; let n = 0;
+  for (let ix = -1; ix <= 1; ix++) for (let iz = -1; iz <= 1; iz++) { sum += sampleAt(v.x + ix * 20, v.z + iz * 18); n++; }
+  const y = sum / n;
+  const reachX = VILLAGE_TERRACE.hw + VILLAGE_TERRACE.blend; const reachZ = VILLAGE_TERRACE.hd + VILLAGE_TERRACE.blend;
+  const c0 = Math.max(0, Math.floor((v.x - reachX - HILLS_MIN_X) / CELL)); const c1 = Math.min(cols - 1, Math.ceil((v.x + reachX - HILLS_MIN_X) / CELL));
+  const r0 = Math.max(0, Math.floor((v.z - reachZ - HILLS_MIN_Z) / CELL)); const r1 = Math.min(rows - 1, Math.ceil((v.z + reachZ - HILLS_MIN_Z) / CELL));
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    const x = HILLS_MIN_X + c * CELL; const z = HILLS_MIN_Z + r * CELL;
+    const dx = Math.max(Math.abs(x - v.x) - VILLAGE_TERRACE.hw, 0);
+    const dz = Math.max(Math.abs(z - v.z) - VILLAGE_TERRACE.hd, 0);
+    const d = Math.hypot(dx, dz);
+    if (d >= VILLAGE_TERRACE.blend) continue;
+    const t = d / VILLAGE_TERRACE.blend;
+    const w = 1 - t * t * (3 - 2 * t);
+    const i = r * cols + c;
+    heights[i] = heights[i] + (y - heights[i]) * w;
   }
 }
 
@@ -162,8 +211,9 @@ export function hillHeightAt(x: number, z: number): number {
 export function buildHills(
   scene: THREE.Scene,
   groundTexture: THREE.Texture,
-  heightAt: (x: number, z: number) => number
-) {
+  heightAt: (x: number, z: number) => number,
+  roadTexture?: THREE.Texture
+): THREE.MeshStandardMaterial {
   const w = (cols - 1) * CELL;
   const d = (rows - 1) * CELL;
   const geo = new THREE.PlaneGeometry(w, d, cols - 1, rows - 1);
@@ -172,30 +222,50 @@ export function buildHills(
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
   for (let i = 0; i < pos.count; i++) {
-    pos.setY(i, hillHeightAt(pos.getX(i), pos.getZ(i)));
+    pos.setY(i, heightAt(pos.getX(i), pos.getZ(i)));
     uv.setXY(i, pos.getX(i) / 18, pos.getZ(i) / 18);
   }
   geo.computeVertexNormals();
   // Cumbre rocosa
   const colors = new Float32Array(pos.count * 3);
-  const grass = new THREE.Color(0xc9d1a8);
-  const stone = new THREE.Color(0x9a928a);
+  const grass = new THREE.Color(0xb7a17a);
+  const stone = new THREE.Color(0x77716b);
   const tone = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
-    tone.copy(grass).lerp(stone, THREE.MathUtils.smoothstep(pos.getY(i), 52, 72)).toArray(colors, i * 3);
+    tone.copy(grass).lerp(stone, THREE.MathUtils.smoothstep(pos.getY(i), 85, 155)).toArray(colors, i * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const hillGrassTexture = groundTexture.clone();
+  hillGrassTexture.wrapS = THREE.RepeatWrapping;
+  hillGrassTexture.wrapT = THREE.RepeatWrapping;
+  hillGrassTexture.repeat.set(1, 1);
+  hillGrassTexture.needsUpdate = true;
   const ground = new THREE.Mesh(
     geo,
-    new THREE.MeshStandardMaterial({ map: groundTexture, vertexColors: true, roughness: 0.96 })
+    new THREE.MeshStandardMaterial({ map: hillGrassTexture, vertexColors: true, roughness: 0.96 })
   );
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const asphalt = new THREE.MeshStandardMaterial({ color: 0x2b303a, roughness: 0.8, side: THREE.DoubleSide });
-  const paint = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6, side: THREE.DoubleSide });
+  const mountainRoadTexture = roadTexture?.clone();
+  if (mountainRoadTexture) {
+    mountainRoadTexture.wrapS = THREE.RepeatWrapping;
+    mountainRoadTexture.wrapT = THREE.RepeatWrapping;
+    mountainRoadTexture.repeat.set(1, 1);
+    mountainRoadTexture.needsUpdate = true;
+  }
+  const asphalt = new THREE.MeshStandardMaterial({
+    color: 0xffffff, map: mountainRoadTexture,
+    roughness: 0.82, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+  });
+  const paint = new THREE.MeshStandardMaterial({
+    color: 0xfacc15, roughness: 0.6, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8,
+  });
   const ribbon = (line: Pt[], width: number, lift: number, mat: THREE.Material) => {
     const verts: number[] = [];
+    const uvs: number[] = [];
     const index: number[] = [];
     const fine: Pt[] = [];
     for (let i = 0; i + 1 < line.length; i++) {
@@ -207,6 +277,8 @@ export function buildHills(
       }
     }
     fine.push(line[line.length - 1]);
+    let along = 0;
+    let previous: Pt | null = null;
     fine.forEach(([x, z], i) => {
       const [ax, az] = fine[Math.max(0, i - 1)];
       const [bx, bz] = fine[Math.min(fine.length - 1, i + 1)];
@@ -214,25 +286,32 @@ export function buildHills(
       const nx = (-(bz - az) / len) * (width / 2);
       const nz = ((bx - ax) / len) * (width / 2);
       verts.push(x + nx, heightAt(x + nx, z + nz) + lift, z + nz, x - nx, heightAt(x - nx, z - nz) + lift, z - nz);
+      if (previous) along += Math.hypot(x - previous[0], z - previous[1]);
+      previous = [x, z];
+      uvs.push(0, along / 8, 1, along / 8);
       if (i > 0) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2);
     });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     g.setIndex(index);
     g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, mat);
     mesh.receiveShadow = true;
     scene.add(mesh);
   };
-  const lines: Pt[][] = [
-    [...HILL_LOOP, HILL_LOOP[0]],
-    ...HILL_LINKS.map((l): Pt[] => [[405, l.cityZ], ...l.points, HILL_LOOP[l.loopIndex]]),
+  const roadLines: Array<{ line: Pt[]; width: number }> = [
+    { line: [...HILL_LOOP, HILL_LOOP[0]], width: 18 },
+    ...HILL_LINKS.map((l) => ({ line: [[405, l.cityZ], ...l.points, HILL_LOOP[l.loopIndex]] as Pt[], width: 18 })),
+    ...HILL_VILLAGE_LINKS.map((link) => ({ line: link.points, width: 12 })),
+    ...HILL_VILLAGE_STREETS.map((line) => ({ line, width: 10 })),
   ];
-  lines.forEach((line) => {
-    // Lift the asphalt slightly above the sampled terrain to prevent grass z-fighting
-    // and small green wedges showing through at tight hill-road junctions.
-    ribbon(line, 18, 0.62, asphalt);
-    ribbon(line, 0.35, 0.70, paint);
+  roadLines.forEach(({ line, width }) => {
+    // En los cruces, la interpolación del terreno entre celdas de 6 m puede
+    // sobresalir ligeramente sobre la calzada. Se deja una holgura uniforme
+    // para que el relieve no tape el asfalto ni las uniones de las vías.
+    ribbon(line, width, 0.48, asphalt);
+    ribbon(line, 0.35, 0.56, paint);
   });
 
   // Árboles para dar escala y referencia a las distancias
@@ -249,7 +328,9 @@ export function buildHills(
     const z = HILLS_MIN_Z + 10 + ((i * 0.754877) % 1) * (d - 20);
     const c = Math.round((x - HILLS_MIN_X) / CELL);
     const r = Math.round((z - HILLS_MIN_Z) / CELL);
-    if (roadDist[r * cols + c] < 18 || (x < MOUNTAIN.x && Math.abs(z - MOUNTAIN.z) < 30)) continue;
+    // No plantar árboles dentro de plazas, calles ni manzanas de los pueblos.
+    const insideVillage = HILL_VILLAGE_GATES.some((village) => Math.hypot(village.x - x, village.z - z) < 118);
+    if (roadDist[r * cols + c] < 18 || insideVillage || (x < MOUNTAIN.x && Math.abs(z - MOUNTAIN.z) < 30)) continue;
     m.makeTranslation(x, hillHeightAt(x, z) + 3.2, z);
     trees.setMatrixAt(placed++, m);
   }
@@ -258,4 +339,5 @@ export function buildHills(
   for (let i = 0; i < placed; i++) trees.setColorAt(i, tint.setHSL(0.24 + (i % 7) * 0.018, 0.35, 0.55 + (i % 5) * 0.08));
   trees.computeBoundingSphere();
   scene.add(trees);
+  return asphalt;
 }

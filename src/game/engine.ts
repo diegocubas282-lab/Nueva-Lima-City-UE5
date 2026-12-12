@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { Ferry } from './ferry';
+import { SIERRA_METRO_STATIONS, sierraMetroFloorAt, sierraMetroState, sierraSecondsUntilDock, sierraEntrance, sierraStationIsDeep } from './metroSierra';
+import { ISLAND_CRATES, ISLAND_PEOPLE } from './island';
+import { AIRPORT } from './airportLayout';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { soundEngine } from './audio';
 import {
@@ -18,6 +22,9 @@ import type {
   NpcRole,
   RadioStationId,
   SupplyItemId,
+  MarketItemId,
+  PaymentMethod,
+  PlayerAppearance,
   VehicleEntity,
   VehicleType,
   WeaponCategoryId,
@@ -35,6 +42,8 @@ import {
 import {
   COVER_WALLS,
   INTERIOR_MARKER_LOCATIONS,
+  GAMARRA_SHOP_INTERIORS,
+  MISSION_INTERIOR_VENUES,
   INTERIOR_WALLS,
   LIMA_BUILDINGS,
   ROADWORK_ZONES,
@@ -43,17 +52,41 @@ import {
   getDistrictName,
   getFactionControl,
   groundHeightAt,
+  metroFloorAt,
   isOnBridge,
   waterSurfaceAt,
   type WorldHandles,
 } from './world';
-import { HILLS_MAX_X } from './terrain';
+import { HILLS_MAX_X, roadDistanceAt } from './terrain';
 import { mergeStaticMeshes } from './optimize';
-import { buildRooftopDetail } from './cityDetail';
+import { buildRooftopDetail, buildCityDetail, buildStreetInfrastructure } from './cityDetail';
+import { buildUrbanPresentation } from './urbanPresentation';
+import { buildStreetscape, STREETSCAPE_CELLS } from './streetscape';
 import { buildNuevaLimaWorld } from './newWorld';
+import { BodyStatsManager } from './bodyStats';
+import { CharacterCustomizer, CATALOG, ITEMS_BY_ID, STORES, HAIR_COLORS, computeReputation, type StoreId, type SlotId } from './wardrobe';
+import { MALL_SHOP_POINTS } from './mall';
 import { createAirliner, PROLOGUE_DURATION } from './cinematic';
+import { createControllableAircraft, stepAircraft, type AircraftState } from './aircraft';
 import { CARJACK_DURATION, createDoor, disposeDoor, type Carjack } from './carjack';
 import { laneStart, nearestRoute, reverseRoute, steer, type Route } from './traffic';
+import { getMissionDefinition, MISSION_CATALOG, type MissionDefinition } from './missions';
+
+interface SpikeStripState {
+  mesh: THREE.Mesh;
+  x: number;
+  z: number;
+  ttl: number;
+}
+
+interface ArmoredPursuerState {
+  mesh: THREE.Group;
+  x: number;
+  z: number;
+  angle: number;
+  speed: number;
+  route: Route;
+}
 
 interface Projectile {
   mesh: THREE.Mesh;
@@ -81,9 +114,48 @@ interface Particle {
   maxLife: number;
 }
 
+interface ExplosionVisual {
+  core: THREE.Mesh;
+  shell: THREE.Mesh;
+  shockwave: THREE.Mesh;
+  dustRing: THREE.Mesh;
+  life: number;
+  maxLife: number;
+  radiusScale: number;
+}
+
 // Reusable math helpers (zero GC inside render loop)
 const _vec3A = new THREE.Vector3();
 const _camTarget = new THREE.Vector3();
+
+/** Spring-damper de articulaciones: aporta inercia y recuperación física sin simular un ragdoll completo. */
+function stepPoseSpring(position: number, velocity: number, target: number, stiffness: number, damping: number, dt: number): [number, number] {
+  const safeDt = Math.min(dt, 1 / 30);
+  const acceleration = (target - position) * stiffness - velocity * damping;
+  const nextVelocity = velocity + acceleration * safeDt;
+  return [position + nextVelocity * safeDt, nextVelocity];
+}
+
+// Parámetros de "sensación" de manejo estilo Vice City. Se pueden tocar en vivo desde la consola:
+// window.VEHICLE_TUNING.counterSteerAssist = 3  (los cambios se aplican en el siguiente fotograma).
+export const VEHICLE_TUNING = {
+  gearTorque: [0, 1.55, 1.4, 1.1, 0.9, 0.75], // multiplicador de empuje por marcha (1.ª y 2.ª explosivas)
+  steerLowSpeed: 1.4,        // agilidad del volante a baja velocidad
+  steerHighSpeed: 0.62,      // agilidad a velocidad máxima (evita trompos)
+  counterSteerAssist: 2.4,   // ayuda para enderezar tras un derrape (0 = apagada)
+  burnoutLaunchTime: 0.9,    // empuje extra tras soltar el burnout (s)
+  burnoutLaunchBoost: 0.6,   // +60 % de aceleración durante ese tiempo
+  pitchGain: 0.085,          // cabeceo por aceleración / frenada
+  rollGain: 1.25,            // balanceo de carrocería en curva
+  airPitchRate: 1.4,         // control de cabeceo en el aire
+  airRollRate: 1.8,          // control de alabeo en el aire
+  chaseCamRecenterDelay: 1.5, // s sin mover el mouse antes de recentrar la cámara
+  chaseCamRecenterRate: 2.2,
+  chaseCamDriftOpen: 0.5,    // cuánto se abre la cámara hacia el costado en un derrape
+  fovBase: 68,
+  fovSpeedGain: 16,
+};
+(window as unknown as { VEHICLE_TUNING: typeof VEHICLE_TUNING }).VEHICLE_TUNING = VEHICLE_TUNING;
 
 function detectSoftwareWebGL(): boolean {
   try {
@@ -141,6 +213,11 @@ export class NuevaLimaEngine {
   private enemies: EnemyEntity[] = [];
   private projectiles: Projectile[] = [];
   private particles: Particle[] = [];
+  private particleMaterials = new Map<number, THREE.MeshBasicMaterial>();
+  private trafficAiAccumulator = 0;
+  private policeAiAccumulator = 0;
+  private buildingCollisionGrid = new Map<string, number[]>();
+  private propCollisionGrid = new Map<string, number[]>();
 
   private missionBeacon!: THREE.Mesh;
   private missionRing!: THREE.Mesh;
@@ -161,9 +238,10 @@ export class NuevaLimaEngine {
   private gameOver = false;
   private weather: WeatherMode = 'panza_de_burro';
 
-  private px = 65;
+  // Nueva partida: Diego aparece dentro del vestíbulo del Jorge Chávez.
+  private px = -195;
   private py = 0;
-  private pz = -595;
+  private pz = -935;
   private pvx = 0;
   private pvy = 0;
   private pvz = 0;
@@ -171,13 +249,21 @@ export class NuevaLimaEngine {
   private grounded = true;
   private sunOffset = new THREE.Vector3(-280, 340, 180);
   private airliner: THREE.Group | null = null;
+  private controllableAircraft: AircraftState | null = null;
+  private flyingAircraft = false;
+  private towTargetId: number | null = null;
+  private towTimer = 0;
   private carjack: Carjack | null = null;
   /** Vehículos sin conductor: se quedan estacionados. */
   private emptied = new Set<number>();
   private frameAvg = 1 / 60;
   private qualityTimer = 0;
+  private lowPerformanceTime = 0;
+  private stablePerformanceTime = 0;
   private routes = new Map<number, Route>();
   private walkCycle = 0;
+  private playerRollVelocity = 0;
+  private npcLeanVelocities = new Map<number, number>();
   private dashTimer = 0;
   private dashCooldown = 0;
   private meleeSwingTimer = 0;
@@ -205,7 +291,18 @@ export class NuevaLimaEngine {
   private missionsCompleted = 0;
   private activeVehicle: VehicleEntity | null = null;
   private metroRide = false;
-  private metroRideLine: 'elevated' | 'underground' = 'elevated';
+  private metroRideLine: 'elevated' | 'underground' | 'sierra' = 'elevated';
+  private sierraPhase = 0;
+  private liftTimer = 0;
+  private liftDur = 3;
+  private liftFrom = new THREE.Vector3();
+  private liftTo = new THREE.Vector3();
+  private metroBoardingTimer = 0;
+  private metroBoardingDuration = 1.25;
+  private metroBoardingStart = new THREE.Vector3();
+  private metroBoardingTarget = new THREE.Vector3();
+  private ferry = new Ferry();
+  private islandCrates: THREE.Mesh[] = [];
 
   // Weapons
   private currentWeaponId: WeaponId = 'pistol';
@@ -222,6 +319,24 @@ export class NuevaLimaEngine {
   private camDist = 5.0;
   private camShake = 0;
   private currentFov = 68;
+  private body = new BodyStatsManager();
+  private wardrobe!: CharacterCustomizer;
+  private wardrobeOpen = false;
+  private wardrobeStore: StoreId | 'gimnasio' = 'barrio';
+  private wardrobeLocked = false; // true cuando se abre desde un local del mall (solo esa tienda)
+  private wardrobeOrbit = 0;
+  private wardrobeMorphTimer = 0;
+  private reactionCooldown = 6;
+  private lastCamInput = 0;
+  private burnoutTimer = 0;
+  private launchTimer = 0;
+  private prevHandbrake = false;
+  private driftRelease = 0;
+  private prevDriveSpeed = 0;
+  private driveAccel = 0;
+  private airPitch = 0;
+  private airRoll = 0;
+  private camDrift = 0;
   private shoulderSide: 'right' | 'left' = 'right';
   private currentShoulderX = 0.56;
   private softLockEnabled = true;
@@ -231,13 +346,30 @@ export class NuevaLimaEngine {
   private weaponHudTimer = 0;
   private weaponWheelOpen = false;
   private supplyMenuOpen = false;
+  private marketMenuOpen = false;
+  private activeRobbery: { spotId: string; elapsed: number; duration: number } | null = null;
+  private ownedOutfits = new Set<string>();
   private pauseMenuOpen = false;
   private cinematicActive = false;
   private cinematicElapsed = 0;
   private cinematicCaption = '';
+  private cinematicSubtitle = '';
+  private cinematicFade = 0;
+  private phoneProp: THREE.Mesh | null = null;
   private cinematicBlend = 0;
   private missionCinematic = false;
+  private entryTransition: {
+    elapsed: number;
+    duration: number;
+    fromCamera: THREE.Vector3;
+    toCamera: THREE.Vector3;
+    focus: THREE.Vector3;
+    destination: { x: number; y: number; z: number } | null;
+    arrived: boolean;
+  } | null = null;
+  private lastMissionVoicePhase = -1;
   private completedMissionForCutscene: MissionState | null = null;
+  private introMissionForCutscene: MissionDefinition | null = null;
   private timeOfDayHours = 15.5;
   private autoTimeCycle = true;
   private radioStation: RadioStationId = 'off';
@@ -261,6 +393,10 @@ export class NuevaLimaEngine {
   private freeCamZ = 62;
   private freeCamFov = 68;
   private collisionCooldown = 0;
+  private lastTireMarkPositions = new Map<number, { left: THREE.Vector3; right: THREE.Vector3 }>();
+  private tireMarkLines: THREE.Line[] = [];
+  private detachedVehicleParts: Array<{ mesh: THREE.Object3D; vx: number; vy: number; vz: number; spin: number; life: number }> = [];
+  private explosionVisuals: ExplosionVisual[] = [];
 
   // Input & Notifications
   private keys: Record<string, boolean> = {};
@@ -269,14 +405,23 @@ export class NuevaLimaEngine {
   private notifications: Array<HudNotification & { ttl: number }> = [];
   private nextNotifId = 1;
   private mission: MissionState | null = null;
+  private activeMissionDefinition: MissionDefinition | null = null;
+  private missionStageEnemyIds = new Set<number>();
+  private missionCompanionIds = new Set<number>();
   private missionIdCounter = 1;
+  private campaignMissionNumber = 1;
   private nextEntityId = 100;
   private policeSpawnTimer = 0;
+  private steerInput = 0;
+  private shadowFrame = 0;
+  private spikeStripTimer = 0;
+  private activeSpikeStrip: SpikeStripState | null = null;
+  private armoredPursuers: ArmoredPursuerState[] = [];
   private trafficPhase = 'Hora Punta · Congestión Media';
 
   // Shared Geometries for projectiles/particles (metric scale)
-  private bulletGeo = new THREE.SphereGeometry(0.08, 6, 6);
-  private rocketGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.42, 8);
+  private bulletGeo = new THREE.SphereGeometry(0.08, 24, 16);
+  private rocketGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.42, 20);
   private particleGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
 
   constructor(container: HTMLElement, onHUDUpdate: (state: HUDState) => void) {
@@ -286,18 +431,32 @@ export class NuevaLimaEngine {
     this.timer.connect(document);
     this.initScene();
     this.bindEvents();
+    try {
+      const gl = this.renderer.getContext();
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || 'desconocida');
+      console.info('[GPU] ' + name);
+      window.setTimeout(() => {
+        if (this.isSoftwareGl) {
+          this.pushNotification('Sin tarjeta gráfica: el juego va por software (' + name + '). Actualiza los drivers de video.', 'warning');
+        } else {
+          this.pushNotification('GPU activa: ' + name, 'success');
+        }
+      }, 6000);
+    } catch { /* sin info de GPU */ }
     this.pushHUD(true);
     this.loop();
   }
 
   private initScene() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x66758a);
-    this.scene.fog = new THREE.FogExp2(0xb8bdc1, 0.00115);
+    // Coastal Lima grade: soft overcast sky, readable midtones and atmospheric distance.
+    this.scene.background = new THREE.Color(0x87949c);
+    this.scene.fog = new THREE.FogExp2(0xaab4b8, 0.00112);
 
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(68, w / h, 0.2, 1650);
+    this.camera = new THREE.PerspectiveCamera(68, w / h, 0.2, 1200);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
@@ -307,12 +466,12 @@ export class NuevaLimaEngine {
     this.renderer.setSize(w, h);
     // Balanced browser preset: cap DPR to avoid rendering millions of unnecessary pixels.
     // High-fidelity desktop preset: sharper native resolution and denser shadows.
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isSoftwareGl ? 1 : 1.6));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isSoftwareGl ? 0.75 : 1.05));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.container.innerHTML = '';
     this.container.appendChild(this.renderer.domElement);
@@ -323,36 +482,61 @@ export class NuevaLimaEngine {
     pmrem.dispose();
 
     this.textures = createProceduralTextures(
-      Math.min(this.renderer.capabilities.getMaxAnisotropy(), 16)
+      Math.min(this.renderer.capabilities.getMaxAnisotropy(), 4)
     );
 
     // 3-Point Outdoor Lighting
-    this.hemiLight = new THREE.HemisphereLight(0xe4e7e8, 0x4a4b4b, 1.08);
+    this.hemiLight = new THREE.HemisphereLight(0xe8eff0, 0x55534d, 1.18);
     this.scene.add(this.hemiLight);
 
-    this.dirLight = new THREE.DirectionalLight(0xffe6ca, 0.92);
+    this.dirLight = new THREE.DirectionalLight(0xffead5, 1.02);
     this.dirLight.position.set(-280, 340, 180);
     this.dirLight.castShadow = !this.isSoftwareGl;
-    this.dirLight.shadow.mapSize.set(2048, 2048);
-    this.dirLight.shadow.camera.near = 20;
-    this.dirLight.shadow.camera.far = 800;
-    const d = 100;
+    this.dirLight.shadow.mapSize.set(this.isSoftwareGl ? 384 : 1024, this.isSoftwareGl ? 384 : 1024);
+    // Frustum más ajustado alrededor del jugador: más texeles útiles y menos sombras lavadas.
+    this.dirLight.shadow.camera.near = 10;
+    this.dirLight.shadow.camera.far = 520;
+    const d = 190;
     this.dirLight.shadow.camera.left = -d;
     this.dirLight.shadow.camera.right = d;
     this.dirLight.shadow.camera.top = d;
     this.dirLight.shadow.camera.bottom = -d;
+    this.dirLight.shadow.camera.updateProjectionMatrix();
+    this.dirLight.shadow.radius = 2;
     this.scene.add(this.dirLight.target);
-    this.dirLight.shadow.bias = -0.0005;
-    this.dirLight.shadow.normalBias = 0.02;
+    this.dirLight.shadow.bias = -0.00025;
+    this.dirLight.shadow.normalBias = 0.015;
     this.scene.add(this.dirLight);
 
     this.world = buildNuevaLimaWorld(this.scene, this.textures, this.isSoftwareGl);
+    this.buildProjectileBuildingIndex();
+    // Menos "plástico": superficies más mates y con poco brillo especular de entorno.
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        const sm = m as THREE.MeshStandardMaterial;
+        if (!sm || !sm.isMeshStandardMaterial || sm.transparent) continue;
+        sm.roughness = Math.max(sm.roughness, 0.62);
+        sm.metalness = Math.min(sm.metalness, 0.45);
+      }
+    });
+    this.controllableAircraft = createControllableAircraft(this.scene);
     buildRooftopDetail(this.scene);
+    buildCityDetail(this.scene);
+    buildStreetInfrastructure(this.scene);
+    buildUrbanPresentation(this.scene);
+    buildStreetscape(this.scene);
     mergeStaticMeshes(this.scene, this.world);
 
     // Player Rig + Weapon Models
     this.playerRig = createPlayerModel(this.textures.contactShadow);
     this.playerRig.group.position.set(this.px, this.py, this.pz);
+    this.wardrobe = new CharacterCustomizer(this.playerRig);
+    this.wardrobe.updateBodyMorph(this.body.morph());
+    // Una instalación/partida nueva comienza con el aspecto y las estadísticas base.
+    // La apariencia personalizada solo se recupera al cargar una partida guardada desde JATO.
     this.scene.add(this.playerRig.group);
 
     WEAPON_LIST.forEach((spec) => {
@@ -367,6 +551,7 @@ export class NuevaLimaEngine {
       new THREE.OctahedronGeometry(2.4, 0),
       new THREE.MeshBasicMaterial({ color: 0xfacc15, wireframe: true })
     );
+    this.missionBeacon.visible = false;
     this.scene.add(this.missionBeacon);
 
     this.missionRing = new THREE.Mesh(
@@ -379,6 +564,7 @@ export class NuevaLimaEngine {
       })
     );
     this.missionRing.rotation.x = -Math.PI / 2;
+    this.missionRing.visible = false;
     this.scene.add(this.missionRing);
 
     // Police Helicopter (appears at Wanted Level 5)
@@ -387,6 +573,7 @@ export class NuevaLimaEngine {
     this.spawnInitialTraffic();
     this.spawnInitialGangEnemies();
     this.spawnInitialAmbientCitizens();
+    this.spawnIslandLife();
     this.spawnNextMission();
     this.applyWeatherVisuals(this.weather);
 
@@ -429,16 +616,16 @@ export class NuevaLimaEngine {
     this.helicopterGroup.add(cockpit);
     const skidMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.72, roughness: 0.38 });
     for (const side of [-1, 1]) {
-      const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 7.8, 8), skidMat);
+      const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 7.8, 20), skidMat);
       skid.rotation.x = Math.PI / 2;
       skid.position.set(side * 1.25, -1.45, 0.1);
       this.helicopterGroup.add(skid);
-      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.0, 8), skidMat);
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.0, 20), skidMat);
       strut.position.set(side * 1.25, -0.92, 1.4);
       this.helicopterGroup.add(strut);
     }
-    const navRed = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true }));
-    const navGreen = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true }));
+    const navRed = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 16), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true }));
+    const navGreen = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 16), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true }));
     navRed.position.set(-1.72, 0.2, 0);
     navGreen.position.set(1.72, 0.2, 0);
     this.helicopterGroup.add(navRed, navGreen);
@@ -509,62 +696,100 @@ export class NuevaLimaEngine {
     this.world.sunMesh.position.set(sunX * 1.15, sunY * 1.1 + 40, sunZ);
     this.world.sunMesh.lookAt(0, 0, 0);
 
-    const nightSky = new THREE.Color(0x0b1220);
-    const nightFog = new THREE.Color(0x0f172a);
-    const dawnTint = new THREE.Color(0xf59e0b);
+    const nightSky = new THREE.Color(0x1a1033);
+    const nightFog = new THREE.Color(0x2a1a47);
+    const dawnTint = new THREE.Color(0xff8a5c);
 
-    let daySkyHex = 0x9aa4b2;
-    let dayFogHex = 0x6b7482;
-    let fogDensity = 0.00165;
+    let daySkyHex = 0xb9c5cb;
+    let dayFogHex = 0x9ba9ae;
+    let fogDensity = 0.00118;
     let sunVisibility = false;
-    let roadRough = 0.28;
-    let roadMetal = 0.36;
+    let roadRough = 0.86;
+    let roadMetal = 0.02;
 
     if (mode === 'garua_nocturna') {
       daySkyHex = 0x5c697d;
       dayFogHex = 0x3b4659;
       fogDensity = 0.00185;
-      roadRough = 0.16;
-      roadMetal = 0.52;
+      roadRough = 0.5;
+      roadMetal = 0.06;
     } else if (mode === 'verano_costa_verde') {
       daySkyHex = 0xffffff;
       dayFogHex = 0x9db4c8;
       fogDensity = 0.00095;
       sunVisibility = daylight > 0.15;
-      roadRough = 0.68;
-      roadMetal = 0.14;
+      roadRough = 0.9;
+      roadMetal = 0.02;
     }
 
     const skyColor = nightSky.clone().lerp(new THREE.Color(daySkyHex), daylight);
     const fogColor = nightFog.clone().lerp(new THREE.Color(dayFogHex), daylight);
-    if (mode === 'verano_costa_verde') {
-      fogColor.lerp(dawnTint, goldenHour * 0.22);
-    }
+    // Atardeceres cálidos y noches violetas, estilo costa neón.
+    fogColor.lerp(dawnTint, goldenHour * (mode === 'garua_nocturna' ? 0.18 : 0.45));
 
     this.scene.background = fogColor.clone();
-    this.scene.fog = new THREE.FogExp2(fogColor.getHex(), THREE.MathUtils.lerp(0.0018, fogDensity, daylight));
+    this.scene.fog = new THREE.FogExp2(fogColor.getHex(), THREE.MathUtils.lerp(0.00102, fogDensity * 0.94, daylight));
     this.world.skyMat.color.copy(skyColor);
     this.world.sunMesh.visible = sunVisibility;
 
-    const hemiDaySky = new THREE.Color(mode === 'verano_costa_verde' ? 0xe0f2fe : 0xdbeafe);
+    const hemiDaySky = new THREE.Color(mode === 'verano_costa_verde' ? 0xe8f5fa : 0xe5ecee);
     const hemiNightSky = new THREE.Color(0x475569);
     this.hemiLight.color.copy(hemiNightSky).lerp(hemiDaySky, daylight);
     this.hemiLight.groundColor.setHex(daylight < 0.25 ? 0x0f172a : 0x334155);
-    this.hemiLight.intensity = THREE.MathUtils.lerp(0.68, mode === 'verano_costa_verde' ? 1.2 : 1.15, daylight);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(0.72, mode === 'verano_costa_verde' ? 1.28 : 1.2, daylight);
 
     const dirNightCol = new THREE.Color(0xfde68a); // Sodio / LED urbano nocturno
-    const dirDayCol = new THREE.Color(mode === 'verano_costa_verde' ? 0xfff7ed : 0xe2e8f0);
-    if (mode === 'verano_costa_verde') {
-      dirDayCol.lerp(new THREE.Color(0xfdba74), goldenHour * 0.45);
-    }
+    const dirDayCol = new THREE.Color(mode === 'verano_costa_verde' ? 0xfff5e8 : 0xf0e9df);
+    dirDayCol.lerp(new THREE.Color(0xfdba74), goldenHour * (mode === 'garua_nocturna' ? 0.2 : 0.6));
     this.dirLight.color.copy(dirNightCol).lerp(dirDayCol, daylight);
-    this.dirLight.intensity = THREE.MathUtils.lerp(0.55, mode === 'verano_costa_verde' ? 1.62 : 0.95, daylight);
+    this.dirLight.intensity = THREE.MathUtils.lerp(0.58, mode === 'verano_costa_verde' ? 1.68 : 1.08, daylight);
 
-    this.baseExposure = THREE.MathUtils.lerp(1.22, 1.06, daylight);
+    this.baseExposure = THREE.MathUtils.lerp(1.18, 1.12, daylight);
     this.world.roadMaterials.forEach((m) => {
       m.roughness = roadRough;
       m.metalness = roadMetal;
     });
+  }
+
+  private updateFerry(dt: number, elapsed: number) {
+    if (!this.world.ferryBoat) return;
+    const rider = this.ferry.update(this.world.ferryBoat, dt, elapsed);
+    if (!rider) return;
+    this.px = rider.x;
+    this.py = rider.y;
+    this.pz = rider.z;
+    this.pvx = this.pvy = this.pvz = 0;
+    this.playerRig.group.position.set(this.px, this.py, this.pz);
+    if (rider.arrived) {
+      this.showBanner(rider.arrived === 'island' ? 'Llegaste a Isla Costa Verde' : 'Llegaste al muelle de Costa Verde', 2.5);
+      this.pushHUD(true);
+    }
+  }
+
+  private spawnIslandLife() {
+    for (const [kind, x, z] of ISLAND_PEOPLE) this.spawnEnemy(kind, x, z);
+    const geometry = new THREE.BoxGeometry(0.9, 0.9, 0.9);
+    const material = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0x92400e, emissiveIntensity: 0.7 });
+    this.islandCrates = ISLAND_CRATES.map(([x, z]) => {
+      const crate = new THREE.Mesh(geometry, material);
+      crate.position.set(x, groundHeightAt(x, z) + 0.8, z);
+      this.scene.add(crate);
+      return crate;
+    });
+  }
+
+  /** Encargo de la isla: recuperar las cajas de los comerciantes. */
+  private updateIslandCrates(elapsed: number) {
+    for (const crate of this.islandCrates) {
+      if (!crate.visible) continue;
+      crate.rotation.y = elapsed * 1.5;
+      if (this.activeVehicle || Math.hypot(this.px - crate.position.x, this.pz - crate.position.z) > 1.8) continue;
+      crate.visible = false;
+      const left = this.islandCrates.filter((c) => c.visible).length;
+      this.money += left ? 60 : 500;
+      this.showBanner(left ? `Caja del muelle recuperada · faltan ${left}` : 'Encargo de la isla completado · + S/ 500', 2.8);
+      this.pushHUD(true);
+    }
   }
 
   private spawnInitialTraffic() {
@@ -633,9 +858,8 @@ export class NuevaLimaEngine {
       ['delivery', 260, -520, 0], ['moto', 130, -650, Math.PI], ['taxi', 390, -595, 0],
       ['combi', 0, -195, Math.PI / 2], ['mototaxi', -130, -325, 0], ['sports', 260, 260, Math.PI],
       ['taxi', 390, -65, Math.PI / 2], ['delivery', 130, 325, 0], ['combi', -265, -325, Math.PI],
-      ['taxi', 780, -440, Math.PI], ['combi', 990, -390, 0], ['taxi', 1440, -200, Math.PI / 2],
-      ['mototaxi', 1200, -40, 0], ['delivery', 1450, -800, Math.PI], ['taxi', 1650, -200, 0],
-      ['taxi', 1150, 170, Math.PI], ['combi', 880, 360, 0], ['mototaxi', 1820, 150, Math.PI / 2],
+      ['taxi', 1440, -200, Math.PI / 2],
+      ['mototaxi', 1200, -40, 0],
     ];
     spawns.forEach(([type, x, z, angle]) => {
       const y = groundHeightAt(x, z);
@@ -670,6 +894,7 @@ export class NuevaLimaEngine {
       this.textures.contactShadow
     );
     jatoCar.aiMode = 'grid';
+    jatoCar.isPersonal = true;
     jatoCar.speed = 0;
     jatoCar.vx = 0;
     jatoCar.vz = 0;
@@ -678,6 +903,46 @@ export class NuevaLimaEngine {
     this.emptied.add(jatoCar.id);
     this.scene.add(jatoCar.mesh);
     this.vehicles.push(jatoCar);
+
+    // Estacionamiento del aeropuerto: autos reales, estacionados y listos para manejar.
+    const lotTypes: VehicleType[] = ['sports', 'taxi', 'sports', 'taxi', 'police', 'combi', 'sports', 'taxi', 'delivery'];
+    let lotIndex = 0;
+    for (let i = 0; i < 15; i++) {
+      if (i % 3 === 1) continue;
+      const x = -119.2 + i * 5.6;
+      const z = i % 2 ? -889 : -885;
+      const car = createVehicleModel(
+        this.nextEntityId++, lotTypes[lotIndex++ % lotTypes.length], x, 0, z,
+        i % 2 ? Math.PI : 0, this.textures.contactShadow
+      );
+      car.aiMode = 'grid';
+      car.speed = 0;
+      this.emptied.add(car.id);
+      this.scene.add(car.mesh);
+      this.vehicles.push(car);
+    }
+
+    // Estacionamiento del deshuesadero: vehículos completos del mismo catálogo
+    // que el tráfico. Están vacíos, quietos y se pueden abordar con E.
+    const yardCars: Array<{ type: VehicleType; x: number; z: number; angle: number }> = [
+      { type: 'sports', x: 431, z: -765, angle: 0 },
+      { type: 'taxi', x: 455, z: -765, angle: 0 },
+      { type: 'police', x: 479, z: -765, angle: 0 },
+      { type: 'combi', x: 431, z: -797, angle: Math.PI },
+      { type: 'sports', x: 455, z: -797, angle: Math.PI },
+      { type: 'taxi', x: 479, z: -797, angle: Math.PI },
+    ];
+    for (const spot of yardCars) {
+      const y = groundHeightAt(spot.x, spot.z) + 0.12;
+      const car = createVehicleModel(this.nextEntityId++, spot.type, spot.x, y, spot.z, spot.angle, this.textures.contactShadow);
+      car.aiMode = 'grid';
+      car.speed = car.vx = car.vy = car.vz = 0;
+      car.mesh.position.set(car.x, car.y, car.z);
+      car.mesh.rotation.y = car.angle;
+      this.emptied.add(car.id);
+      this.scene.add(car.mesh);
+      this.vehicles.push(car);
+    }
   }
 
   private spawnInitialGangEnemies() {
@@ -705,26 +970,26 @@ export class NuevaLimaEngine {
       ['merchant', 24, -76], // Pollería Don Lucho exterior
       ['citizen', -140, 32], // Malecón Miraflores
       ['citizen', -120, -40],
-      ['merchant', 252, -72], // Galerías Gamarra
+      ['merchant', 238, 77], // Galerías Gamarra, acceso peatonal de la manzana
       ['merchant', 274, -148], // Banco / Centro
       ['citizen', 140, -180], // Metro Línea 2 acceso
       ['citizen', 62, -522], // Parque Mayta Cápac S.M.P.
-      ['merchant', 12, -590], // Óvalo Habich S.M.P.
+      ['merchant', -18, -610], // Vereda comercial del Óvalo Habich S.M.P.
       ['citizen', -245, -630], // Callao Puerto / Aduanas
       ['citizen', -95, 155],
       ['citizen', -65, 95],
       ['citizen', 95, 85],
       ['citizen', 175, 45],
-      ['merchant', 205, -92],
+      ['merchant', 205, -112],
       ['citizen', 305, -30],
       ['citizen', 350, -145],
       ['citizen', -205, -95],
       ['citizen', -180, -280],
-      ['merchant', 85, -300],
+      ['merchant', 85, -280],
       ['citizen', 190, -365],
       ['citizen', 285, -465],
       ['citizen', -205, -525],
-      ['merchant', -65, -575],
+      ['merchant', -65, -615],
       ['citizen', 150, -575],
       ['citizen', 285, -650],
       ['citizen', 65, -780],
@@ -741,31 +1006,93 @@ export class NuevaLimaEngine {
       ['citizen', 955, -350], ['citizen', 1025, -350], ['citizen', 1398, -165],
       ['citizen', 1480, -240], ['citizen', 1160, -5], ['citizen', 1240, -80],
       // Más peatones y comerciantes en ejes comerciales y espacios públicos.
-      ['citizen', 32, -545], ['citizen', 88, -560], ['merchant', 112, -600],
+      ['citizen', 32, -545], ['citizen', 88, -560], ['merchant', 108, -620],
       ['citizen', -35, -620], ['citizen', 180, -610], ['citizen', 240, -575],
-      ['citizen', -190, -700], ['merchant', -225, -640], ['citizen', -85, -760],
-      ['citizen', 315, -520], ['citizen', 365, -560], ['merchant', 330, -610],
+      ['citizen', -190, -700], ['merchant', -225, -660], ['citizen', -85, -760],
+      ['citizen', 315, -520], ['citizen', 365, -560], ['merchant', 350, -625],
       ['citizen', 45, -250], ['citizen', 95, -225], ['citizen', 160, -255],
-      ['citizen', 225, -115], ['merchant', 285, -105], ['citizen', 320, -180],
-      ['citizen', -170, 110], ['citizen', -110, 180], ['merchant', 5, 140],
+      ['citizen', 225, -115], ['merchant', 285, -125], ['citizen', 320, -180],
+      ['citizen', -170, 110], ['citizen', -110, 180], ['merchant', 20, 140],
       ['citizen', 375, 110], ['citizen', 355, 175], ['citizen', 280, 245],
       ['citizen', 940, -390], ['citizen', 1040, -390], ['merchant', 1015, -365],
       ['citizen', 1385, -200], ['citizen', 1490, -200], ['merchant', 1460, -175],
       ['citizen', 1145, -40], ['citizen', 1255, -40], ['merchant', 1225, -15],
       // Refuerzo de vida cotidiana en aceras y zonas comerciales de Lima.
-      ['citizen', 38, -540], ['citizen', 92, -540], ['merchant', 130, -610],
+      ['citizen', 38, -540], ['citizen', 92, -540], ['merchant', 150, -610],
       ['citizen', 260, -610], ['citizen', -130, -565], ['citizen', 195, -735],
-      ['merchant', 235, -120], ['citizen', 350, -85], ['citizen', 285, 85],
-      ['merchant', 325, 160], ['citizen', -230, -570], ['citizen', -155, -735],
+      ['merchant', 220, -120], ['citizen', 350, -85], ['citizen', 285, 85],
+      ['merchant', 325, 180], ['citizen', -230, -570], ['citizen', -155, -735],
+      // Mayor población peatonal: calles comerciales, parques y plazas de Sierra.
+      ['citizen', 55, -555], ['citizen', 115, -575], ['merchant', 175, -590],
+      ['citizen', 285, -585], ['citizen', -75, -655], ['citizen', -185, -625],
+      ['citizen', 225, -690], ['merchant', 300, -690], ['citizen', 10, -720],
+      ['citizen', 350, -735], ['citizen', -285, -685], ['citizen', 395, -590],
+      ['citizen', 420, -110], ['merchant', 390, -165], ['citizen', 325, 35],
+      ['citizen', -245, 45], ['citizen', -195, 205], ['merchant', -35, 205],
+      ['citizen', 90, 205], ['citizen', 250, 205], ['citizen', 305, 265],
+      ['citizen', -275, -420], ['merchant', -220, -475], ['citizen', -160, -500],
+      // Vecinos adicionales en los tres centros poblados andinos.
+      ['citizen', 948, -405], ['citizen', 985, -430], ['merchant', 1035, -410],
+      ['citizen', 1000, -350], ['citizen', 1410, -215], ['citizen', 1448, -240],
+      ['merchant', 1485, -215], ['citizen', 1460, -165], ['citizen', 1170, -55],
+      ['citizen', 1200, -85], ['merchant', 1240, -45], ['citizen', 1235, -10],
+      // Refuerzo de peatones en Costa Verde, Callao, Centro, Gamarra,
+      // Habich y los espacios públicos de los pueblos serranos.
+      ['citizen', -155, -165], ['citizen', -125, -205], ['merchant', -95, -185],
+      ['citizen', -285, -560], ['citizen', -250, -535], ['merchant', -215, -555],
+      ['citizen', 5, -585], ['citizen', 125, -650], ['citizen', 165, -655],
+      ['merchant', 205, -640], ['citizen', 285, -555], ['citizen', 330, -590],
+      ['citizen', 390, -610], ['citizen', 400, -655], ['merchant', 360, -680],
+      ['citizen', 420, -35], ['citizen', 395, 15], ['merchant', 335, 65],
+      ['citizen', 250, 285], ['citizen', 195, 285], ['citizen', -245, 255],
+      ['citizen', 960, -435], ['citizen', 1035, -385], ['merchant', 1005, -445],
+      ['citizen', 1400, -250], ['citizen', 1490, -185], ['merchant', 1450, -260],
+      ['citizen', 1165, -85], ['citizen', 1245, -35], ['merchant', 1210, -95],
     ];
     citizens.forEach(([role, cx, cz]) => this.spawnEnemy(role, cx, cz));
+    this.spawnAttendants();
+  }
+
+  /** Empleados en sus puestos: hacen creíbles los robos a cajas, bancos y tiendas. */
+  private spawnAttendants() {
+    const posts: Array<[NpcRole, number, number, number, string]> = [
+      // Bodega Don Lucho: cajero tras el mostrador y vendedora de pollos a la brasa.
+      ['merchant', 22.3, -101.4, 0, 'Cajero · Bodega Don Lucho'],
+      ['merchant', 25.6, -101.4, 0, 'Vendedora · Pollería'],
+      // Banco Metropolitano: cajeros tras las ventanillas y gerente en su escritorio.
+      ['citizen', 286.3, -167, -Math.PI / 2, 'Cajero · Banco'],
+      ['citizen', 286.3, -163, -Math.PI / 2, 'Cajera · Banco'],
+      ['citizen', 286.3, -159, -Math.PI / 2, 'Cajero · Banco'],
+      ['citizen', 290.9, -154.5, -Math.PI / 2, 'Gerente · Banco'],
+    ];
+    for (const shop of GAMARRA_SHOP_INTERIORS) {
+      posts.push(['merchant', shop.x + 1.3, shop.frontZ + shop.depth - 0.55, Math.PI, 'Vendedor · ' + shop.name]);
+    }
+    for (const v of MISSION_INTERIOR_VENUES) {
+      if (!['gallery', 'textile', 'restaurant', 'station', 'office'].includes(v.style)) continue;
+      const role: NpcRole = v.style === 'office' || v.style === 'station' ? 'citizen' : 'merchant';
+      const label = v.style === 'restaurant' ? 'Mozo' : v.style === 'station' ? 'Boletería' : v.style === 'office' ? 'Recepcionista' : 'Vendedor';
+      if (v.style === 'restaurant') posts.push([role, v.x, v.z - v.d / 2 + 1.0, 0, label + ' · ' + v.name]);
+      else if (v.style === 'office') posts.push([role, v.x, v.z + v.d * 0.28 - 1.1, 0, label + ' · ' + v.name]);
+      else posts.push([role, v.x + v.w * 0.22, v.z - v.d * 0.22 - 1.0, 0, label + ' · ' + v.name]);
+    }
+    for (const [role, x, z, angle, label] of posts) {
+      const e = this.spawnEnemy(role, x, z);
+      const y = groundHeightAt(x, z);
+      e.x = x; e.y = y; e.z = z; e.homeX = x; e.homeZ = z; e.angle = angle;
+      e.mesh.position.set(x, y, z); e.mesh.rotation.y = angle;
+      e.post = { x, z, angle, label };
+    }
   }
 
   private spawnEnemy(kind: NpcRole, x: number, z: number): EnemyEntity {
     const rawY = groundHeightAt(x, z);
     const [sx, sz] = this.resolveBuildingCollision(x, rawY, z, 0.65);
     const y = groundHeightAt(sx, sz);
-    const rig = createEnemyModel(kind, this.textures.contactShadow);
+    const islandDistance = Math.hypot((sx + 760) / 100, (sz + 220) / 66);
+    const npcRegion: 'sierra' | 'island' | 'lima' =
+      islandDistance <= 1 ? 'island' : sx > 520 ? 'sierra' : 'lima';
+    const rig = createEnemyModel(kind, this.textures.contactShadow, npcRegion);
     rig.mesh.position.set(sx, y, sz);
     this.scene.add(rig.mesh);
 
@@ -789,6 +1116,11 @@ export class NuevaLimaEngine {
       rightArm: rig.rightArm,
       leftLeg: rig.leftLeg,
       rightLeg: rig.rightLeg,
+      headGroup: rig.headGroup,
+      eyes: rig.eyes,
+      brows: rig.brows,
+      mouth: rig.mouth,
+      expressionSeed: Math.random() * Math.PI * 2,
       homeX: sx,
       homeZ: sz,
       wanderAngle: Math.random() * Math.PI * 2,
@@ -810,6 +1142,32 @@ export class NuevaLimaEngine {
   }
 
   private spawnNextMission() {
+    const storyMission = MISSION_CATALOG.find((entry) => entry.number === this.campaignMissionNumber);
+    if (storyMission) {
+      this.activeMissionDefinition = storyMission;
+      const firstStage = storyMission.stages[0];
+      this.mission = {
+        id: this.missionIdCounter++,
+        missionKey: storyMission.id,
+        title: storyMission.title,
+        description: storyMission.description,
+        type: firstStage.type,
+        targetX: firstStage.targetX,
+        targetZ: firstStage.targetZ,
+        reward: firstStage.reward,
+        remainingTargets: firstStage.remainingTargets,
+        stageIndex: 0,
+        stageCount: storyMission.stages.length,
+        stageTitle: firstStage.title,
+      };
+      this.configureMissionMarker();
+      this.spawnMissionStageEnemies();
+      this.spawnMissionCompanions(storyMission);
+      if (this.started) this.beginMissionIntro(storyMission);
+      this.showBanner(`${storyMission.act} · Misión ${storyMission.number}/100 · ${storyMission.title}`, 4);
+      return;
+    }
+    this.activeMissionDefinition = null;
     const templates: Array<Omit<MissionState, 'id'>> = [
       {
         title: 'Primera misión · Regresa a tu JATO',
@@ -888,23 +1246,218 @@ export class NuevaLimaEngine {
     const tpl = templates[(this.missionIdCounter - 1) % templates.length];
     this.mission = { ...tpl, id: this.missionIdCounter++ };
 
-    const my = groundHeightAt(this.mission.targetX, this.mission.targetZ);
-    this.missionBeacon.position.set(this.mission.targetX, my + 5, this.mission.targetZ);
-    this.missionRing.position.set(this.mission.targetX, my + 0.35, this.mission.targetZ);
-    const beaconColor = this.mission.type === 'home' ? 0x38bdf8 : 0xfacc15;
-    (this.missionBeacon.material as THREE.MeshBasicMaterial).color.setHex(beaconColor);
-    (this.missionRing.material as THREE.MeshBasicMaterial).color.setHex(beaconColor);
+    this.configureMissionMarker();
 
-    if (this.mission.type === 'eliminate') {
-      for (let i = 0; i < 3; i++) {
-        const ang = (i * Math.PI * 2) / 3;
-        this.spawnEnemy(
-          'gang',
-          this.mission.targetX + Math.cos(ang) * 14,
-          this.mission.targetZ + Math.sin(ang) * 14
-        );
-      }
+    this.spawnMissionStageEnemies();
+  }
+
+  public startMissionFromBoard(missionKey: string) {
+    if (!this.started || this.gameOver || this.cinematicActive) return;
+    const definition = getMissionDefinition(missionKey);
+    if (!definition || definition.stages.length === 0) return;
+    this.activeMissionDefinition = definition;
+    this.campaignMissionNumber = definition.number;
+    const stage = definition.stages[0];
+    this.mission = {
+      id: this.missionIdCounter++,
+      missionKey: definition.id,
+      title: definition.title,
+      description: definition.description,
+      type: stage.type,
+      targetX: stage.targetX,
+      targetZ: stage.targetZ,
+      reward: stage.reward,
+      remainingTargets: stage.remainingTargets,
+      stageIndex: 0,
+      stageCount: definition.stages.length,
+      stageTitle: stage.title,
+    };
+    this.configureMissionMarker();
+    this.spawnMissionStageEnemies();
+    // El reparto de esta misión es la única fuente de acompañantes activos.
+    this.spawnMissionCompanions(definition);
+    this.beginMissionIntro(definition);
+    this.showBanner(`Misión iniciada · ${definition.title}`, 2.8);
+    this.pushHUD(true);
+  }
+
+  private beginMissionIntro(definition: MissionDefinition) {
+    this.introMissionForCutscene = definition;
+    this.completedMissionForCutscene = null;
+    this.missionCinematic = true;
+    this.lastMissionVoicePhase = -1;
+    soundEngine.stopVoice();
+    this.cinematicActive = true;
+    this.cinematicElapsed = 0;
+    this.cinematicCaption = definition.introScene[0] ?? definition.title;
+    this.isMouseFiring = false;
+    this.isAiming = false;
+    this.isAimToggle = false;
+    this.pvx = this.pvy = this.pvz = 0;
+    if (this.activeVehicle) this.activeVehicle.speed = 0;
+    if (document.pointerLockElement === this.renderer.domElement) document.exitPointerLock?.();
+    this.pushHUD(true);
+  }
+
+  private configureMissionMarker() {
+    if (!this.mission) {
+      this.missionBeacon.visible = false;
+      this.missionRing.visible = false;
+      return;
     }
+    this.missionBeacon.visible = true;
+    this.missionRing.visible = true;
+    const y = groundHeightAt(this.mission.targetX, this.mission.targetZ);
+    this.missionBeacon.position.set(this.mission.targetX, y + 5, this.mission.targetZ);
+    this.missionRing.position.set(this.mission.targetX, y + 0.35, this.mission.targetZ);
+    const color = this.mission.type === 'home' ? 0x38bdf8 : 0xfacc15;
+    (this.missionBeacon.material as THREE.MeshBasicMaterial).color.setHex(color);
+    (this.missionRing.material as THREE.MeshBasicMaterial).color.setHex(color);
+  }
+
+  private clearMissionStageEnemies() {
+    if (this.missionStageEnemyIds.size === 0) return;
+    for (const id of this.missionStageEnemyIds) {
+      const index = this.enemies.findIndex((enemy) => enemy.id === id);
+      if (index < 0) continue;
+      const [enemy] = this.enemies.splice(index, 1);
+      this.scene.remove(enemy.mesh);
+      this.npcLeanVelocities.delete(id);
+    }
+    this.missionStageEnemyIds.clear();
+  }
+
+  private clearMissionCompanions() {
+    for (const id of this.missionCompanionIds) {
+      const index = this.enemies.findIndex((enemy) => enemy.id === id);
+      if (index < 0) continue;
+      const [companion] = this.enemies.splice(index, 1);
+      companion.mesh.traverse((object) => {
+        if (!(object instanceof THREE.Sprite)) return;
+        const material = object.material as THREE.SpriteMaterial;
+        material.map?.dispose();
+        material.dispose();
+      });
+      this.scene.remove(companion.mesh);
+      this.npcLeanVelocities.delete(id);
+    }
+    this.missionCompanionIds.clear();
+  }
+
+  private spawnMissionCompanions(definition: MissionDefinition | null) {
+    this.clearMissionCompanions();
+    if (!definition) return;
+
+    // Solo aparecen personajes con presencia narrativa real en el reparto.
+    // No se crean puertas ni marcadores: son NPC visibles que acompañan a Diego.
+    const roster: Array<{ name: string; role: NpcRole }> = [];
+    const add = (name: string, role: NpcRole = 'citizen') => {
+      if (roster.length >= 3 || roster.some((entry) => entry.name === name)) return;
+      roster.push({ name, role });
+    };
+    for (const member of definition.cast) {
+      const key = member.toLowerCase();
+      if (key === 'mateo') add('Mateo');
+      else if (key === 'chacal') add('Chacal');
+      else if (key === 'valeria') add('Valeria');
+      else if (key === 'don lucho') add('Don Lucho', 'merchant');
+      else if (key.includes('informante')) add('Informante');
+      else if (key.includes('transportistas aliados')) add('Transportista', 'merchant');
+      else if (key.includes('comerciantes aliados')) add('Comerciante aliado', 'merchant');
+      else if (key.includes('lancheros aliados')) add('Lanchero aliado');
+      else if (key.includes('aliados portuarios')) add('Trabajador portuario', 'merchant');
+    }
+    const forwardX = Math.sin(this.pAngle);
+    const forwardZ = Math.cos(this.pAngle);
+    const sideX = Math.cos(this.pAngle);
+    const sideZ = -Math.sin(this.pAngle);
+    roster.forEach((entry, slot) => {
+      const side = slot % 2 === 0 ? -1 : 1;
+      const distance = 3.2 + Math.floor(slot / 2) * 1.7;
+      const companion = this.spawnEnemy(entry.role, this.px - forwardX * distance + sideX * side * 2.2, this.pz - forwardZ * distance + sideZ * side * 2.2);
+      companion.isMissionCompanion = true;
+      companion.companionName = entry.name;
+      companion.companionSlot = slot;
+      companion.behaviorState = 'peaceful';
+      companion.alertScore = 0;
+      companion.hp = companion.maxHp = 9999;
+
+      // Rótulo discreto para identificar al personaje que acompaña en cada misión.
+      const labelCanvas = document.createElement('canvas');
+      labelCanvas.width = 320;
+      labelCanvas.height = 80;
+      const ctx = labelCanvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = 'rgba(12, 20, 30, 0.78)';
+        ctx.beginPath();
+        ctx.roundRect(12, 10, 296, 60, 18);
+        ctx.fill();
+        ctx.font = 'bold 34px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(entry.name, 160, 41, 276);
+        const labelTexture = new THREE.CanvasTexture(labelCanvas);
+        labelTexture.colorSpace = THREE.SRGBColorSpace;
+        const label = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: labelTexture,
+          transparent: true,
+          depthTest: false,
+          sizeAttenuation: true,
+        }));
+        label.position.set(0, 2.65, 0);
+        label.scale.set(2.6, 0.65, 1);
+        label.renderOrder = 20;
+        companion.mesh.add(label);
+      }
+      this.missionCompanionIds.add(companion.id);
+    });
+  }
+
+  private spawnMissionStageEnemies() {
+    this.clearMissionStageEnemies();
+    if (!this.mission || this.mission.type !== 'eliminate') return;
+    for (let i = 0; i < this.mission.remainingTargets; i++) {
+      const angle = (i * Math.PI * 2) / Math.max(1, this.mission.remainingTargets);
+      const enemy = this.spawnEnemy('gang', this.mission.targetX + Math.cos(angle) * 14, this.mission.targetZ + Math.sin(angle) * 14);
+      this.missionStageEnemyIds.add(enemy.id);
+    }
+  }
+
+  private advanceMissionStage() {
+    if (!this.mission || !this.activeMissionDefinition) {
+      this.completeMission();
+      return;
+    }
+
+    // Las etapas intermedias pagan aquí; la última se liquida en completeMission().
+    const nextIndex = (this.mission.stageIndex ?? 0) + 1;
+    const nextStage = this.activeMissionDefinition.stages[nextIndex];
+    if (!nextStage) {
+      this.completeMission();
+      return;
+    }
+    const stageReward = Math.max(0, this.mission.reward);
+    if (stageReward > 0) {
+      this.money += stageReward;
+      this.score += stageReward * 2;
+      this.showBanner(`Etapa completada · +S/ ${stageReward}`, 2.2);
+    }
+    this.mission = {
+      ...this.mission,
+      type: nextStage.type,
+      targetX: nextStage.targetX,
+      targetZ: nextStage.targetZ,
+      reward: nextStage.reward,
+      remainingTargets: nextStage.remainingTargets,
+      stageIndex: nextIndex,
+      stageCount: this.activeMissionDefinition.stages.length,
+      stageTitle: nextStage.title,
+    };
+    this.configureMissionMarker();
+    this.spawnMissionStageEnemies();
+    this.showBanner(`Etapa ${nextIndex + 1}/${this.mission.stageCount} · ${nextStage.title}`, 2.6);
+    this.pushHUD(true);
   }
 
   // =========================================================
@@ -932,14 +1485,24 @@ export class NuevaLimaEngine {
     this.endPrologue();
     this.cinematicBlend = 1.0;
     this.cinematicCaption = '';
-    this.showBanner('Bienvenido de vuelta, Diego', 3.0);
-    this.pushHUD(true);
+    this.cinematicSubtitle = '';
+    this.cinematicFade = 0;
+    if (this.activeMissionDefinition && this.mission) {
+      this.beginMissionIntro(this.activeMissionDefinition);
+    } else {
+      this.showBanner('Bienvenido de vuelta, Diego', 3.0);
+      this.pushHUD(true);
+    }
   }
 
   private finishMissionCinematic() {
     if (!this.missionCinematic) return;
+    const intro = this.introMissionForCutscene;
     const completed = this.completedMissionForCutscene;
     this.missionCinematic = false;
+    soundEngine.stopVoice();
+    this.lastMissionVoicePhase = -1;
+    this.introMissionForCutscene = null;
     this.completedMissionForCutscene = null;
     this.cinematicActive = false;
     this.cinematicCaption = '';
@@ -947,6 +1510,20 @@ export class NuevaLimaEngine {
     this.playerRig.group.position.set(this.px, this.py, this.pz);
     this.playerRig.group.rotation.y = this.pAngle;
     this.cinematicBlend = 1;
+    if (intro) {
+      this.showBanner(`Misión iniciada · ${intro.title}`, 3.2);
+      this.pushHUD(true);
+      return;
+    }
+    if (completed) {
+      // La participación termina con la misión: no arrastrar aliados a la siguiente.
+      this.clearMissionCompanions();
+      this.clearMissionStageEnemies();
+    }
+    if (completed?.missionKey) {
+      const finishedDefinition = getMissionDefinition(completed.missionKey);
+      if (finishedDefinition) this.campaignMissionNumber = finishedDefinition.number + 1;
+    }
     this.spawnNextMission();
     this.showBanner(completed ? `La historia continúa · ${completed.title}` : 'La historia continúa', 3.2);
     this.pushHUD(true);
@@ -956,45 +1533,145 @@ export class NuevaLimaEngine {
     this.cinematicElapsed += dt;
     const t = this.cinematicElapsed;
     const completed = this.completedMissionForCutscene;
-    if (!completed) { this.finishMissionCinematic(); return; }
+    const intro = this.introMissionForCutscene;
+    if (!completed && !intro) { this.finishMissionCinematic(); return; }
 
-    const chapters = [
-      ['CAPÍTULO I · EL REGRESO', 'La gente vuelve a creer. La reconstrucción comienza desde los barrios y sus comunidades.', 'Un futuro compartido no se conquista: se construye.'],
-      ['CAPÍTULO II · LAS RUTAS', 'Los caminos vuelven a conectar mercados, puertos y pueblos olvidados.', 'Cada ruta abierta acerca a la ciudad a su gente.'],
-      ['CAPÍTULO III · LA UNIÓN', 'Los barrios dejan de trabajar aislados y forman una red de apoyo.', 'La fuerza está en cooperar y cuidar lo que es de todos.'],
-      ['CAPÍTULO IV · EL COMERCIO', 'Los emprendedores recuperan sus espacios y las plazas vuelven a llenarse.', 'La prosperidad nace del trabajo y del intercambio.'],
-      ['CAPÍTULO V · TERRITORIO VIVO', 'La sierra, la costa y la ciudad vuelven a estar conectadas.', 'Un país diverso, una historia compartida.'],
-      ['CAPÍTULO VI · LA CONFIANZA', 'La ciudadanía recupera sus espacios públicos y exige instituciones que respondan.', 'La verdadera autoridad se gana sirviendo.'],
-      ['CAPÍTULO VII · MEMORIA Y FUTURO', 'La historia inspira, pero el nuevo imperio será una alianza de pueblos libres.', 'No se trata de volver al pasado: se trata de construir algo mejor.'],
-      ['CAPÍTULO VIII · UN NUEVO AMANECER', 'La recuperación deja de ser un sueño y se convierte en un proyecto colectivo.', 'El legado se mide por las oportunidades que dejamos a quienes vienen.'],
+    const definition = intro ?? (completed?.missionKey ? getMissionDefinition(completed.missionKey) : undefined);
+    const fallback = [
+      'CAPÍTULO · LA RECUPERACIÓN DE LIMA',
+      'Los barrios recuperan sus espacios y vuelven a conectarse.',
+      'El siguiente paso empieza ahora.',
     ];
-    const chapter = chapters[(Math.max(1, completed.id) - 1) % chapters.length];
-    const phase = Math.min(2, Math.floor(t / 2.8));
-    this.cinematicCaption = `${chapter[0]}\n${chapter[phase === 0 ? 1 : 2]}`;
+    const lines = intro?.introScene ?? definition?.outroScene ?? fallback;
+    const duration = Math.max(7.2, lines.length * 1.9);
+    const progress = THREE.MathUtils.clamp(t / duration, 0, 1);
+    const phaseLength = duration / lines.length;
+    const phase = Math.min(lines.length - 1, Math.floor(t / phaseLength));
+    const phaseProgress = THREE.MathUtils.clamp((t - phase * phaseLength) / phaseLength, 0, 1);
+    this.cinematicCaption = lines[phase];
+    if (phase !== this.lastMissionVoicePhase) {
+      this.lastMissionVoicePhase = phase;
+      const spokenLine = lines[phase].match(/^([^:]{2,48}):\s*«([\s\S]+)»\.?$/);
+      if (spokenLine) void soundEngine.playVoiceLine(spokenLine[1].trim(), spokenLine[2].trim());
+      else soundEngine.stopVoice();
+    }
 
-    // Three calm establishing shots: protagonist, neighborhood and wide city panorama.
-    const targetX = completed.targetX;
-    const targetZ = completed.targetZ;
-    const angle = t * 0.12 + this.pAngle;
-    const radius = t < 2.8 ? 13 : t < 5.6 ? 24 : 38;
-    const height = t < 2.8 ? 6 : t < 5.6 ? 11 : 19;
-    const focusX = THREE.MathUtils.lerp(this.px, targetX, THREE.MathUtils.smoothstep(t, 0, 7.5));
-    const focusZ = THREE.MathUtils.lerp(this.pz, targetZ, THREE.MathUtils.smoothstep(t, 0, 7.5));
-    const focusY = groundHeightAt(focusX, focusZ) + (t < 2.8 ? 2.2 : 3.0);
+    const targetX = intro ? (this.mission?.targetX ?? this.px) : (completed?.targetX ?? this.px);
+    const targetZ = intro ? (this.mission?.targetZ ?? this.pz) : (completed?.targetZ ?? this.pz);
+    const shot = progress < 0.34 ? 0 : progress < 0.68 ? 1 : 2;
+    const localShot = shot === 0
+      ? progress / 0.34
+      : shot === 1
+        ? (progress - 0.34) / 0.34
+        : (progress - 0.68) / 0.32;
+    const cinematicAngle = this.pAngle + Math.PI;
+
+    // Mantener el avatar real: vestuario, peinado, tatuajes y accesorios siguen
+    // siendo los del jugador, sin sustituirlo por un modelo genérico.
     this.playerRig.group.visible = true;
     this.playerRig.group.position.set(this.px, this.py, this.pz);
     this.playerRig.group.rotation.y = this.pAngle;
-    this.camera.position.set(focusX + Math.sin(angle) * radius, focusY + height, focusZ + Math.cos(angle) * radius);
-    this.camera.lookAt(focusX, focusY, focusZ);
+
+    // Actuación sutil y continua: respiración, mirada, balanceo y gesto de manos.
+    // Se evita congelar articulaciones en la pose que tenían al iniciar la escena.
+    const breath = Math.sin(t * 2.15) * 0.018;
+    const weightShift = Math.sin(t * 1.05) * 0.035;
+    const gestureEnvelope = THREE.MathUtils.smoothstep(phaseProgress, 0.12, 0.42)
+      * (1 - THREE.MathUtils.smoothstep(phaseProgress, 0.72, 0.96));
+    const gesture = shot === 0 ? gestureEnvelope : gestureEnvelope * 0.45;
+    this.playerRig.bodyPivot.position.y = THREE.MathUtils.damp(
+      this.playerRig.bodyPivot.position.y, breath, 5.5, dt
+    );
+    this.playerRig.bodyPivot.rotation.x = THREE.MathUtils.damp(
+      this.playerRig.bodyPivot.rotation.x, Math.sin(t * 1.1) * 0.018, 4.5, dt
+    );
+    this.playerRig.bodyPivot.rotation.z = THREE.MathUtils.damp(
+      this.playerRig.bodyPivot.rotation.z, weightShift, 4.5, dt
+    );
+    this.playerRig.headGroup.rotation.x = THREE.MathUtils.damp(
+      this.playerRig.headGroup.rotation.x, Math.sin(t * 0.8) * 0.035, 4.0, dt
+    );
+    this.playerRig.headGroup.rotation.y = THREE.MathUtils.damp(
+      this.playerRig.headGroup.rotation.y, Math.sin(t * 0.57 + 0.6) * 0.11, 3.8, dt
+    );
+    this.playerRig.leftArmPivot.rotation.x = THREE.MathUtils.damp(
+      this.playerRig.leftArmPivot.rotation.x, 0.08 - gesture * 0.28 + Math.sin(t * 1.4) * 0.025, 4.2, dt
+    );
+    this.playerRig.rightArmPivot.rotation.x = THREE.MathUtils.damp(
+      this.playerRig.rightArmPivot.rotation.x, 0.08 - gesture * 0.18 - Math.sin(t * 1.25) * 0.025, 4.2, dt
+    );
+    this.playerRig.leftArmPivot.rotation.z = THREE.MathUtils.damp(
+      this.playerRig.leftArmPivot.rotation.z, 0.04 - gesture * 0.12, 4.0, dt
+    );
+    this.playerRig.rightArmPivot.rotation.z = THREE.MathUtils.damp(
+      this.playerRig.rightArmPivot.rotation.z, -0.04 + gesture * 0.16, 4.0, dt
+    );
+    this.playerRig.leftLegPivot.rotation.x = THREE.MathUtils.damp(
+      this.playerRig.leftLegPivot.rotation.x, Math.sin(t * 0.75) * 0.012, 4.0, dt
+    );
+    this.playerRig.rightLegPivot.rotation.x = THREE.MathUtils.damp(
+      this.playerRig.rightLegPivot.rotation.x, -Math.sin(t * 0.75) * 0.012, 4.0, dt
+    );
+
+    // Cada plano sigue una trayectoria propia. La cámara interpola hacia ella
+    // en vez de teletransportarse, con un pequeño arco y movimiento de grúa.
+    const orbit = t * (shot === 0 ? 0.19 : shot === 1 ? 0.105 : 0.065);
+    const sway = Math.sin(t * 0.72) * (shot === 0 ? 0.18 : 0.42);
+    let desiredCameraX: number;
+    let desiredCameraY: number;
+    let desiredCameraZ: number;
+    let focusX: number;
+    let focusY: number;
+    let focusZ: number;
+
+    if (shot === 0) {
+      const radius = 5.7 - THREE.MathUtils.smoothstep(localShot, 0.55, 1) * 0.65;
+      focusX = this.px;
+      focusY = this.py + 1.16 + breath * 0.5;
+      focusZ = this.pz;
+      desiredCameraX = this.px + Math.sin(cinematicAngle + orbit) * radius + sway;
+      desiredCameraY = this.py + 2.45 + Math.sin(t * 0.9) * 0.10;
+      desiredCameraZ = this.pz + Math.cos(cinematicAngle + orbit) * radius;
+    } else if (shot === 1) {
+      const reveal = THREE.MathUtils.smoothstep(localShot, 0.08, 0.92);
+      focusX = THREE.MathUtils.lerp(this.px, targetX, reveal * 0.58);
+      focusZ = THREE.MathUtils.lerp(this.pz, targetZ, reveal * 0.58);
+      focusY = groundHeightAt(focusX, focusZ) + 2.15;
+      const radius = 12.5 + reveal * 4.5;
+      desiredCameraX = focusX + Math.sin(cinematicAngle + orbit) * radius + sway;
+      desiredCameraY = focusY + 4.8 + Math.sin(t * 0.55) * 0.22;
+      desiredCameraZ = focusZ + Math.cos(cinematicAngle + orbit) * radius;
+    } else {
+      const reveal = THREE.MathUtils.smoothstep(localShot, 0.05, 0.95);
+      focusX = THREE.MathUtils.lerp(this.px, targetX, 0.72 + reveal * 0.28);
+      focusZ = THREE.MathUtils.lerp(this.pz, targetZ, 0.72 + reveal * 0.28);
+      focusY = groundHeightAt(focusX, focusZ) + 2.6;
+      const radius = 29 + Math.sin(t * 0.22) * 1.8;
+      desiredCameraX = focusX + Math.sin(cinematicAngle + orbit) * radius + sway * 1.4;
+      desiredCameraY = focusY + 12.5 + Math.sin(t * 0.32) * 0.45;
+      desiredCameraZ = focusZ + Math.cos(cinematicAngle + orbit) * radius;
+    }
+
+    const cameraSmooth = shot === 0 ? 2.8 : shot === 1 ? 2.0 : 1.35;
+    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, desiredCameraX, cameraSmooth, dt);
+    this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, desiredCameraY, cameraSmooth, dt);
+    this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, desiredCameraZ, cameraSmooth, dt);
+    _camTarget.set(focusX, focusY, focusZ);
+    this.camera.lookAt(_camTarget);
+    const targetFov = shot === 0 ? 48 : shot === 1 ? 58 : 64;
+    this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 1.8, dt);
+    this.camera.updateProjectionMatrix();
+
     this.scene.getObjectByName('sky')?.position.set(this.camera.position.x, 0, this.camera.position.z);
-    if (t >= 8.4) this.finishMissionCinematic();
+    if (t >= duration) this.finishMissionCinematic();
     this.pushHUD(false);
   }
 
   public restart() {
     soundEngine.unlock();
-    this.px = 65;
-    this.pz = -595;
+    // Reiniciar campaña desde el interior de la terminal, no desde el JATO.
+    this.px = -195;
+    this.pz = -935;
     this.py = groundHeightAt(this.px, this.pz);
     this.pvx = 0;
     this.pvy = 0;
@@ -1005,6 +1682,17 @@ export class NuevaLimaEngine {
     this.nitro = 100;
     this.wanted = 0;
     this.wantedCooldown = 0;
+    this.activeRobbery = null;
+    this.mission = null;
+    this.activeMissionDefinition = null;
+    this.campaignMissionNumber = 1;
+    this.introMissionForCutscene = null;
+    this.clearMissionStageEnemies();
+    this.clearMissionCompanions();
+    this.missionCinematic = false;
+    this.completedMissionForCutscene = null;
+    this.missionBeacon.visible = false;
+    this.missionRing.visible = false;
     this.inCover = false;
     this.isSwimming = false;
     this.swimDiveOffset = 0;
@@ -1013,14 +1701,31 @@ export class NuevaLimaEngine {
     this.cinematicActive = false;
     this.endPrologue();
     this.cancelCarjack();
+    this.ferry.reset();
     this.activeVehicle = null;
+    const personalCar = this.vehicles.find((vehicle) => vehicle.isPersonal);
+    if (personalCar) {
+      personalCar.x = 86;
+      personalCar.z = -621;
+      personalCar.y = groundHeightAt(personalCar.x, personalCar.z);
+      personalCar.angle = Math.PI / 2;
+      personalCar.speed = 0;
+      personalCar.vx = 0;
+      personalCar.vz = 0;
+      personalCar.hp = personalCar.maxHp;
+      personalCar.isDestroyed = false;
+      personalCar.mesh.visible = true;
+      personalCar.mesh.position.set(personalCar.x, personalCar.y, personalCar.z);
+      personalCar.mesh.rotation.y = personalCar.angle;
+      this.emptied.add(personalCar.id);
+    }
     this.playerRig.group.visible = true;
     this.playerRig.bodyPivot.rotation.set(0, 0, 0);
     this.weapons = createInitialWeapons();
     this.selectWeapon('pistol');
     this.gameOver = false;
     this.started = true;
-    this.showBanner('Reapareciste en Miraflores', 2.5);
+    this.showBanner('Reapareciste en tu JATO · San Martín de Porres', 2.5);
     this.pushHUD(true);
   }
 
@@ -1057,6 +1762,214 @@ export class NuevaLimaEngine {
       this.supplyMenuOpen = false;
       this.weaponHudTimer = 3.8;
       this.isMouseFiring = false;
+      if (document.pointerLockElement === this.renderer.domElement) {
+        document.exitPointerLock?.();
+      }
+    }
+    this.pushHUD(true);
+  }
+
+  private applyPlayerAppearance(appearance: PlayerAppearance) {
+    const validColor = (value: number, fallback: number) =>
+      Number.isInteger(value) && value >= 0 && value <= 0xffffff ? value : fallback;
+    this.playerRig.outfitMaterials.jacket.color.setHex(validColor(appearance.jacket, 0x647078));
+    this.playerRig.outfitMaterials.pants.color.setHex(validColor(appearance.pants, 0x34495e));
+    this.playerRig.outfitMaterials.shoes.color.setHex(validColor(appearance.shoes, 0xd6d4cc));
+    this.playerRig.skinMaterial.color.setHex(validColor(appearance.skin, 0xe0a578));
+    this.playerRig.hairMaterial.color.setHex(validColor(appearance.hair, 0x181512));
+  }
+
+  public customizePlayer(appearance: PlayerAppearance) {
+    if (!this.started || this.gameOver || this.cinematicActive) return;
+    this.applyPlayerAppearance(appearance);
+    try {
+      localStorage.setItem('nueva-lima-player-appearance-v1', JSON.stringify(appearance));
+    } catch {
+      this.showBanner('No se pudo guardar la apariencia en este dispositivo.', 2.4);
+    }
+    this.pushNotification('Apariencia del personaje actualizada', 'success');
+    this.pushHUD(true);
+  }
+
+  // ======================= VESTIDOR / CUERPO / REPUTACIÓN =======================
+  private buildCharacterHUD() {
+    const rep = this.currentReputation();
+    const base = {
+      muscle: Math.round(this.body.state.muscle), fat: Math.round(this.body.state.fat), fitness: Math.round(this.body.state.stamina),
+      respect: rep.respect, sexAppeal: rep.sexAppeal,
+    };
+    if (!this.wardrobeOpen) return { ...base, store: this.wardrobeStore, locked: false, equipped: {}, tattoos: [], owned: [], previewing: false, hairColor: 0, hairColors: [] as number[] };
+    return {
+      ...base,
+      store: this.wardrobeStore,
+      locked: this.wardrobeLocked,
+      equipped: { ...this.wardrobe.equipped } as Record<string, string>,
+      tattoos: [...this.wardrobe.tattoos],
+      owned: [...this.wardrobe.owned],
+      previewing: this.wardrobe.isPreviewing,
+      hairColor: this.wardrobe.hairColor,
+      hairColors: HAIR_COLORS,
+    };
+  }
+
+  private currentReputation() {
+    return computeReputation(
+      this.wardrobe.equippedIds(), this.wardrobe.tattoos, this.body.state, this.activeVehicle?.type ?? null
+    );
+  }
+
+  private mallShopNear() {
+    if (this.activeVehicle || this.metroRide || this.isSwimming || this.flyingAircraft || this.wardrobeOpen) return null;
+    for (const pt of MALL_SHOP_POINTS) {
+      if (Math.hypot(pt.x - this.px, pt.z - this.pz) < 2.6 && Math.abs(this.py - 0) < 2.5) return pt;
+    }
+    return null;
+  }
+
+  public setWardrobeOpen(open: boolean, store?: StoreId | 'gimnasio') {
+    if (!this.started || this.gameOver || this.cinematicActive) open = false;
+    if (open && (this.activeVehicle || this.isSwimming || this.flyingAircraft || this.metroRide)) open = false;
+    this.wardrobeLocked = open && !!store;
+    if (store) this.wardrobeStore = store;
+    if (this.wardrobeOpen === open) return;
+    this.wardrobeOpen = open;
+    if (open) {
+      this.supplyMenuOpen = false; this.marketMenuOpen = false; this.weaponWheelOpen = false; this.pauseMenuOpen = false;
+      this.isMouseFiring = false; this.isAiming = false; this.isAimToggle = false;
+      this.playerRig.group.visible = true;
+      this.wardrobeOrbit = this.pAngle + Math.PI * 0.85;
+      if (document.pointerLockElement === this.renderer.domElement) document.exitPointerLock?.();
+    } else {
+      this.wardrobe.endPreview(false);
+      this.wardrobe.updateBodyMorph(this.body.morph());
+      this.wardrobeLocked = false;
+    }
+    this.pushHUD(true);
+  }
+
+  public wardrobePreview(itemId: string) {
+    if (!this.wardrobeOpen || !ITEMS_BY_ID[itemId]) return;
+    if (this.wardrobe.owned.has(itemId)) {
+      this.wardrobe.endPreview(false);
+      this.wardrobe.equipItem(ITEMS_BY_ID[itemId].slot, itemId);
+      this.saveCharacterAppearance();
+    } else {
+      this.wardrobe.preview(itemId);
+    }
+    this.pushHUD(true);
+  }
+
+  public wardrobeClearPreview() {
+    this.wardrobe.endPreview(false);
+    this.pushHUD(true);
+  }
+
+  public wardrobeBuy(itemId: string) {
+    const it = ITEMS_BY_ID[itemId];
+    if (!this.wardrobeOpen || !it) return;
+    if (this.wardrobe.owned.has(itemId)) {
+      this.wardrobe.endPreview(false);
+      this.wardrobe.equipItem(it.slot, itemId);
+      this.saveCharacterAppearance();
+      this.pushHUD(true);
+      return;
+    }
+    if (!this.spendFunds(it.price, 'auto')) {
+      this.showBanner('Fondos insuficientes · S/ ' + it.price, 2);
+      this.pushHUD(true);
+      return;
+    }
+    this.wardrobe.endPreview(false);
+    this.wardrobe.addOwned(itemId);
+    this.wardrobe.equipItem(it.slot, itemId);
+    soundEngine.playCashRegister();
+    this.pushNotification(it.name + ' · -S/ ' + it.price, 'success');
+    this.saveCharacterAppearance();
+    this.pushHUD(true);
+  }
+
+  public wardrobeDye(index: number) {
+    const hex = HAIR_COLORS[index];
+    if (!this.wardrobeOpen || hex === undefined || hex === this.wardrobe.hairColor) return;
+    if (!this.spendFunds(20, 'auto')) { this.showBanner('Fondos insuficientes · S/ 20', 2); this.pushHUD(true); return; }
+    this.wardrobe.setHairColor(hex);
+    this.saveCharacterAppearance();
+    this.pushHUD(true);
+  }
+
+  public wardrobeTrain(kind: 'weights' | 'cardio' | 'mobility' | 'circuit') {
+    if (!this.wardrobeOpen) return;
+    const cost = kind === 'circuit' ? 55 : 40;
+    if (!this.spendFunds(cost, 'auto')) { this.showBanner('Fondos insuficientes · S/ ' + cost, 2); this.pushHUD(true); return; }
+    this.body.trainSession(kind);
+    this.wardrobe.updateBodyMorph(this.body.morph());
+    soundEngine.playCashRegister();
+    const messages = {
+      weights: 'Pesas: sesión completada',
+      cardio: 'Cardio: resistencia mejorada',
+      mobility: 'Movilidad: recuperación y aguante mejorados',
+      circuit: 'Circuito general: resistencia mejorada',
+    };
+    this.pushNotification(messages[kind], 'success');
+    this.saveCharacterAppearance();
+    this.pushHUD(true);
+  }
+
+  private saveCharacterAppearance() {
+    try {
+      localStorage.setItem('nueva-lima-character-v1', JSON.stringify({ wardrobe: this.wardrobe.serialize(), body: this.body.serialize() }));
+    } catch { /* sin almacenamiento */ }
+  }
+
+  /** Cámara orbital 3D sobre el personaje mientras el vestidor está abierto. */
+  private updateWardrobeScene(dt: number, elapsed: number) {
+    this.wardrobeOrbit += dt * 0.55;
+    this.playerRig.group.position.set(this.px, this.py, this.pz);
+    this.playerRig.group.rotation.y = this.pAngle;
+    this.playerRig.bodyPivot.rotation.set(0, 0, 0);
+    this.playerRig.leftArmPivot.rotation.set(0.04, 0, 0.05);
+    this.playerRig.rightArmPivot.rotation.set(0.04, 0, -0.05);
+    this.playerRig.leftLegPivot.rotation.set(0, 0, 0);
+    this.playerRig.rightLegPivot.rotation.set(0, 0, 0);
+    const r = 3.3;
+    const camX = this.px + Math.sin(this.wardrobeOrbit) * r;
+    const camZ = this.pz + Math.cos(this.wardrobeOrbit) * r;
+    // el personaje queda a la izquierda de la pantalla, el menú a la derecha
+    const rightX = Math.cos(this.wardrobeOrbit), rightZ = -Math.sin(this.wardrobeOrbit);
+    this.camera.position.set(camX, this.py + 1.35, camZ);
+    this.camera.lookAt(this.px + rightX * 0.95, this.py + 1.0, this.pz + rightZ * 0.95);
+    void elapsed;
+  }
+
+  /** Reacciones verbales de peatones según respeto y atractivo. */
+  private updateReactions(dt: number) {
+    this.reactionCooldown -= dt;
+    if (this.reactionCooldown > 0 || this.activeVehicle) return;
+    const near = this.enemies.find((e) => (e.kind === 'citizen' || e.kind === 'merchant') && e.behaviorState === 'peaceful' && Math.hypot(e.x - this.px, e.z - this.pz) < 6);
+    if (!near) return;
+    this.reactionCooldown = 10 + Math.random() * 8;
+    const rep = this.currentReputation();
+    const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
+    let line: string | null = null;
+    if (rep.sexAppeal >= 70 && Math.random() < 0.7) line = pick(['«¡Uy, qué guapo!»', '«¡Qué estilazo, causa!»', '«Oye, ¡qué bien te ves!»']);
+    else if (rep.respect >= 65) line = pick(['«Buenas, jefe.»', '«Con respeto, patrón.»', '«Ese sí es de los que mandan...»']);
+    else if (rep.respect <= 18 && Math.random() < 0.6) line = pick(['«Qué roche...»', '«Ese sí está de capa caída.»', '«Mejor no lo miro.»']);
+    else if (rep.sexAppeal <= 14 && Math.random() < 0.4) line = pick(['«Uy... ni modo.»', '«Cámbiate esa ropa, hermano.»']);
+    if (line) this.showBanner(line, 2.2);
+  }
+
+  public setMarketMenuOpen(open: boolean) {
+    if (!this.started || this.gameOver || this.cinematicActive) open = false;
+    if (open && this.insideInteriorId !== 'bodega_lucho') open = false;
+    if (this.marketMenuOpen === open) return;
+    this.marketMenuOpen = open;
+    if (open) {
+      this.supplyMenuOpen = false;
+      this.weaponWheelOpen = false;
+      this.pauseMenuOpen = false;
+      this.isMouseFiring = false;
+      this.isAiming = false;
+      this.isAimToggle = false;
       if (document.pointerLockElement === this.renderer.domElement) {
         document.exitPointerLock?.();
       }
@@ -1159,7 +2072,7 @@ export class NuevaLimaEngine {
       this.supplyMenuOpen = false;
       this.showBanner('Cámara Libre · WASD Volar · Espacio/C Altura · Shift Turbo · L Salir', 3.2);
     } else {
-      this.camPitch = THREE.MathUtils.clamp(this.camPitch, -0.52, 1.12);
+      this.camPitch = THREE.MathUtils.clamp(this.camPitch, -1.3, 1.12);
       this.showBanner('Cámara de jugador restaurada', 1.6);
     }
     this.pushHUD(true);
@@ -1211,14 +2124,22 @@ export class NuevaLimaEngine {
     this.pushHUD(true);
   }
 
-  private spendFunds(cost: number): boolean {
-    if (this.money + this.bankMoney < cost) return false;
-    if (this.money >= cost) {
+  private spendFunds(cost: number, payment: PaymentMethod = 'auto'): boolean {
+    if (payment === 'cash') {
+      if (this.money < cost) return false;
       this.money -= cost;
-    } else {
-      const rem = cost - this.money;
+      return true;
+    }
+    if (payment === 'bank') {
+      if (this.bankMoney < cost) return false;
+      this.bankMoney -= cost;
+      return true;
+    }
+    if (this.money + this.bankMoney < cost) return false;
+    if (this.money >= cost) this.money -= cost;
+    else {
+      this.bankMoney -= cost - this.money;
       this.money = 0;
-      this.bankMoney -= rem;
     }
     return true;
   }
@@ -1283,6 +2204,54 @@ export class NuevaLimaEngine {
     this.pushHUD(true);
   }
 
+  public buyMarketItem(itemId: MarketItemId, payment: PaymentMethod = 'cash') {
+    if (!this.started || this.gameOver || !this.marketMenuOpen) return;
+    const catalog: Record<MarketItemId, { price: number; label: string; color?: number; pantsColor?: number; shoeColor?: number }> = {
+      sandwich: { price: 18, label: 'Sánguche de pollo' },
+      water: { price: 5, label: 'Agua embotellada' },
+      menu: { price: 16, label: 'Menú del día' },
+      hoodie: { price: 95, label: 'Polera urbana', color: 0x2563eb, pantsColor: 0x1e293b, shoeColor: 0xe2e8f0 },
+      jacket: { price: 140, label: 'Casaca deportiva', color: 0x15803d, pantsColor: 0x475569, shoeColor: 0x334155 },
+      shirt: { price: 55, label: 'Polo clásico', color: 0xb45309, pantsColor: 0x334155, shoeColor: 0xf1f5f9 },
+    };
+    const item = catalog[itemId];
+    if (!item) return;
+    if (itemId === 'hoodie' || itemId === 'jacket' || itemId === 'shirt') {
+      if (this.ownedOutfits.has(itemId)) {
+        if (this.playerRig.torso.material instanceof THREE.MeshStandardMaterial && item.color !== undefined) {
+          this.playerRig.outfitMaterials.jacket.color.setHex(item.color ?? 0x647078); this.playerRig.outfitMaterials.pants.color.setHex(item.pantsColor ?? 0x34495e); this.playerRig.outfitMaterials.shoes.color.setHex(item.shoeColor ?? 0xd6d4cc);
+        }
+        this.pushNotification(`${item.label} equipado`, 'success');
+        this.pushHUD(true);
+        return;
+      }
+    }
+    if (!this.spendFunds(item.price, payment)) {
+      this.showBanner(`${payment === 'cash' ? 'Efectivo' : 'Saldo bancario'} insuficiente · S/ ${item.price}`, 2);
+      this.pushHUD(true);
+      return;
+    }
+    if (itemId === 'sandwich' || itemId === 'menu') this.body.onEat(itemId === 'sandwich' ? 'fastfood' : 'normal');
+    else if (itemId === 'water') this.body.onEat('light');
+    if (itemId === 'sandwich') {
+      this.health = Math.min(this.maxHealth, this.health + 18);
+      this.stamina = Math.min(100, this.stamina + 24);
+    } else if (itemId === 'water') {
+      this.stamina = Math.min(100, this.stamina + 35);
+    } else if (itemId === 'menu') {
+      this.health = Math.min(this.maxHealth, this.health + 32);
+      this.stamina = Math.min(100, this.stamina + 40);
+    } else {
+      this.ownedOutfits.add(itemId);
+      if (this.playerRig.torso.material instanceof THREE.MeshStandardMaterial && item.color !== undefined) {
+        this.playerRig.outfitMaterials.jacket.color.setHex(item.color ?? 0x647078); this.playerRig.outfitMaterials.pants.color.setHex(item.pantsColor ?? 0x34495e); this.playerRig.outfitMaterials.shoes.color.setHex(item.shoeColor ?? 0xd6d4cc);
+      }
+    }
+    soundEngine.playCashRegister();
+    this.pushNotification(`${item.label} ${itemId === 'sandwich' || itemId === 'water' || itemId === 'menu' ? 'comprado' : 'comprada y equipada'} · -S/ ${item.price}`, 'success');
+    this.pushHUD(true);
+  }
+
   public buySupplyPack() {
     this.buySupplyItem('tactical_pack');
   }
@@ -1309,7 +2278,7 @@ export class NuevaLimaEngine {
         this.repairVehicleAtWorkshop();
         break;
       case 'GUARDAR':
-        this.saveGameAtJato();
+        this.saveGameAtProperty();
         break;
       case 'CARGAR':
         this.loadGameAtJato();
@@ -1326,7 +2295,7 @@ export class NuevaLimaEngine {
       this.showBanner('Taller Lima: primero sube a un vehículo.', 2.2);
       return;
     }
-    if (Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) > 12) {
+    if (Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) > 24) {
       this.showBanner('Acércate al marcador del Taller Lima para reparar.', 2.4);
       return;
     }
@@ -1334,12 +2303,21 @@ export class NuevaLimaEngine {
     this.activeVehicle.isDestroyed = false;
     this.activeVehicle.mesh.visible = true;
     this.activeVehicle.speed = 0;
+    this.activeVehicle.vx = 0;
+    this.activeVehicle.vy = 0;
+    this.activeVehicle.vz = 0;
+    this.activeVehicle.steerVisual = 0;
+    this.activeVehicle.pitchVisual = 0;
+    this.activeVehicle.rollVisual = 0;
+    this.activeVehicle.driftFactor = 0;
+    this.activeVehicle.mesh.position.set(this.activeVehicle.x, this.activeVehicle.y, this.activeVehicle.z);
+    this.activeVehicle.mesh.rotation.set(0, this.activeVehicle.angle, 0);
     this.showBanner('Taller Lima: vehículo reparado al 100%', 2.5);
     soundEngine.playPickup();
     this.pushHUD(true);
   }
 
-  private saveGameAtJato() {
+  private saveGameAtProperty() {
     try {
       const save = {
         version: 1,
@@ -1355,11 +2333,45 @@ export class NuevaLimaEngine {
         kills: this.kills,
         missionsCompleted: this.missionsCompleted,
         missionIdCounter: this.missionIdCounter,
+        missionProgress: this.mission ? {
+          id: this.mission.id,
+          missionKey: this.mission.missionKey ?? null,
+          stageIndex: this.mission.stageIndex ?? 0,
+          remainingTargets: this.mission.remainingTargets,
+          legacy: this.mission.missionKey ? null : {
+            title: this.mission.title,
+            description: this.mission.description,
+            type: this.mission.type,
+            targetX: this.mission.targetX,
+            targetZ: this.mission.targetZ,
+            reward: this.mission.reward,
+          },
+        } : null,
+        currentWeaponId: this.currentWeaponId,
+        weapons: this.weapons.map((weapon) => ({ ...weapon })),
+        ownedOutfits: [...this.ownedOutfits],
+        character: { wardrobe: this.wardrobe.serialize(), body: this.body.serialize() },
+        personalCar: (() => {
+          const car = this.vehicles.find((vehicle) => vehicle.isPersonal);
+          return car ? {
+            x: car.x,
+            z: car.z,
+            angle: car.angle,
+            hp: car.hp,
+            isDestroyed: car.isDestroyed,
+            damageZones: car.damageZones ?? [0, 0, 0, 0, 0, 0],
+            glassStates: car.glassStates ?? {},
+            detachedPartIds: car.detachedPartIds ?? [],
+            isOnFire: car.isOnFire ?? false,
+            criticalFireTimer: car.criticalFireTimer ?? 0,
+            criticalExplosionDone: car.criticalExplosionDone ?? false,
+          } : null;
+        })(),
         weather: this.weather,
         timeOfDayHours: this.timeOfDayHours,
       };
       localStorage.setItem('nueva-lima-city-save-v1', JSON.stringify(save));
-      this.showBanner('JATO: partida guardada correctamente.', 2.5);
+      this.showBanner('Propiedad: partida guardada correctamente.', 2.5);
       soundEngine.playPickup();
     } catch {
       this.showBanner('No se pudo guardar. Revisa el almacenamiento del navegador.', 3);
@@ -1376,8 +2388,8 @@ export class NuevaLimaEngine {
       const save = JSON.parse(raw) as Record<string, unknown>;
       const numberValue = (key: string, fallback: number) =>
         typeof save[key] === 'number' && Number.isFinite(save[key]) ? save[key] as number : fallback;
-      this.px = THREE.MathUtils.clamp(numberValue('px', 65), -640, HILLS_MAX_X - 12);
-      this.pz = THREE.MathUtils.clamp(numberValue('pz', -595), -890, 430);
+      this.px = THREE.MathUtils.clamp(numberValue('px', 65), -900, HILLS_MAX_X - 12);
+      this.pz = THREE.MathUtils.clamp(numberValue('pz', -595), -1078, 430);
       this.py = groundHeightAt(this.px, this.pz);
       this.pvx = this.pvy = this.pvz = 0;
       this.health = THREE.MathUtils.clamp(numberValue('health', this.maxHealth), 1, this.maxHealth);
@@ -1390,10 +2402,168 @@ export class NuevaLimaEngine {
       this.kills = Math.max(0, numberValue('kills', 0));
       this.missionsCompleted = Math.max(0, numberValue('missionsCompleted', 0));
       this.missionIdCounter = Math.max(1, Math.floor(numberValue('missionIdCounter', 1)));
+
+      // Restaurar la misión activa usando el catálogo actual para evitar datos incompatibles.
+      this.clearMissionStageEnemies();
+      this.clearMissionCompanions();
+      this.mission = null;
+      this.activeMissionDefinition = null;
+      const savedMission = save.missionProgress && typeof save.missionProgress === 'object'
+        ? save.missionProgress as Record<string, unknown>
+        : null;
+      if (savedMission) {
+        const restoredId = typeof savedMission.id === 'number' && Number.isFinite(savedMission.id)
+          ? Math.max(1, Math.floor(savedMission.id))
+          : Math.max(1, this.missionIdCounter - 1);
+        if (typeof savedMission.missionKey === 'string') {
+          const definition = getMissionDefinition(savedMission.missionKey);
+          const stageIndex = typeof savedMission.stageIndex === 'number' && Number.isFinite(savedMission.stageIndex)
+            ? Math.floor(savedMission.stageIndex)
+            : 0;
+          const stage = definition?.stages[stageIndex];
+          if (definition && stage) {
+            this.activeMissionDefinition = definition;
+            this.mission = {
+              id: restoredId,
+              missionKey: definition.id,
+              title: definition.title,
+              description: definition.description,
+              type: stage.type,
+              targetX: stage.targetX,
+              targetZ: stage.targetZ,
+              reward: stage.reward,
+              remainingTargets: typeof savedMission.remainingTargets === 'number' && Number.isFinite(savedMission.remainingTargets)
+                ? THREE.MathUtils.clamp(Math.floor(savedMission.remainingTargets), 0, stage.remainingTargets)
+                : stage.remainingTargets,
+              stageIndex,
+              stageCount: definition.stages.length,
+              stageTitle: stage.title,
+            };
+          }
+        } else if (savedMission.legacy && typeof savedMission.legacy === 'object') {
+          const legacy = savedMission.legacy as Record<string, unknown>;
+          const validType = legacy.type === 'home' || legacy.type === 'courier' ||
+            legacy.type === 'eliminate' || legacy.type === 'checkpoint';
+          const validText = typeof legacy.title === 'string' && typeof legacy.description === 'string';
+          const validNumbers = ['targetX', 'targetZ', 'reward'].every((key) =>
+            typeof legacy[key] === 'number' && Number.isFinite(legacy[key])
+          );
+          if (validType && validText && validNumbers) {
+            this.mission = {
+              id: restoredId,
+              title: legacy.title as string,
+              description: legacy.description as string,
+              type: legacy.type as MissionState['type'],
+              targetX: legacy.targetX as number,
+              targetZ: legacy.targetZ as number,
+              reward: Math.max(0, legacy.reward as number),
+              remainingTargets: typeof savedMission.remainingTargets === 'number' && Number.isFinite(savedMission.remainingTargets)
+                ? THREE.MathUtils.clamp(Math.floor(savedMission.remainingTargets), 0, 20)
+                : 0,
+            };
+          }
+        }
+      }
+      // Las partidas antiguas o completadas sin misión pendiente continúan con la siguiente.
+      if (!this.mission) this.spawnNextMission();
+
+      // Restaurar armas con validación para aceptar partidas antiguas y datos parciales.
+      if (Array.isArray(save.weapons)) {
+        const restoredWeapons: WeaponState[] = [];
+        for (const entry of save.weapons) {
+          if (!entry || typeof entry !== 'object') continue;
+          const weapon = entry as Record<string, unknown>;
+          const id = weapon.id;
+          if (typeof id !== 'string' || !Object.prototype.hasOwnProperty.call(WEAPONS_BY_ID, id)) continue;
+          const spec = WEAPONS_BY_ID[id as WeaponId];
+          const ammoInMag = typeof weapon.ammoInMag === 'number' && Number.isFinite(weapon.ammoInMag)
+            ? Math.max(0, Math.min(spec.magSize, Math.floor(weapon.ammoInMag)))
+            : 0;
+          const reserveAmmo = typeof weapon.reserveAmmo === 'number' && Number.isFinite(weapon.reserveAmmo)
+            ? Math.max(0, Math.min(9999, Math.floor(weapon.reserveAmmo)))
+            : 0;
+          restoredWeapons.push({ id: id as WeaponId, ammoInMag, reserveAmmo });
+        }
+        if (restoredWeapons.length > 0) this.weapons = restoredWeapons;
+      }
+      if (typeof save.currentWeaponId === 'string' &&
+          Object.prototype.hasOwnProperty.call(WEAPONS_BY_ID, save.currentWeaponId)) {
+        this.currentWeaponId = save.currentWeaponId as WeaponId;
+        Object.entries(this.weaponMeshes).forEach(([id, mesh]) => {
+          if (mesh) mesh.visible = id === this.currentWeaponId;
+        });
+      }
+      if (save.character && typeof save.character === 'object') {
+        const ch = save.character as { wardrobe?: unknown; body?: unknown };
+        this.body.restore(ch.body);
+        this.wardrobe.restore(ch.wardrobe);
+        this.wardrobe.updateBodyMorph(this.body.morph());
+      }
+      if (Array.isArray(save.ownedOutfits)) {
+        this.ownedOutfits = new Set(save.ownedOutfits.filter(
+          (id): id is string => typeof id === 'string' && ['hoodie', 'jacket', 'shirt'].includes(id)
+        ));
+      }
+
+      // Restaurar el vehículo personal incluso con partidas antiguas que no guardaban su estado.
+      const personalCar = this.vehicles.find((vehicle) => vehicle.isPersonal);
+      const savedPersonalCar = save.personalCar && typeof save.personalCar === 'object'
+        ? save.personalCar as Record<string, unknown>
+        : {};
+      const personalCarNumber = (key: string, fallback: number) =>
+        typeof savedPersonalCar[key] === 'number' && Number.isFinite(savedPersonalCar[key])
+          ? savedPersonalCar[key] as number
+          : fallback;
+      if (personalCar) {
+        personalCar.x = THREE.MathUtils.clamp(personalCarNumber('x', 86), -900, HILLS_MAX_X);
+        personalCar.z = THREE.MathUtils.clamp(personalCarNumber('z', -621), -890, 430);
+        personalCar.y = groundHeightAt(personalCar.x, personalCar.z);
+        personalCar.angle = personalCarNumber('angle', Math.PI / 2);
+        personalCar.hp = THREE.MathUtils.clamp(personalCarNumber('hp', personalCar.maxHp), 0, personalCar.maxHp);
+        personalCar.damageZones = Array.isArray(savedPersonalCar.damageZones)
+          ? savedPersonalCar.damageZones.slice(0, 6).map((value) => typeof value === 'number' ? THREE.MathUtils.clamp(value, 0, 1) : 0)
+          : [0, 0, 0, 0, 0, 0];
+        while (personalCar.damageZones.length < 6) personalCar.damageZones.push(0);
+        personalCar.glassStates = savedPersonalCar.glassStates && typeof savedPersonalCar.glassStates === 'object'
+          ? savedPersonalCar.glassStates as VehicleEntity['glassStates']
+          : {};
+        personalCar.detachedPartIds = [];
+        personalCar.isOnFire = savedPersonalCar.isOnFire === true;
+        personalCar.criticalFireTimer = personalCar.isOnFire
+          ? THREE.MathUtils.clamp(personalCarNumber('criticalFireTimer', 4), 0, 4)
+          : 0;
+        personalCar.criticalExplosionDone = savedPersonalCar.criticalExplosionDone === true;
+        personalCar.isDestroyed = savedPersonalCar.isDestroyed === true || personalCar.criticalExplosionDone;
+        personalCar.speed = 0;
+        this.applyVehicleZoneDeformation(personalCar);
+        const glassStates = personalCar.glassStates ?? {};
+        for (const [glassName, glassState] of Object.entries(glassStates)) {
+          if (glassState === 1) this.damageVehicleGlassByName(personalCar, glassName, 1);
+          else if (glassState === 2) this.damageVehicleGlassByName(personalCar, glassName, 2);
+        }
+        const detached = Array.isArray(savedPersonalCar.detachedPartIds)
+          ? savedPersonalCar.detachedPartIds.filter((name): name is string => typeof name === 'string')
+          : [];
+        for (const partName of detached) this.detachVehiclePart(personalCar, partName, 0);
+        if (personalCar.hp <= 0 && !personalCar.isDestroyed && !personalCar.isOnFire) {
+          personalCar.isOnFire = true;
+          personalCar.criticalFireTimer = 4;
+        }
+        personalCar.speed = 0;
+        personalCar.vx = 0;
+        personalCar.vz = 0;
+        personalCar.mesh.position.set(personalCar.x, personalCar.y, personalCar.z);
+        personalCar.mesh.rotation.y = personalCar.angle;
+        personalCar.mesh.visible = !personalCar.isDestroyed;
+        this.emptied.add(personalCar.id);
+      }
+
       const savedWeather = save.weather;
       if (savedWeather === 'panza_de_burro' || savedWeather === 'garua_nocturna' || savedWeather === 'verano_costa_verde') this.weather = savedWeather;
       this.timeOfDayHours = THREE.MathUtils.clamp(numberValue('timeOfDayHours', 15), 0, 24);
       this.activeVehicle = null;
+      this.configureMissionMarker();
+      if (this.mission?.type === 'eliminate' && this.mission.remainingTargets > 0) this.spawnMissionStageEnemies();
       this.playerRig.group.visible = true;
       this.playerRig.group.position.set(this.px, this.py, this.pz);
       this.applyWeatherVisuals(this.weather);
@@ -1423,7 +2593,14 @@ export class NuevaLimaEngine {
   // =========================================================
   private onKeyDown = (e: KeyboardEvent) => {
     this.keys[e.code] = true;
+    if (e.code === 'F5') {
+      e.preventDefault();
+      if (!e.repeat) this.togglePerfOverlay();
+      return;
+    }
     if (!this.started || this.gameOver) return;
+    if (this.marketMenuOpen && e.code !== 'Escape') { e.preventDefault(); return; }
+    if (this.wardrobeOpen && e.code !== 'Escape' && e.code !== 'KeyO') { e.preventDefault(); return; }
     soundEngine.unlock();
 
     if (e.code === 'F10' && !e.repeat) {
@@ -1453,13 +2630,27 @@ export class NuevaLimaEngine {
       return;
     }
 
+    if (e.code === 'KeyO' && !e.repeat && !this.pauseMenuOpen && !this.supplyMenuOpen && !this.marketMenuOpen) {
+      e.preventDefault();
+      this.setWardrobeOpen(!this.wardrobeOpen);
+      return;
+    }
+
     if (e.code === 'Escape' && !e.repeat) {
+      if (this.wardrobeOpen) {
+        this.setWardrobeOpen(false);
+        return;
+      }
       if (this.pauseMenuOpen) {
         this.setPauseMenuOpen(false);
         return;
       }
       if (this.supplyMenuOpen) {
         this.setSupplyMenuOpen(false);
+        return;
+      }
+      if (this.marketMenuOpen) {
+        this.setMarketMenuOpen(false);
         return;
       }
       if (this.weaponWheelOpen) {
@@ -1470,7 +2661,7 @@ export class NuevaLimaEngine {
       return;
     }
 
-    if (this.supplyMenuOpen || this.pauseMenuOpen || this.carjack) return;
+    if (this.supplyMenuOpen || this.marketMenuOpen || this.pauseMenuOpen || this.wardrobeOpen || this.carjack) return;
 
     if (e.code === 'Tab') {
       e.preventDefault();
@@ -1497,12 +2688,16 @@ export class NuevaLimaEngine {
     else if (e.code === 'Digit8') {
       this.selectWeapon(this.currentWeaponId === 'grenade' ? 'molotov' : 'grenade');
     } else if (e.code === 'KeyR') this.startReload();
-    else if (e.code === 'KeyF') this.toggleVehicle();
+    else if (e.code === 'KeyF') {
+      if (this.flyingAircraft) this.exitAircraft();
+      else this.toggleVehicle();
+    }
     else if (e.code === 'KeyQ') this.toggleCover();
     else if (e.code === 'KeyX') this.toggleShoulderSide();
     else if (e.code === 'KeyG') this.toggleSoftLock();
     else if (e.code === 'KeyE') {
-      if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) >= 12) this.triggerHorn();
+      if (this.flyingAircraft) return;
+      if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) > 24) this.triggerHorn();
       else this.interactInteriorOrDoor();
     } else if (e.code === 'KeyC' && !this.isSwimming) this.triggerDodgeRoll();
     else if (e.code === 'KeyV') {
@@ -1525,7 +2720,7 @@ export class NuevaLimaEngine {
   };
 
   private onMouseDown = (e: MouseEvent) => {
-    if (!this.started || this.gameOver || this.weaponWheelOpen || this.supplyMenuOpen || this.pauseMenuOpen || this.cinematicActive) return;
+    if (!this.started || this.gameOver || this.weaponWheelOpen || this.supplyMenuOpen || this.marketMenuOpen || this.pauseMenuOpen || this.wardrobeOpen || this.cinematicActive) return;
     const target = e.target as HTMLElement;
     if (target !== this.renderer.domElement) return;
     soundEngine.unlock();
@@ -1573,10 +2768,11 @@ export class NuevaLimaEngine {
   };
 
   private onMouseMove = (e: MouseEvent) => {
-    if (!this.started || this.gameOver || this.weaponWheelOpen || this.supplyMenuOpen || this.pauseMenuOpen || this.cinematicActive) return;
+    if (!this.started || this.gameOver || this.weaponWheelOpen || this.supplyMenuOpen || this.marketMenuOpen || this.pauseMenuOpen || this.wardrobeOpen || this.cinematicActive) return;
+    this.lastCamInput = performance.now();
     const isSniperAim = this.isAiming && this.currentWeaponId === 'sniper';
     const sensitivity = isSniperAim ? 0.0014 : this.isAiming ? 0.0028 : 0.0048;
-    const minPitch = this.freeCamera ? -1.45 : -0.52;
+    const minPitch = this.freeCamera ? -1.45 : -1.3;
     const maxPitch = this.freeCamera ? 1.45 : 1.12;
 
     if (document.pointerLockElement === this.renderer.domElement) {
@@ -1686,8 +2882,59 @@ export class NuevaLimaEngine {
     this.renderer.domElement.addEventListener('webglcontextrestored', this.onContextRestored);
   }
 
+  // F5: panel de rendimiento (FPS, tiempo de fotograma, llamadas de dibujo, triángulos, GPU, calidad).
+  private perfEl: HTMLDivElement | null = null;
+  private perfAcc = 0;
+  private perfFrames = 0;
+  private perfWorst = 0;
+  private gpuName = '';
+
+  private togglePerfOverlay() {
+    if (this.perfEl) {
+      this.perfEl.remove();
+      this.perfEl = null;
+      return;
+    }
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;top:8px;left:8px;z-index:99999;padding:8px 10px;border-radius:8px;background:rgba(8,10,18,.78);color:#9ef0b0;font:12px/1.45 Consolas,monospace;white-space:pre;pointer-events:none;border:1px solid rgba(158,240,176,.35)';
+    document.body.appendChild(el);
+    this.perfEl = el;
+    if (!this.gpuName) {
+      try {
+        const gl = this.renderer.getContext();
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        this.gpuName = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '?');
+      } catch { this.gpuName = '?'; }
+    }
+    this.perfAcc = 0; this.perfFrames = 0; this.perfWorst = 0;
+    el.textContent = 'Midiendo...';
+  }
+
+  private updatePerfOverlay(dt: number) {
+    if (!this.perfEl) return;
+    this.perfAcc += dt;
+    this.perfFrames++;
+    this.perfWorst = Math.max(this.perfWorst, dt);
+    if (this.perfAcc < 0.5) return;
+    const fps = this.perfFrames / this.perfAcc;
+    const info = this.renderer.info;
+    const sectorStats = this.scene.userData.getCityStreamingStats?.();
+    this.perfEl.style.color = fps >= 50 ? '#9ef0b0' : fps >= 30 ? '#ffe08a' : '#ff8a8a';
+    this.perfEl.textContent =
+      `FPS: ${fps.toFixed(0)}   (${(1000 / Math.max(fps, 0.1)).toFixed(1)} ms, peor ${(this.perfWorst * 1000).toFixed(0)} ms)\n` +
+      `Llamadas: ${info.render.calls}   Triángulos: ${(info.render.triangles / 1000).toFixed(0)}k\n` +
+      `Memoria GPU: ${info.memory.geometries} geom, ${info.memory.textures} tex\n` +
+      (sectorStats ? `Ciudad: ${sectorStats.loadedSectors}/${sectorStats.totalSectors} sectores, ${sectorStats.loadedBuildings} edificios, ${sectorStats.activeBuildingColliders} colisiones, ${sectorStats.cachedMaterials} materiales\n` : '') +
+      `Resolución: x${this.renderer.getPixelRatio().toFixed(2)}   Sombras: ${this.renderer.shadowMap.enabled ? 'sí' : 'no'}\n` +
+      `GPU: ${this.isSoftwareGl ? '(SOFTWARE) ' : ''}${this.gpuName}\n` +
+      `[F5] ocultar`;
+    this.perfAcc = 0; this.perfFrames = 0; this.perfWorst = 0;
+  }
+
   public dispose() {
     this.disposed = true;
+    this.perfEl?.remove();
+    this.perfEl = null;
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.timeoutId);
     this.frameId = 0;
@@ -1705,6 +2952,10 @@ export class NuevaLimaEngine {
     this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored);
     this.timer.dispose();
+    const cityStreamer = this.scene?.userData.citySectorStreamer as { dispose?: () => void } | undefined;
+    cityStreamer?.dispose?.();
+    this.particleMaterials.forEach((material) => material.dispose());
+    this.particleMaterials.clear();
     this.renderer.dispose();
   }
 
@@ -1717,7 +2968,7 @@ export class NuevaLimaEngine {
     const nearWall = COVER_WALLS.some(
       (cw) => Math.abs(this.px - cw.x) < cw.w / 2 + 1.2 && Math.abs(this.pz - cw.z) < cw.d / 2 + 1.2
     );
-    this.pvy = nearWall ? 10.6 : 8.4;
+    this.pvy = (nearWall ? 10.6 : 8.4) * this.body.modifiers().jumpHeight;
     this.grounded = false;
     soundEngine.playJump();
   }
@@ -1780,6 +3031,7 @@ export class NuevaLimaEngine {
       this.pvz = 0;
       this.pvy = 0;
       this.activeVehicle = null;
+      this.releaseMissionCompanions(v);
       this.playerRig.group.visible = true;
       this.camDist = 5.0;
       soundEngine.playEnterVehicle();
@@ -1887,14 +3139,54 @@ export class NuevaLimaEngine {
     for (const limb of [rig.leftArmPivot, rig.rightArmPivot, rig.leftLegPivot, rig.rightLegPivot]) limb.rotation.x = 0;
   }
 
+  /** Los aliados de la misión viajan con Diego en lugar de quedarse corriendo por la carretera. */
+  private boardMissionCompanions() {
+    let boarded = 0;
+    for (const companion of this.enemies) {
+      if (!companion.isMissionCompanion || companion.isRidingWithPlayer) continue;
+      companion.isRidingWithPlayer = true;
+      companion.vx = 0;
+      companion.vz = 0;
+      companion.mesh.visible = false;
+      boarded++;
+    }
+    return boarded;
+  }
+
+  /** Al bajar, los compañeros aparecen junto al vehículo y retoman el seguimiento a pie. */
+  private releaseMissionCompanions(vehicle: VehicleEntity) {
+    for (const companion of this.enemies) {
+      if (!companion.isMissionCompanion || !companion.isRidingWithPlayer) continue;
+      const slot = companion.companionSlot ?? 0;
+      const side = slot % 2 === 0 ? -1 : 1;
+      const row = Math.floor(slot / 2);
+      const offsetX = Math.cos(vehicle.angle) * (vehicle.halfWidth + 1.8 + row * 1.1) * side;
+      const offsetZ = -Math.sin(vehicle.angle) * (vehicle.halfWidth + 1.8 + row * 1.1) * side;
+      const [safeX, safeZ] = this.resolveBuildingCollision(vehicle.x + offsetX, vehicle.y, vehicle.z + offsetZ, 0.48, true);
+      companion.x = safeX;
+      companion.z = safeZ;
+      companion.y = groundHeightAt(safeX, safeZ);
+      companion.homeX = safeX;
+      companion.homeZ = safeZ;
+      companion.vx = 0;
+      companion.vz = 0;
+      companion.angle = vehicle.angle;
+      companion.isRidingWithPlayer = false;
+      companion.mesh.position.set(safeX, companion.y, safeZ);
+      companion.mesh.rotation.set(0, companion.angle, 0);
+      companion.mesh.visible = true;
+    }
+  }
+
   private enterVehicle(v: VehicleEntity) {
     this.cancelCarjack();
     this.emptied.add(v.id);
     this.activeVehicle = v;
+    const boarded = this.boardMissionCompanions();
     this.playerRig.group.visible = false;
     this.camDist = 7.8;
     soundEngine.playEnterVehicle();
-    this.showBanner(`Conduciendo: ${v.name}`, 2.0);
+    this.showBanner(boarded > 0 ? `Conduciendo: ${v.name} · ${boarded} acompañante(s) a bordo` : `Conduciendo: ${v.name}`, 2.4);
     if (v.type === 'police' && this.wanted < 2) {
       this.raiseWanted(2);
     }
@@ -1914,49 +3206,296 @@ export class NuevaLimaEngine {
     soundEngine.playReload();
   }
 
+
+  private enterAircraft() {
+    if (!this.controllableAircraft || this.activeVehicle || this.isSwimming) return;
+    this.flyingAircraft = true;
+    this.controllableAircraft.speed = 0;
+    this.playerRig.group.visible = false;
+    this.px = this.controllableAircraft.x;
+    this.py = this.controllableAircraft.y;
+    this.pz = this.controllableAircraft.z;
+    this.camDist = 26;
+    this.showBanner('Avión comercial · W acelera, S frena, A/D giran, Espacio asciende, Ctrl desciende, F baja', 4.5);
+    this.pushHUD(true);
+  }
+
+  private exitAircraft() {
+    if (!this.controllableAircraft) return;
+    const plane = this.controllableAircraft;
+    // Solo permitir bajar cuando el avión está detenido y sobre el suelo.
+    if (plane.speed > 2 || plane.airborne || plane.y > 3.2) {
+      this.showBanner('Aterriza y detén el avión antes de bajar.', 2.2);
+      return;
+    }
+    this.flyingAircraft = false;
+    plane.speed = 0;
+    this.px = plane.x + Math.cos(plane.heading) * 5;
+    this.pz = plane.z - Math.sin(plane.heading) * 5;
+    this.py = groundHeightAt(this.px, this.pz);
+    this.playerRig.group.visible = true;
+    this.playerRig.group.position.set(this.px, this.py, this.pz);
+    this.camDist = 5;
+    this.showBanner('Has bajado del avión.', 1.8);
+    this.pushHUD(true);
+  }
+
+  private updateAircraft(dt: number) {
+    const plane = this.controllableAircraft;
+    if (!plane) return;
+    const throttle = (this.keys['KeyW'] || this.keys['ArrowUp'] ? 1 : 0) - (this.keys['KeyS'] || this.keys['ArrowDown'] ? 1 : 0);
+    const steer = (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0) - (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0);
+    const climb = (this.keys['Space'] ? 1 : 0) - (this.keys['ControlLeft'] || this.keys['ControlRight'] ? 1 : 0);
+    stepAircraft(plane, { throttle, steer, climb }, dt);
+    this.px = plane.x;
+    this.py = plane.y;
+    this.pz = plane.z;
+    this.pAngle = plane.heading;
+    this.camYaw = plane.heading + Math.PI;
+    this.camDist = THREE.MathUtils.damp(this.camDist, 30, 2.5, dt);
+    this.surfaceLabel = plane.airborne ? 'En vuelo' : 'Pista de aterrizaje';
+    this.pushHUD(false);
+  }
+
+  private updateTowRecovery(dt: number) {
+    if (this.towTargetId === null) return;
+    this.towTimer = Math.max(0, this.towTimer - dt);
+    const vehicle = this.vehicles.find((v) => v.id === this.towTargetId);
+    if (!vehicle) { this.towTargetId = null; return; }
+    if (this.towTimer <= 0) {
+      const stored = this.vehicles.filter((v) => v.isDestroyed && v.x > 418 && v.x < 492 && v.z > -819 && v.z < -751).length;
+      // Cinco columnas dentro del cercado; el vehículo nunca aparece sobre la avenida.
+      vehicle.x = 425 + (stored % 5) * 14;
+      vehicle.z = -757 - Math.floor(stored / 5) * 12.5;
+      vehicle.y = groundHeightAt(vehicle.x, vehicle.z);
+      vehicle.speed = vehicle.vx = vehicle.vy = vehicle.vz = 0;
+      vehicle.mesh.position.set(vehicle.x, vehicle.y, vehicle.z);
+      vehicle.mesh.rotation.y = vehicle.angle;
+      vehicle.mesh.visible = true;
+      this.towTargetId = null;
+      this.showBanner('Grúa: vehículo trasladado al Deshuesadero Lima Norte.', 3);
+      this.pushNotification('Vehículo destruido almacenado en el deshuesadero', 'success');
+      this.pushHUD(true);
+    }
+  }
+
+  private l2TrainDocked(sz: number): boolean {
+    return Math.abs(this.world.metroUndergroundTrain.position.z - sz) < 70;
+  }
+
+  /** Entradas peatonales al metro subterráneo (calle ⇄ andén). Las escaleras quedan tapadas por la calle, así que se baja con [E]. */
+  private metroEntranceAt(): { kind: 'down' | 'up' | 'wait'; label: string; tx: number; ty: number; tz: number; sz: number; line: 2 | 3; lift?: boolean } | null {
+    if (this.activeVehicle || this.metroRide || this.flyingAircraft) return null;
+    for (const sz of [-430, -320, 230]) {
+      const ez = sz === -320 ? -337 : sz;
+      const inCentralTransfer = sz === -320 && this.px >= 138.5 && this.px <= 196 && this.pz > -309 && this.pz < -301;
+      if (this.py > -3 && Math.hypot(this.px - 172, this.pz - ez) < 8) return { kind: 'down', label: 'Línea 2', tx: 146, ty: -12.2, tz: sz === -320 ? -330 : sz + 8, sz, line: 2 };
+      if (!inCentralTransfer && this.py < -9 && this.px >= 100 && this.px <= 150 && Math.abs(this.pz - sz) < 17) {
+        if (this.l2TrainDocked(sz)) return null;
+        if (this.px >= 140) return { kind: 'up', label: 'Línea 2', tx: 172, ty: groundHeightAt(172, ez), tz: ez, sz, line: 2 };
+        return { kind: 'wait', label: 'Línea 2', tx: 0, ty: 0, tz: 0, sz, line: 2 };
+      }
+    }
+    for (let i = 1; i < SIERRA_METRO_STATIONS.length; i++) {
+      const st = SIERRA_METRO_STATIONS[i];
+      const en = sierraEntrance(i);
+      if (sierraStationIsDeep(i)) {
+        const stairBottomX = en.x + 3;
+        const stairBottomZ = en.z + 10;
+        if (this.py > -3 && Math.hypot(this.px - en.x, this.pz - en.z) < 7) {
+          return { kind: 'down', label: 'Línea 3 · ' + st.name + ' (escaleras)', tx: stairBottomX, ty: -12.15, tz: stairBottomZ, sz: i, line: 3 };
+        }
+        if (this.py < -9 && Math.hypot(this.px - stairBottomX, this.pz - stairBottomZ) < 8) {
+          return { kind: 'up', label: 'Línea 3 · ' + st.name + ' (escaleras)', tx: en.x, ty: groundHeightAt(en.x, en.z), tz: en.z, sz: i, line: 3 };
+        }
+      } else if (this.py > -3 && Math.hypot(this.px - en.x, this.pz - en.z) < 8) {
+        return { kind: 'down', label: 'Línea 3 · ' + st.name, tx: st.x + 5.8, ty: -12.15, tz: st.z + 9, sz: i, line: 3 };
+      }
+    }
+    return null;
+  }
+
   private interactInteriorOrDoor() {
-    if (this.freeCamera) return;
+    if (this.freeCamera || this.metroBoardingTimer > 0 || this.liftTimer > 0) return;
+    const mallShop = this.mallShopNear();
+    if (mallShop) {
+      this.setWardrobeOpen(true, mallShop.shop);
+      return;
+    }
+    if (this.metroRide && this.metroRideLine === 'sierra') {
+      const st = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
+      if (st.station < 0) {
+        this.showBanner('El tren está en marcha · espera la próxima estación', 1.8);
+        return;
+      }
+      const station = SIERRA_METRO_STATIONS[st.station];
+      this.metroRide = false;
+      this.playerRig.group.visible = true;
+      // Se baja al andén (no a la calle): desde ahí se camina a las escaleras o al pasillo de combinación.
+      this.px = station.x + 5.8;
+      this.pz = station.z + 12;
+      this.py = -12.15;
+      this.pvx = this.pvy = this.pvz = 0;
+      this.showBanner('Estación ' + station.name + ' · Metro L3' + (st.station === 0 ? ' · Combinación con L2 por el pasillo oeste' : (sierraStationIsDeep(st.station) ? ' · Ascensor a la superficie en el extremo norte del andén' : ' · Escaleras al norte')), 3.5);
+      this.pushHUD(true);
+      return;
+    }
+    if (!this.activeVehicle && !this.metroRide) {
+      const idx = SIERRA_METRO_STATIONS.findIndex((st) =>
+        this.py < -9 &&
+        Math.abs(this.px - st.x) < 9.5 &&
+        Math.abs(this.pz - st.z) < 17.5
+      );
+      if (idx >= 0) {
+        const state = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
+        if (state.station !== idx) {
+          this.showBanner('Metro L3: el tren llega en ' + Math.ceil(sierraSecondsUntilDock(this.timer.getElapsed() - this.sierraPhase, idx)) + ' s', 2.4);
+          return;
+        }
+        this.metroRideLine = 'sierra';
+        this.metroBoardingStart.set(this.px, this.py, this.pz);
+        this.metroBoardingTarget.set(this.world.sierraMetroTrain?.position.x ?? state.x, -9.75, this.world.sierraMetroTrain?.position.z ?? state.z);
+        this.metroBoardingTimer = this.metroBoardingDuration;
+        this.playerRig.group.visible = true;
+        this.pvx = this.pvy = this.pvz = 0;
+        this.showBanner('Metro L3 · Embarcando...', 1.4);
+        this.pushHUD(true);
+        return;
+      }
+    }
     if (this.metroRide) {
       const train = this.metroRideLine === 'elevated' ? this.world.metroTrain : this.world.metroUndergroundTrain;
       const towardNorth = train.position.z < -100;
       this.metroRide = false;
       this.playerRig.group.visible = true;
-      this.px = this.metroRideLine === 'elevated' ? 260 : 130;
+      this.px = this.metroRideLine === 'elevated' ? 260 : 140;
       this.pz = towardNorth ? 230 : -430;
-      this.py = groundHeightAt(this.px, this.pz);
+      this.py = this.metroRideLine === 'elevated' ? groundHeightAt(this.px, this.pz) : -12.2; // L2: se baja al andén
       this.pvx = this.pvy = this.pvz = 0;
       this.showBanner((this.metroRideLine === 'elevated' ? 'Línea elevada' : 'Línea subterránea') + ' · Estación ' + (towardNorth ? 'Norte' : 'Sur'), 3.0);
       this.pushHUD(true);
       return;
     }
     if (!this.activeVehicle) {
-      const elevatedNear = Math.hypot(this.px - 260, this.pz + 320) < 20;
-      const undergroundNear = Math.hypot(this.px - 130, this.pz + 320) < 20;
+      const ferryNotice = this.ferry.use(this.px, this.pz);
+      if (ferryNotice) {
+        this.pvx = this.pvy = this.pvz = 0;
+        this.showBanner(ferryNotice, 2.4);
+        this.pushHUD(true);
+        return;
+      }
+      // Acceso explícito desde el pabellón lateral al andén elevado L1.
+      const elevatedEntrance = [-430, -320, 230].find((z) =>
+        Math.hypot(this.px - 302, this.pz - (z === -320 ? -337 : z)) < 8 && this.py > -3
+      );
+      if (elevatedEntrance !== undefined) {
+        this.px = 276.5;
+        this.py = 15.8;
+        this.pz = elevatedEntrance;
+        this.pvx = this.pvy = this.pvz = 0;
+        this.showBanner('Metro L1 · Andén elevado. Acércate al tren y pulsa E para subir.', 3);
+        this.pushHUD(true);
+        return;
+      }
+      // El embarque L2 tiene prioridad sobre la salida de escaleras:
+      // la franja x=140..150 pertenece al andén y antes se interpretaba como salida.
+      const l2Stations = [-430, -320, 230];
+      const l2PlatformZ = l2Stations.find((z) =>
+        this.py < -9 && this.px >= 100 && this.px <= 150 &&
+        !(z === -320 && this.px >= 138.5 && this.pz > -309 && this.pz < -301) &&
+        Math.abs(this.pz - z) < 20 && this.l2TrainDocked(z)
+      );
+      if (l2PlatformZ !== undefined) {
+        this.metroRideLine = 'underground';
+        this.metroBoardingStart.set(this.px, this.py, this.pz);
+        this.metroBoardingTarget.set(130, -12.2, l2PlatformZ);
+        this.metroBoardingTimer = this.metroBoardingDuration;
+        this.playerRig.group.visible = true;
+        this.pvx = this.pvy = this.pvz = 0;
+        this.showBanner('Metro subterráneo Línea 2 · Embarcando...', 1.4);
+        this.pushHUD(true);
+        return;
+      }
+      const entrance = this.metroEntranceAt();
+      if (entrance) {
+        if (entrance.kind === 'wait') {
+          this.showBanner('Metro L2 · espera el tren en el andén', 1.8);
+          return;
+        }
+        if (entrance.lift) {
+          this.liftFrom.set(this.px, this.py, this.pz);
+          this.liftTo.set(entrance.tx, entrance.ty, entrance.tz);
+          this.liftDur = Math.min(5, 1.2 + Math.abs(entrance.ty - this.py) * 0.035);
+          this.liftTimer = this.liftDur;
+          this.pvx = this.pvy = this.pvz = 0;
+          this.showBanner(entrance.kind === 'down' ? 'Ascensor · bajando al andén...' : 'Ascensor · subiendo a la superficie...', Math.min(4, this.liftDur));
+          return;
+        }
+        this.beginEntryTransition(
+          new THREE.Vector3(this.px, this.py + 1.1, this.pz),
+          { x: entrance.tx, y: entrance.ty, z: entrance.tz }
+        );
+        this.showBanner(entrance.kind === 'down' ? 'Acceso al Metro ' + entrance.label : 'Salida del Metro ' + entrance.label, 2.4);
+        return;
+      }
+      const stationZs = [-430, -320, 230];
+      const elevatedNear = this.py > 13.5 && stationZs.some((z) => Math.hypot(this.px - 260, this.pz - z) < 25);
+      const undergroundNear = this.py < -9 && stationZs.some((z) => Math.abs(this.pz - z) < 20 && this.px >= 100 && this.px <= 150 && !(z === -320 && this.px >= 138.5 && this.pz > -309 && this.pz < -301) && this.l2TrainDocked(z));
       if (elevatedNear || undergroundNear) {
         this.metroRideLine = elevatedNear ? 'elevated' : 'underground';
-        this.metroRide = true;
-        this.playerRig.group.visible = false;
+        const stationZ = stationZs.reduce((best,z) =>
+          Math.abs(z-this.pz) < Math.abs(best-this.pz) ? z : best, stationZs[0]);
+        this.metroBoardingStart.set(this.px, this.py, this.pz);
+        this.metroBoardingTarget.set(elevatedNear ? 260 : 130, elevatedNear ? 15.8 : -12.2, stationZ);
+        this.metroBoardingTimer = this.metroBoardingDuration;
+        this.playerRig.group.visible = true;
         this.pvx = this.pvy = this.pvz = 0;
-        this.showBanner((elevatedNear ? 'Metro elevado Línea 1' : 'Metro subterráneo Línea 2') + ' · En viaje. Pulsa E para bajar en la próxima estación.', 3.5);
+        this.showBanner((elevatedNear ? 'Metro elevado Línea 1' : 'Metro subterráneo Línea 2') + ' · Embarcando...', 1.4);
         this.pushHUD(true);
         return;
       }
     }
-    if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) < 12) {
+    if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) <= 24) {
       this.repairVehicleAtWorkshop();
       return;
     }
     if (this.activeVehicle) return;
+    const destroyedVehicle = this.vehicles.find((v) => v.isDestroyed && Math.hypot(v.x - this.px, v.z - this.pz) < 5.5);
+    if (destroyedVehicle) {
+      this.towTargetId = destroyedVehicle.id;
+      this.towTimer = 4.5;
+      this.showBanner('Grúa solicitada · Trasladando vehículo al deshuesadero', 3.2);
+      this.pushHUD(true);
+      return;
+    }
+    if (this.controllableAircraft && Math.hypot(this.px - this.controllableAircraft.x, this.pz - this.controllableAircraft.z) < 13) {
+      this.enterAircraft();
+      return;
+    }
+    if (this.insideInteriorId === 'bodega_lucho') {
+      this.setMarketMenuOpen(!this.marketMenuOpen);
+      return;
+    }
     for (const spot of this.world.interiorLootSpots) {
       if (spot.cooldown > 0) continue;
       if (Math.hypot(spot.x - this.px, spot.z - this.pz) < 2.6) {
-        if (spot.kind === 'stash') {
+        if (spot.kind === 'home') {
+          this.health = this.maxHealth;
+          this.stamina = 100;
+          this.armor = Math.min(this.maxArmor, this.armor + 25);
+          this.timeOfDayHours = (this.timeOfDayHours + 8) % 24;
+          this.saveGameAtProperty();
+          spot.cooldown = 6;
+          soundEngine.playPickup();
+          this.showBanner('Casa: descansaste 8 horas, recuperaste salud y guardaste la partida.', 3.2);
+          this.pushNotification('Casa segura · Salud, resistencia y descanso restaurados', 'success');
+        } else if (spot.kind === 'stash') {
           const deposited = this.money;
           this.bankMoney += deposited;
           this.money = 0;
           this.health = this.maxHealth;
           this.armor = Math.min(this.maxArmor, this.armor + 50);
-          this.saveGameAtJato();
+          this.saveGameAtProperty();
           spot.cooldown = 8;
           soundEngine.playPickup();
           this.pushNotification(
@@ -1966,17 +3505,9 @@ export class NuevaLimaEngine {
             'success'
           );
         } else {
-          this.money += spot.rewardCash;
-          this.score += spot.rewardCash;
-          spot.cooldown = spot.kind === 'vault' ? 60 : 40;
-          soundEngine.playCashRegister();
-          this.pushNotification(
-            `${spot.kind === 'vault' ? 'Bóveda asaltada' : 'Caja robada'}: +S/ ${spot.rewardCash}`,
-            'warning'
-          );
-          if (spot.wantedIncrease > 0) {
-            this.raiseWanted(Math.min(6, Math.max(this.wanted, spot.wantedIncrease)));
-          }
+          const duration = spot.kind === 'vault' ? 8 : 5;
+          this.activeRobbery = { spotId: spot.id, elapsed: 0, duration };
+          this.showBanner(`Evento iniciado: ${spot.kind === 'vault' ? 'bóveda' : 'caja registradora'} · Mantente en la zona`, 2.4);
         }
         this.pushHUD(true);
         return;
@@ -1990,6 +3521,11 @@ export class NuevaLimaEngine {
         door.isOpen = !door.isOpen;
         door.targetAngle = door.isOpen ? 1.48 : 0;
         soundEngine.playDoorCreak();
+        if (door.isOpen) {
+          this.beginEntryTransition(
+            new THREE.Vector3(doorCenterX, this.py + 1.35, doorCenterZ)
+          );
+        }
         this.pushHUD(true);
         return;
       }
@@ -2057,7 +3593,7 @@ export class NuevaLimaEngine {
       this.fireCooldown = 1 / spec.fireRate;
       this.meleeSwingTimer = 0.25;
       soundEngine.playWeaponFire(spec.id);
-      this.performMeleeStrike(spec.damage, spec.range);
+      this.performMeleeStrike(spec.damage * this.body.modifiers().meleeDamage, spec.range);
       return;
     }
 
@@ -2070,7 +3606,7 @@ export class NuevaLimaEngine {
     this.fireCooldown = 1 / spec.fireRate;
     this.recoilOffset = Math.min(0.42, this.recoilOffset + spec.recoilKick);
     if (!this.activeVehicle) {
-      this.camPitch = THREE.MathUtils.clamp(this.camPitch - spec.recoilKick * (this.isAiming ? 0.045 : 0.07), -0.52, 1.12);
+      this.camPitch = THREE.MathUtils.clamp(this.camPitch - spec.recoilKick * (this.isAiming ? 0.045 : 0.07), -1.3, 1.12);
     }
     this.crosshairSpread = Math.min(26, this.crosshairSpread + spec.recoilKick * 95);
     this.camShake = Math.max(
@@ -2107,7 +3643,7 @@ export class NuevaLimaEngine {
       const dirY = Math.sin(basePitch);
       const dirZ = Math.cos(baseYaw) * Math.cos(basePitch);
       const mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.14, 10, 8),
+        new THREE.SphereGeometry(0.14, 24, 16),
         new THREE.MeshBasicMaterial({ color: spec.tracerColor })
       );
       mesh.position.set(spawnX, spawnY, spawnZ);
@@ -2296,6 +3832,7 @@ export class NuevaLimaEngine {
       if (dist <= range + 0.65) {
         this.damageEnemy(i, damage, Math.sin(this.pAngle) * 10, Math.cos(this.pAngle) * 10);
         hitAny = true;
+        this.body.onMeleeHit();
       }
     }
     for (const prop of this.world.props) {
@@ -2320,6 +3857,11 @@ export class NuevaLimaEngine {
   }
 
   private clearPolicePursuit() {
+    for (const unit of this.armoredPursuers) this.scene.remove(unit.mesh);
+    this.armoredPursuers = [];
+    if (this.activeSpikeStrip) this.scene.remove(this.activeSpikeStrip.mesh);
+    this.activeSpikeStrip = null;
+    this.spikeStripTimer = 0;
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       if (this.enemies[i].kind === 'police' || this.enemies[i].kind === 'suat') {
         this.scene.remove(this.enemies[i].mesh);
@@ -2426,7 +3968,7 @@ export class NuevaLimaEngine {
         else nz += dz > 0 ? oz : -oz;
       }
     }
-    return [THREE.MathUtils.clamp(nx, -640, HILLS_MAX_X - 12), THREE.MathUtils.clamp(nz, -890, 430)];
+    return [THREE.MathUtils.clamp(nx, -900, HILLS_MAX_X - 12), THREE.MathUtils.clamp(nz, -1078, 430)];
   }
 
   private hasLineOfSight(ax: number, az: number, bx: number, bz: number): boolean {
@@ -2458,9 +4000,27 @@ export class NuevaLimaEngine {
 
   private triggerExplosion(x: number, y: number, z: number, radius: number, maxDamage: number) {
     soundEngine.playExplosion();
-    this.camShake = Math.max(this.camShake, 0.72);
-    this.spawnParticles(x, y + 1, z, 0xff5500, 18);
-    this.spawnParticles(x, y + 1.5, z, 0xfef08a, 12);
+    this.camShake = Math.max(this.camShake, Math.min(1.25, 0.55 + radius * 0.045));
+    this.spawnExplosionVisual(x, y, z, radius);
+    // Capas de fuego, chispas y humo para que la detonación tenga volumen y duración.
+    this.spawnParticles(x, y + 0.8, z, 0xff3b0a, 34);
+    this.spawnParticles(x, y + 1.2, z, 0xff9f1c, 26);
+    this.spawnParticles(x, y + 1.8, z, 0xffef9a, 18);
+    this.spawnParticles(x, y + 1.4, z, 0x4b5563, 20);
+
+    for (const v of this.vehicles) {
+      if (v.isDestroyed) continue;
+      const dx = v.x - x;
+      const dz = v.z - z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0.01 && dist < radius * 1.45) {
+        const falloff = 1 - dist / (radius * 1.45);
+        const impulse = 22 * falloff;
+        v.vx += (dx / dist) * impulse;
+        v.vz += (dz / dist) * impulse;
+        if (dist < radius) this.damageVehicle(v, maxDamage * (1 - dist / radius), x, z);
+      }
+    }
 
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
@@ -2473,19 +4033,76 @@ export class NuevaLimaEngine {
       }
     }
 
-    for (const v of this.vehicles) {
-      if (v.isDestroyed) continue;
-      const dist = Math.hypot(v.x - x, v.z - z);
-      if (dist < radius) {
-        this.damageVehicle(v, maxDamage * (1 - dist / radius));
-      }
-    }
-
     for (const prop of this.world.props) {
       if (prop.hp <= 0) continue;
       const dist = Math.hypot(prop.x - x, prop.z - z);
       if (dist < radius) {
         this.damageProp(prop, maxDamage * 0.8);
+      }
+    }
+  }
+
+  private spawnExplosionVisual(x: number, y: number, z: number, radius: number) {
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 24, 16),
+      new THREE.MeshBasicMaterial({ color: 0xff6a00, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    const shell = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 24, 16),
+      new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.48, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide })
+    );
+    const shockwave = new THREE.Mesh(
+      new THREE.TorusGeometry(1, 0.055, 8, 64),
+      new THREE.MeshBasicMaterial({ color: 0xffe6a6, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    shockwave.rotation.x = Math.PI / 2;
+    const dustRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1, 0.12, 7, 64),
+      new THREE.MeshBasicMaterial({ color: 0xb6a28a, transparent: true, opacity: 0.7, depthWrite: false })
+    );
+    dustRing.rotation.x = Math.PI / 2;
+    const floor = groundHeightAt(x, z) + 0.22;
+    core.position.set(x, y + 1.2, z);
+    shell.position.copy(core.position);
+    shockwave.position.set(x, floor, z);
+    dustRing.position.set(x, floor + 0.04, z);
+    this.scene.add(core, shell, shockwave, dustRing);
+    this.explosionVisuals.push({ core, shell, shockwave, dustRing, life: 1.35, maxLife: 1.35, radiusScale: THREE.MathUtils.clamp(radius / 12, 0.75, 1.8) });
+    // Onda visible amplia, incluso en explosiones medianas.
+    core.scale.setScalar(0.25);
+    shell.scale.setScalar(0.35);
+    shockwave.scale.set(0.45, 0.45, 0.45);
+    dustRing.scale.set(0.5, 0.5, 0.5);
+  }
+
+  private updateExplosionVisuals(dt: number) {
+    for (let i = this.explosionVisuals.length - 1; i >= 0; i--) {
+      const fx = this.explosionVisuals[i];
+      fx.life -= dt;
+      const age = 1 - Math.max(0, fx.life) / fx.maxLife;
+      const burst = Math.min(1, age * 5);
+      const fade = Math.max(0, fx.life / fx.maxLife);
+      const waveScale = 0.45 + age * 7.5 * fx.radiusScale;
+      fx.core.scale.setScalar(0.25 + burst * (1.1 + age * 0.8));
+      fx.shell.scale.setScalar(0.35 + burst * (1.7 + age * 1.2));
+      fx.shockwave.scale.set(waveScale, waveScale, waveScale);
+      const dustScale = 0.5 + age * 5.8 * fx.radiusScale;
+      fx.dustRing.scale.set(dustScale, dustScale, dustScale);
+      const coreMat = fx.core.material as THREE.MeshBasicMaterial;
+      const shellMat = fx.shell.material as THREE.MeshBasicMaterial;
+      const waveMat = fx.shockwave.material as THREE.MeshBasicMaterial;
+      const dustMat = fx.dustRing.material as THREE.MeshBasicMaterial;
+      coreMat.opacity = fade * (age < 0.18 ? 1 : 0.7);
+      shellMat.opacity = fade * 0.48;
+      waveMat.opacity = fade * 0.95;
+      dustMat.opacity = fade * 0.62;
+      if (fx.life <= 0) {
+        for (const mesh of [fx.core, fx.shell, fx.shockwave, fx.dustRing]) {
+          this.scene.remove(mesh);
+          mesh.geometry.dispose();
+          (mesh.material as THREE.Material).dispose();
+        }
+        this.explosionVisuals.splice(i, 1);
       }
     }
   }
@@ -2529,35 +4146,239 @@ export class NuevaLimaEngine {
       if (e.kind === 'gang' && this.mission?.type === 'eliminate' && this.mission.remainingTargets > 0) {
         this.mission.remainingTargets = Math.max(0, this.mission.remainingTargets - 1);
         if (this.mission.remainingTargets === 0) {
-          this.completeMission();
+          this.advanceMissionStage();
         }
       }
     }
   }
 
-  private damageVehicle(v: VehicleEntity, dmg: number) {
+  private damageVehicle(v: VehicleEntity, dmg: number, hitX = v.x, hitZ = v.z) {
     if (v.isDestroyed) return;
     v.hp -= dmg;
-    this.hitMarkerAlpha = 1;
-    if (v.hp <= 0) {
-      v.isDestroyed = true;
-      v.speed = 0;
-      v.chassisGroup.traverse((c) => {
-        if ((c as THREE.Mesh).isMesh) {
-          const mat = (c as THREE.Mesh).material;
-          if (mat && 'color' in mat && typeof (mat as THREE.MeshStandardMaterial).color?.setHex === 'function') {
-            (mat as THREE.MeshStandardMaterial).color.setHex(0x1f2937);
-          }
-        }
-      });
-      if (this.activeVehicle === v) {
-        this.toggleVehicle();
-        this.damagePlayer(35);
+    this.damageVehicleGlass(v, dmg / Math.max(1, v.maxHp) * 2.2);
+    if (v.hp / Math.max(1, v.maxHp) < 0.38) {
+      this.detachVehiclePart(v, 'vehicle-part-front-bumper', 3.5);
+      if (v.hp / Math.max(1, v.maxHp) < 0.2) {
+        this.detachVehiclePart(v, 'vehicle-part-rear-bumper', 4.5);
+        this.detachVehiclePart(v, 'vehicle-part-hood', 5.5);
       }
-      this.triggerExplosion(v.x, v.y, v.z, 14, 110);
-      this.score += 250;
-      if (this.wanted < 4) this.raiseWanted(this.wanted + 1);
+      if (v.hp / Math.max(1, v.maxHp) < 0.12) this.detachVehiclePart(v, 'vehicle-door-left', 5);
     }
+    const zone = v.damageZones ?? (v.damageZones = [0, 0, 0, 0, 0, 0]);
+    const hitDx = hitX - v.x;
+    const hitDz = hitZ - v.z;
+    const localX = hitDx * Math.cos(v.angle) - hitDz * Math.sin(v.angle);
+    const localZ = hitDx * Math.sin(v.angle) + hitDz * Math.cos(v.angle);
+    const section = localZ > v.halfLength * 0.18 ? 0 : localZ < -v.halfLength * 0.18 ? 2 : 1;
+    const zoneIndex = section * 2 + (localX < 0 ? 0 : 1);
+    zone[zoneIndex] = Math.min(1, zone[zoneIndex] + Math.min(0.32, dmg / Math.max(1, v.maxHp) * 0.9));
+    this.applyVehicleZoneDeformation(v);
+    if (v.hp / Math.max(1, v.maxHp) < 0.6) v.engineSmokeTimer = Math.max(v.engineSmokeTimer, 0.8);
+    this.hitMarkerAlpha = 1;
+    if (v.hp <= 0 && !v.isOnFire && !v.criticalExplosionDone) {
+      v.isOnFire = true;
+      v.criticalFireTimer = 4.0;
+      v.speed = 0;
+      v.vx = 0;
+      v.vz = 0;
+      if (this.activeVehicle === v) soundEngine.setTireSqueal(0);
+    }
+    if (v.hp <= 0 && v.isOnFire) {
+      v.engineSmokeTimer = 4.0;
+    }
+    if (v.isDestroyed) return;
+  }
+
+  private detachVehiclePart(v: VehicleEntity, name: string, impulse = 5) {
+    const existing = v.detachedPartIds ?? (v.detachedPartIds = []);
+    if (existing.includes(name)) return;
+    let target: THREE.Object3D | null = null;
+    v.chassisGroup.traverse((object) => {
+      if (!target && object.name === name) target = object;
+    });
+    if (!target) return;
+    const part = target as THREE.Object3D;
+    const worldPosition = new THREE.Vector3();
+    const worldQuaternion = new THREE.Quaternion();
+    part.getWorldPosition(worldPosition);
+    part.getWorldQuaternion(worldQuaternion);
+    v.chassisGroup.remove(part);
+    this.scene.add(part);
+    part.position.copy(worldPosition);
+    part.quaternion.copy(worldQuaternion);
+    part.userData.detachedVehiclePart = true;
+    const side = Math.random() < 0.5 ? -1 : 1;
+    this.detachedVehicleParts.push({
+      mesh: part,
+      vx: v.vx + Math.sin(v.angle) * impulse + Math.cos(v.angle) * side * impulse * 0.35,
+      vy: 2.5 + Math.random() * 2.8,
+      vz: v.vz + Math.cos(v.angle) * impulse - Math.sin(v.angle) * side * impulse * 0.35,
+      spin: side * (2 + Math.random() * 5),
+      life: 14,
+    });
+    existing.push(name);
+  }
+
+  private detachVehiclePanels(v: VehicleEntity, impulse = 6) {
+    for (const name of ['vehicle-part-front-bumper', 'vehicle-part-rear-bumper', 'vehicle-part-hood', 'vehicle-door-left', 'vehicle-door-right']) {
+      this.detachVehiclePart(v, name, impulse);
+    }
+  }
+
+  private updateDetachedVehicleParts(dt: number) {
+    for (let i = this.detachedVehicleParts.length - 1; i >= 0; i--) {
+      const part = this.detachedVehicleParts[i];
+      part.life -= dt;
+      part.vy -= 18 * dt;
+      part.mesh.position.x += part.vx * dt;
+      part.mesh.position.y += part.vy * dt;
+      part.mesh.position.z += part.vz * dt;
+      part.mesh.rotation.x += part.spin * dt * 0.45;
+      part.mesh.rotation.z += part.spin * dt * 0.28;
+      const floor = groundHeightAt(part.mesh.position.x, part.mesh.position.z) + 0.08;
+      if (part.mesh.position.y < floor) {
+        part.mesh.position.y = floor;
+        part.vy = Math.abs(part.vy) * 0.22;
+        part.vx *= 0.72;
+        part.vz *= 0.72;
+        part.spin *= 0.58;
+      }
+      if (part.life <= 0) {
+        this.scene.remove(part.mesh);
+        part.mesh.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (mesh.isMesh) {
+            mesh.geometry.dispose();
+            const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            materials.forEach((material) => material.dispose());
+          }
+        });
+        this.detachedVehicleParts.splice(i, 1);
+      }
+    }
+  }
+
+  private damageVehicleGlassByName(v: VehicleEntity, glassName: string, state: 1 | 2) {
+    v.chassisGroup.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh || mesh.name !== glassName) return;
+      if (state === 1) {
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        materials.forEach((material) => {
+          const glass = material as THREE.MeshPhysicalMaterial;
+          glass.color?.setHex(0x94a3b8);
+          glass.opacity = 0.72;
+          glass.transparent = true;
+          glass.needsUpdate = true;
+        });
+        mesh.scale.set(0.985, 0.985, 0.985);
+      } else {
+        mesh.visible = false;
+      }
+    });
+  }
+
+  private damageVehicleGlass(v: VehicleEntity, amount: number) {
+    const states = v.glassStates ?? (v.glassStates = {});
+    v.chassisGroup.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.name.startsWith('vehicle-glass-')) return;
+      const state = states[mesh.name] ?? 0;
+      const next = amount > 0.24 ? 2 : Math.max(state, 1);
+      if (next === state) return;
+      states[mesh.name] = next as 1 | 2;
+      if (next === 1) {
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        materials.forEach((material) => {
+          const glass = material as THREE.MeshPhysicalMaterial;
+          glass.color?.setHex(0x94a3b8);
+          glass.opacity = 0.72;
+          glass.transparent = true;
+          glass.needsUpdate = true;
+        });
+        mesh.scale.set(0.985, 0.985, 0.985);
+      } else {
+        const world = new THREE.Vector3();
+        mesh.getWorldPosition(world);
+        this.spawnParticles(world.x, world.y, world.z, 0xb9d7e8, 5);
+        mesh.visible = false;
+      }
+    });
+  }
+
+  private updateCriticalVehicleDamage(dt: number) {
+    for (const v of this.vehicles) {
+      // Daño progresivo del motor: humo blanco <50 %, humo negro <25 %, capó en llamas <10 % (5 s para explotar).
+      if (!v.isDestroyed && !v.isOnFire && v.maxHp > 0 && Math.hypot(v.x - this.px, v.z - this.pz) < 70) {
+        const hr = v.hp / v.maxHp;
+        const hx = v.x + Math.sin(v.angle) * v.halfLength * 0.55;
+        const hz = v.z + Math.cos(v.angle) * v.halfLength * 0.55;
+        if (hr < 0.5 && Math.random() < (hr < 0.25 ? 0.5 : 0.25)) {
+          this.spawnParticles(hx, v.y + 1.1, hz, hr < 0.25 ? 0x1f2937 : 0xe5e7eb, 1);
+        }
+        if (hr > 0 && hr < 0.1) {
+          v.hoodFireTimer = (v.hoodFireTimer ?? 5) - dt;
+          if (Math.random() < 0.7) this.spawnParticles(hx + (Math.random() - 0.5), v.y + 1.1 + Math.random() * 0.4, hz + (Math.random() - 0.5), Math.random() < 0.6 ? 0xff6b1a : 0xfacc15, 1);
+          if (v.hoodFireTimer <= 0) { v.isOnFire = true; v.criticalFireTimer = 0.05; }
+        } else if (hr >= 0.1) {
+          v.hoodFireTimer = undefined;
+        }
+      }
+      if (!v.isOnFire || v.criticalExplosionDone) continue;
+      v.criticalFireTimer = Math.max(0, (v.criticalFireTimer ?? 4) - dt);
+      if (Math.random() < 0.8) {
+        this.spawnParticles(
+          v.x + (Math.random() - 0.5) * v.halfWidth,
+          v.y + 0.7 + Math.random() * 0.8,
+          v.z + (Math.random() - 0.5) * v.halfLength,
+          Math.random() < 0.55 ? 0xff6b1a : 0x374151,
+          1
+        );
+      }
+      v.speed = 0;
+      v.vx *= 0.96;
+      v.vz *= 0.96;
+      if ((v.criticalFireTimer ?? 0) <= 0) {
+        v.criticalExplosionDone = true;
+        this.detachVehiclePanels(v, 9);
+        v.isDestroyed = true;
+        this.triggerExplosion(v.x, v.y, v.z, 12, 90);
+        this.score += 250;
+        if (this.wanted < 4) this.raiseWanted(this.wanted + 1);
+        if (this.activeVehicle === v) {
+          this.toggleVehicle();
+          this.damagePlayer(25);
+        }
+      }
+    }
+  }
+
+  private applyVehicleZoneDeformation(v: VehicleEntity) {
+    const damage = v.damageZones ?? [];
+    v.chassisGroup.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh || mesh.name !== 'vehicle-body-shell') return;
+      const geometry = mesh.geometry as THREE.BufferGeometry;
+      const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+      if (!position) return;
+      const userData = mesh.userData as { originalDamagePositions?: Float32Array };
+      if (!userData.originalDamagePositions) userData.originalDamagePositions = new Float32Array(position.array as ArrayLike<number>);
+      const original = userData.originalDamagePositions;
+      for (let i = 0; i < position.count; i++) {
+        const offset = i * 3;
+        const ox = original[offset], oy = original[offset + 1], oz = original[offset + 2];
+        const side = ox < 0 ? 0 : 1;
+        const section = oz > v.halfLength * 0.18 ? 0 : oz < -v.halfLength * 0.18 ? 2 : 1;
+        const amount = THREE.MathUtils.clamp(damage[section * 2 + side] ?? 0, 0, 1);
+        const edge = THREE.MathUtils.smoothstep(Math.abs(ox), 0, v.halfWidth * 0.9);
+        const longitudinal = THREE.MathUtils.smoothstep(Math.abs(oz), 0, v.halfLength);
+        const deformation = amount * edge * longitudinal;
+        position.setXYZ(i, ox * (1 - deformation * 0.12), oy - deformation * 0.2, oz - Math.sign(oz || 1) * deformation * 0.12);
+      }
+      position.needsUpdate = true;
+      geometry.computeVertexNormals();
+      geometry.computeBoundingSphere();
+    });
   }
 
   private damageProp(prop: { mesh: THREE.Group; x: number; y: number; z: number; hp: number; explosive: boolean; respawnTimer: number }, dmg: number) {
@@ -2607,10 +4428,15 @@ export class NuevaLimaEngine {
     if (completedMission.type === 'home') {
       this.health = this.maxHealth;
       this.armor = this.maxArmor;
-      this.saveGameAtJato();
+      this.mission = null;
+      this.activeMissionDefinition = null;
+      this.clearMissionStageEnemies();
+      this.saveGameAtProperty();
     }
     // Hold the next mission until the story sequence has played.
     this.completedMissionForCutscene = completedMission;
+    this.missionBeacon.visible = false;
+    this.missionRing.visible = false;
     this.missionCinematic = true;
     this.cinematicActive = true;
     this.cinematicElapsed = 0;
@@ -2625,8 +4451,17 @@ export class NuevaLimaEngine {
   }
 
   private spawnParticles(x: number, y: number, z: number, colorHex: number, count: number) {
-    const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+    const maxParticles = this.isSoftwareGl ? 120 : 420;
+    let mat = this.particleMaterials.get(colorHex);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      this.particleMaterials.set(colorHex, mat);
+    }
     for (let i = 0; i < count; i++) {
+      if (this.particles.length >= maxParticles) {
+        const oldest = this.particles.shift();
+        if (oldest) this.scene.remove(oldest.mesh);
+      }
       const m = new THREE.Mesh(this.particleGeo, mat);
       m.position.set(x, y, z);
       this.scene.add(m);
@@ -2657,12 +4492,19 @@ export class NuevaLimaEngine {
     } else {
       this.updatePreviewCamera(dt);
     }
+    this.updateDetachedVehicleParts(dt);
+    this.updateCriticalVehicleDamage(dt);
+    this.updateExplosionVisuals(dt);
     this.updateParticles(dt);
 
     this.followSun();
     this.cullDistant();
     this.adaptQuality(dt);
+    // La sombra se redibuja un fotograma de cada dos: la mitad de coste en la pasada de sombras.
+    this.renderer.shadowMap.autoUpdate = false;
+    if ((this.shadowFrame++ & 1) === 0) this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
+    this.updatePerfOverlay(dt);
     this.pushHUD(false);
 
     if (this.isSoftwareGl) {
@@ -2674,9 +4516,24 @@ export class NuevaLimaEngine {
 
   /** Vehículos y personas lejanos no se dibujan: la neblina ya casi los oculta. */
   private cullDistant() {
-    const { x, z } = this.camera.position;
-    for (const list of [this.vehicles, this.enemies]) {
-      for (const o of list) o.mesh.visible = Math.abs(o.x - x) < 240 && Math.abs(o.z - z) < 240;
+    const x = this.px;
+    const z = this.pz;
+    for (const o of this.vehicles) o.mesh.visible = Math.abs(o.x - x) < 185 && Math.abs(o.z - z) < 185;
+    for (const o of this.enemies) o.mesh.visible = !o.isRidingWithPlayer && Math.abs(o.x - x) < 135 && Math.abs(o.z - z) < 135;
+    // Decoración por celdas: fuera del radio activo no participa en el render.
+    for (const c of STREETSCAPE_CELLS) c.mesh.visible = Math.abs(c.cx - x) < 165 && Math.abs(c.cz - z) < 165;
+    // Streaming real: crea/retira geometría y sincroniza las colisiones del sector.
+    const updateCitySectors = this.scene.userData.updateCitySectors as ((x: number, z: number, targetX?: number, targetZ?: number) => void) | undefined;
+    updateCitySectors?.(this.px, this.pz, this.mission?.targetX, this.mission?.targetZ);
+    // Los LOD activos mantienen tres niveles de detalle; los sectores descargados
+    // ya no conservan meshes ni colliders en memoria.
+    const cityLodObjects = this.scene.userData.cityLodObjects as THREE.LOD[] | undefined;
+    if (cityLodObjects) {
+      for (const lod of cityLodObjects) {
+        const dx = Math.abs(lod.position.x - x);
+        const dz = Math.abs(lod.position.z - z);
+        lod.visible = dx < 450 && dz < 450;
+      }
     }
   }
 
@@ -2692,19 +4549,42 @@ export class NuevaLimaEngine {
 
   /** Baja la resolución si el equipo no da abasto y la recupera cuando puede. */
   private adaptQuality(dt: number) {
-    if (this.isSoftwareGl || dt <= 0) return;
+    if (dt <= 0) return;
     this.frameAvg += (dt - this.frameAvg) * 0.05;
     this.qualityTimer += dt;
     if (this.qualityTimer < 3) return;
     this.qualityTimer = 0;
-    const max = Math.min(window.devicePixelRatio || 1, 1.5);
+    const max = Math.min(window.devicePixelRatio || 1, this.isSoftwareGl ? 0.75 : 1.05);
     const current = this.renderer.getPixelRatio();
     let next = current;
-    if (this.frameAvg > 1 / 45) next = Math.max(Math.min(0.75, max), current - 0.15);
-    else if (this.frameAvg < 1 / 57) next = Math.min(max, current + 0.1);
+    // Prioriza estabilidad: baja resolución antes de que los tirones sean constantes.
+    if (this.frameAvg > 1 / 50) next = Math.max(Math.min(0.62, max), current - 0.12);
+    else if (this.frameAvg < 1 / 59) next = Math.min(max, current + 0.04);
     if (next !== current) {
       this.renderer.setPixelRatio(next);
       this.onResize();
+    }
+
+    // Si la GPU sigue por debajo de ~38 FPS, desactiva sombras dinámicas;
+    // solo se reactivan tras varios segundos de margen estable para evitar parpadeos.
+    if (this.frameAvg > 1 / 38) {
+      this.lowPerformanceTime += 3;
+      this.stablePerformanceTime = 0;
+      if (this.lowPerformanceTime >= 6 && this.renderer.shadowMap.enabled) {
+        this.renderer.shadowMap.enabled = false;
+        this.dirLight.castShadow = false;
+      }
+    } else if (this.frameAvg < 1 / 55) {
+      this.stablePerformanceTime += 3;
+      this.lowPerformanceTime = 0;
+      if (this.stablePerformanceTime >= 12 && !this.isSoftwareGl && !this.renderer.shadowMap.enabled) {
+        this.renderer.shadowMap.enabled = true;
+        this.dirLight.castShadow = true;
+        this.renderer.shadowMap.needsUpdate = true;
+      }
+    } else {
+      this.lowPerformanceTime = 0;
+      this.stablePerformanceTime = 0;
     }
   }
 
@@ -2739,11 +4619,43 @@ export class NuevaLimaEngine {
     this.textures.ocean.offset.y = elapsed * 0.03;
 
     this.world.lighthouseTop.rotation.y += dt * 1.4;
+    this.updateFerry(dt, elapsed);
+    this.updateIslandCrates(elapsed);
+    this.world.updateAirport?.(elapsed);
+    if (this.liftTimer > 0) {
+      this.liftTimer = Math.max(0, this.liftTimer - dt);
+      const k = 1 - this.liftTimer / this.liftDur;
+      const sm = k * k * (3 - 2 * k);
+      this.px = THREE.MathUtils.lerp(this.liftFrom.x, this.liftTo.x, sm);
+      this.py = THREE.MathUtils.lerp(this.liftFrom.y, this.liftTo.y, sm);
+      this.pz = THREE.MathUtils.lerp(this.liftFrom.z, this.liftTo.z, sm);
+      this.playerRig.group.position.set(this.px, this.py, this.pz);
+    }
+    if (this.metroBoardingTimer > 0) {
+      this.metroBoardingTimer = Math.max(0, this.metroBoardingTimer - dt);
+      const t = 1 - this.metroBoardingTimer / this.metroBoardingDuration;
+      const smooth = t * t * (3 - 2 * t);
+      this.px = THREE.MathUtils.lerp(this.metroBoardingStart.x, this.metroBoardingTarget.x, smooth);
+      this.py = THREE.MathUtils.lerp(this.metroBoardingStart.y, this.metroBoardingTarget.y, smooth);
+      this.pz = THREE.MathUtils.lerp(this.metroBoardingStart.z, this.metroBoardingTarget.z, smooth);
+      const stepMotion = Math.sin(Math.PI * t) * 0.28;
+      this.playerRig.group.position.set(this.px, this.py + stepMotion, this.pz);
+      this.playerRig.group.rotation.y = this.pAngle;
+      if (this.metroBoardingTimer <= 0) {
+        this.metroRide = true;
+        this.playerRig.group.visible = false;
+      }
+    }
     // Tren automático entre las estaciones Oeste y Centro, con desaceleración suave en terminales.
     // Línea elevada: corredor longitudinal sobre el viaducto x=260.
     this.world.metroTrain.position.set(260, 16.15, -100 + Math.sin(elapsed * 0.12) * 330);
     this.world.metroTrain.rotation.y = Math.cos(elapsed * 0.12) >= 0 ? Math.PI / 2 : -Math.PI / 2;
     // Línea subterránea: túnel paralelo, independiente y con estaciones propias.
+    if (this.world.sierraMetroTrain) {
+      const st = sierraMetroState(elapsed - this.sierraPhase);
+      this.world.sierraMetroTrain.position.set(st.x, -11.45, st.z);
+      this.world.sierraMetroTrain.rotation.y = st.yaw;
+    }
     this.world.metroUndergroundTrain.position.set(130, -11.45, -100 + Math.sin(elapsed * 0.095 + 1.2) * 330);
     this.world.metroUndergroundTrain.rotation.y = Math.cos(elapsed * 0.095 + 1.2) >= 0 ? Math.PI / 2 : -Math.PI / 2;
 
@@ -2790,6 +4702,19 @@ export class NuevaLimaEngine {
     bumpiness: number;
   } {
     if (x > 405) {
+      // La sierra contiene tanto laderas de tierra como carreteras asfaltadas.
+      // Antes toda la zona al este de Lima se clasificaba como tierra: eso
+      // aplicaba drag 1.55 y limitaba la velocidad máxima incluso sobre el asfalto.
+      const onMountainRoad = roadDistanceAt(x, z) <= 13.5;
+      if (onMountainRoad) {
+        return {
+          label: 'Asfalto de carretera serrana',
+          gripMult: 1.08,
+          drag: 1.0,
+          particleColor: null,
+          bumpiness: 0.005,
+        };
+      }
       return {
         label: 'Tierra / Ladera de Cerro',
         gripMult: 0.58,
@@ -2838,6 +4763,7 @@ export class NuevaLimaEngine {
     this.cinematicElapsed += dt;
     const t = this.cinematicElapsed;
     const lerp = THREE.MathUtils.lerp;
+    const sstep = (a: number) => a * a * (3 - 2 * a);
     const part = (from: number, to: number) => THREE.MathUtils.clamp((t - from) / (to - from), 0, 1);
     const cam = this.camera.position;
     if (!this.airliner) {
@@ -2845,60 +4771,167 @@ export class NuevaLimaEngine {
       this.scene.add(this.airliner);
     }
     const plane = this.airliner;
-    const rig = this.playerRig.group;
+    // El marcador de misión no debe verse dentro de la cinemática.
+    this.missionBeacon.visible = false;
+    this.missionRing.visible = false;
+    const rig = this.playerRig;
+    const rg = rig.group;
+    const standX = -195;
+    const standZ = -912;
+    // Cámara en mano: temblor leve en los planos con Diego en tierra.
+    const shake = (amount: number) => {
+      cam.x += Math.sin(t * 7.3) * amount + Math.sin(t * 13.1) * amount * 0.4;
+      cam.y += Math.sin(t * 5.9 + 1) * amount * 0.8;
+      cam.z += Math.cos(t * 6.7) * amount;
+    };
+    let caption = '';
+    let subtitle = '';
+    // Mientras no es plano de Diego, el avatar está oculto/quieto.
+    const idlePose = (breathAmp = 0.012) => {
+      rig.bodyPivot.position.y = Math.sin(t * 2.1) * breathAmp;
+      rig.leftArmPivot.rotation.x = Math.sin(t * 1.3) * 0.03;
+      rig.rightArmPivot.rotation.x = -Math.sin(t * 1.3) * 0.03;
+      rig.leftLegPivot.rotation.x = 0;
+      rig.rightLegPivot.rotation.x = 0;
+    };
 
-    if (t < 5) {
-      // Vuelo sobre el Pacífico
-      const a = part(0, 5);
-      this.cinematicCaption = 'Después de escapar a España, Diego vuelve a su país.';
-      // Aproximación aérea alta desde el Pacífico hasta el eje de pista; supera los edificios.
-      plane.position.set(lerp(-640, -130, a), 190, lerp(80, -1000, a));
-      plane.rotation.set(0.02, THREE.MathUtils.lerp(2.65, 0, a), Math.sin(t) * 0.025);
-      cam.set(plane.position.x - 42, 207, plane.position.z + 28);
-      this.camera.lookAt(plane.position.x + 8, 184, plane.position.z - 12);
-    } else if (t < 10) {
-      // Aterrizaje en el aeropuerto
-      const a = part(5, 10);
-      this.cinematicCaption = 'Vuelo Madrid – Lima · Aeropuerto Jorge Chávez';
-      const touch = THREE.MathUtils.smoothstep(a, 0, 0.72);
-      // Aproximación alineada con la pista del aeropuerto; el avión no cruza edificios.
-      plane.position.set(-130, lerp(34, 3.2, touch), lerp(-1000, -850, a));
-      plane.rotation.set(lerp(-0.045, 0, touch), 0, 0);
-      cam.set(-188, 17, -860);
+    if (t < 7) {
+      // 1 · Vuelo sobre el Pacífico, órbita lenta alrededor del avión.
+      const a = part(0, 7);
+      caption = 'Después de escapar a España, Diego vuelve a su país.';
+      subtitle = 'Vuelo Madrid → Lima · Sobre el Pacífico';
+      plane.position.set(lerp(-900, -640, a), lerp(130, 92, a), lerp(-600, AIRPORT.runwayZ, a));
+      plane.rotation.set(0.02, lerp(2.3, Math.PI / 2, a), Math.sin(t) * 0.03);
+      const ang = lerp(2.7, 0.8, a);
+      cam.set(plane.position.x + Math.sin(ang) * 40, plane.position.y + lerp(7, 15, a), plane.position.z + Math.cos(ang) * 40);
+      this.camera.lookAt(plane.position.x + 4, plane.position.y - 1, plane.position.z);
+      rg.visible = false;
+    } else if (t < 14) {
+      // 2 · Pasada rasante sobre la costa: cámara fija abajo, el avión cruza.
+      const a = part(7, 14);
+      caption = 'Lima, Perú · 6:40 p.m. · La garúa cubre el Callao';
+      subtitle = 'Costa Verde · Aproximación final';
+      plane.position.set(lerp(-700, -420, sstep(a)), lerp(70, 40, a), AIRPORT.runwayZ);
+      plane.rotation.set(0, Math.PI / 2, Math.sin(t * 0.8) * 0.02);
+      cam.set(-560, 14 + a * 3, AIRPORT.runwayZ + 52);
       this.camera.lookAt(plane.position.x, plane.position.y, plane.position.z);
-    } else if (t < 15) {
-      // Diego sale del terminal
-      const a = part(10, 15);
-      this.cinematicCaption = 'Diego: «Pensé que nunca volvería a ver Lima».';
-      plane.position.set(-130, 3.2, -850);
-      const z = lerp(-710, -700, a);
-      rig.visible = true;
-      rig.position.set(-130, groundHeightAt(-130, z), z);
-      rig.rotation.y = 0;
-      this.playerRig.bodyPivot.position.y = Math.abs(Math.sin(t * 6)) * 0.05;
-      cam.set(lerp(-127.5, -128.5, a), 1.9, z + lerp(5.5, 3.2, a));
-      this.camera.lookAt(-130, 1.35, z);
-    } else if (t < PROLOGUE_DURATION - 3) {
-      const a = part(15, 18);
-      this.cinematicCaption = 'Diego: «Esta vez no voy a huir. Vengo a recuperar lo mío».';
-      rig.position.set(this.px, this.py, this.pz);
-      cam.set(lerp(16, 22, a), lerp(26, 15, a), lerp(-185, -40, a));
-      this.camera.lookAt(0, 3.2, -60);
+      rg.visible = false;
+    } else if (t < 20) {
+      // 3 · Aterrizaje, travelling lateral que acompaña la carrera de aterrizaje.
+      const a = part(14, 20);
+      caption = 'Aeropuerto Internacional Jorge Chávez';
+      subtitle = 'Pista 15 · Callao';
+      const touch = THREE.MathUtils.smoothstep(a, 0, 0.62);
+      plane.position.set(lerp(-380, 40, 1 - (1 - a) * (1 - a)), lerp(30, 3.2, touch), AIRPORT.runwayZ);
+      plane.rotation.set(lerp(0.05, 0, touch), Math.PI / 2, 0);
+      cam.set(plane.position.x + lerp(-26, 10, a), lerp(6, 3.2, a), AIRPORT.runwayZ + lerp(34, 22, a));
+      this.camera.lookAt(plane.position.x + 2, plane.position.y + 1, plane.position.z);
+      rg.visible = false;
+    } else if (t < 27) {
+      // 4 · Diego sale de la terminal; travelling lateral siguiendo el paso.
+      const a = part(20, 27);
+      caption = a < 0.55 ? '' : 'Diego: «Tres años… y Lima sigue oliendo a garúa y a pollo a la brasa»';
+      subtitle = 'Salida de pasajeros · Terminal';
+      plane.position.set(40, 3.2, AIRPORT.runwayZ);
+      const z = lerp(standZ - 21, standZ, sstep(Math.min(1, a / 0.9)));
+      const walking = a < 0.9;
+      const ph = t * 7.2;
+      this.px = standX; this.pz = z; this.py = groundHeightAt(standX, z);
+      rg.visible = true; rg.position.set(standX, this.py, z); rg.rotation.y = 0;
+      rig.bodyPivot.position.y = walking ? Math.abs(Math.sin(ph)) * 0.05 : 0;
+      rig.leftLegPivot.rotation.x = walking ? Math.sin(ph) * 0.7 : 0;
+      rig.rightLegPivot.rotation.x = walking ? -Math.sin(ph) * 0.7 : 0;
+      rig.leftArmPivot.rotation.x = walking ? -Math.sin(ph) * 0.5 : 0;
+      rig.rightArmPivot.rotation.x = walking ? Math.sin(ph) * 0.5 : 0;
+      cam.set(standX + lerp(5.4, 3.2, a), this.py + lerp(1.0, 1.7, a), z + lerp(1.0, 3.4, a));
+      this.camera.lookAt(standX, this.py + 1.25, z + 0.6);
+      shake(0.012);
+    } else if (t < 33) {
+      // 5 · Primer plano: mira la ciudad y respira hondo.
+      const a = part(27, 33);
+      caption = a < 0.15 ? '' : 'Diego: «Mamá decía que Lima te cobra lo que le debes. Esta vez vengo a cobrarme yo»';
+      subtitle = 'Miraflores · Lima';
+      this.px = standX; this.pz = standZ; this.py = groundHeightAt(standX, standZ);
+      rg.visible = true; rg.position.set(standX, this.py, standZ); rg.rotation.y = 0;
+      idlePose(0.018);
+      rig.headGroup.rotation.y = Math.sin(a * Math.PI * 1.6) * 0.5;
+      rig.headGroup.rotation.x = -0.06 + Math.sin(a * 3) * 0.04;
+      cam.set(standX + lerp(-0.7, -0.35, a), this.py + 1.66, standZ + lerp(2.4, 1.35, sstep(a)));
+      this.camera.lookAt(standX, this.py + 1.62, standZ);
+      shake(0.004);
+    } else if (t < 40) {
+      // 6 · Llamada del Tío Lucho: saca el celular y contesta.
+      const a = part(33, 40);
+      this.px = standX; this.pz = standZ; this.py = groundHeightAt(standX, standZ);
+      rg.visible = true; rg.position.set(standX, this.py, standZ); rg.rotation.y = 0;
+      if (!this.phoneProp) {
+        this.phoneProp = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.014), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3, metalness: 0.5 }));
+        const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.1), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
+        screen.position.z = 0.0075; this.phoneProp.add(screen);
+        this.phoneProp.position.set(0, -0.56, 0.04);
+        rig.rightArmPivot.add(this.phoneProp);
+      }
+      const ringing = a < 0.2;
+      const up = sstep(THREE.MathUtils.clamp((a - 0.1) / 0.12, 0, 1)) * (1 - sstep(THREE.MathUtils.clamp((a - 0.9) / 0.1, 0, 1)));
+      caption = ringing ? 'Llamada entrante · Tío Lucho'
+        : a < 0.55 ? 'Tío Lucho: «¡Sobrino! Bienvenido. Los de Armendáriz se han adueñado de medio Miraflores».'
+          : 'Tío Lucho: «Ven a verme al parque Kennedy. Aquí hay mucho por recuperar»';
+      subtitle = 'Llamada · Tío Lucho';
+      idlePose(0.012);
+      rig.rightArmPivot.rotation.x = -2.05 * up;
+      rig.rightArmPivot.rotation.z = -0.55 * up;
+      rig.headGroup.rotation.z = -0.1 * up;
+      rig.headGroup.rotation.y = 0.12 * up;
+      cam.set(standX + lerp(-2.6, -1.9, a), this.py + 1.4, standZ + lerp(3.4, 2.7, a));
+      this.camera.lookAt(standX, this.py + 1.45, standZ);
+      shake(0.006);
+    } else if (t < 46) {
+      // 7 · Grúa: órbita ascendente alrededor de Diego con la ciudad detrás.
+      const a = part(40, 46);
+      caption = 'Diego: «Esta vez no voy a huir. Vengo a recuperar lo mío»';
+      subtitle = 'Lima · Perú';
+      if (this.phoneProp) { this.phoneProp.parent?.remove(this.phoneProp); this.phoneProp = null; }
+      this.px = standX; this.pz = standZ; this.py = groundHeightAt(standX, standZ);
+      rg.visible = true; rg.position.set(standX, this.py, standZ); rg.rotation.y = 0;
+      idlePose(0.015);
+      rig.headGroup.rotation.set(-0.04, 0, 0);
+      rig.rightArmPivot.rotation.z = 0;
+      const ang = lerp(-0.2, -2.2, sstep(a));
+      const rad = lerp(4.2, 9.5, a);
+      cam.set(standX + Math.sin(ang) * rad, this.py + lerp(1.3, 5.2, sstep(a)), standZ + Math.cos(ang) * rad);
+      this.camera.lookAt(standX, this.py + lerp(1.55, 3.4, a), standZ);
+      shake(0.004);
     } else if (t < PROLOGUE_DURATION) {
-      const a = part(PROLOGUE_DURATION - 3, PROLOGUE_DURATION);
-      const ease = a * a * (3 - 2 * a);
-      this.cinematicCaption = 'Parque Kennedy, Miraflores · Diego está de regreso';
-      rig.position.set(this.px, this.py, this.pz);
-      rig.rotation.y = this.pAngle;
+      // 8 · La cámara vuelve a la espalda del jugador y cede el control.
+      const a = part(46, PROLOGUE_DURATION);
+      const ease = sstep(a);
+      caption = 'Parque Kennedy, Miraflores · Diego está de regreso';
+      subtitle = 'El juego empieza';
+      rg.visible = true; rg.position.set(this.px, this.py, this.pz); rg.rotation.y = this.pAngle;
+      idlePose(0.01);
+      const fromX = standX + Math.sin(-2.2) * 9.5, fromY = this.py + 5.2, fromZ = standZ + Math.cos(-2.2) * 9.5;
       cam.set(
-        lerp(96, this.px + Math.sin(this.camYaw) * this.camDist, ease),
-        lerp(18, this.py + 1.48 + Math.sin(this.camPitch) * this.camDist, ease),
-        lerp(88, this.pz + Math.cos(this.camYaw) * this.camDist, ease)
+        lerp(fromX, this.px + Math.sin(this.camYaw) * this.camDist, ease),
+        lerp(fromY, this.py + 1.48 + Math.sin(this.camPitch) * this.camDist, ease),
+        lerp(fromZ, this.pz + Math.cos(this.camYaw) * this.camDist, ease)
       );
-      this.camera.lookAt(lerp(65, this.px, ease), lerp(4, this.py + 1.48, ease), lerp(0, this.pz, ease));
+      this.camera.lookAt(lerp(standX, this.px, ease), lerp(this.py + 3.4, this.py + 1.48, ease), lerp(standZ, this.pz, ease));
     } else {
       this.skipCinematic();
+      return;
     }
+
+    // Subtítulos, voces y fundidos a negro entre planos.
+    if (caption !== this.cinematicCaption) {
+      this.cinematicCaption = caption;
+      const spoken = caption.match(/^([^:]{2,48}):\s*«([\s\S]+)»\.?$/);
+      if (spoken) void soundEngine.playVoiceLine(spoken[1].trim(), spoken[2].trim());
+      else soundEngine.stopVoice();
+    }
+    this.cinematicSubtitle = subtitle;
+    let fade = Math.max(0, 1 - t / 1.6);
+    for (const cut of [7, 14, 20, 27, 33, 40]) fade = Math.max(fade, THREE.MathUtils.clamp(1 - Math.abs(t - cut) / 0.4, 0, 1) * 0.9);
+    this.cinematicFade = fade;
     this.scene.getObjectByName('sky')?.position.set(cam.x, 0, cam.z);
     this.pushHUD(false);
   }
@@ -2911,10 +4944,84 @@ export class NuevaLimaEngine {
     this.playerRig.group.visible = true;
     this.playerRig.group.position.set(this.px, this.py, this.pz);
     this.playerRig.group.rotation.y = this.pAngle;
-    this.playerRig.bodyPivot.position.y = 0;
+    if (this.phoneProp) { this.phoneProp.parent?.remove(this.phoneProp); this.phoneProp = null; }
+    const r = this.playerRig;
+    for (const arm of [r.leftArmPivot, r.rightArmPivot]) arm.rotation.set(0, 0, 0);
+    for (const leg of [r.leftLegPivot, r.rightLegPivot]) leg.rotation.set(0, 0, 0);
+    r.headGroup.rotation.set(0, 0, 0);
+    r.bodyPivot.rotation.set(0, 0, 0);
+    r.bodyPivot.position.y = 0;
+    soundEngine.stopVoice();
+    this.cinematicSubtitle = '';
+    this.cinematicFade = 0;
+    if (this.mission) { this.missionBeacon.visible = true; this.missionRing.visible = true; }
+  }
+
+  private beginEntryTransition(
+    focus: THREE.Vector3,
+    destination: { x: number; y: number; z: number } | null = null
+  ) {
+    if (this.entryTransition || this.cinematicActive) return;
+    const target = destination
+      ? new THREE.Vector3(destination.x + Math.sin(this.camYaw) * 3.2, destination.y + 2.1, destination.z + Math.cos(this.camYaw) * 3.2)
+      : new THREE.Vector3(focus.x + 2.8, focus.y + 2.1, focus.z + 4.2);
+    this.entryTransition = {
+      elapsed: 0,
+      duration: destination ? 1.05 : 1.25,
+      fromCamera: this.camera.position.clone(),
+      toCamera: target,
+      focus: focus.clone(),
+      destination,
+      arrived: false,
+    };
+    this.pvx = this.pvy = this.pvz = 0;
+    this.cinematicFade = 0;
+    this.pushHUD(false);
+  }
+
+  private updateEntryTransition(dt: number) {
+    const transition = this.entryTransition;
+    if (!transition) return;
+    transition.elapsed = Math.min(transition.duration, transition.elapsed + dt);
+    const t = transition.elapsed / transition.duration;
+    const smooth = t * t * (3 - 2 * t);
+    if (transition.destination && !transition.arrived && t >= 0.5) {
+      this.px = transition.destination.x;
+      this.py = transition.destination.y;
+      this.pz = transition.destination.z;
+      this.playerRig.group.position.set(this.px, this.py, this.pz);
+      this.playerRig.group.rotation.y = this.pAngle;
+      this.pvx = this.pvy = this.pvz = 0;
+      transition.arrived = true;
+      transition.fromCamera.copy(transition.toCamera);
+      transition.toCamera.set(this.px + Math.sin(this.camYaw) * this.camDist, this.py + 2.0, this.pz + Math.cos(this.camYaw) * this.camDist);
+      transition.focus.set(this.px, this.py + 1.15, this.pz);
+    }
+    this.camera.position.lerpVectors(transition.fromCamera, transition.toCamera, smooth);
+    this.camera.lookAt(transition.focus);
+    this.cinematicFade = THREE.MathUtils.clamp(1 - Math.abs(t - 0.5) / 0.13, 0, 0.92);
+    this.scene.getObjectByName('sky')?.position.set(this.camera.position.x, 0, this.camera.position.z);
+    this.pushHUD(false);
+    if (t >= 1) {
+      this.entryTransition = null;
+      this.cinematicFade = 0;
+      this.pushHUD(true);
+    }
   }
 
   private updateGame(dt: number, elapsed: number) {
+    if (this.wardrobeOpen) {
+      this.updateWardrobeScene(dt, elapsed);
+      return;
+    }
+    this.body.tick(dt);
+    this.wardrobe.tick(dt);
+    this.wardrobeMorphTimer += dt;
+    if (this.wardrobeMorphTimer > 1.5) {
+      this.wardrobeMorphTimer = 0;
+      this.wardrobe.updateBodyMorph(this.body.morph());
+    }
+    this.updateReactions(dt);
     // Freeze active simulation when full-screen Pause/Map menu is open
     if (this.pauseMenuOpen) {
       this.updateInteriorsAndDoors(dt * 0.15);
@@ -2927,6 +5034,13 @@ export class NuevaLimaEngine {
       this.applyWeatherVisuals(this.weather);
     }
 
+    if (this.entryTransition) {
+      this.updateTrafficAI(dt, elapsed);
+      this.updateInteriorsAndDoors(dt);
+      this.updateEntryTransition(dt);
+      return;
+    }
+
     // Story cinematics freeze gameplay but leave the city traffic alive in the background.
     if (this.cinematicActive) {
       this.updateTrafficAI(dt, elapsed);
@@ -2935,13 +5049,26 @@ export class NuevaLimaEngine {
       return;
     }
 
+    if (this.flyingAircraft && this.controllableAircraft) {
+      this.updateAircraft(dt);
+      this.updateTrafficAI(dt, elapsed);
+      this.updateInteriorsAndDoors(dt);
+      this.updateCamera(dt);
+      return;
+    }
+
     if (this.metroRide) {
-      const train = this.metroRideLine === 'elevated' ? this.world.metroTrain : this.world.metroUndergroundTrain;
+      const train = this.metroRideLine === 'sierra' ? this.world.sierraMetroTrain! : this.metroRideLine === 'elevated' ? this.world.metroTrain : this.world.metroUndergroundTrain;
       this.px = train.position.x;
       this.py = this.metroRideLine === 'elevated' ? 17.4 : -9.75;
       this.pz = train.position.z;
       this.pvx = this.pvy = this.pvz = 0;
       this.playerRig.group.visible = false;
+      this.updateCamera(dt);
+      return;
+    }
+    if (this.metroBoardingTimer > 0 || this.liftTimer > 0 || this.ferry.passenger) {
+      this.pvx = this.pvy = this.pvz = 0;
       this.updateCamera(dt);
       return;
     }
@@ -3012,10 +5139,22 @@ export class NuevaLimaEngine {
 
     this.surfaceLabel = this.getSurfaceInfo(this.px, this.pz).label;
 
+    this.updateTowRecovery(dt);
     this.updateInteriorsAndDoors(dt);
-    this.updateTrafficAI(simDt, elapsed);
+    this.updateRobbery(dt);
+    this.trafficAiAccumulator += simDt;
+    if (this.trafficAiAccumulator >= 1 / 30) {
+      const trafficDt = Math.min(this.trafficAiAccumulator, 0.1);
+      this.trafficAiAccumulator = 0;
+      this.updateTrafficAI(trafficDt, elapsed);
+    }
     this.resolveAllVehicleCollisions();
-    this.updateEnemiesAndPolice(simDt, elapsed);
+    this.policeAiAccumulator += simDt;
+    if (this.policeAiAccumulator >= 1 / 30) {
+      const policeDt = Math.min(this.policeAiAccumulator, 0.1);
+      this.policeAiAccumulator = 0;
+      this.updateEnemiesAndPolice(policeDt, elapsed);
+    }
     this.updateHelicopter(simDt, elapsed);
     this.updateProjectiles(simDt);
     this.checkPickupsAndMissions();
@@ -3033,6 +5172,35 @@ export class NuevaLimaEngine {
     } else {
       this.updateCamera(dt);
       this.checkCrosshairOverEnemy();
+    }
+  }
+
+  private updateRobbery(dt: number) {
+    if (!this.activeRobbery) return;
+    const spot = this.world.interiorLootSpots.find((entry) => entry.id === this.activeRobbery?.spotId);
+    if (!spot) {
+      this.activeRobbery = null;
+      this.pushHUD(true);
+      return;
+    }
+    if (Math.hypot(spot.x - this.px, spot.z - this.pz) > 4.8 || this.activeVehicle || this.insideInteriorId !== spot.interiorId) {
+      this.activeRobbery = null;
+      this.showBanner('Evento cancelado: saliste del área', 2.2);
+      this.pushHUD(true);
+      return;
+    }
+    this.activeRobbery.elapsed = Math.min(this.activeRobbery.duration, this.activeRobbery.elapsed + dt);
+    if (this.activeRobbery.elapsed >= this.activeRobbery.duration) {
+      this.money += spot.rewardCash;
+      this.score += spot.rewardCash;
+      spot.cooldown = spot.kind === 'vault' ? 90 : 55;
+      this.activeRobbery = null;
+      soundEngine.playCashRegister();
+      this.pushNotification(`Evento completado: +S/ ${spot.rewardCash}`, 'warning');
+      if (spot.wantedIncrease > 0) {
+        this.raiseWanted(Math.min(6, Math.max(this.wanted, spot.wantedIncrease)));
+      }
+      this.pushHUD(true);
     }
   }
 
@@ -3056,6 +5224,10 @@ export class NuevaLimaEngine {
       spot.markerMesh.visible = spot.cooldown <= 0;
     }
 
+    // Carga anticipada de interiores cercanos; mantiene montado el interior actual.
+    const updateInteriorBundles = this.scene.userData.updateInteriorBundles as ((x: number, z: number, activeId?: string | null) => void) | undefined;
+    updateInteriorBundles?.(this.px, this.pz, this.insideInteriorId);
+
     // Detect whether player is inside a seamless interior zone
     const activeZone = this.world.interiorZones.find(
       (z) => this.px >= z.minX && this.px <= z.maxX && this.pz >= z.minZ && this.pz <= z.maxZ && this.py < z.roofY
@@ -3063,6 +5235,7 @@ export class NuevaLimaEngine {
     const prevId = this.insideInteriorId;
     this.insideInteriorId = activeZone ? activeZone.id : null;
     this.insideInteriorName = activeZone ? activeZone.name : null;
+    updateInteriorBundles?.(this.px, this.pz, this.insideInteriorId);
 
     if (activeZone && prevId !== activeZone.id) {
       this.pushNotification(`Entraste a ${activeZone.name}`, 'success');
@@ -3161,7 +5334,7 @@ export class NuevaLimaEngine {
     const moveRight = (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0) - (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0);
 
     const waterY = waterSurfaceAt(this.px, this.pz);
-    const floorBefore = groundHeightAt(this.px, this.pz);
+    const floorBefore = metroFloorAt(this.px, this.pz, this.py) ?? sierraMetroFloorAt(this.px, this.pz, this.py, groundHeightAt) ?? groundHeightAt(this.px, this.pz);
     const deepWater = waterY !== null && floorBefore < waterY - 1.1;
     const wasSwimming = this.isSwimming;
 
@@ -3183,9 +5356,11 @@ export class NuevaLimaEngine {
 
     const sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight']) && !this.inCover && this.stamina > 5 && (moveFwd !== 0 || moveRight !== 0);
     if (sprinting) {
-      this.stamina = Math.max(0, this.stamina - (this.isSwimming ? 16 : 22) * dt);
+      const bm = this.body.modifiers();
+      this.stamina = Math.max(0, this.stamina - (this.isSwimming ? 16 : 22) * bm.staminaDrain * dt);
+      if (!this.isSwimming) this.body.onSprint(dt);
     } else {
-      this.stamina = Math.min(100, this.stamina + 16 * dt);
+      this.stamina = Math.min(100, this.stamina + 16 * this.body.modifiers().staminaRegen * dt);
     }
 
     let wishX = 0;
@@ -3262,7 +5437,7 @@ export class NuevaLimaEngine {
       }
     } else {
       // Realistic metric locomotion speeds: walk 6.2 m/s, sprint 10.2 m/s, cover 3.8 m/s
-      const baseSpeed = this.inCover ? 3.8 : sprinting ? 10.2 : 6.2;
+      const baseSpeed = this.inCover ? 3.8 : sprinting ? 10.2 * this.body.modifiers().sprintSpeed : 6.2;
       if (this.dashTimer > 0) {
         this.dashTimer -= dt;
         const dashDirX = wishX !== 0 || wishZ !== 0 ? wishX : Math.sin(this.pAngle);
@@ -3279,7 +5454,7 @@ export class NuevaLimaEngine {
       this.pz += this.pvz * dt;
       [this.px, this.pz] = this.resolveBuildingCollision(this.px, this.py, this.pz, 0.42, true);
 
-      const floorY = groundHeightAt(this.px, this.pz);
+      const floorY = metroFloorAt(this.px, this.pz, this.py) ?? sierraMetroFloorAt(this.px, this.pz, this.py, groundHeightAt) ?? groundHeightAt(this.px, this.pz);
       this.pvy -= 22 * dt;
       this.py += this.pvy * dt;
 
@@ -3348,32 +5523,58 @@ export class NuevaLimaEngine {
       this.playerRig.group.position.set(this.px, this.py, this.pz);
       this.playerRig.group.rotation.y = this.pAngle;
 
-      const targetBodyY = this.inCover ? -0.44 : 0;
-      this.playerRig.bodyPivot.position.y = THREE.MathUtils.damp(this.playerRig.bodyPivot.position.y, targetBodyY, 14, dt);
-      if (this.dashTimer > 0) {
-        this.playerRig.bodyPivot.rotation.x += dt * 18;
-      } else {
-        this.playerRig.bodyPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.bodyPivot.rotation.x, this.inCover ? 0.24 : 0, 12, dt);
-      }
+      const movingOnFoot = horizSpeed > 0.7 && this.grounded;
+      // Zona de peldaños de las estaciones elevadas y subterráneas. Se usa una
+      // zancada más alta y balanceo compensado para que el personaje parezca subir.
+      const stairStations = [-430, -320, 230];
+      const onMetroStairs =
+        ((this.px >= 147 && this.px <= 168) || (this.px >= 277 && this.px <= 298)) &&
+        stairStations.some((z) => Math.abs(this.pz - (z === -320 ? -337 : z)) <= 3.2);
+      const targetBodyY = this.inCover ? -0.44 : (movingOnFoot ? Math.abs(Math.sin(this.walkCycle * 2)) * (sprinting ? 0.055 : onMetroStairs ? 0.065 : 0.025) : 0);
+      this.playerRig.bodyPivot.position.y = THREE.MathUtils.damp(this.playerRig.bodyPivot.position.y, targetBodyY, 7.5, dt);
+      const targetPitch = this.dashTimer > 0 ? -0.16 : this.inCover ? 0.24 : onMetroStairs && movingOnFoot ? -0.13 : movingOnFoot ? -Math.min(0.12, horizSpeed * 0.009) : 0;
+      this.playerRig.bodyPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.bodyPivot.rotation.x, targetPitch, 7, dt);
 
-      if (horizSpeed > 0.7 && this.grounded) {
-        this.walkCycle += dt * (sprinting ? 14 : 9.5);
-        const swing = Math.sin(this.walkCycle) * 0.72;
-        this.playerRig.leftLegPivot.rotation.x = swing;
-        this.playerRig.rightLegPivot.rotation.x = -swing;
-        this.playerRig.leftArmPivot.rotation.x = -swing * 0.7;
+      if (movingOnFoot) {
+        this.walkCycle += dt * (onMetroStairs ? 9.6 : sprinting ? 11.8 : 7.4 + Math.min(2, horizSpeed * 0.28));
+        const phase = this.walkCycle;
+        const stride = Math.sin(phase);
+        const legSwing = stride * (onMetroStairs ? 0.68 : sprinting ? 0.58 : 0.43);
+        const armSwing = stride * (onMetroStairs ? 0.46 : sprinting ? 0.42 : 0.3);
+        this.playerRig.leftLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftLegPivot.rotation.x, legSwing, 10, dt);
+        this.playerRig.rightLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightLegPivot.rotation.x, -legSwing, 10, dt);
+        this.playerRig.leftArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftArmPivot.rotation.x, -armSwing, 8, dt);
+        this.playerRig.headGroup.rotation.x = THREE.MathUtils.damp(this.playerRig.headGroup.rotation.x, Math.sin(phase * 2) * 0.018, 5, dt);
       } else {
-        this.playerRig.leftLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftLegPivot.rotation.x, 0, 12, dt);
-        this.playerRig.rightLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightLegPivot.rotation.x, 0, 12, dt);
-        this.playerRig.leftArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftArmPivot.rotation.x, 0, 12, dt);
+        this.playerRig.leftLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftLegPivot.rotation.x, 0, 7, dt);
+        this.playerRig.rightLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightLegPivot.rotation.x, 0, 7, dt);
+        this.playerRig.leftArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftArmPivot.rotation.x, 0, 6, dt);
+        this.playerRig.headGroup.rotation.x = THREE.MathUtils.damp(this.playerRig.headGroup.rotation.x, 0, 4, dt);
       }
 
       if (this.currentWeaponId === 'bat' || this.currentWeaponId === 'crowbar') {
-        const swingAng = this.meleeSwingTimer > 0 ? -Math.PI * 0.65 + Math.sin(this.meleeSwingTimer * 24) * 1.4 : -0.35;
-        this.playerRig.rightArmPivot.rotation.x = swingAng;
+        const swingAng = this.meleeSwingTimer > 0 ? -Math.PI * 0.65 + Math.sin(this.meleeSwingTimer * 18) * 1.05 : -0.28;
+        this.playerRig.rightArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightArmPivot.rotation.x, swingAng, 9, dt);
       } else {
-        this.playerRig.rightArmPivot.rotation.x = -Math.PI / 2 + this.camPitch * 0.85 - this.recoilOffset;
+        const aimArmTarget = -Math.PI / 2 + this.camPitch * 0.72 - this.recoilOffset;
+        this.playerRig.rightArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightArmPivot.rotation.x, aimArmTarget, 9, dt);
       }
+
+      // Inercia corporal: el torso y la cabeza compensan los cambios laterales de velocidad.
+      // El resorte amortiguado evita giros rígidos y no depende de clips prefabricados.
+      const lateralSpeed = this.pvx * Math.cos(this.pAngle) - this.pvz * Math.sin(this.pAngle);
+      const targetRoll = THREE.MathUtils.clamp(-lateralSpeed * 0.032, -0.17, 0.17);
+      const [roll, rollVelocity] = stepPoseSpring(
+        this.playerRig.bodyPivot.rotation.z, this.playerRollVelocity, targetRoll, 46, 12, dt
+      );
+      this.playerRollVelocity = rollVelocity;
+      this.playerRig.bodyPivot.rotation.z = roll;
+      this.playerRig.headGroup.rotation.z = THREE.MathUtils.damp(
+        this.playerRig.headGroup.rotation.z, -roll * 0.22, 10, dt
+      );
+      this.playerRig.leftArmPivot.rotation.z = THREE.MathUtils.damp(
+        this.playerRig.leftArmPivot.rotation.z, roll * 0.35, 9, dt
+      );
     }
 
     if (this.edgeTurnDir !== 0 && document.pointerLockElement !== this.renderer.domElement) {
@@ -3383,8 +5584,22 @@ export class NuevaLimaEngine {
 
   private updatePlayerDriving(dt: number) {
     const v = this.activeVehicle!;
-    const throttle = (this.keys['KeyW'] || this.keys['ArrowUp'] ? 1 : 0) - (this.keys['KeyS'] || this.keys['ArrowDown'] ? 1 : 0);
-    const steer = (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0) - (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0);
+    if (v.isOnFire || v.isDestroyed) {
+      v.speed = 0;
+      v.vx = 0;
+      v.vz = 0;
+      soundEngine.setTireSqueal(0);
+      return;
+    }
+    const wDown = !!(this.keys['KeyW'] || this.keys['ArrowUp']);
+    const sDown = !!(this.keys['KeyS'] || this.keys['ArrowDown']);
+    // Quemar llanta: acelerador + freno a la vez desde casi parado.
+    const burnout = wDown && sDown && Math.abs(v.speed) < 4 && v.type !== 'moto' && v.type !== 'mototaxi';
+    const throttle = burnout ? 0 : (wDown ? 1 : 0) - (sDown ? 1 : 0);
+    const steerRaw = (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0) - (this.keys['KeyD'] || this.keys['ArrowRight'] ? 1 : 0);
+    // Volante con inercia estilo GTA Vice City: gira rápido hacia el tope y vuelve al centro más rápido.
+    this.steerInput = THREE.MathUtils.damp(this.steerInput, steerRaw, steerRaw === 0 ? 15 : 9, dt);
+    const steer = Math.abs(this.steerInput) < 0.01 ? 0 : this.steerInput;
     const handbrake = !!this.keys['Space'];
     const boosting = (this.keys['ShiftLeft'] || this.keys['ShiftRight']) && this.nitro > 4 && throttle > 0;
 
@@ -3404,44 +5619,132 @@ export class NuevaLimaEngine {
     }
 
     const surface = this.getSurfaceInfo(v.x, v.z);
-    const effectiveMax = (boosting ? v.maxSpeed * 1.38 : v.maxSpeed) * (surface.drag > 1.3 ? 0.78 : 1.0);
-    const effectiveAccel = boosting ? v.accel * 1.7 : v.accel;
+    const healthRatio = THREE.MathUtils.clamp(v.hp / Math.max(1, v.maxHp), 0, 1);
+    const damageSpeedFactor = healthRatio < 0.3 ? 0.62 : healthRatio < 0.6 ? 0.84 : 1;
+    const effectiveMax = (boosting ? v.maxSpeed * 1.38 : v.maxSpeed) * damageSpeedFactor * (surface.drag > 1.3 ? 0.78 : 1.0);
+    const T = VEHICLE_TUNING;
+    this.launchTimer = Math.max(0, this.launchTimer - dt);
+    const launchMul = 1 + T.burnoutLaunchBoost * (this.launchTimer / T.burnoutLaunchTime);
+    const effectiveAccel = (boosting ? v.accel * 1.7 : v.accel) * launchMul;
+    if (burnout) {
+      this.burnoutTimer = Math.min(1.5, this.burnoutTimer + dt);
+      v.speed = THREE.MathUtils.damp(v.speed, 0, 12, dt);
+      for (const sgn of [-1, 1]) {
+        if (Math.random() < 0.8) {
+          this.spawnParticles(
+            v.x - Math.sin(v.angle) * v.halfLength * 0.7 + Math.cos(v.angle) * sgn * v.halfWidth * 0.72,
+            v.y + 0.22,
+            v.z - Math.cos(v.angle) * v.halfLength * 0.7 - Math.sin(v.angle) * sgn * v.halfWidth * 0.72,
+            0xe2e8f0, 1
+          );
+        }
+      }
+      v.wheels.forEach((w, i) => { if (i >= v.wheels.length / 2) w.rotation.x += 45 * dt; });
+      this.camShake = Math.max(this.camShake, 0.08);
+    } else {
+      if (this.burnoutTimer > 0.5 && wDown) this.launchTimer = T.burnoutLaunchTime;
+      this.burnoutTimer = 0;
+    }
 
     if (throttle !== 0) {
       // S frena primero mientras avanzas; solo entra la marcha atrás al casi detenerse.
       const brakingAgainstMotion = Math.abs(v.speed) > 1.5 && Math.sign(throttle) !== Math.sign(v.speed);
       if (brakingAgainstMotion) {
-        v.speed = THREE.MathUtils.damp(v.speed, 0, (handbrake ? 8.5 : 5.8) * surface.gripMult, dt);
+        v.speed = THREE.MathUtils.damp(v.speed, 0, (handbrake ? 9.5 : 8) * surface.gripMult, dt);
       } else {
-        v.speed += throttle * effectiveAccel * (throttle < 0 ? 0.68 : 1) * dt;
+        // Arranque con mucho empuje y caída suave cerca de la punta (aceleración estilo Vice City).
+        const ratio = THREE.MathUtils.clamp(Math.abs(v.speed) / Math.max(1, effectiveMax), 0, 1);
+        const gearMul = T.gearTorque[Math.min(5, Math.max(1, v.gear))] ?? 0.8;
+        const punch = throttle > 0 ? gearMul * (v.shiftTimer > 0 ? 0.4 : 1) * (1 - 0.35 * ratio * ratio) : 0.9;
+        v.speed += throttle * effectiveAccel * punch * dt;
       }
     } else {
-      v.speed = THREE.MathUtils.damp(v.speed, 0, 2.7 * surface.drag, dt);
+      v.speed = THREE.MathUtils.damp(v.speed, 0, 1.6 * surface.drag, dt);
     }
     if (handbrake) {
-      v.speed = THREE.MathUtils.damp(v.speed, 0, 1.15, dt);
+      v.speed = THREE.MathUtils.damp(v.speed, 0, 0.9, dt);
     }
     v.speed = THREE.MathUtils.clamp(v.speed, -v.maxSpeed * 0.42, effectiveMax);
+    // Caja automática arcade con breve caída de RPM al subir de marcha.
+    const speedForGear = Math.abs(v.speed);
+    const nextGear = speedForGear < 8 ? 1 : speedForGear < 16 ? 2 : speedForGear < 25 ? 3 : speedForGear < 34 ? 4 : 5;
+    v.shiftTimer = Math.max(0, v.shiftTimer - dt);
+    if (nextGear !== v.gear && v.shiftTimer <= 0) {
+      v.gear = nextGear;
+      v.shiftTimer = 0.2;
+    }
+    const gearRpm = 900 + THREE.MathUtils.clamp(speedForGear / Math.max(1, v.maxSpeed), 0, 1) * 5700;
+    v.rpm = THREE.MathUtils.damp(v.rpm, v.shiftTimer > 0 ? gearRpm * 0.62 : gearRpm, v.shiftTimer > 0 ? 2.4 : 5.2, dt);
+    if (v.engineSmokeTimer > 0) {
+      v.engineSmokeTimer = Math.max(0, v.engineSmokeTimer - dt);
+      if (Math.random() < 0.28) {
+        this.spawnParticles(v.x + Math.sin(v.angle) * v.halfLength * 0.38, v.y + 1.05, v.z + Math.cos(v.angle) * v.halfLength * 0.38, 0x94a3b8, 1);
+      }
+    }
 
+    const speedAbs = Math.abs(v.speed);
+    const speedRatio = THREE.MathUtils.clamp(speedAbs / Math.max(1, v.maxSpeed), 0, 1);
     this.isDrifting =
-      (handbrake && Math.abs(v.speed) > 7 && Math.abs(steer) > 0.12) ||
-      (surface.gripMult < 0.78 && Math.abs(v.speed) > 11 && Math.abs(steer) > 0.12);
-    const turnMult = this.isDrifting ? 1.62 : 1.0;
-    const speedFactor = Math.min(1, Math.abs(v.speed) / 7);
-    if (Math.abs(v.speed) > 0.5) {
-      v.angle += steer * v.handling * turnMult * speedFactor * (v.speed >= 0 ? 1 : -1) * dt;
+      (handbrake && speedAbs > 5) ||
+      (surface.gripMult < 0.78 && speedAbs > 10 && Math.abs(steer) > 0.12);
+
+    // Dirección progresiva: más respuesta a baja velocidad y menos giro brusco
+    // a alta velocidad, como en un arcade de conducción con inercia.
+    const lowSpeedAgility = THREE.MathUtils.lerp(T.steerLowSpeed, T.steerHighSpeed, Math.pow(speedRatio, 0.75));
+    const driftSteering = handbrake ? 1.6 : this.isDrifting ? 1.3 : 1;
+    if (speedAbs > 0.35) {
+      v.angle += steer * v.handling * lowSpeedAgility * driftSteering *
+        (v.speed >= 0 ? 1 : -1) * dt;
     }
 
     const fwdX = Math.sin(v.angle);
     const fwdZ = Math.cos(v.angle);
-    // Menos agarre lateral con freno de mano: conserva inercia y permite corregir el derrape.
-    const baseGrip = this.isDrifting ? 2.35 : 9.6;
-    const grip = baseGrip * surface.gripMult * (handbrake ? 0.82 : 1);
-    v.vx = THREE.MathUtils.damp(v.vx, fwdX * v.speed, grip, dt);
-    v.vz = THREE.MathUtils.damp(v.vz, fwdZ * v.speed, grip, dt);
-    v.rollVisual = THREE.MathUtils.damp(v.rollVisual, this.isDrifting ? -steer * 0.16 : -steer * 0.035, 7, dt);
+    const rightX = Math.cos(v.angle);
+    const rightZ = -Math.sin(v.angle);
+    // Separar velocidad longitudinal y lateral conserva la inercia del chasis.
+    // El freno de mano y las superficies de poco agarre permiten deslizar el eje trasero.
+    const longitudinal = v.vx * fwdX + v.vz * fwdZ;
+    const lateral = v.vx * rightX + v.vz * rightZ;
+    const lateralTarget = steer * speedAbs * (this.isDrifting ? 0.24 : 0.045) *
+      (v.speed >= 0 ? 1 : -1);
+    if (this.prevHandbrake && !handbrake) this.driftRelease = 0.7;
+    this.prevHandbrake = handbrake;
+    this.driftRelease = Math.max(0, this.driftRelease - dt);
+    if (!handbrake && T.counterSteerAssist > 0 && v.speed > 7 && Math.abs(lateral) > 1.5) {
+      // Contravolante asistido: alinea el morro con la dirección real de la marcha.
+      const velAng = Math.atan2(v.vx, v.vz);
+      let diff = velAng - v.angle;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      if (Math.abs(diff) < 1.25) {
+        const k = T.counterSteerAssist * (Math.abs(steer) < 0.2 ? 1 : 0.4) * (this.driftRelease > 0 ? 1.7 : 1);
+        v.angle += diff * Math.min(1, k * dt);
+      }
+    }
+    const powerSlide = throttle > 0.5 && Math.abs(steer) > 0.6 && speedAbs > 14 ? 0.7 : 1; // cola suelta al acelerar girando
+    const lateralGrip = (this.isDrifting ? 1.4 : v.lateralGrip) * surface.gripMult * powerSlide *
+      (handbrake ? v.handbrakeGrip : 1);
+    const nextLateral = THREE.MathUtils.damp(lateral, lateralTarget, lateralGrip, dt);
+    const nextLongitudinal = THREE.MathUtils.damp(longitudinal, v.speed, 8.5 * surface.gripMult, dt);
+    v.vx = fwdX * nextLongitudinal + rightX * nextLateral;
+    v.vz = fwdZ * nextLongitudinal + rightZ * nextLateral;
+    v.driftFactor = THREE.MathUtils.damp(v.driftFactor,
+      THREE.MathUtils.clamp(Math.abs(nextLateral) / Math.max(5, speedAbs), 0, 1), 5, dt);
+    v.rollVisual = THREE.MathUtils.damp(v.rollVisual,
+      this.isDrifting ? -steer * 0.22 : -steer * (0.055 + speedRatio * 0.065), v.suspensionStiffness, dt);
+    soundEngine.setTireSqueal(burnout ? 0.9 : this.isDrifting ? THREE.MathUtils.clamp(v.driftFactor * (speedAbs / 18), 0, 1) : 0);
+    this.updateTireMarks(v, this.isDrifting ? v.driftFactor : 0);
     if (this.isDrifting && Math.random() < 0.72) {
-      this.spawnParticles(v.x - fwdX * v.halfLength * 0.7, v.y + 0.2, v.z - fwdZ * v.halfLength * 0.7, 0xe2e8f0, 2);
+      const rearX = v.x - fwdX * v.halfLength * 0.7;
+      const rearZ = v.z - fwdZ * v.halfLength * 0.7;
+      const rearOffsetX = rightX * v.halfWidth * 0.72;
+      const rearOffsetZ = rightZ * v.halfWidth * 0.72;
+      const smokeChance = THREE.MathUtils.clamp(v.driftFactor * speedAbs / 24, 0.08, 0.82);
+      if (Math.random() < smokeChance) {
+        this.spawnParticles(rearX - rearOffsetX, v.y + 0.22, rearZ - rearOffsetZ, 0xcbd5e1, 1);
+      }
+      if (Math.random() < smokeChance) {
+        this.spawnParticles(rearX + rearOffsetX, v.y + 0.22, rearZ + rearOffsetZ, 0xcbd5e1, 1);
+      }
     }
 
     if (surface.particleColor !== null && Math.abs(v.speed) > 10 && Math.random() < (surface.drag > 1.2 ? 0.55 : 0.28)) {
@@ -3466,10 +5769,19 @@ export class NuevaLimaEngine {
       v.z = rz;
       const vn = v.vx * nx + v.vz * nz;
       if (vn < 0) {
-        v.vx -= 1.38 * vn * nx;
-        v.vz -= 1.38 * vn * nz;
+        // Rebote corto en el eje de impacto; la fricción reduce el deslizamiento
+        // lateral después del choque sin anular toda la velocidad del vehículo.
+        v.vx -= 1.22 * vn * nx;
+        v.vz -= 1.22 * vn * nz;
+        const forwardX = Math.sin(v.angle);
+        const forwardZ = Math.cos(v.angle);
+        const postImpactForward = v.vx * forwardX + v.vz * forwardZ;
+        const postImpactSide = v.vx * Math.cos(v.angle) - v.vz * Math.sin(v.angle);
+        v.speed = THREE.MathUtils.clamp(postImpactForward * 0.82, -v.maxSpeed * 0.35, v.maxSpeed * 0.82);
+        v.vx = forwardX * v.speed + Math.cos(v.angle) * postImpactSide * 0.58;
+        v.vz = forwardZ * v.speed - Math.sin(v.angle) * postImpactSide * 0.58;
       }
-      v.speed *= impact > 12 ? -0.28 : 0.42;
+      v.driftFactor = Math.min(1, v.driftFactor + impact * 0.018);
       if (impact > 9 && this.collisionCooldown <= 0) {
         this.collisionCooldown = 0.25;
         this.camShake = Math.max(this.camShake, Math.min(0.6, impact / 40));
@@ -3477,7 +5789,7 @@ export class NuevaLimaEngine {
         soundEngine.playCollision(Math.min(1, impact / 32));
         this.spawnParticles(v.x - nx * v.halfWidth, v.y + 0.7, v.z - nz * v.halfWidth, 0xfacc15, 7);
         if (impact > 15) {
-          this.damageVehicle(v, impact * 0.85);
+          this.damageVehicle(v, impact * 0.85, v.x - nx * v.halfWidth, v.z - nz * v.halfWidth);
         }
       }
     } else {
@@ -3526,14 +5838,25 @@ export class NuevaLimaEngine {
     }
 
     v.steerVisual = THREE.MathUtils.damp(v.steerVisual, steer * 0.45, 14, dt);
-    v.pitchVisual = THREE.MathUtils.damp(v.pitchVisual, -throttle * 0.045, 8, dt);
-    const targetRoll = (steer * Math.abs(v.speed) / v.maxSpeed) * (v.type === 'moto' || v.type === 'mototaxi' ? 0.32 : 0.09);
+    this.driveAccel = THREE.MathUtils.damp(this.driveAccel, (v.speed - this.prevDriveSpeed) / Math.max(dt, 1e-3), 8, dt);
+    this.prevDriveSpeed = v.speed;
+    const accelNorm = THREE.MathUtils.clamp(this.driveAccel / Math.max(6, v.accel), -1.3, 1.3);
+    v.pitchVisual = THREE.MathUtils.damp(v.pitchVisual, -accelNorm * T.pitchGain - (burnout ? 0.07 : 0) - (handbrake ? 0.03 : 0), v.suspensionStiffness, dt);
+    const targetRoll = (steer * Math.abs(v.speed) / v.maxSpeed) * (v.type === 'moto' || v.type === 'mototaxi' ? 0.38 : 0.23) * (1.18 - v.centerOfGravity * 0.35) * T.rollGain;
     v.rollVisual = THREE.MathUtils.damp(v.rollVisual, targetRoll, 10, dt);
 
+    if (v.y - floorY > 0.8) {
+      // En el aire: control ligero de cabeceo y alabeo para caer sobre las cuatro ruedas.
+      this.airPitch = THREE.MathUtils.clamp(this.airPitch + throttle * T.airPitchRate * dt, -0.6, 0.6);
+      this.airRoll = THREE.MathUtils.clamp(this.airRoll - steer * T.airRollRate * dt, -0.7, 0.7);
+    } else {
+      this.airPitch = THREE.MathUtils.damp(this.airPitch, 0, 9, dt);
+      this.airRoll = THREE.MathUtils.damp(this.airRoll, 0, 9, dt);
+    }
     v.mesh.position.set(v.x, v.y, v.z);
     v.mesh.rotation.y = v.angle;
-    v.chassisGroup.rotation.x = v.pitchVisual + this.slopePitch(v);
-    v.chassisGroup.rotation.z = v.rollVisual;
+    v.chassisGroup.rotation.x = v.pitchVisual + this.slopePitch(v) + this.airPitch;
+    v.chassisGroup.rotation.z = v.rollVisual + this.airRoll;
     v.frontWheelPivots.forEach((p) => (p.rotation.y = v.steerVisual));
     v.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.6));
 
@@ -3544,6 +5867,41 @@ export class NuevaLimaEngine {
 
     if (this.edgeTurnDir !== 0 && document.pointerLockElement !== this.renderer.domElement) {
       this.camYaw += this.edgeTurnDir * dt * 2.1;
+    }
+  }
+
+  private updateTireMarks(v: VehicleEntity, intensity: number) {
+    const strength = THREE.MathUtils.clamp(intensity, 0, 1);
+    if (strength < 0.3 || Math.abs(v.speed) < 8 || v.type === 'moto' || v.type === 'delivery') {
+      this.lastTireMarkPositions.delete(v.id);
+      return;
+    }
+    const fx = Math.sin(v.angle);
+    const fz = Math.cos(v.angle);
+    const rearX = v.x - fx * v.halfLength * 0.68;
+    const rearZ = v.z - fz * v.halfLength * 0.68;
+    const sideX = Math.cos(v.angle) * v.halfWidth * 0.72;
+    const sideZ = -Math.sin(v.angle) * v.halfWidth * 0.72;
+    const left = new THREE.Vector3(rearX - sideX, v.y + 0.035, rearZ - sideZ);
+    const right = new THREE.Vector3(rearX + sideX, v.y + 0.035, rearZ + sideZ);
+    const previous = this.lastTireMarkPositions.get(v.id);
+    this.lastTireMarkPositions.set(v.id, { left, right });
+    if (!previous) return;
+    for (const [from, to] of [[previous.left, left], [previous.right, right]] as Array<[THREE.Vector3, THREE.Vector3]>) {
+      if (from.distanceToSquared(to) < 0.012) continue;
+      const geometry = new THREE.BufferGeometry().setFromPoints([from, to]);
+      const material = new THREE.LineBasicMaterial({ color: 0x111827, transparent: true, opacity: 0.18 + strength * 0.25, depthWrite: false });
+      const mark = new THREE.Line(geometry, material);
+      mark.renderOrder = 2;
+      this.scene.add(mark);
+      this.tireMarkLines.push(mark);
+    }
+    while (this.tireMarkLines.length > 260) {
+      const old = this.tireMarkLines.shift();
+      if (!old) break;
+      this.scene.remove(old);
+      old.geometry.dispose();
+      (old.material as THREE.Material).dispose();
     }
   }
 
@@ -3567,6 +5925,17 @@ export class NuevaLimaEngine {
     } else {
       this.trafficPhase = 'Tránsito Ligero · Reparto Nocturno';
       congestionMult = 1.18;
+    }
+
+    // Índice espacial por celdas: evita comparar cada vehículo con toda la flota.
+    const trafficCells = new Map<string, VehicleEntity[]>();
+    const trafficCellSize = 32;
+    for (const vehicle of this.vehicles) {
+      if (vehicle.isDestroyed) continue;
+      const key = `${Math.floor(vehicle.x / trafficCellSize)},${Math.floor(vehicle.z / trafficCellSize)}`;
+      const bucket = trafficCells.get(key);
+      if (bucket) bucket.push(vehicle);
+      else trafficCells.set(key, [vehicle]);
     }
 
     for (const v of this.vehicles) {
@@ -3593,20 +5962,40 @@ export class NuevaLimaEngine {
           this.routes.set(v.id, chaseRoute);
           chaseGuide = steer(chaseRoute, v.x, v.z);
         }
-        const dist = Math.hypot(this.px - v.x, this.pz - v.z);
-        let chaseHeading = chaseGuide.heading;
-        // Solo en proximidad y con línea de visión permite cerrar el último tramo.
-        if (dist < 24 && this.hasLineOfSight(v.x, v.z, this.px, this.pz)) {
-          chaseHeading = Math.atan2(this.px - v.x, this.pz - v.z);
+        let dist = Math.hypot(this.px - v.x, this.pz - v.z);
+        // Nunca se quedan atrás: si la patrulla se pierde muy lejos, reaparece en un anillo cercano.
+        if (dist > 170 && !this.activeVehicle?.isDestroyed) {
+          const a = Math.random() * Math.PI * 2;
+          const rx = THREE.MathUtils.clamp(this.px + Math.cos(a) * 95, -360, HILLS_MAX_X - 30);
+          const rz = THREE.MathUtils.clamp(this.pz + Math.sin(a) * 95, -880, 380);
+          const safe = this.resolveBuildingCollision(rx, groundHeightAt(rx, rz), rz, v.halfWidth + 1);
+          v.x = safe[0]; v.z = safe[1]; v.y = groundHeightAt(v.x, v.z);
+          v.angle = Math.atan2(this.px - v.x, this.pz - v.z);
+          v.speed = Math.max(v.speed, 14);
+          this.routes.set(v.id, nearestRoute(v.x, v.z, v.angle, false));
+          dist = Math.hypot(this.px - v.x, this.pz - v.z);
         }
+        // Persecución agresiva: apunta al punto de intercepción (donde estará el jugador)
+        // y, cerca, embiste directamente contra su vehículo.
+        const tvx = this.activeVehicle ? this.activeVehicle.vx : this.pvx;
+        const tvz = this.activeVehicle ? this.activeVehicle.vz : this.pvz;
+        const lead = THREE.MathUtils.clamp(dist / Math.max(12, v.maxSpeed), 0, 1.6);
+        const aimX = this.px + tvx * lead;
+        const aimZ = this.pz + tvz * lead;
+        let chaseHeading = chaseGuide.heading;
+        const ramming = dist < 38 || (dist < 70 && this.hasLineOfSight(v.x, v.z, this.px, this.pz));
+        if (ramming) chaseHeading = Math.atan2(aimX - v.x, aimZ - v.z);
         v.aiTargetAngle = chaseHeading;
         let diff = chaseHeading - v.angle;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        const turnRate = chaseGuide.turning ? 1.65 : 2.15;
-        v.angle += THREE.MathUtils.clamp(diff * 2.2, -turnRate, turnRate) * dt;
-        const chaseSpeed = dist > 75 ? v.maxSpeed * 0.9 : dist > 24 ? v.maxSpeed * 0.78 : dist > 10 ? v.maxSpeed * 0.52 : 4;
-        v.speed = THREE.MathUtils.damp(v.speed, chaseSpeed, 2.8, dt);
+        const turnRate = ramming ? 3.4 : chaseGuide.turning ? 2.1 : 2.6;
+        v.angle += THREE.MathUtils.clamp(diff * 3, -turnRate, turnRate) * dt;
+        const onFoot = !this.activeVehicle;
+        let chaseSpeed = dist > 90 ? v.maxSpeed * 1.25 : dist > 40 ? v.maxSpeed * 1.08 : v.maxSpeed * 1.0;
+        if (onFoot && dist < 9) chaseSpeed = 7;
+        if (ramming && Math.abs(diff) > 1.2) chaseSpeed *= 0.6; // frena solo para girar, luego vuelve a acelerar
+        v.speed = THREE.MathUtils.damp(v.speed, chaseSpeed, 3.6, dt);
 
         if (v.sirenRed && v.sirenBlue && v.sirenLight) {
           const flash = Math.sin(elapsed * 16 + v.id) > 0;
@@ -3639,12 +6028,24 @@ export class NuevaLimaEngine {
         // Frenar si hay otro vehículo delante en el mismo carril
         const fx = Math.sin(v.angle);
         const fz = Math.cos(v.angle);
-        const blocked = this.vehicles.some((o) => {
-          if (o === v) return false;
-          const ahead = (o.x - v.x) * fx + (o.z - v.z) * fz;
-          const side = Math.abs((o.x - v.x) * fz - (o.z - v.z) * fx);
-          return ahead > 0 && ahead < v.halfLength + o.halfLength + 5 && side < v.halfWidth + o.halfWidth;
-        });
+        const cellX = Math.floor(v.x / trafficCellSize);
+        const cellZ = Math.floor(v.z / trafficCellSize);
+        let blocked = false;
+        for (let ox = -1; ox <= 1 && !blocked; ox++) {
+          for (let oz = -1; oz <= 1 && !blocked; oz++) {
+            const nearby = trafficCells.get(`${cellX + ox},${cellZ + oz}`);
+            if (!nearby) continue;
+            for (const o of nearby) {
+              if (o === v || o.isDestroyed) continue;
+              const dx = o.x - v.x;
+              const dz = o.z - v.z;
+              const ahead = dx * fx + dz * fz;
+              if (ahead <= 0 || ahead >= v.halfLength + o.halfLength + 5) continue;
+              const side = Math.abs(dx * fz - dz * fx);
+              if (side < v.halfWidth + o.halfWidth) { blocked = true; break; }
+            }
+          }
+        }
         // Tras esperar demasiado, avanza despacio para no formar un nudo
         route.waiting = blocked ? route.waiting + dt : 0;
         if (blocked) desiredSpeed = route.waiting > 4 ? 3 : 0;
@@ -3686,19 +6087,39 @@ export class NuevaLimaEngine {
   }
 
   private resolveAllVehicleCollisions() {
-    // 1. Vehicle vs Vehicle collisions (using dual-circle hull approximation)
+    // Broadphase espacial: solo se prueban pares que comparten celdas vecinas.
+    const cellSize = 32;
+    const cells = new Map<string, Array<{ vehicle: VehicleEntity; index: number }>>();
+    for (let index = 0; index < this.vehicles.length; index++) {
+      const vehicle = this.vehicles[index];
+      if (vehicle.isDestroyed) continue;
+      const key = `${Math.floor(vehicle.x / cellSize)},${Math.floor(vehicle.z / cellSize)}`;
+      const bucket = cells.get(key);
+      if (bucket) bucket.push({ vehicle, index });
+      else cells.set(key, [{ vehicle, index }]);
+    }
+
     for (let i = 0; i < this.vehicles.length; i++) {
       const a = this.vehicles[i];
       if (a.isDestroyed) continue;
-      for (let j = i + 1; j < this.vehicles.length; j++) {
-        const b = this.vehicles[j];
-        if (b.isDestroyed) continue;
-        this.resolveVehiclePairCollision(a, b);
+      const cellX = Math.floor(a.x / cellSize);
+      const cellZ = Math.floor(a.z / cellSize);
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oz = -1; oz <= 1; oz++) {
+          const nearby = cells.get(`${cellX + ox},${cellZ + oz}`);
+          if (!nearby) continue;
+          for (const entry of nearby) {
+            if (entry.index <= i || entry.vehicle.isDestroyed) continue;
+            this.resolveVehiclePairCollision(a, entry.vehicle);
+          }
+        }
       }
 
       // 2. Vehicles vs Destructible Barrels & Props
       if (Math.abs(a.speed) > 8) {
-        for (const prop of this.world.props) {
+        const nearbyProps = this.propCollisionGrid.get(`${Math.floor(a.x / 32)},${Math.floor(a.z / 32)}`) ?? [];
+        for (const propIndex of nearbyProps) {
+          const prop = this.world.props[propIndex];
           if (prop.hp <= 0) continue;
           const dist = Math.hypot(a.x - prop.x, a.z - prop.z);
           if (dist < a.halfWidth + prop.radius + 0.7 && Math.abs(a.y - prop.y) < 3.0) {
@@ -3803,8 +6224,8 @@ export class NuevaLimaEngine {
         }
         if (impact > 22) {
           const dmg = impact * 0.48;
-          this.damageVehicle(a, dmg * (invMassA / invMassSum));
-          this.damageVehicle(b, dmg * (invMassB / invMassSum));
+          this.damageVehicle(a, dmg * (invMassA / invMassSum), hitX, hitZ);
+          this.damageVehicle(b, dmg * (invMassB / invMassSum), hitX, hitZ);
           if (involvesPlayer && this.wanted === 0 && (a.type === 'police' || b.type === 'police' || impact > 42)) {
             this.raiseWanted(1);
           }
@@ -3816,34 +6237,166 @@ export class NuevaLimaEngine {
     b.mesh.position.set(b.x, b.y, b.z);
   }
 
-  private updateEnemiesAndPolice(dt: number, elapsed: number) {
-    // Spawn escalating Police / SUAT forces based on Wanted Level (1..5)
-    if (this.wanted > 0) {
-      const targetUnits = this.wanted >= 6 ? 9 : this.wanted >= 4 ? 6 : this.wanted >= 2 ? 3 : 2;
-      const activeCops = this.enemies.filter((e) => e.kind === 'police' || e.kind === 'suat').length;
-      this.policeSpawnTimer -= dt;
-      if (activeCops < targetUnits && this.policeSpawnTimer <= 0) {
-        this.policeSpawnTimer = 3.2;
-        const ang = Math.random() * Math.PI * 2;
-        const sx = THREE.MathUtils.clamp(this.px + Math.cos(ang) * 65, -360, HILLS_MAX_X - 30);
-        const sz = THREE.MathUtils.clamp(this.pz + Math.sin(ang) * 65, -380, 380);
-        const kind = this.wanted >= 4 ? 'suat' : 'police';
-        if (this.wanted >= 6 && activeCops === 0) this.pushNotification('Despliegue militar en la zona', 'warning');
-        this.spawnEnemy(kind, sx, sz);
+  private spawnArmoredPursuer() {
+    const angle = Math.random() * Math.PI * 2;
+    const x = THREE.MathUtils.clamp(this.px + Math.cos(angle) * 105, -360, HILLS_MAX_X - 30);
+    const z = THREE.MathUtils.clamp(this.pz + Math.sin(angle) * 105, -880, 380);
+    const mesh = new THREE.Group();
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x46534a, roughness: 0.88, metalness: 0.24 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x202923, roughness: 0.92 });
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(3.1, 1.15, 5.2), hullMat);
+    hull.position.y = 1.05;
+    hull.castShadow = true;
+    mesh.add(hull);
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.7, 2.7), hullMat);
+    upper.position.set(0, 1.92, -0.15);
+    upper.castShadow = true;
+    mesh.add(upper);
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.82, 0.42, 20), darkMat);
+    turret.position.set(0, 2.38, 0.1);
+    mesh.add(turret);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.8, 20), darkMat);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 2.43, 1.18);
+    mesh.add(barrel);
+    for (const side of [-1, 1]) {
+      for (const axle of [-1.7, -0.55, 0.65, 1.72]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.34, 20), darkMat);
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(side * 1.62, 0.55, axle);
+        mesh.add(wheel);
+      }
+    }
+    mesh.position.set(x, groundHeightAt(x, z), z);
+    mesh.rotation.y = angle;
+    this.scene.add(mesh);
+    this.armoredPursuers.push({ mesh, x, z, angle, speed: 0, route: nearestRoute(x, z, angle, false) });
+  }
 
-        // Despliega varias patrullas según el nivel de búsqueda.
-        const desiredPatrols = this.wanted >= 5 ? 3 : this.wanted >= 3 ? 2 : 1;
-        const activePatrols = this.vehicles.filter((v) => v.type === 'police' && v.isPoliceChaser && !v.isDestroyed).length;
-        const availablePatrols = this.vehicles
-          .filter((v) => v.type === 'police' && !v.isDestroyed && v !== this.activeVehicle && !v.isPoliceChaser)
-          .sort((a, b) => Math.hypot(a.x - this.px, a.z - this.pz) - Math.hypot(b.x - this.px, b.z - this.pz));
-        for (let patrol = activePatrols; patrol < desiredPatrols && availablePatrols.length; patrol++) {
-          const car = availablePatrols.shift()!;
-          car.isPoliceChaser = true;
-          this.routes.set(car.id, nearestRoute(car.x, car.z, car.angle, false));
-        }
-        if (activePatrols === 0 && desiredPatrols > 0) {
-          this.pushNotification('Patrullas motorizadas desplegadas: persecución en curso', 'warning');
+  private updatePursuitSupport(dt: number, elapsed: number) {
+    // Banda de pinchos arcade: obstáculo temporal y daño de neumáticos simulado solo dentro del juego.
+    if (this.wanted >= 4 && this.activeVehicle && !this.activeSpikeStrip) {
+      this.spikeStripTimer -= dt;
+      if (this.spikeStripTimer <= 0) {
+        this.spikeStripTimer = 18;
+        const x = this.px + Math.sin(this.pAngle) * 26;
+        const z = this.pz + Math.cos(this.pAngle) * 26;
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(5.8, 0.12, 0.42),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.72, metalness: 0.65 })
+        );
+        mesh.position.set(x, groundHeightAt(x, z) + 0.12, z);
+        mesh.rotation.y = this.pAngle;
+        mesh.castShadow = true;
+        this.scene.add(mesh);
+        this.activeSpikeStrip = { mesh, x, z, ttl: 12 };
+        this.pushNotification('La policía desplegó una banda de pinchos', 'warning');
+      }
+    }
+    if (this.activeSpikeStrip) {
+      const strip = this.activeSpikeStrip;
+      strip.ttl -= dt;
+      if (this.activeVehicle && Math.hypot(this.activeVehicle.x - strip.x, this.activeVehicle.z - strip.z) < 3.1) {
+        const car = this.activeVehicle;
+        if (car.spikeOriginalMaxSpeed === undefined) car.spikeOriginalMaxSpeed = car.maxSpeed;
+        car.spikeSlowTimer = 9;
+        car.maxSpeed = Math.min(car.maxSpeed, car.spikeOriginalMaxSpeed * 0.48);
+        car.speed *= 0.42;
+        this.showBanner('¡Pinchos! Neumáticos dañados · velocidad reducida', 3);
+        this.scene.remove(strip.mesh);
+        this.activeSpikeStrip = null;
+      } else if (strip.ttl <= 0 || this.wanted < 4) {
+        this.scene.remove(strip.mesh);
+        this.activeSpikeStrip = null;
+      }
+    }
+    const damagedCar = this.activeVehicle;
+    if (damagedCar && damagedCar.spikeSlowTimer !== undefined && damagedCar.spikeSlowTimer > 0) {
+      damagedCar.spikeSlowTimer = Math.max(0, damagedCar.spikeSlowTimer - dt);
+      if (damagedCar.spikeSlowTimer === 0 && damagedCar.spikeOriginalMaxSpeed !== undefined) {
+        damagedCar.maxSpeed = damagedCar.spikeOriginalMaxSpeed;
+        damagedCar.spikeOriginalMaxSpeed = undefined;
+        this.showBanner('Neumáticos reparados', 2);
+      }
+    }
+
+    if (this.wanted >= 6) {
+      while (this.armoredPursuers.length < 2) this.spawnArmoredPursuer();
+    } else if (this.armoredPursuers.length) {
+      for (const unit of this.armoredPursuers) this.scene.remove(unit.mesh);
+      this.armoredPursuers = [];
+    }
+    for (const unit of this.armoredPursuers) {
+      const guide = steer(unit.route, unit.x, unit.z);
+      if (guide.lost) unit.route = nearestRoute(unit.x, unit.z, unit.angle, false);
+      let desired = guide.heading;
+      const distance = Math.hypot(this.px - unit.x, this.pz - unit.z);
+      if (distance < 28 && this.hasLineOfSight(unit.x, unit.z, this.px, this.pz)) {
+        desired = Math.atan2(this.px - unit.x, this.pz - unit.z);
+      }
+      let diff = desired - unit.angle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      unit.angle += THREE.MathUtils.clamp(diff * 1.5, -0.72, 0.72) * dt;
+      unit.speed = THREE.MathUtils.damp(unit.speed, distance > 24 ? 8.5 : 4.2, 1.8, dt);
+      unit.x += Math.sin(unit.angle) * unit.speed * dt;
+      unit.z += Math.cos(unit.angle) * unit.speed * dt;
+      unit.mesh.position.set(unit.x, groundHeightAt(unit.x, unit.z), unit.z);
+      unit.mesh.rotation.y = unit.angle;
+      unit.mesh.rotation.z = Math.sin(elapsed * 2 + unit.x) * 0.012;
+    }
+  }
+
+  private updateEnemiesAndPolice(dt: number, elapsed: number) {
+    this.updatePursuitSupport(dt, elapsed);
+    // Respuesta escalonada: primero agentes a pie; las patrullas llegan desde la tercera estrella.
+    if (this.wanted > 0) {
+      const responseByStar = [
+        { officers: 0, patrols: 0 },
+        { officers: 1, patrols: 0 },
+        { officers: 2, patrols: 0 },
+        { officers: 2, patrols: 1 },
+        { officers: 3, patrols: 2 },
+        { officers: 4, patrols: 3 },
+        { officers: 6, patrols: 5 },
+      ];
+      const response = responseByStar[Math.min(6, this.wanted)];
+      const targetUnits = response.officers;
+      const desiredPatrols = response.patrols;
+      const activeCops = this.enemies.filter((e) => e.kind === 'police' || e.kind === 'suat').length;
+      const activePatrols = this.vehicles.filter((v) => v.type === 'police' && v.isPoliceChaser && !v.isDestroyed).length;
+      this.policeSpawnTimer -= dt;
+      if ((activeCops < targetUnits || activePatrols < desiredPatrols) && this.policeSpawnTimer <= 0) {
+        // Un refuerzo por intervalo: la respuesta se siente progresiva y no aparece toda de golpe.
+        this.policeSpawnTimer = this.wanted >= 6 ? 1.8 : 2.6;
+        if (activeCops < targetUnits) {
+          const ang = Math.random() * Math.PI * 2;
+          const sx = THREE.MathUtils.clamp(this.px + Math.cos(ang) * 65, -360, HILLS_MAX_X - 30);
+          const sz = THREE.MathUtils.clamp(this.pz + Math.sin(ang) * 65, -380, 380);
+          const kind = this.wanted >= 5 ? 'suat' : 'police';
+          if (this.wanted >= 6 && activeCops === 0) this.pushNotification('Alerta máxima: despliegue especial en la zona', 'warning');
+          this.spawnEnemy(kind, sx, sz);
+        } else if (activePatrols < desiredPatrols) {
+          // Activa solo una patrulla por intervalo; las siguientes llegan conforme sube la presión.
+          const car = this.vehicles
+            .filter((v) => v.type === 'police' && !v.isDestroyed && v !== this.activeVehicle && !v.isPoliceChaser)
+            .sort((a, b) => Math.hypot(a.x - this.px, a.z - this.pz) - Math.hypot(b.x - this.px, b.z - this.pz))[0];
+          let patrolCar = car;
+          if (!patrolCar) {
+            const spawnAngle = Math.random() * Math.PI * 2;
+            const spawnX = THREE.MathUtils.clamp(this.px + Math.cos(spawnAngle) * 82, -360, HILLS_MAX_X - 30);
+            const spawnZ = THREE.MathUtils.clamp(this.pz + Math.sin(spawnAngle) * 82, -880, 380);
+            const safe = this.resolveBuildingCollision(spawnX, groundHeightAt(spawnX, spawnZ), spawnZ, 2.1);
+            patrolCar = createVehicleModel(this.nextEntityId++, 'police', safe[0], groundHeightAt(safe[0], safe[1]), safe[1], spawnAngle, this.textures.contactShadow);
+            patrolCar.aiMode = 'grid';
+            this.scene.add(patrolCar.mesh);
+            this.vehicles.push(patrolCar);
+          }
+          patrolCar.isPoliceChaser = true;
+          patrolCar.speed = Math.max(patrolCar.speed, 3);
+          this.emptied.delete(patrolCar.id);
+          this.routes.set(patrolCar.id, nearestRoute(patrolCar.x, patrolCar.z, patrolCar.angle, false));
+          if (activePatrols === 0) this.pushNotification('Primera patrulla en persecución', 'warning');
         }
       }
     }
@@ -3852,9 +6405,21 @@ export class NuevaLimaEngine {
 
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
+      if (e.isRidingWithPlayer) {
+        e.mesh.visible = false;
+        continue;
+      }
       const dx = this.px - e.x;
       const dz = this.pz - e.z;
       const dist = Math.hypot(dx, dz);
+      const isMissionCritical = e.isMissionCompanion || e.kind === 'police' || e.kind === 'suat' || e.kind === 'gang';
+      // Los peatones lejanos se ocultan y reaparecen al acercarse el jugador.
+      const npcVisibleRange = isMissionCritical ? 210 : 148;
+      e.mesh.visible = dist <= npcVisibleRange;
+      if (dist > npcVisibleRange) continue;
+      // Los civiles distantes quedan en pausa hasta que el jugador se acerque:
+      // reduce IA, colisiones, animación facial y trabajo por frame.
+      if (!isMissionCritical && dist > 88) continue;
       const isAimedAt = this.isAiming && this.aimTargetEntityId === e.id && dist < 34;
 
       // Physical hit stagger recovery (brief knockback tilt before regaining posture)
@@ -3865,8 +6430,11 @@ export class NuevaLimaEngine {
         e.mesh.rotation.x = THREE.MathUtils.damp(e.mesh.rotation.x, 0, 12, dt);
       }
 
-      // Contextual NPC State Machine: Peaceful -> Curious -> Fleeing / Defensive -> Hostile
-      if (e.kind === 'police' || e.kind === 'suat') {
+      // Los acompañantes de historia no reaccionan como civiles ni se vuelven hostiles.
+      if (e.isMissionCompanion) {
+        e.behaviorState = 'peaceful';
+        e.alertScore = 0;
+      } else if (e.kind === 'police' || e.kind === 'suat') {
         if (this.wanted > 0) {
           e.behaviorState = 'hostile';
           e.alertScore = 100;
@@ -3905,8 +6473,30 @@ export class NuevaLimaEngine {
           e.alertScore >= 58 ? 'hostile' : e.alertScore >= 24 ? 'defensive' : 'peaceful';
       }
 
-      // Movement & Combat Execution per Contextual State
-      if (e.behaviorState === 'hostile' && dist > 1.2 && e.staggerTimer <= 0) {
+      // Los aliados siguen al jugador con separación lateral, corren para alcanzarlo
+      // y se detienen cerca; nunca disparan ni se alejan a vagar como peatones.
+      if (e.isMissionCompanion && e.staggerTimer <= 0) {
+        const slot = e.companionSlot ?? 0;
+        const side = slot % 2 === 0 ? -1 : 1;
+        const followDistance = 3.2 + Math.floor(slot / 2) * 1.7;
+        const targetX = this.px - Math.sin(this.pAngle) * followDistance + Math.cos(this.pAngle) * side * 2.2;
+        const targetZ = this.pz - Math.cos(this.pAngle) * followDistance - Math.sin(this.pAngle) * side * 2.2;
+        const followX = targetX - e.x;
+        const followZ = targetZ - e.z;
+        const followDist = Math.hypot(followX, followZ);
+        if (followDist > 1.8) {
+          const followSpeed = Math.min(8.5, 3.8 + followDist * 0.42);
+          e.angle = Math.atan2(followX, followZ);
+          e.vx = THREE.MathUtils.damp(e.vx, (followX / followDist) * followSpeed, 5.5, dt);
+          e.vz = THREE.MathUtils.damp(e.vz, (followZ / followDist) * followSpeed, 5.5, dt);
+        } else {
+          e.vx = THREE.MathUtils.damp(e.vx, 0, 7, dt);
+          e.vz = THREE.MathUtils.damp(e.vz, 0, 7, dt);
+          e.angle = THREE.MathUtils.damp(e.angle, this.pAngle + Math.PI, 3, dt);
+        }
+        e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, 0, 7, dt);
+        e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, 0, 7, dt);
+      } else if (e.behaviorState === 'hostile' && dist > 1.2 && e.staggerTimer <= 0) {
         e.angle = Math.atan2(dx, dz);
         const desiredRange = e.kind === 'suat' ? 16 : 20;
         if (dist > desiredRange) {
@@ -3969,23 +6559,76 @@ export class NuevaLimaEngine {
         e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, 0, 8, dt);
       }
 
+      if (e.post) {
+        // Un golpe o disparo los saca de su puesto: pasan a ser civiles que huyen.
+        if (e.hp < e.maxHp - 0.01) { e.post = undefined; e.alertScore = 100; }
+        else { e.vx = 0; e.vz = 0; e.x = e.post.x; e.z = e.post.z; }
+      }
       e.x += e.vx * dt;
       e.z += e.vz * dt;
-      [e.x, e.z] = this.resolveBuildingCollision(e.x, e.y, e.z, 0.45);
+      if (!e.post) [e.x, e.z] = this.resolveBuildingCollision(e.x, e.y, e.z, 0.45);
       e.y = groundHeightAt(e.x, e.z);
 
       e.mesh.position.set(e.x, e.y, e.z);
       e.mesh.rotation.y = e.angle;
 
       const spd = Math.hypot(e.vx, e.vz);
-      if (spd > 0.5) {
-        e.walkCycle += dt * (spd > 3.5 ? 11 : 6.5);
-        const sw = Math.sin(e.walkCycle) * 0.65;
-        e.leftLeg.rotation.x = sw;
-        e.rightLeg.rotation.x = -sw;
+      // Respuesta inercial de NPC: inclinación lateral con resorte y recuperación amortiguada.
+      const npcLateralSpeed = e.vx * Math.cos(e.angle) - e.vz * Math.sin(e.angle);
+      const npcTargetLean = THREE.MathUtils.clamp(-npcLateralSpeed * 0.038, -0.2, 0.2);
+      const [npcLean, npcLeanVelocity] = stepPoseSpring(
+        e.mesh.rotation.z, this.npcLeanVelocities.get(e.id) ?? 0, npcTargetLean, 38, 10, dt
+      );
+      this.npcLeanVelocities.set(e.id, npcLeanVelocity);
+      e.mesh.rotation.z = npcLean;
+      // Mirada, parpadeos y microgestos: cada ciudadano tiene un ritmo propio.
+      const facePhase = elapsed * 1.35 + e.expressionSeed;
+      const talking = Math.max(0, Math.sin(elapsed * 2.15 + e.expressionSeed * 2.7));
+      const blink = Math.pow(Math.max(0, Math.sin(elapsed * 0.73 + e.expressionSeed * 4.1)), 34);
+      e.headGroup.rotation.y = THREE.MathUtils.damp(e.headGroup.rotation.y, Math.sin(facePhase * 0.47) * 0.11, 3.2, dt);
+      e.headGroup.rotation.x = THREE.MathUtils.damp(e.headGroup.rotation.x, Math.sin(facePhase * 0.71) * 0.035, 3.5, dt);
+      e.eyes.forEach((eye) => { eye.scale.y = THREE.MathUtils.damp(eye.scale.y, 0.78 * (1 - blink * 0.92), 24, dt); });
+      e.brows.forEach((brow, index) => {
+        const side = index === 0 ? -1 : 1;
+        brow.rotation.z = THREE.MathUtils.damp(brow.rotation.z, side * (0.035 + talking * 0.055), 4.5, dt);
+      });
+      e.mouth.scale.y = THREE.MathUtils.damp(e.mouth.scale.y, 0.65 + talking * 0.65, 5, dt);
+      if (spd > 0.35) {
+        e.walkCycle += dt * (spd > 3.5 ? 9.2 : 5.2 + Math.min(1.5, spd * 0.35));
+        const gait = Math.sin(e.walkCycle);
+        const legTarget = gait * (spd > 3.5 ? 0.52 : 0.36);
+        const armTarget = -gait * (spd > 3.5 ? 0.34 : 0.24);
+        e.leftLeg.rotation.x = THREE.MathUtils.damp(e.leftLeg.rotation.x, legTarget, 8, dt);
+        e.rightLeg.rotation.x = THREE.MathUtils.damp(e.rightLeg.rotation.x, -legTarget, 8, dt);
+        e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, armTarget, 7, dt);
+        e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, -armTarget, 7, dt);
+        e.mesh.position.y += Math.abs(Math.sin(e.walkCycle * 2)) * 0.018;
+        e.mesh.rotation.x = THREE.MathUtils.damp(e.mesh.rotation.x, -Math.min(0.08, spd * 0.018), 5, dt);
       } else {
-        e.leftLeg.rotation.x = 0;
-        e.rightLeg.rotation.x = 0;
+        e.leftLeg.rotation.x = THREE.MathUtils.damp(e.leftLeg.rotation.x, 0, 6, dt);
+        e.rightLeg.rotation.x = THREE.MathUtils.damp(e.rightLeg.rotation.x, 0, 6, dt);
+        e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, 0, 5, dt);
+        e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, 0, 5, dt);
+        e.mesh.rotation.x = THREE.MathUtils.damp(e.mesh.rotation.x, 0, 4, dt);
+      }
+
+      if (e.post) {
+        // Postura de atención: mira al cliente cercano; con arma apuntada o robo en curso levanta las manos.
+        const robSpot = this.activeRobbery ? this.world.interiorLootSpots.find((sp) => sp.id === this.activeRobbery!.spotId) : undefined;
+        const robberyNear = !!robSpot && Math.hypot(robSpot.x - e.x, robSpot.z - e.z) < 14;
+        const handsUp = robberyNear || isAimedAt || e.behaviorState === 'fleeing';
+        e.angle = dist < 9 || handsUp ? Math.atan2(dx, dz) : e.post.angle;
+        e.mesh.rotation.y = e.angle;
+        const bob = Math.sin(elapsed * 1.7 + e.expressionSeed);
+        if (handsUp) {
+          e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, -2.75, 9, dt);
+          e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, -2.75, 9, dt);
+          e.mouth.scale.y = 1.5;
+          e.mesh.rotation.x = -0.08;
+        } else {
+          e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, -0.55 + bob * 0.08, 6, dt);
+          e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, -0.75 + Math.sin(elapsed * 2.3 + e.expressionSeed) * 0.18, 6, dt);
+        }
       }
 
       if (e.hitFlash > 0) {
@@ -4007,10 +6650,12 @@ export class NuevaLimaEngine {
       }
     }
 
+    // Una patrulla pegada a ti cuenta como contacto aunque haya una esquina de por medio.
+    if (this.wanted > 0 && this.vehicles.some((v) => v.type === 'police' && v.isPoliceChaser && !v.isDestroyed && Math.hypot(v.x - this.px, v.z - this.pz) < 55)) anyPoliceLoS = true;
     this.hasPoliceLoS = anyPoliceLoS;
     if (this.wanted > 0) {
       if (!anyPoliceLoS) {
-        this.wantedCooldown += dt / 12;
+        this.wantedCooldown += dt / 30;
         if (this.wantedCooldown >= 1) {
           this.wanted = 0;
           this.wantedCooldown = 0;
@@ -4073,6 +6718,42 @@ export class NuevaLimaEngine {
     }
   }
 
+  private buildProjectileBuildingIndex() {
+    const cellSize = 32;
+    for (let index = 0; index < LIMA_BUILDINGS.length; index++) {
+      const building = LIMA_BUILDINGS[index];
+      const minX = Math.floor((building.x - building.w / 2) / cellSize);
+      const maxX = Math.floor((building.x + building.w / 2) / cellSize);
+      const minZ = Math.floor((building.z - building.d / 2) / cellSize);
+      const maxZ = Math.floor((building.z + building.d / 2) / cellSize);
+      for (let x = minX; x <= maxX; x++) {
+        for (let z = minZ; z <= maxZ; z++) {
+          const key = `${x},${z}`;
+          const bucket = this.buildingCollisionGrid.get(key);
+          if (bucket) bucket.push(index);
+          else this.buildingCollisionGrid.set(key, [index]);
+        }
+      }
+    }
+    for (let index = 0; index < this.world.props.length; index++) {
+      const prop = this.world.props[index];
+      // Margen adicional para vehículos: permite consultar solo la celda ocupada.
+      const radius = Math.max(0.5, prop.radius ?? 1) + 8;
+      const minX = Math.floor((prop.x - radius) / cellSize);
+      const maxX = Math.floor((prop.x + radius) / cellSize);
+      const minZ = Math.floor((prop.z - radius) / cellSize);
+      const maxZ = Math.floor((prop.z + radius) / cellSize);
+      for (let x = minX; x <= maxX; x++) {
+        for (let z = minZ; z <= maxZ; z++) {
+          const key = `${x},${z}`;
+          const bucket = this.propCollisionGrid.get(key);
+          if (bucket) bucket.push(index);
+          else this.propCollisionGrid.set(key, [index]);
+        }
+      }
+    }
+  }
+
   private updateProjectiles(dt: number) {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
@@ -4110,7 +6791,9 @@ export class NuevaLimaEngine {
 
       // Building & interior wall hit
       if (!hit) {
-        for (const b of LIMA_BUILDINGS) {
+        const buildingCell = this.buildingCollisionGrid.get(`${Math.floor(p.x / 32)},${Math.floor(p.z / 32)}`) ?? [];
+        for (const buildingIndex of buildingCell) {
+          const b = LIMA_BUILDINGS[buildingIndex];
           const baseY = b.baseY ?? 0;
           if (
             p.y >= baseY &&
@@ -4168,13 +6851,15 @@ export class NuevaLimaEngine {
             if (v === this.activeVehicle || v.isDestroyed) continue;
             if (Math.hypot(p.x - v.x, p.z - v.z) < v.halfWidth + 0.6 && p.y <= v.y + 2.2) {
               hit = true;
-              if (!p.isRocket) this.damageVehicle(v, p.damage);
+              if (!p.isRocket) this.damageVehicle(v, p.damage, p.x, p.z);
               break;
             }
           }
         }
         if (!hit && !p.isThrowable) {
-          for (const prop of this.world.props) {
+          const nearbyProps = this.propCollisionGrid.get(`${Math.floor(p.x / 32)},${Math.floor(p.z / 32)}`) ?? [];
+          for (const propIndex of nearbyProps) {
+            const prop = this.world.props[propIndex];
             if (prop.hp <= 0) continue;
             if (Math.hypot(p.x - prop.x, p.z - prop.z) < prop.radius + 0.45 && p.y <= prop.y + 1.2) {
               hit = true;
@@ -4264,7 +6949,7 @@ export class NuevaLimaEngine {
       const dist = Math.hypot(this.px - this.mission.targetX, this.pz - this.mission.targetZ);
       const deliveryReady = this.mission.type !== 'courier' || this.activeVehicle !== null;
       if (dist < 4.8 && deliveryReady) {
-        this.completeMission();
+        this.advanceMissionStage();
       }
     }
   }
@@ -4305,12 +6990,42 @@ export class NuevaLimaEngine {
     this.camera.lookAt(_camTarget);
   }
 
+  // Cámara de persecución: se retrasa al acelerar (resorte), se abre hacia el costado en derrapes
+  // y se recentra sola tras 1.5 s sin mover el mouse.
+  private updateChaseCamera(dt: number) {
+    const v = this.activeVehicle;
+    if (!v || this.freeCamera || this.cinematicActive) return;
+    const T = VEHICLE_TUNING;
+    const idle = (performance.now() - this.lastCamInput) / 1000;
+    const fwdX = Math.sin(v.angle), fwdZ = Math.cos(v.angle);
+    const lateral = v.vx * Math.cos(v.angle) - v.vz * Math.sin(v.angle);
+    const slide = THREE.MathUtils.clamp(lateral / 14, -1, 1);
+    this.camDrift = THREE.MathUtils.damp(this.camDrift, slide * T.chaseCamDriftOpen, 4, dt);
+    if (idle < T.chaseCamRecenterDelay) return;
+    const speedAbs = Math.abs(v.speed);
+    // mezcla morro y trayectoria real: en derrape la cámara mira más hacia donde va el coche
+    const travel = speedAbs > 4 ? Math.atan2(v.vx, v.vz) : v.angle;
+    let blend = Math.atan2(Math.sin(travel - v.angle), Math.cos(travel - v.angle)) * 0.4;
+    const reverse = v.speed < -2 ? Math.PI : 0;
+    const target = v.angle + reverse + blend + Math.PI - this.camDrift * (this.activeVehicle ? 1 : 0);
+    let diff = target - this.camYaw;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    const ease = Math.min(1, (idle - T.chaseCamRecenterDelay) * 1.5);
+    this.camYaw += diff * Math.min(1, T.chaseCamRecenterRate * ease * dt);
+    const pitchTarget = 0.2;
+    this.camPitch += (pitchTarget - this.camPitch) * Math.min(1, 1.2 * ease * dt);
+    void fwdX; void fwdZ;
+  }
+
   private updateCamera(dt: number) {
     this.scene.getObjectByName('sky')?.position.set(this.camera.position.x, 0, this.camera.position.z);
     const activeSpec = WEAPONS_BY_ID[this.currentWeaponId];
     let targetFov = 68;
     if (this.activeVehicle) {
-      targetFov = 68 + (Math.abs(this.activeVehicle.speed) / 48) * 14;
+      const vt = VEHICLE_TUNING;
+      const sr = Math.min(1.3, Math.abs(this.activeVehicle.speed) / Math.max(1, this.activeVehicle.maxSpeed));
+      targetFov = vt.fovBase + sr * sr * vt.fovSpeedGain + (this.launchTimer > 0 ? 4 : 0);
+      this.updateChaseCamera(dt);
     } else if (this.isAiming) {
       targetFov = activeSpec.aimFov ?? 48;
     } else if ((this.keys['ShiftLeft'] || this.keys['ShiftRight']) && Math.hypot(this.pvx, this.pvz) > 7.5) {
@@ -4318,6 +7033,16 @@ export class NuevaLimaEngine {
     }
 
     this.currentFov = THREE.MathUtils.damp(this.currentFov, targetFov, 9, dt);
+
+    // Travesía en ferry: cámara cinematográfica que rodea el barco
+    if (this.ferry.passenger && this.world.ferryBoat) {
+      const boat = this.world.ferryBoat.position;
+      const a = this.timer.getElapsed() * 0.22;
+      _vec3A.set(boat.x + Math.cos(a) * 30, boat.y + 7 + Math.sin(a * 1.7) * 3, boat.z + Math.sin(a) * 30);
+      this.camera.position.lerp(_vec3A, 1 - Math.exp(-3 * dt));
+      this.camera.lookAt(boat.x, boat.y + 3, boat.z);
+      return;
+    }
     if (Math.abs(this.camera.fov - this.currentFov) > 0.05) {
       this.camera.fov = this.currentFov;
       this.camera.updateProjectionMatrix();
@@ -4329,7 +7054,8 @@ export class NuevaLimaEngine {
     const driveFocus = tall ? 4.2 : 2.5;
     const focusY = this.py + (this.activeVehicle ? driveFocus : this.isSwimming ? 1.02 : this.inCover ? 0.96 : 1.48);
     const insideFactor = this.insideInteriorId ? 0.65 : 1.0;
-    const dist = this.isAiming && !this.activeVehicle ? 2.35 : this.camDist * insideFactor;
+    const speedPull = this.activeVehicle ? Math.min(1.3, Math.abs(this.activeVehicle.speed) / Math.max(1, this.activeVehicle.maxSpeed)) * 1.4 : 0;
+    const dist = this.isAiming && !this.activeVehicle ? 2.35 : this.camDist * insideFactor + speedPull;
 
     const shoulderSign = this.shoulderSide === 'right' ? 1 : -1;
     const targetShoulder = this.activeVehicle ? 0 : (this.isAiming ? 0.78 : 0.54) * shoulderSign;
@@ -4346,12 +7072,21 @@ export class NuevaLimaEngine {
       targetZ + Math.cos(this.camYaw) * Math.cos(this.camPitch) * dist
     );
 
+    let lookLift = 0;
     // La cámara debe poder bajar al túnel; el clamp del terreno solo aplica en superficie.
-    if (!(this.metroRide && this.metroRideLine === 'underground')) {
+    if (!(this.metroRide && this.metroRideLine !== 'elevated') && this.py > groundHeightAt(this.px, this.pz) - 0.8) {
       const terrainUnderCam = groundHeightAt(_vec3A.x, _vec3A.z);
       const waterUnderCam = waterSurfaceAt(_vec3A.x, _vec3A.z);
-      const minCamY = Math.max(terrainUnderCam + 0.55, waterUnderCam !== null ? waterUnderCam + 0.45 : -999);
-      if (_vec3A.y < minCamY) _vec3A.y = minCamY;
+      // En tierra, la cámara permanece sobre el agua; nadando puede sumergirse
+      // junto al jugador para que la acción de bucear también sea visible.
+      const waterCameraFloor = !this.isSwimming && waterUnderCam !== null
+        ? waterUnderCam + 0.45
+        : -999;
+      const minCamY = Math.max(terrainUnderCam + 0.55, waterCameraFloor);
+      if (_vec3A.y < minCamY) {
+        if (this.camPitch < 0) lookLift = minCamY - _vec3A.y;
+        _vec3A.y = minCamY;
+      }
     }
 
     if (this.insideInteriorId) {
@@ -4368,19 +7103,61 @@ export class NuevaLimaEngine {
 
     const camLerpRate = this.cinematicBlend > 0.01 ? 6 : 20;
     this.camera.position.lerp(_vec3A, 1 - Math.exp(-camLerpRate * dt));
-    _camTarget.set(targetX, focusY, targetZ);
+    _camTarget.set(targetX, focusY + lookLift, targetZ);
     this.camera.lookAt(_camTarget);
   }
 
   private computeInteractionPrompt(): string | null {
     if (this.freeCamera || this.cinematicActive) return null;
+    if (this.flyingAircraft) return 'Avión en vuelo · W/S acelerar/frenar · A/D girar · Espacio/Ctrl altura · F aterrizar y bajar';
+    if (this.towTargetId !== null) return 'Grúa en camino al deshuesadero...';
+    if (this.marketMenuOpen) return null;
+    if (this.activeRobbery) return 'Evento en curso · Mantente en el círculo';
+    if (this.metroRide && this.metroRideLine === 'sierra') {
+      const st = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
+      return st.station >= 0
+        ? '[E] Bajar aquí · ' + SIERRA_METRO_STATIONS[st.station].name + ' (o espera para seguir a ' + SIERRA_METRO_STATIONS[st.next].name + ')'
+        : 'Metro L3 · en marcha → ' + SIERRA_METRO_STATIONS[st.next].name + ' (sigue a bordo para ir a la Sierra)';
+    }
+    const mallShop = this.mallShopNear();
+    if (mallShop) return '[E] Entrar · ' + mallShop.name;
+    const entrancePrompt = this.metroEntranceAt();
+    if (entrancePrompt) {
+      return entrancePrompt.kind === 'down' ? '[E] ' + (entrancePrompt.lift ? 'Bajar en ascensor al Metro ' : 'Bajar al Metro ') + entrancePrompt.label : entrancePrompt.kind === 'up' ? (entrancePrompt.lift ? '[E] Subir en ascensor a la superficie' : '[E] Subir a la calle · Metro L2 (tren en camino)') : 'Metro L2 · esperando el tren en el andén';
+    }
+    if (!this.activeVehicle && !this.metroRide && this.py < -9 && this.px >= 138.5 && this.px < 200 && this.pz > -340 && this.pz < -296 && !(this.px > 180 && this.pz > -300)) {
+      return 'Estación Central · Combinación Línea 2 ↔ Línea 3';
+    }
+    if (!this.activeVehicle && !this.metroRide) {
+      const platformIndex = SIERRA_METRO_STATIONS.findIndex((st) =>
+        this.py < -9 &&
+        Math.abs(this.px - st.x) < 9.5 &&
+        Math.abs(this.pz - st.z) < 17.5
+      );
+      if (platformIndex >= 0) {
+        const state = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
+        if (state.station === platformIndex) return '[E] Subir al tren · Metro L3 → ' + SIERRA_METRO_STATIONS[state.next].name;
+        const eta = Math.ceil(sierraSecondsUntilDock(this.timer.getElapsed() - this.sierraPhase, platformIndex));
+        return 'Metro L3 · ' + SIERRA_METRO_STATIONS[platformIndex].name + ' · el tren llega en ' + eta + ' s';
+      }
+      if (SIERRA_METRO_STATIONS.some((st, i) => i > 0 && Math.abs(this.px - (st.x + 5.8)) < 4 && Math.abs(this.pz - (st.z - 15.5)) < 4)) return 'Acceso Metro L3 · Baja las escaleras al andén';
+    }
     if (this.metroRide) return '[E] Bajar en la próxima estación · Metro ' + (this.metroRideLine === 'elevated' ? 'elevado' : 'subterráneo');
-    if (!this.activeVehicle && Math.hypot(this.px - 260, this.pz + 320) < 20) return '[E] Subir al Metro elevado · Línea 1';
-    if (!this.activeVehicle && Math.hypot(this.px - 130, this.pz + 320) < 20) return '[E] Subir al Metro subterráneo · Línea 2';
-    if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) < 12) {
+    const ferryPrompt = this.activeVehicle ? null : this.ferry.prompt(this.px, this.pz);
+    if (ferryPrompt) return ferryPrompt;
+    if (this.metroBoardingTimer > 0) return 'Embarcando al tren...';
+    const stationZs = [-430, -320, 230];
+    const elevatedEntranceZ = stationZs.find((z) => Math.hypot(this.px - 302, this.pz - (z === -320 ? -337 : z)) < 8);
+    if (!this.activeVehicle && elevatedEntranceZ !== undefined && this.py > -3) return '[E] Subir al andén · Metro elevado Línea 1';
+    if (!this.activeVehicle && stationZs.some((z) => Math.hypot(this.px - 260, this.pz - z) < 25 && this.py > 13.5)) return '[E] Subir al tren · Metro elevado Línea 1';
+    if (!this.activeVehicle && this.py < -9 && stationZs.some((z) => Math.abs(this.pz - z) < 20 && this.px >= 100 && this.px <= 150 && !(z === -320 && this.px >= 138.5 && this.pz > -309 && this.pz < -301) && this.l2TrainDocked(z))) return '[E] Subir al Metro subterráneo · Línea 2';
+    if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) <= 24) {
       return '[E] Reparar vehículo en Taller Lima';
     }
     if (this.activeVehicle) return null;
+    if (this.controllableAircraft && Math.hypot(this.px - this.controllableAircraft.x, this.pz - this.controllableAircraft.z) < 13) return '[E] Subir al avión · Aeropuerto Jorge Chávez';
+    const wreck = this.vehicles.find((v) => v.isDestroyed && Math.hypot(v.x - this.px, v.z - this.pz) < 5.5);
+    if (wreck) return '[E] Solicitar grúa · Llevar al deshuesadero';
     if (Math.hypot(this.px - 130, this.pz + 300) < 10) return '[E] Taller Lima · Acércate con un vehículo';
 
     for (const spot of this.world.interiorLootSpots) {
@@ -4472,9 +7249,9 @@ export class NuevaLimaEngine {
       score: this.score,
       kills: this.kills,
       missionsCompleted: this.missionsCompleted,
-      inVehicle: !!this.activeVehicle,
-      vehicleName: this.activeVehicle?.name ?? '',
-      vehicleSpeedKmh: this.activeVehicle ? Math.round(Math.abs(this.activeVehicle.speed) * 3.6) : 0,
+      inVehicle: !!this.activeVehicle || this.flyingAircraft,
+      vehicleName: this.flyingAircraft ? 'Avión comercial' : this.activeVehicle?.name ?? '',
+      vehicleSpeedKmh: this.flyingAircraft && this.controllableAircraft ? Math.round(this.controllableAircraft.speed * 3.6) : this.activeVehicle ? Math.round(Math.abs(this.activeVehicle.speed) * 3.6) : 0,
       vehicleHp: this.activeVehicle ? Math.max(0, Math.round((this.activeVehicle.hp / this.activeVehicle.maxHp) * 100)) : 100,
       isDrifting: this.isDrifting,
       currentWeaponId: this.currentWeaponId,
@@ -4489,9 +7266,19 @@ export class NuevaLimaEngine {
       weaponHudVisible: this.weaponHudTimer > 0 || this.isAiming || this.isReloading || this.weaponWheelOpen,
       weaponWheelOpen: this.weaponWheelOpen,
       supplyMenuOpen: this.supplyMenuOpen,
+      marketMenuOpen: this.marketMenuOpen,
+      wardrobeOpen: this.wardrobeOpen,
+      character: this.buildCharacterHUD(),
+      robbery: this.activeRobbery ? {
+        label: this.activeRobbery.spotId === 'loot_banco_vault' ? 'Evento de bóveda' : 'Evento de caja registradora',
+        progress: this.activeRobbery.elapsed / this.activeRobbery.duration,
+        secondsLeft: Math.max(0, this.activeRobbery.duration - this.activeRobbery.elapsed),
+      } : null,
       pauseMenuOpen: this.pauseMenuOpen,
       cinematicActive: this.cinematicActive,
       cinematicCaption: this.cinematicCaption,
+      cinematicSubtitle: this.cinematicSubtitle,
+      cinematicFade: this.cinematicFade,
       timeOfDayHours: this.timeOfDayHours,
       autoTimeCycle: this.autoTimeCycle,
       radioStation: this.radioStation,

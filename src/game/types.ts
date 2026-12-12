@@ -28,6 +28,14 @@ export type NpcBehaviorState = 'peaceful' | 'curious' | 'fleeing' | 'defensive' 
 export type RadioStationId = 'costa_verde_fm' | 'onda_centro' | 'norte_urbano' | 'off';
 export type PauseMenuTab = 'map' | 'stats' | 'inventory' | 'radio' | 'settings';
 
+export interface PlayerAppearance {
+  jacket: number;
+  pants: number;
+  shoes: number;
+  skin: number;
+  hair: number;
+}
+
 export interface MapWaypoint {
   x: number;
   z: number;
@@ -105,6 +113,23 @@ export interface VehicleEntity {
   halfLength: number;
   hp: number;
   maxHp: number;
+  mass: number;
+  centerOfGravity: number;
+  suspensionStiffness: number;
+  lateralGrip: number;
+  handbrakeGrip: number;
+  gear: number;
+  rpm: number;
+  shiftTimer: number;
+  engineSmokeTimer: number;
+  /** Daño acumulado por seis zonas: frontal izq/der, central izq/der, trasera izq/der. */
+  damageZones?: number[];
+  criticalFireTimer?: number;
+  hoodFireTimer?: number;
+  isOnFire?: boolean;
+  glassStates?: Record<string, 0 | 1 | 2>;
+  detachedPartIds?: string[];
+  criticalExplosionDone?: boolean;
   steerVisual: number;
   pitchVisual: number;
   rollVisual: number;
@@ -115,6 +140,9 @@ export interface VehicleEntity {
   aiMode?: 'corridor' | 'weave' | 'grid' | 'detour';
   isDestroyed: boolean;
   isPoliceChaser: boolean;
+  spikeSlowTimer?: number;
+  spikeOriginalMaxSpeed?: number;
+  isPersonal?: boolean;
 }
 
 export interface BuildingDef {
@@ -162,7 +190,7 @@ export interface InteractiveDoorState extends InteractiveDoorDef {
 export interface InteriorLootSpot {
   id: string;
   interiorId: string;
-  kind: 'register' | 'vault' | 'stash';
+  kind: 'register' | 'vault' | 'stash' | 'home';
   label: string;
   x: number;
   y: number;
@@ -176,7 +204,7 @@ export interface InteriorLootSpot {
 export interface InteriorZoneDef {
   id: string;
   name: string;
-  kind: 'bodega' | 'refugio' | 'banco';
+  kind: 'bodega' | 'refugio' | 'banco' | 'home';
   minX: number;
   maxX: number;
   minZ: number;
@@ -196,6 +224,18 @@ export interface EnemyEntity {
   rightArm: THREE.Object3D;
   leftLeg: THREE.Object3D;
   rightLeg: THREE.Object3D;
+  headGroup: THREE.Group;
+  eyes: THREE.Mesh[];
+  brows: THREE.Mesh[];
+  mouth: THREE.Mesh;
+  expressionSeed: number;
+  isMissionCompanion?: boolean;
+  companionName?: string;
+  companionSlot?: number;
+  /** Oculto y transportado junto al jugador mientras viaja en vehículo. */
+  isRidingWithPlayer?: boolean;
+  /** Empleado fijo en su puesto (cajero, vendedor, etc.): no deambula y levanta las manos ante un robo. */
+  post?: { x: number; z: number; angle: number; label: string };
   homeX: number;
   homeZ: number;
   wanderAngle: number;
@@ -248,6 +288,10 @@ export interface MissionState {
   targetZ: number;
   reward: number;
   remainingTargets: number;
+  missionKey?: string;
+  stageIndex?: number;
+  stageCount?: number;
+  stageTitle?: string;
 }
 
 export interface MinimapBlip {
@@ -264,6 +308,30 @@ export interface HudNotification {
 }
 
 export type SupplyItemId = 'medkit' | 'vest' | 'ammo' | 'tactical_pack';
+export type MarketItemId = 'sandwich' | 'water' | 'menu' | 'hoodie' | 'jacket' | 'shirt';
+export type PaymentMethod = 'cash' | 'bank' | 'auto';
+
+export interface RobberyHUDState {
+  label: string;
+  progress: number;
+  secondsLeft: number;
+}
+
+export interface CharacterHUD {
+  muscle: number;
+  fat: number;
+  fitness: number;
+  respect: number;
+  sexAppeal: number;
+  store: 'barrio' | 'urbano' | 'elegante' | 'barberia' | 'tatuajes' | 'gimnasio';
+  locked: boolean;
+  equipped: Record<string, string>;
+  tattoos: string[];
+  owned: string[];
+  previewing: boolean;
+  hairColor: number;
+  hairColors: number[];
+}
 
 export interface HUDState {
   started: boolean;
@@ -304,9 +372,15 @@ export interface HUDState {
   weaponHudVisible: boolean;
   weaponWheelOpen: boolean;
   supplyMenuOpen: boolean;
+  marketMenuOpen: boolean;
+  wardrobeOpen: boolean;
+  character: CharacterHUD;
+  robbery: RobberyHUDState | null;
   pauseMenuOpen: boolean;
   cinematicActive: boolean;
   cinematicCaption: string;
+  cinematicSubtitle: string;
+  cinematicFade: number;
   timeOfDayHours: number; // 0..24
   autoTimeCycle: boolean;
   radioStation: RadioStationId;
