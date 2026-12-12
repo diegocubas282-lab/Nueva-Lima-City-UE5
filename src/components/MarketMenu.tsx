@@ -12,9 +12,9 @@ const sections = [
   {
     title: 'Comida y bebidas',
     items: [
-      { id: 'sandwich', name: 'Sánguche de pollo', detail: 'Recupera salud y energía', price: 18, icon: '🥪' },
-      { id: 'water', name: 'Agua embotellada', detail: 'Recupera energía', price: 5, icon: '💧' },
-      { id: 'menu', name: 'Menú del día', detail: 'Comida completa · más recuperación', price: 16, icon: '🍛' },
+      { id: 'sandwich', name: 'Sánguche de pollo', detail: 'Comer: +30 saciedad, salud y energía', price: 18, icon: '🥪' },
+      { id: 'water', name: 'Agua embotellada', detail: 'Beber: +8 saciedad y energía', price: 5, icon: '💧' },
+      { id: 'menu', name: 'Menú del día', detail: 'Comer: +55 saciedad, salud y energía', price: 16, icon: '🍛' },
     ] as const,
   },
   {
@@ -42,7 +42,7 @@ export function MarketMenu({ money, bankMoney, onBuyItem, onClose }: MarketMenuP
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-amber-300">San Martín de Porres · Lima</p>
             <h2 id="market-title" className="mt-1 text-2xl font-black uppercase tracking-tight">Mercado Don Lucho</h2>
-            <p className="mt-1 text-xs text-white/55">Comida, bebidas y ropa · Paga con tus soles</p>
+            <p className="mt-1 text-xs text-white/55">Comida, bebidas y ropa · Compra y consume al instante</p>
           </div>
           <div className="text-right">
             <p className="text-[10px] uppercase tracking-widest text-white/45">Fondos disponibles</p>
