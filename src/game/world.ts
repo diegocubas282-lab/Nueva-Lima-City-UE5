@@ -84,7 +84,7 @@ export const MISSION_INTERIOR_VENUES: MissionInteriorVenue[] = [
     { id: 'mercado_san_martin', name: 'Mercado San Martín', x: 65, z: -660, w: 54, d: 42, h: 6.4, style: 'gallery', color: 0x9f2727 },
     { id: 'almacen_santa_rosa', name: 'Depósito de Villa Santa Rosa', x: 1368, z: -278, w: 26, d: 22, h: 7, style: 'warehouse', color: 0x92400e },
     { id: 'hangar_privado', name: 'Hangar de Vuelos Privados · Jorge Chávez', x: -195, z: -982, w: 34, d: 26, h: 9, style: 'hangar', color: 0x1d4ed8 },
-    { id: 'torre_javier_prado', name: 'Torre Corporativa y Financiera · Javier Prado', x: 0, z: -195, w: 34, d: 32, h: 8, style: 'office', color: 0x0369a1 },
+    { id: 'torre_javier_prado', name: 'Torre Corporativa y Financiera · Javier Prado', x: 0, z: -195, w: 34, d: 32, h: 72, style: 'office', color: 0x0369a1 },
     // Parcela residencial del Malecón, retirada del corredor vial de Costa Verde (eje x=-335).
     { id: 'departamento_malecon', name: 'Departamento · Malecón Cisneros', x: -235, z: -88, w: 24, d: 20, h: 5, style: 'apartment', color: 0x0f766e },
     { id: 'estacion_central', name: 'Metro L3 · Estación Central', x: 195, z: -260, w: 28, d: 22, h: 6, style: 'station', color: 0x1d4ed8 },
@@ -149,7 +149,7 @@ export const LIMA_BUILDINGS: BuildingDef[] = [
   { x: -195, z: -660, w: 58, d: 52, h: 14, color: 0x9ca7ad, neon: 0x38bdf8, style: 'port' },
 
   // Hospital Metropolitano de Lima Norte: manzana libre entre las avenidas del sector.
-  { x: 195, z: -400, w: 48, d: 42, h: 14, color: 0xe5e7eb, neon: 0xdc2626, style: 'smp' },
+  { x: 195, z: -520, w: 48, d: 42, h: 14, color: 0xe5e7eb, neon: 0xdc2626, style: 'smp' },
 
   // Zona 3: Lima Norte / S.M.P. / Independencia (Av. Perú, Habich, Tomás Valle y Plaza Norte)
   { x: -65, z: -530, w: 56, d: 52, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
