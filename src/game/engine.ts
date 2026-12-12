@@ -211,6 +211,9 @@ export class NuevaLimaEngine {
 
   private vehicles: VehicleEntity[] = [];
   private enemies: EnemyEntity[] = [];
+  private ambientSpawnPoints: Array<{ kind: NpcRole; x: number; z: number }> = [];
+  private ambientShopTargets: Array<{ x: number; z: number }> = [];
+  private ambientPopulationTimer = 0;
   private projectiles: Projectile[] = [];
   private particles: Particle[] = [];
   private particleMaterials = new Map<number, THREE.MeshBasicMaterial>();
@@ -950,6 +953,43 @@ export class NuevaLimaEngine {
     }
   }
 
+  /**
+   * Población urbana con presupuesto: máximo de peatones ambientales activos,
+   * actualización por intervalos y descarga fuera del radio. Empleados, metro,
+   * policías, bandas y personajes de misión nunca entran en este pool.
+   */
+  private maintainAmbientPopulation(initial = false) {
+    const softBudget = this.isSoftwareGl || this.frameAvg > 1/48;
+    const target = softBudget ? 28 : 54;
+    const despawnRadius = 178;
+    for (let i=this.enemies.length-1;i>=0;i--) {
+      const npc=this.enemies[i];
+      if (!npc.isAmbient) continue;
+      if (Math.hypot(npc.x-this.px,npc.z-this.pz)>despawnRadius) {
+        this.scene.remove(npc.mesh);
+        this.npcLeanVelocities.delete(npc.id);
+        this.enemies.splice(i,1);
+      }
+    }
+    const active=this.enemies.filter(npc=>npc.isAmbient).length;
+    let toSpawn=Math.max(0,Math.min(target-active,initial?18:3));
+    if(!toSpawn) return;
+    const spawnRadius=initial?225:128;
+    const candidates=this.ambientSpawnPoints
+      .map(point=>({point,distance:Math.hypot(point.x-this.px,point.z-this.pz)}))
+      .filter(entry=>entry.distance<spawnRadius)
+      .sort((a,b)=>a.distance-b.distance);
+    for(const entry of candidates) {
+      if(toSpawn<=0) break;
+      const {point}=entry;
+      const occupied=this.enemies.some(npc=>npc.isAmbient&&Math.hypot(npc.x-point.x,npc.z-point.z)<11);
+      if(occupied) continue;
+      const npc=this.spawnEnemy(point.kind,point.x,point.z);
+      npc.isAmbient=true;
+      toSpawn--;
+    }
+  }
+
   private spawnInitialGangEnemies() {
     const spots: Array<[number, number]> = [
       [-130, -65],
@@ -1054,7 +1094,18 @@ export class NuevaLimaEngine {
       ['citizen', 1400, -250], ['citizen', 1490, -185], ['merchant', 1450, -260],
       ['citizen', 1165, -85], ['citizen', 1245, -35], ['merchant', 1210, -95],
     ];
-    citizens.forEach(([role, cx, cz]) => this.spawnEnemy(role, cx, cz));
+    // Los puntos son recetas de población, no NPC permanentes: se materializan
+    // alrededor del jugador y se descargan al alejarse para mantener un presupuesto fijo.
+    this.ambientSpawnPoints = citizens.map(([kind,x,z]) => ({kind,x,z}));
+    this.ambientShopTargets = [
+      {x:24,z:-83.5}, // Mercado Don Lucho
+      {x:65,z:-656.5}, // Mercado San Martín
+      ...GAMARRA_SHOP_INTERIORS.map(shop => ({x:shop.x,z:shop.frontZ-2.6})),
+      ...MISSION_INTERIOR_VENUES.filter(v => v.style==='restaurant' || v.style==='gallery' || v.style==='textile')
+        .map(v => ({x:v.x,z:v.z-v.d/2-2.4})),
+      {x:-760+26*0.22,z:-220-20*0.22-2.4}, // Cevichería del muelle
+    ];
+    this.maintainAmbientPopulation(true);
     this.spawnAttendants();
     this.spawnMetroPassengers();
     this.spawnLinearMetroPassengers(1);
@@ -6510,6 +6561,11 @@ export class NuevaLimaEngine {
 
   private updateEnemiesAndPolice(dt: number, elapsed: number) {
     this.updatePursuitSupport(dt, elapsed);
+    this.ambientPopulationTimer -= dt;
+    if(this.ambientPopulationTimer<=0) {
+      this.ambientPopulationTimer=2.4;
+      this.maintainAmbientPopulation();
+    }
     // Respuesta escalonada: primero agentes a pie; las patrullas llegan desde la tercera estrella.
     if (this.wanted > 0) {
       const responseByStar = [
@@ -6748,25 +6804,67 @@ export class NuevaLimaEngine {
           dt
         );
       } else {
-        // Peaceful ambient wandering around home anchor
-        e.wanderTimer -= dt;
-        if (e.wanderTimer <= 0) {
-          e.wanderTimer = 2.5 + Math.random() * 4.5;
-          const distHome = Math.hypot(e.x - e.homeX, e.z - e.homeZ);
-          if (distHome > 14) {
-            e.wanderAngle = Math.atan2(e.homeX - e.x, e.homeZ - e.z);
-          } else {
-            e.wanderAngle += (Math.random() - 0.5) * 2.2;
+        // Los peatones ambientales visitan ocasionalmente comercios próximos.
+        if(e.isAmbient && !e.ambientShopping) {
+          e.wanderTimer-=dt;
+          if(e.wanderTimer<=0) {
+            e.wanderTimer=4+Math.random()*6;
+            if(Math.random()<0.22) {
+              const nearby=this.ambientShopTargets
+                .map(shop=>({shop,d:Math.hypot(shop.x-e.x,shop.z-e.z)}))
+                .filter(entry=>entry.d>5&&entry.d<72)
+                .sort((a,b)=>a.d-b.d)[0];
+              if(nearby) e.ambientShopping={phase:'toShop',x:nearby.shop.x,z:nearby.shop.z,timer:5+Math.random()*8};
+            }
           }
         }
-        const walkSpd = e.kind === 'merchant' ? 0.4 : 1.45;
-        if (e.kind !== 'merchant' || Math.hypot(e.x - e.homeX, e.z - e.homeZ) > 2) {
-          e.angle = e.wanderAngle;
-          e.vx = THREE.MathUtils.damp(e.vx, Math.sin(e.wanderAngle) * walkSpd, 5, dt);
-          e.vz = THREE.MathUtils.damp(e.vz, Math.cos(e.wanderAngle) * walkSpd, 5, dt);
+        if(e.isAmbient && e.ambientShopping) {
+          const activity=e.ambientShopping;
+          if(activity.phase==='browsing') {
+            activity.timer-=dt;
+            e.vx=THREE.MathUtils.damp(e.vx,0,7,dt);
+            e.vz=THREE.MathUtils.damp(e.vz,0,7,dt);
+            if(activity.timer<=0) {
+              activity.phase='returning';
+              activity.x=e.homeX; activity.z=e.homeZ;
+            }
+          } else {
+            const dxShop=activity.x-e.x,dzShop=activity.z-e.z;
+            const distance=Math.hypot(dxShop,dzShop);
+            if(distance<2.2) {
+              if(activity.phase==='toShop') {
+                // Permanecer frente al local simula elegir y pagar; no abre menús ni crea objetos.
+                activity.phase='browsing';
+                activity.timer=5+Math.random()*9;
+                e.vx=0;e.vz=0;
+              } else {
+                e.ambientShopping=undefined;
+                e.wanderTimer=3+Math.random()*4;
+              }
+            } else {
+              e.angle=Math.atan2(dxShop,dzShop);
+              e.vx=THREE.MathUtils.damp(e.vx,dxShop/distance*1.25,4.5,dt);
+              e.vz=THREE.MathUtils.damp(e.vz,dzShop/distance*1.25,4.5,dt);
+            }
+          }
         } else {
-          e.vx = THREE.MathUtils.damp(e.vx, 0, 6, dt);
-          e.vz = THREE.MathUtils.damp(e.vz, 0, 6, dt);
+          // Paseo ligero alrededor de su punto de barrio.
+          e.wanderTimer -= dt;
+          if (e.wanderTimer <= 0) {
+            e.wanderTimer = 2.5 + Math.random() * 4.5;
+            const distHome = Math.hypot(e.x - e.homeX, e.z - e.homeZ);
+            if (distHome > 14) e.wanderAngle = Math.atan2(e.homeX - e.x, e.homeZ - e.z);
+            else e.wanderAngle += (Math.random() - 0.5) * 2.2;
+          }
+          const walkSpd = e.kind === 'merchant' ? 0.4 : 1.45;
+          if (e.kind !== 'merchant' || Math.hypot(e.x - e.homeX, e.z - e.homeZ) > 2) {
+            e.angle = e.wanderAngle;
+            e.vx = THREE.MathUtils.damp(e.vx, Math.sin(e.wanderAngle) * walkSpd, 5, dt);
+            e.vz = THREE.MathUtils.damp(e.vz, Math.cos(e.wanderAngle) * walkSpd, 5, dt);
+          } else {
+            e.vx = THREE.MathUtils.damp(e.vx, 0, 6, dt);
+            e.vz = THREE.MathUtils.damp(e.vz, 0, 6, dt);
+          }
         }
         e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, 0, 8, dt);
         e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, 0, 8, dt);
