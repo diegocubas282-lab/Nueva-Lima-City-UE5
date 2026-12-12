@@ -629,6 +629,14 @@ export function buildSierraMetro(
       scene.add(endWall);
       addCollider(st.x, -12.15, st.z + end * 20.1, 20.5, 4.0, 0.38, 'metro_l3_underground_end_wall');
     }
+    // Dos andenes físicos laterales a la misma cota que el suelo de movimiento.
+    for (const side of [-1, 1]) {
+      const platform = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.32, 38), concrete);
+      platform.position.set(st.x + side * 6.2, -12.38, st.z);
+      platform.receiveShadow = true;
+      platform.name = 'metro-l3-plataforma-subterranea';
+      scene.add(platform);
+    }
     // Pabellón alargado: cubre toda la escalera y la mantiene dentro de la estación.
     const roof = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.5, 39), teal);
     roof.position.set(stairX, y + 4.6, st.z);
