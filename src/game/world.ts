@@ -2983,6 +2983,41 @@ export function buildLimaWorld(
     },
   ];
 
+  // Todas las tiendas/locales comerciales con interior reciben un punto de caja
+  // apuntable. Se excluyen viviendas, talleres, estaciones, almacenes y oficinas.
+  const commercialVenueLoot: Array<Omit<InteriorLootSpot, 'cooldown' | 'markerMesh'>> =
+    MISSION_INTERIOR_VENUES
+      .filter((venue) =>
+        venue.id !== 'gran_mall' &&
+        (venue.style === 'gallery' || venue.style === 'textile' || venue.style === 'restaurant')
+      )
+      .map((venue) => ({
+        id: 'loot_' + venue.id + '_register',
+        interiorId: venue.id,
+        kind: 'register' as const,
+        label: '[Apuntar] Robar caja de ' + venue.name,
+        x: venue.x + venue.w * 0.22,
+        y: 0,
+        z: venue.z - venue.d * 0.22,
+        rewardCash: venue.id === 'mercado_san_martin' ? 650 : 500,
+        wantedIncrease: 1,
+      }));
+
+  const gamarraShopLoot: Array<Omit<InteriorLootSpot, 'cooldown' | 'markerMesh'>> =
+    GAMARRA_SHOP_INTERIORS.map((shop) => ({
+      id: 'loot_' + shop.id + '_register',
+      interiorId: shop.id,
+      kind: 'register' as const,
+      label: '[Apuntar] Robar caja de ' + shop.name,
+      x: shop.x,
+      y: 0,
+      z: shop.frontZ + shop.depth - 1.1,
+      rewardCash: 480,
+      wantedIncrease: 1,
+    }));
+
+  lootDefs.push(...commercialVenueLoot, ...gamarraShopLoot);
+
   const interiorLootSpots: InteriorLootSpot[] = lootDefs.map((ld) => {
     const markerColor = ld.kind === 'stash' || ld.kind === 'home' ? 0x38bdf8 : 0xfacc15;
     const markerMesh = new THREE.Mesh(
