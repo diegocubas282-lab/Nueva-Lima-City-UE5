@@ -147,6 +147,10 @@ export function sierraMetroFloorAt(
     const h = CENTRAL_HUB;
     if (x >= h.x0 && x <= h.x1 + h.halfB && Math.abs(z - h.zA) <= h.halfA) return -12.15;
     if (Math.abs(x - h.xB) <= h.halfB && z >= h.zB0 - 6 && z <= h.zB1 + 1) return -12.15;
+    // Andenes de Estación Central L3 y boca abierta hacia el pasillo de combinación.
+    const central = SIERRA_METRO_STATIONS[0];
+    if (Math.abs(x - central.x) <= 9.2 && Math.abs(z - central.z) <= 17.5) return -12.15;
+    if (x >= 188.8 && x <= 196 && z >= -279.5 && z <= -275.5) return -12.15;
   }
   for (let stationIndex = 1; stationIndex < SIERRA_METRO_STATIONS.length; stationIndex++) {
     const station = SIERRA_METRO_STATIONS[stationIndex];
@@ -333,7 +337,52 @@ export function buildSierraMetro(
       scene.add(lamp);
     }
     if (index === 0) {
-      // Estación Central: sin pabellón propio (hay una manzana encima); se entra por las escaleras de la L2.
+      // Gran terminal de superficie de Estación Central: reemplaza el parque genérico
+      // por un edificio reconocible, con acceso abierto alineado al punto de descenso.
+      const gy = heightAt(st.x, st.z - 19);
+      const hallMat = new THREE.MeshStandardMaterial({ color: 0xd8dedf, roughness: 0.72 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x70b8c8, metalness: 0.18, roughness: 0.22, transparent: true, opacity: 0.72 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x263746, metalness: 0.45, roughness: 0.42 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, metalness: 0.3, roughness: 0.48 });
+      const cx = st.x, cz = st.z, w = 54, d = 46, h = 11;
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(w - 1, 0.28, d - 1), concrete);
+      floor.position.set(cx, gy + 0.08, cz); floor.receiveShadow = true; scene.add(floor);
+      const addSurfaceWall = (x:number,z:number,ww:number,dd:number,material:THREE.Material,tag:string) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(ww,h,dd),material);
+        mesh.position.set(x,gy+h/2,z); mesh.castShadow=true; mesh.receiveShadow=true; scene.add(mesh);
+        addCollider(x,gy+h/2,z,ww,h,dd,tag);
+      };
+      // Fachada sur con vano central de 8 m para entrar directamente al vestíbulo.
+      addSurfaceWall(cx - 15.5, cz - d/2, 23, d*0.0 + 0.8, hallMat, 'central_station_front_west');
+      addSurfaceWall(cx + 15.5, cz - d/2, 23, 0.8, hallMat, 'central_station_front_east');
+      addSurfaceWall(cx, cz + d/2, w, 0.8, hallMat, 'central_station_rear');
+      addSurfaceWall(cx - w/2, cz, 0.8, d, hallMat, 'central_station_west');
+      addSurfaceWall(cx + w/2, cz, 0.8, d, hallMat, 'central_station_east');
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(w+2,0.8,d+2),roofMat);
+      roof.position.set(cx,gy+h+0.25,cz); roof.castShadow=true; scene.add(roof);
+      // Marquesina de entrada y pórtico de vidrio.
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(18,0.45,7),darkMat);
+      canopy.position.set(cx,gy+5.6,cz-d/2-2.8); scene.add(canopy);
+      for (const dx of [-8.2,8.2]) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.7,6.2,0.7),darkMat);
+        pillar.position.set(cx+dx,gy+3.1,cz-d/2-2.8); scene.add(pillar);
+        addCollider(cx+dx,gy+3.1,cz-d/2-2.8,0.7,6.2,0.7,'central_station_entry_pillar');
+      }
+      for (const z of [cz-13,cz+13]) {
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(0.12,6.2,18),glassMat);
+        glass.position.set(cx,gy+3.6,z); scene.add(glass);
+      }
+      // Vestíbulo visible desde el acceso: mostradores, mapa, luminarias y señalética.
+      const desk = new THREE.Mesh(new THREE.BoxGeometry(12,1.1,2.2),darkMat);
+      desk.position.set(cx+13,gy+0.65,cz+8); scene.add(desk);
+      const mapBoard = new THREE.Mesh(new THREE.BoxGeometry(0.22,4.2,7),glassMat);
+      mapBoard.position.set(cx-19,gy+4.2,cz+2); scene.add(mapBoard);
+      for (const dx of [-18,-6,6,18]) {
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(2.4,0.12,1.2),l3LampMat);
+        lamp.position.set(cx+dx,gy+h-0.65,cz); scene.add(lamp);
+      }
+      const fascia = new THREE.Mesh(new THREE.BoxGeometry(30,2.4,0.35),darkMat);
+      fascia.position.set(cx,gy+8.2,cz-d/2-0.48); scene.add(fascia);
       const c = document.createElement('canvas');
       c.width = 512; c.height = 96;
       const g = c.getContext('2d')!;
