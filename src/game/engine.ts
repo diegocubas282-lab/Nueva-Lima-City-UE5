@@ -3473,20 +3473,30 @@ export class NuevaLimaEngine {
         return { kind: 'wait', label: 'Línea 2', tx: 0, ty: 0, tz: 0, sz, line: 2 };
       }
     }
+    // Accesos L3 unificados: todas las estaciones serranas conectan la entrada
+    // de superficie con el andén lateral, sin depender de la altura de la ladera.
     for (let i = 1; i < SIERRA_METRO_STATIONS.length; i++) {
       const st = SIERRA_METRO_STATIONS[i];
       const en = sierraEntrance(i);
-      if (sierraStationIsDeep(i)) {
-        const stairBottomX = en.x + 3;
-        const stairBottomZ = en.z + 10;
-        if (this.py > -3 && Math.hypot(this.px - en.x, this.pz - en.z) < 7) {
-          return { kind: 'down', label: 'Línea 3 · ' + st.name + ' (escaleras)', tx: stairBottomX, ty: -12.15, tz: stairBottomZ, sz: i, line: 3 };
-        }
-        if (this.py < -9 && Math.hypot(this.px - stairBottomX, this.pz - stairBottomZ) < 8) {
-          return { kind: 'up', label: 'Línea 3 · ' + st.name + ' (escaleras)', tx: en.x, ty: groundHeightAt(en.x, en.z), tz: en.z, sz: i, line: 3 };
-        }
-      } else if (this.py > -3 && Math.hypot(this.px - en.x, this.pz - en.z) < 8) {
-        return { kind: 'down', label: 'Línea 3 · ' + st.name, tx: st.x + 5.8, ty: -12.15, tz: st.z + 9, sz: i, line: 3 };
+      const platformX = st.x + 6.2;
+      const platformZ = st.z + 12;
+      if (this.py > -3 && Math.hypot(this.px - en.x, this.pz - en.z) < 9) {
+        return {
+          kind: 'down',
+          label: 'Línea 3 · ' + st.name,
+          tx: platformX, ty: -12.15, tz: platformZ, sz: i, line: 3,
+        };
+      }
+      if (
+        this.py < -9 &&
+        Math.abs(this.px - platformX) < 7 &&
+        Math.abs(this.pz - platformZ) < 8
+      ) {
+        return {
+          kind: 'up',
+          label: 'Línea 3 · ' + st.name,
+          tx: en.x, ty: groundHeightAt(en.x, en.z), tz: en.z, sz: i, line: 3,
+        };
       }
     }
     return null;
@@ -3576,17 +3586,31 @@ export class NuevaLimaEngine {
         this.pushHUD(true);
         return;
       }
-      // Acceso explícito desde el pabellón lateral al andén elevado L1.
-      const elevatedEntrance = [-430, -320, 230].find((z) =>
+      // Acceso en ambos sentidos entre la calle y cada andén elevado L1.
+      const elevatedStationZ = [-430, -320, 230].find((z) =>
         Math.hypot(this.px - 302, this.pz - (z === -320 ? -337 : z)) < 8 && this.py > -3
       );
-      if (elevatedEntrance !== undefined) {
+      if (elevatedStationZ !== undefined) {
         this.px = 276.5;
         this.py = 15.8;
-        this.pz = elevatedEntrance;
+        this.pz = elevatedStationZ;
         this.pvx = this.pvy = this.pvz = 0;
         this.showBanner('Metro L1 · Andén elevado. Acércate al tren y pulsa E para subir.', 3);
         this.pushHUD(true);
+        return;
+      }
+      const elevatedExitZ = [-430, -320, 230].find((z) =>
+        this.py > 13.5 &&
+        this.px >= 276 && this.px <= 301 &&
+        Math.abs(this.pz - (z === -320 ? -337 : z)) < 4
+      );
+      if (elevatedExitZ !== undefined) {
+        const streetZ = elevatedExitZ === -320 ? -337 : elevatedExitZ;
+        this.beginEntryTransition(
+          new THREE.Vector3(this.px, this.py + 1.1, this.pz),
+          { x: 302, y: groundHeightAt(302, streetZ), z: streetZ }
+        );
+        this.showBanner('Salida del Metro L1 · bajando a la calle', 2.2);
         return;
       }
       // El embarque L2 tiene prioridad sobre la salida de escaleras:
@@ -7483,10 +7507,11 @@ export class NuevaLimaEngine {
       return 'Estación Central · Combinación Línea 2 ↔ Línea 3';
     }
     if (!this.activeVehicle && !this.metroRide) {
-      const platformIndex = SIERRA_METRO_STATIONS.findIndex((st) =>
+      const platformIndex = SIERRA_METRO_STATIONS.findIndex((st, i) =>
+        i > 0 &&
         this.py < -9 &&
-        Math.abs(this.px - st.x) < 9.5 &&
-        Math.abs(this.pz - st.z) < 17.5
+        Math.abs(this.px - (st.x + 6.2)) < 7 &&
+        Math.abs(this.pz - (st.z + 12)) < 8
       );
       if (platformIndex >= 0) {
         const state = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
@@ -7494,7 +7519,10 @@ export class NuevaLimaEngine {
         const eta = Math.ceil(sierraSecondsUntilDock(this.timer.getElapsed() - this.sierraPhase, platformIndex));
         return 'Metro L3 · ' + SIERRA_METRO_STATIONS[platformIndex].name + ' · el tren llega en ' + eta + ' s';
       }
-      if (SIERRA_METRO_STATIONS.some((st, i) => i > 0 && Math.abs(this.px - (st.x + 5.8)) < 4 && Math.abs(this.pz - (st.z - 15.5)) < 4)) return 'Acceso Metro L3 · Baja las escaleras al andén';
+      const l3SurfaceEntrance = SIERRA_METRO_STATIONS.findIndex((st, i) => i > 0 && Math.hypot(this.px - sierraEntrance(i).x, this.pz - sierraEntrance(i).z) < 9 && this.py > -3);
+      if (l3SurfaceEntrance >= 0) return '[E] Entrar al Metro L3 · ' + SIERRA_METRO_STATIONS[l3SurfaceEntrance].name;
+      const l3PlatformExit = SIERRA_METRO_STATIONS.findIndex((st, i) => i > 0 && this.py < -9 && Math.abs(this.px - (st.x + 6.2)) < 7 && Math.abs(this.pz - (st.z + 12)) < 8);
+      if (l3PlatformExit >= 0) return '[E] Subir a la superficie · Metro L3 ' + SIERRA_METRO_STATIONS[l3PlatformExit].name;
     }
     if (this.metroRide) return '[V] Cambiar vista (' + (this.metroCameraMode === 'outside' ? 'exterior' : 'interior') + ') · [E] Bajar en la próxima estación · Metro ' + (this.metroRideLine === 'elevated' ? 'elevado' : 'subterráneo');
     const ferryPrompt = this.activeVehicle ? null : this.ferry.prompt(this.px, this.pz);
@@ -7503,6 +7531,7 @@ export class NuevaLimaEngine {
     const stationZs = [-430, -320, 230];
     const elevatedEntranceZ = stationZs.find((z) => Math.hypot(this.px - 302, this.pz - (z === -320 ? -337 : z)) < 8);
     if (!this.activeVehicle && elevatedEntranceZ !== undefined && this.py > -3) return '[E] Subir al andén · Metro elevado Línea 1';
+    if (!this.activeVehicle && this.py > 13.5 && stationZs.some((z) => this.px >= 276 && this.px <= 301 && Math.abs(this.pz - (z === -320 ? -337 : z)) < 4)) return '[E] Bajar a la calle · Metro elevado Línea 1';
     if (!this.activeVehicle && stationZs.some((z) => Math.hypot(this.px - 260, this.pz - z) < 25 && this.py > 13.5)) return '[E] Subir al tren · Metro elevado Línea 1';
     if (!this.activeVehicle && this.py < -9 && stationZs.some((z) => Math.abs(this.pz - z) < 20 && this.px >= 100 && this.px <= 150 && !(z === -320 && this.px >= 138.5 && this.pz > -309 && this.pz < -301) && this.l2TrainDocked(z))) return '[E] Subir al Metro subterráneo · Línea 2';
     if(this.seatedAt) return '[E] Levantarte';
