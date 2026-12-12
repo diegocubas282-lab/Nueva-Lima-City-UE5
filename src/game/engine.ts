@@ -5514,6 +5514,36 @@ export class NuevaLimaEngine {
     this.camera.getWorldDirection(camDir);
     const minT = this.activeVehicle ? this.camDist + this.activeVehicle.halfWidth + 1 : 1.6;
     const maxT = WEAPONS_BY_ID[this.currentWeaponId].range;
+
+    // Robo contextual: al apuntar con un arma de fuego directamente a la caja
+    // registradora o bóveda dentro de su local, inicia el evento sin pulsar E.
+    const canThreatenRegister = this.isAiming && !this.activeVehicle && !this.metroRide &&
+      this.currentWeaponId !== 'bat' && this.currentWeaponId !== 'crowbar' &&
+      !this.marketMenuOpen && !this.wardrobeOpen;
+    if (canThreatenRegister && !this.activeRobbery) {
+      for (const spot of this.world.interiorLootSpots) {
+        if ((spot.kind !== 'register' && spot.kind !== 'vault') ||
+            spot.cooldown > 0 || this.insideInteriorId !== spot.interiorId) continue;
+        const targetY = spot.y + 1.05;
+        const dx = spot.x - camPos.x, dy = targetY - camPos.y, dz = spot.z - camPos.z;
+        const proj = dx * camDir.x + dy * camDir.y + dz * camDir.z;
+        if (proj < minT || proj > Math.min(maxT, 32)) continue;
+        const cx = camPos.x + camDir.x * proj;
+        const cy = camPos.y + camDir.y * proj;
+        const cz = camPos.z + camDir.z * proj;
+        if (Math.hypot(cx - spot.x, cy - targetY, cz - spot.z) > 1.35) continue;
+        if (!this.hasLineOfSight(this.px, this.pz, spot.x, spot.z)) continue;
+        const duration = spot.kind === 'vault' ? 8 : 5;
+        this.activeRobbery = { spotId: spot.id, elapsed: 0, duration };
+        this.aimTargetEnemy = false;
+        this.aimTargetLabel = spot.kind === 'vault' ? 'Bóveda · Robo iniciado' : 'Caja registradora · Robo iniciado';
+        this.aimTargetEntityId = null;
+        this.showBanner('¡Estás robando! Mantén el arma apuntada y permanece en el local.', 3.0);
+        this.pushHUD(true);
+        return;
+      }
+    }
+
     let foundHostile = false;
     let targetLabel: string | null = null;
     let targetId: number | null = null;
@@ -7519,7 +7549,15 @@ export class NuevaLimaEngine {
     if (this.flyingAircraft) return 'Avión en vuelo · W/S acelerar/frenar · A/D girar · Espacio/Ctrl altura · F aterrizar y bajar';
     if (this.towTargetId !== null) return 'Grúa en camino al deshuesadero...';
     if (this.marketMenuOpen) return null;
-    if (this.activeRobbery) return 'Evento en curso · Mantente en el círculo';
+    if (this.activeRobbery) return '¡ROBO EN CURSO! · Mantente junto a la caja y dentro del local';
+    if (!this.activeVehicle && this.isAiming === false) {
+      const robberySpot = this.world.interiorLootSpots.find((spot) =>
+        (spot.kind === 'register' || spot.kind === 'vault') &&
+        spot.cooldown <= 0 && this.insideInteriorId === spot.interiorId &&
+        Math.hypot(spot.x - this.px, spot.z - this.pz) < 12
+      );
+      if (robberySpot) return 'Apunta con un arma a la ' + (robberySpot.kind === 'vault' ? 'bóveda' : 'caja registradora') + ' para iniciar el robo';
+    }
     if (this.metroRide && this.metroRideLine === 'sierra') {
       const st = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
       return st.station >= 0
