@@ -310,7 +310,7 @@ export interface HudNotification {
 }
 
 export type SupplyItemId = 'medkit' | 'vest' | 'ammo' | 'tactical_pack';
-export type MarketItemId = 'sandwich' | 'water' | 'menu' | 'hoodie' | 'jacket' | 'shirt';
+export type MarketItemId = 'sandwich' | 'water' | 'menu' | 'ceviche' | 'chicharron_pescado' | 'leche_tigre' | 'hoodie' | 'jacket' | 'shirt';
 export type PaymentMethod = 'cash' | 'bank' | 'auto';
 
 export interface RobberyHUDState {
@@ -376,6 +376,7 @@ export interface HUDState {
   weaponWheelOpen: boolean;
   supplyMenuOpen: boolean;
   marketMenuOpen: boolean;
+  marketMenuRestaurant: boolean;
   wardrobeOpen: boolean;
   character: CharacterHUD;
   robbery: RobberyHUDState | null;
