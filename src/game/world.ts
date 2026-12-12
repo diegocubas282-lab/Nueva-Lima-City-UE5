@@ -134,7 +134,7 @@ export const LIMA_BUILDINGS: BuildingDef[] = [
   { x: -195, z: -260, w: 60, d: 60, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
 
   // Zona 3b: Cerros y Laderas (Autoconstrucción progresiva de ladrillo y concreto)
-  { x: 432, z: -228, w: 22, d: 24, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
+  { x: 470, z: -228, w: 22, d: 24, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
   { x: 432, z: -120, w: 24, d: 26, h: 14, color: 0xa84e32, neon: 0x38bdf8, style: 'cerro', baseY: 5 },
   { x: 432, z: 20, w: 24, d: 24, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
   { x: 432, z: 150, w: 22, d: 26, h: 14, color: 0xa84e32, neon: 0xfacc15, style: 'cerro', baseY: 5 },
