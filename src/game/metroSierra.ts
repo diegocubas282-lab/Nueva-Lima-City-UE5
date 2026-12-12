@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { decorateSierraStation } from './sierraStations';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 type AddCollider = (x: number, y: number, z: number, w: number, h: number, d: number, tag: string) => void;
@@ -359,6 +360,7 @@ export function buildSierraMetro(
       sign('METRO L3 · ' + st.name.toUpperCase(), gy + 4.4, sz + 20.25);
       sign('ANDÉN · LÍNEA 3', -8.6, sz - 17.7);
       // El volumen queda contenido en la parcela de la estación, sin invadir las calles.
+      decorateSierraStation(scene, addCollider, index, { cx: sx, z0: sz - 18, z1: sz + 20, w: 18.6, y0: gy, roofY: gy + 5.4 });
       return;
     }
     // Escalera física de superficie al andén: 22 peldaños, hueco central abierto
@@ -408,6 +410,7 @@ export function buildSierraMetro(
       scene.add(pillar);
       addCollider(stairX + dx, y + 2.1, st.z + dz, 0.6, 4.2, 0.6, 'metro_sierra_pillar');
     }
+    decorateSierraStation(scene, addCollider, index, { cx: stairX, z0: st.z - 19.5, z1: st.z + 19.5, w: 15.5, y0: y, roofY: y + 4.85, dir: -1 });
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = 96;
