@@ -297,7 +297,7 @@ export function buildSierraMetro(
       canopy.position.set(st.x + side * 6.2, -7.25, st.z - 7);
       scene.add(canopy);
       for (const dz of [-16, 16]) {
-        const column = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.7, 0.28), darkMetal);
+        const column = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.7, 0.28), teal);
         column.position.set(st.x + side * 8.6, -9.6, st.z + dz);
         scene.add(column);
       }
