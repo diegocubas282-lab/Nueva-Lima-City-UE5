@@ -315,9 +315,14 @@ export function metroFloorAt(x: number, z: number, y: number): number | null {
       const stairDz = Math.abs(z - (sz === -320 ? -337 : sz));
       let best: number | null = null;
       if (stairDz <= 2.4 && x >= x0 + 17 && x <= x0 + 36) {
-        // 70 peldaños regulares: 17.5 cm de contrahuella y huella de 27 cm.
-        const step = Math.min(69, Math.max(0, Math.floor((x - (x0 + 17)) / (19 / 70))));
-        best = elevated ? 15.4 * (1 - step / 69) : -12.15 + 12.15 * ((step + 1) / 70);
+        if (elevated) {
+          const step = Math.min(13, Math.max(0, Math.floor((x - (x0 + 17)) / (19 / 14))));
+          best = 15.4 * (1 - step / 13);
+        } else {
+          // 70 peldaños regulares: 17.4 cm de contrahuella y huella de 27 cm.
+          const step = Math.min(69, Math.max(0, Math.floor((x - (x0 + 17)) / (19 / 70))));
+          best = -12.15 + 12.15 * ((step + 1) / 70);
+        }
       } else if (elevated && Math.abs(x - x0) <= 17 && (dz <= 17 || (sz === -320 && z >= -343 && z <= -337))) {
         best = 15.8;
       } else if (!elevated && Math.abs(x - x0) <= 9.0 && dz <= 19) {
@@ -1846,9 +1851,19 @@ export function buildLimaWorld(
       const canopy = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.24, 16), metroSignMat);
       canopy.position.set(130 + side * 5.1, -7.2, sz - 7);
       scene.add(canopy);
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.28,5.9,37),l2WallMat);
-      wall.position.set(130+side*8.85,-7.55,sz); wall.receiveShadow=true; scene.add(wall);
-      addCollider(130+side*8.85,-7.55,sz,0.28,5.9,37,'metro_l2_platform_side_wall');
+      if (side < 0) {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(0.28,5.9,37),l2WallMat);
+        wall.position.set(130+side*8.85,-7.55,sz); wall.receiveShadow=true; scene.add(wall);
+        addCollider(130+side*8.85,-7.55,sz,0.28,5.9,37,'metro_l2_platform_side_wall');
+      } else {
+        // El muro oriental queda interrumpido en el vano de acceso a la escalera.
+        for (const end of [-1,1]) {
+          const wall = new THREE.Mesh(new THREE.BoxGeometry(0.28,5.9,14),l2WallMat);
+          wall.position.set(130+side*8.85,-7.55,sz+end*11.5);
+          wall.receiveShadow=true; scene.add(wall);
+          addCollider(130+side*8.85,-7.55,sz+end*11.5,0.28,5.9,14,'metro_l2_platform_side_wall');
+        }
+      }
       for(const dz of [-15,-5,5,15]) {
         const panel=new THREE.Mesh(new THREE.BoxGeometry(0.12,1.15,3.4),l2PanelMat);
         panel.position.set(130+side*8.68,-7.65,sz+dz); scene.add(panel);
