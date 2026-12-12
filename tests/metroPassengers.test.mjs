@@ -16,5 +16,5 @@ test('L1/L2 metro trains reverse at the terminal and return', () => {
 });
 
 test('L1 and L2 can use the same schedule with independent offsets', () => {
-  assert.notEqual(linearMetroState(0, 0).z, linearMetroState(0, 3.4).z);
+  assert.notEqual(linearMetroState(0, 0).z, linearMetroState(0, 8.8).z);
 });
