@@ -1859,14 +1859,14 @@ export function buildLimaWorld(
       if (side < 0) {
         const wall = new THREE.Mesh(new THREE.BoxGeometry(0.28,5.9,37),l2WallMat);
         wall.position.set(130+side*8.85,-7.55,sz); wall.receiveShadow=true; scene.add(wall);
-        addCollider(130+side*8.85,-7.55,sz,0.28,5.9,37,'metro_l2_platform_side_wall');
+        addCollider(130+side*8.85,-10.5,sz,0.28,5.9,37,'metro_l2_platform_side_wall');
       } else {
         // El muro oriental queda interrumpido en el vano de acceso a la escalera.
         for (const end of [-1,1]) {
           const wall = new THREE.Mesh(new THREE.BoxGeometry(0.28,5.9,14),l2WallMat);
           wall.position.set(130+side*8.85,-7.55,sz+end*11.5);
           wall.receiveShadow=true; scene.add(wall);
-          addCollider(130+side*8.85,-7.55,sz+end*11.5,0.28,5.9,14,'metro_l2_platform_side_wall');
+          addCollider(130+side*8.85,-10.5,sz+end*11.5,0.28,5.9,14,'metro_l2_platform_side_wall');
         }
       }
       for(const dz of [-15,-5,5,15]) {
@@ -1886,7 +1886,7 @@ export function buildLimaWorld(
       const endWall = new THREE.Mesh(new THREE.BoxGeometry(18.2, 5.9, 0.3), l2WallMat);
       endWall.position.set(130, -7.55, sz + end * 18.7);
       scene.add(endWall);
-      addCollider(130, -7.55, sz + end * 18.7, 18.2, 5.9, 0.3, 'metro_l2_platform_end_wall');
+      addCollider(130, -10.5, sz + end * 18.7, 18.2, 5.9, 0.3, 'metro_l2_platform_end_wall');
     }
     // Escalera física de 70 peldaños desde el vestíbulo hasta superficie.
     const stairMat = new THREE.MeshStandardMaterial({ color: 0x8b9295, roughness: 0.88 });
@@ -1904,7 +1904,7 @@ export function buildLimaWorld(
       const stairWall = new THREE.Mesh(new THREE.BoxGeometry(19.2, 12.6, 0.35), l2WallMat);
       stairWall.position.set(156.5, -5.85, sz + side * 2.85);
       scene.add(stairWall);
-      addCollider(156.5, -5.85, sz + side * 2.85, 19.2, 12.6, 0.35, 'metro_l2_stair_side_wall');
+      addCollider(156.5, -12.15, sz + side * 2.85, 19.2, 12.6, 0.35, 'metro_l2_stair_side_wall');
     }
     // Vestíbulo central amplio: conexión peatonal libre entre ambos andenes.
     const concourse = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.32, 36), concreteMat);
