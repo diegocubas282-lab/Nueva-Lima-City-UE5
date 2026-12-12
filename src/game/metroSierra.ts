@@ -426,7 +426,7 @@ export function buildSierraMetro(
           m.receiveShadow = true;
           scene.add(m);
         }
-        addCollider(cx, -10.4, cz, w, 3.6, d, 'metro_hub_wall');
+        addCollider(cx, -12.2, cz, w, 3.6, d, 'metro_hub_wall');
       };
       wall(st.x - 13.8, st.z - 2, 0.4, 48, true);
       wall(st.x + 13.8, st.z - 2, 0.4, 48, true);
@@ -458,7 +458,7 @@ export function buildSierraMetro(
         const stairWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 12.6, 19.2), shell);
         stairWall.position.set(201 + side * 2.95, -5.85, -269.5);
         scene.add(stairWall);
-        addCollider(201 + side * 2.95, -5.85, -269.5, 0.32, 12.6, 19.2, 'metro_central_stair_wall');
+        addCollider(201 + side * 2.95, -12.15, -269.5, 0.32, 12.6, 19.2, 'metro_central_stair_wall');
       }
       return;
     }
@@ -487,13 +487,13 @@ export function buildSierraMetro(
       for (const side of [-1, 1]) {
         const wall = new THREE.Mesh(new THREE.BoxGeometry(0.42, 5.1, 38), shell);
         wall.position.set(sx + side * 8.8, gy + 2.55, sz + 1); scene.add(wall);
-        addCollider(sx + side * 8.8, gy + 2.55, sz + 1, 0.42, 5.1, 38, 'metro_sierra_station_wall');
+        addCollider(sx + side * 8.8, gy, sz + 1, 0.42, 5.1, 38, 'metro_sierra_station_wall');
         const window = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 18), glass);
         window.position.set(sx + side * 8.55, gy + 2.9, sz + 1); scene.add(window);
       }
       const rear = new THREE.Mesh(new THREE.BoxGeometry(18, 5.1, 0.42), shell);
       rear.position.set(sx, gy + 2.55, sz - 18); scene.add(rear);
-      addCollider(sx, gy + 2.55, sz - 18, 18, 5.1, 0.42, 'metro_sierra_station_rear');
+      addCollider(sx, gy, sz - 18, 18, 5.1, 0.42, 'metro_sierra_station_rear');
       const fascia = new THREE.Mesh(new THREE.BoxGeometry(12, 1.05, 0.28), teal);
       fascia.position.set(sx, gy + 4.25, sz + 20.1); scene.add(fascia);
       // Dos tramos paralelos con descanso central. Cada peldaño conserva una huella transitable.
@@ -519,9 +519,9 @@ export function buildSierraMetro(
       // Muros de contención de la caja de escalera profunda.
       for (const side of [-1, 1]) {
         const shaftWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, drop + 4.2, 38), shell);
-        shaftWall.position.set(sx + side * 5.15, (gy - 12.15) / 2 + 1.5, sz + 1);
+        shaftWall.position.set(sx + side * 5.15, (gy - 12.15) / 2, sz + 1);
         scene.add(shaftWall);
-        addCollider(sx + side * 5.15, (gy - 12.15) / 2 + 1.5, sz + 1, 0.32, drop + 4.2, 38, 'metro_l3_deep_stair_wall');
+        addCollider(sx + side * 5.15, -12.15, sz + 1, 0.32, drop + 0.5, 38, 'metro_l3_deep_stair_wall');
       }
       for (const side of [-1, 1]) {
         const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.05, run), dark);
@@ -581,13 +581,13 @@ export function buildSierraMetro(
       const wallX = side < 0 ? st.x - 10.2 : st.x + 15.2;
       sideWall.position.set(wallX, -10.15, st.z);
       scene.add(sideWall);
-      addCollider(wallX, -10.15, st.z, 0.38, 4.0, 40, 'metro_l3_underground_side_wall');
+      addCollider(wallX, -12.15, st.z, 0.38, 4.0, 40, 'metro_l3_underground_side_wall');
     }
     for (const end of [-1, 1]) {
       const endWall = new THREE.Mesh(new THREE.BoxGeometry(20.5, 4.0, 0.38), undergroundWallMat);
       endWall.position.set(st.x, -10.15, st.z + end * 20.1);
       scene.add(endWall);
-      addCollider(st.x, -10.15, st.z + end * 20.1, 20.5, 4.0, 0.38, 'metro_l3_underground_end_wall');
+      addCollider(st.x, -12.15, st.z + end * 20.1, 20.5, 4.0, 0.38, 'metro_l3_underground_end_wall');
     }
     // Pabellón alargado: cubre toda la escalera y la mantiene dentro de la estación.
     const roof = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.5, 39), teal);
