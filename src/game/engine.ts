@@ -1063,8 +1063,9 @@ export class NuevaLimaEngine {
   private spawnMetroPassengers() {
     SIERRA_METRO_STATIONS.forEach((station, stationIndex) => {
       for (let seat = 0; seat < 2; seat++) {
-        const x = station.x + (seat === 0 ? -4.2 : 4.2);
-        const z = station.z + (seat === 0 ? -7.5 : 7.5);
+        const side = seat === 0 ? -1 : 1;
+        const x = station.x + side * 6.5;
+        const z = station.z + (seat === 0 ? -12 : 12);
         const passenger = this.spawnEnemy('citizen', x, z);
         const direction: 1 | -1 = stationIndex >= 3 ? -1 : 1;
         passenger.x = x;
