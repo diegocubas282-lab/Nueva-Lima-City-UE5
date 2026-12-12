@@ -461,6 +461,23 @@ export function buildSierraMetro(
         tread.position.set(201, topY - centralRise / 2, -279 + (step + 0.5) * centralLength / centralSteps);
         tread.receiveShadow = true;
         scene.add(tread);
+        const nosing = new THREE.Mesh(new THREE.BoxGeometry(5.32, 0.035, centralLength / centralSteps + 0.02), metroYellowMat);
+        nosing.position.set(201, topY - 0.012, tread.position.z);
+        scene.add(nosing);
+      }
+      const centralRailMat = new THREE.MeshStandardMaterial({ color: 0x9aa8ad, metalness: 0.78, roughness: 0.28 });
+      for (const side of [-1, 1]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 19.2), centralRailMat);
+        rail.position.set(201 + side * 2.35, -5.2, -269.5);
+        rail.rotation.x = Math.atan2(12.15, 19);
+        scene.add(rail);
+        for (let post = 0; post <= 8; post++) {
+          const pz = -278.5 + post * 2.35;
+          const py = -12.15 * ((pz + 279) / 19);
+          const support = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.0, 0.09), centralRailMat);
+          support.position.set(201 + side * 2.35, py + 0.5, pz);
+          scene.add(support);
+        }
       }
       for (const side of [-1, 1]) {
         const stairWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 12.6, 19.2), shell);
@@ -520,6 +537,9 @@ export function buildSierraMetro(
             : sz - 7.5 + (step + 0.5) * stepRun;
           tread.position.set(xFlights[flight], topY - drop/(halfCount*4), treadZ);
           tread.castShadow = true; tread.receiveShadow = true; scene.add(tread);
+          const nosing = new THREE.Mesh(new THREE.BoxGeometry(stairWidth - 0.12, 0.035, stepRun * 0.32), new THREE.MeshStandardMaterial({ color: 0xe6b84c, roughness: 0.6 }));
+          nosing.position.set(xFlights[flight], topY - 0.012, treadZ - (flight === 0 ? 1 : -1) * stepRun * 0.38);
+          scene.add(nosing);
         }
       }
       const landing = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.28, 2.2), concrete);
@@ -615,6 +635,9 @@ export function buildSierraMetro(
       tread.receiveShadow = true;
       tread.castShadow = true;
       scene.add(tread);
+      const nosing = new THREE.Mesh(new THREE.BoxGeometry(stairWidth - 0.12, 0.035, 0.07), new THREE.MeshStandardMaterial({ color: 0xe6b84c, roughness: 0.6 }));
+      nosing.position.set(stairX, topY - 0.012, tread.position.z - stairDepth * 0.47);
+      scene.add(nosing);
     }
     const handrailLength = Math.hypot(stairRun, y - platformY);
     const handrailAngle = Math.atan2(y - platformY, stairRun);
@@ -622,7 +645,15 @@ export function buildSierraMetro(
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, handrailLength), teal);
       rail.position.set(stairX + side * 2.65, (y + platformY) * 0.5 + 0.85, st.z);
       rail.rotation.x = handrailAngle;
+      rail.castShadow = true;
       scene.add(rail);
+      for (let post = 0; post <= 7; post++) {
+        const pz = stairStartZ + post * (stairRun / 7);
+        const progress = post / 7;
+        const support = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.95, 0.1), dark);
+        support.position.set(stairX + side * 2.65, y - (y - platformY) * progress + 0.48, pz);
+        scene.add(support);
+      }
     }
     // Cerramiento del andén L3 bajo tierra. Las paredes tienen colisión real;
     // el hueco de la escalera permanece abierto para subir y bajar caminando.
