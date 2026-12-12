@@ -179,7 +179,8 @@ export function sierraMetroFloorAt(
       const stepY = surfaceY - ((surfaceY - platformY) / count) * (index + 1);
       if (y <= stepY + 1.5 && y >= stepY - 8) return stepY;
     }
-    if (Math.abs(x - station.x) <= 9 && Math.abs(z - station.z) <= 17 && y <= platformY + 1.5 && y >= platformY - 8) {
+    // Solo los andenes laterales son suelo: nunca se eleva al jugador sobre el gálibo de las vías.
+    if (Math.abs(x - station.x) >= 3.45 && Math.abs(x - station.x) <= 9.2 && Math.abs(z - station.z) <= 19 && y <= platformY + 1.5 && y >= platformY - 8) {
       return platformY;
     }
   }
@@ -277,9 +278,30 @@ export function buildSierraMetro(
 
   // Estaciones: andén subterráneo y pabellón de acceso en superficie
   SIERRA_METRO_STATIONS.forEach((st, index) => {
-    const platform = new THREE.Mesh(new THREE.BoxGeometry(18, 0.5, 34), concrete);
-    platform.position.set(st.x, -12.45, st.z);
-    scene.add(platform);
+    // Andenes laterales amplios: el centro permanece libre para las vías y el gálibo del tren.
+    for (const side of [-1, 1]) {
+      const platform = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.5, 38), concrete);
+      platform.position.set(st.x + side * 6.2, -12.4, st.z);
+      platform.receiveShadow = true;
+      platform.name = 'metro-l3-anden-transitable';
+      scene.add(platform);
+      const safetyEdge = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 36), new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.75 }));
+      safetyEdge.position.set(st.x + side * 3.55, -12.11, st.z);
+      scene.add(safetyEdge);
+      for (const dz of [-12, 12]) {
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.48, 0.65), teal);
+        bench.position.set(st.x + side * 6.5, -11.91, st.z + dz);
+        scene.add(bench);
+      }
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.24, 17), teal);
+      canopy.position.set(st.x + side * 6.2, -7.25, st.z - 7);
+      scene.add(canopy);
+      for (const dz of [-16, 16]) {
+        const column = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.7, 0.28), darkMetal);
+        column.position.set(st.x + side * 8.6, -9.6, st.z + dz);
+        scene.add(column);
+      }
+    }
     for (const dz of [-14, 14]) {
       const lamp = new THREE.Mesh(new THREE.BoxGeometry(2, 0.3, 2), glow);
       lamp.position.set(st.x, -2.4, st.z + dz);
