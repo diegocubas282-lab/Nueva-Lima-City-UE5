@@ -158,8 +158,6 @@ export const LIMA_BUILDINGS: BuildingDef[] = [
 
   // Corredor Av. José Granda / Habich
   { x: -65, z: -660, w: 54, d: 52, h: 13, color: 0xc7b79b, neon: 0xf97316, style: 'smp' },
-  // Local vecinal de Mayta Cápac: se conserva su ubicación y se habilita un interior explorable.
-  { x: 65, z: -660, w: 54, d: 42, h: 13, color: 0xc7b79b, neon: 0xfacc15, style: 'smp' },
   { x: 195, z: -660, w: 56, d: 54, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
   { x: 325, z: -660, w: 54, d: 52, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro' },
 
@@ -2237,7 +2235,7 @@ export function buildLimaWorld(
     const baseY = groundHeightAt(venue.x, venue.z);
     const frontZ = venue.z + venue.d / 2;
     const wallT = 0.48;
-    const doorW = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' ? 3.2 : 2.4;
+    const doorW = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' || venue.id === 'mercado_san_martin' ? 3.2 : 2.4;
     const sideW = (venue.w - doorW) / 2;
     const wallParts: Array<[number, number, number, number, number, number, string]> = [
       [wallT, venue.h, venue.d, venue.x - venue.w / 2 + wallT / 2, baseY + venue.h / 2, venue.z, venue.id + '_west'],
@@ -2672,7 +2670,7 @@ export function buildLimaWorld(
       color: 0x3f6f8a,
       glass: true,
     },
-    ...MISSION_INTERIOR_VENUES.filter((venue) => venue.id !== 'gran_mall' && venue.id !== 'taller_lima_interior' && venue.style !== 'station').map((venue) => {
+    ...MISSION_INTERIOR_VENUES.filter((venue) => venue.id !== 'gran_mall' && venue.id !== 'taller_lima_interior' && venue.id !== 'mercado_san_martin' && venue.style !== 'station').map((venue) => {
       const width = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' ? 3.2 : 2.4;
       return {
         id: 'door_' + venue.id, interiorId: venue.id,
