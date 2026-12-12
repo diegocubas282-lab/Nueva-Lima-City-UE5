@@ -767,10 +767,13 @@ export function buildNuevaLimaWorld(
       [sideW,venue.h,wallT,venue.x+(doorW+sideW)/2,baseY+venue.h/2,frontZ,venue.id+'_front_right'],
       [doorW,venue.h-2.65,wallT,venue.x,baseY+(venue.h+2.65)/2,frontZ,venue.id+'_front_header'],
     ];
+    const facadeColliders: WorldColliderDef[] = [];
     for (const [w,h,d,x,y,z,tag] of walls) {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),venueWallMat);
-      wall.position.set(x,y,z); wall.castShadow = true; wall.receiveShadow = true; bundleRoot.add(wall);
-      addCollider(x,y,z,w,h,d,tag);
+      // La envolvente exterior y sus colisiones no se descargan con el interior:
+      // evita que los locales se conviertan en techos y columnas sueltas a distancia.
+      wall.position.set(x,y,z); wall.castShadow = true; wall.receiveShadow = true; facadeRoot.add(wall);
+      facadeColliders.push({ x, y: y - h / 2, z, w, h, d, tag });
     }
     const floor = new THREE.Mesh(new THREE.BoxGeometry(venue.w-0.8,0.16,venue.d-0.8),venueFloorMat);
     floor.position.set(venue.x,baseY+0.04,venue.z); floor.receiveShadow=true; bundleRoot.add(floor);
@@ -872,6 +875,8 @@ export function buildNuevaLimaWorld(
     const venueLight = legacy.interiorZones.find((zone) => zone.id === venue.id)?.light;
     if (venueLight) bundleRoot.add(venueLight);
     const bundleColliders = WORLD_COLLIDERS.slice(colliderStartIndex);
+    // Mantener las colisiones de fachada activas incluso cuando se descarga el mobiliario/interior.
+    WORLD_COLLIDERS.push(...facadeColliders);
     interiorBundles.register({
       id: venue.id,
       name: venue.name,
@@ -1074,67 +1079,8 @@ export function buildNuevaLimaWorld(
     sideSign.position.set(x+w/2+0.12,2.95,z); scene.add(sideSign);
   }
 
-  // Mercado vecinal de San Martín de Porres, detrás del JATO.
-  // Sustituye el bloque genérico de LIMA_BUILDINGS por una fachada identificable y un acceso real.
-  {
-    const x=65, z=-660, w=54, d=42, h=6.4;
-    const baseY=groundHeightAt(x,z);
-    const front=z+d/2;
-    const wallMat=new THREE.MeshStandardMaterial({color:0xc7b79b,map:textures.cerroBrick,roughness:0.9});
-    const trimMat=new THREE.MeshStandardMaterial({color:0xf1e4ce,roughness:0.82});
-    const redMat=new THREE.MeshStandardMaterial({color:0x9f2727,roughness:0.58});
-    const metalMat=new THREE.MeshStandardMaterial({color:0x263746,metalness:0.58,roughness:0.4});
-    const glassMat=new THREE.MeshStandardMaterial({color:0x8bc9df,transparent:true,opacity:0.42,roughness:0.2});
-    const addMarketWall=(ww:number,hh:number,dd:number,xx:number,yy:number,zz:number,tag:string)=>{
-      const mesh=new THREE.Mesh(new THREE.BoxGeometry(ww,hh,dd),wallMat);
-      mesh.position.set(xx,yy,zz); mesh.castShadow=true; mesh.receiveShadow=true; scene.add(mesh);
-      addCollider(xx,yy,zz,ww,hh,dd,tag);
-    };
-    const floor=new THREE.Mesh(new THREE.BoxGeometry(w-0.5,0.2,d-0.5),new THREE.MeshStandardMaterial({color:0xb9b2a6,roughness:0.94}));
-    floor.position.set(x,baseY+0.02,z); floor.receiveShadow=true; scene.add(floor);
-    // Laterales y fondo; el frente queda abierto en un vano central de cinco metros.
-    addMarketWall(0.38,h,d,x-w/2+0.19,baseY+h/2,z,'jato_market_west');
-    addMarketWall(0.38,h,d,x+w/2-0.19,baseY+h/2,z,'jato_market_east');
-    addMarketWall(w,h,0.38,x,baseY+h/2,z-d/2+0.19,'jato_market_rear');
-    const sideW=(w-5)/2;
-    addMarketWall(sideW,h,0.38,x-(5+sideW)/2,baseY+h/2,front-0.19,'jato_market_front_left');
-    addMarketWall(sideW,h,0.38,x+(5+sideW)/2,baseY+h/2,front-0.19,'jato_market_front_right');
-    addMarketWall(5,h-2.55,0.38,x,baseY+(h+2.55)/2,front-0.19,'jato_market_front_header');
-    const roof=new THREE.Mesh(new THREE.BoxGeometry(w+0.8,0.34,d+0.8),wallMat);
-    roof.position.set(x,baseY+h+0.17,z); roof.castShadow=true; roof.receiveShadow=true; scene.add(roof);
-    const fascia=new THREE.Mesh(new THREE.BoxGeometry(w-0.8,0.9,0.28),redMat);
-    fascia.position.set(x,baseY+h-0.75,front+0.12); fascia.castShadow=true; scene.add(fascia);
-    const signCanvas=document.createElement('canvas'); signCanvas.width=768; signCanvas.height=128;
-    const signCtx=signCanvas.getContext('2d');
-    if(signCtx){
-      signCtx.fillStyle='#9f2727'; signCtx.fillRect(0,0,768,128);
-      signCtx.fillStyle='#fff'; signCtx.font='bold 58px Arial'; signCtx.textAlign='center'; signCtx.textBaseline='middle';
-      signCtx.fillText('MERCADO SAN MARTÍN',384,64);
-    }
-    const signTexture=new THREE.CanvasTexture(signCanvas);
-    const sign=new THREE.Mesh(new THREE.PlaneGeometry(w-2,0.78),new THREE.MeshBasicMaterial({map:signTexture,transparent:true,side:THREE.DoubleSide}));
-    sign.position.set(x,baseY+h-0.75,front+0.275); scene.add(sign);
-    const canopy=new THREE.Mesh(new THREE.BoxGeometry(15,0.22,2.2),redMat);
-    canopy.position.set(x,baseY+3.05,front+1.0); canopy.castShadow=true; scene.add(canopy);
-    for(const side of [-1,1]){
-      const pillar=new THREE.Mesh(new THREE.BoxGeometry(0.42,3.1,0.48),trimMat);
-      pillar.position.set(x+side*2.85,baseY+1.55,front+0.12); pillar.castShadow=true; scene.add(pillar);
-      const window=new THREE.Mesh(new THREE.BoxGeometry(11.2,1.75,0.12),glassMat);
-      window.position.set(x+side*15,baseY+2.35,front+0.04); scene.add(window);
-      const shutter=new THREE.Mesh(new THREE.BoxGeometry(10.8,2.35,0.12),metalMat);
-      shutter.position.set(x+side*15,baseY+1.25,front+0.11); scene.add(shutter);
-    }
-    const entranceMat=new THREE.MeshStandardMaterial({color:0xe2d8c8,roughness:0.86});
-    const step=new THREE.Mesh(new THREE.BoxGeometry(7.2,0.16,1.25),entranceMat);
-    step.position.set(x,baseY+0.08,front+0.72); step.receiveShadow=true; scene.add(step);
-    // Mostradores visibles desde el vano: el local no queda como una caja vacía.
-    const counterMat=new THREE.MeshStandardMaterial({color:0x80502f,roughness:0.8});
-    for(const side of [-1,1]){
-      const counter=new THREE.Mesh(new THREE.BoxGeometry(8.5,1.05,1.25),counterMat);
-      counter.position.set(x+side*13,baseY+0.55,z+2); counter.castShadow=true; scene.add(counter);
-      addCollider(counter.position.x,baseY+0.55,counter.position.z,8.5,1.1,1.25,'jato_market_counter');
-    }
-  }
+  // Mercado San Martín se construye como local registrado en MISSION_INTERIOR_VENUES:
+  // conserva fachada, puerta interactiva, interior con streaming y colisiones coherentes.
 
   // Mercado Don Lucho: estanterías, productos y refrigerador visibles en el nuevo mundo.
   const marketShelfMat = new THREE.MeshStandardMaterial({ color: 0x8b5a35, roughness: 0.78 });
