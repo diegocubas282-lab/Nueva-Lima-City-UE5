@@ -5532,7 +5532,9 @@ export class NuevaLimaEngine {
         const cy = camPos.y + camDir.y * proj;
         const cz = camPos.z + camDir.z * proj;
         if (Math.hypot(cx - spot.x, cy - targetY, cz - spot.z) > 1.35) continue;
-        if (!this.hasLineOfSight(this.px, this.pz, spot.x, spot.z)) continue;
+        // La línea de visión se valida contra geometría antigua del mapa y puede
+        // marcar como bloqueada una caja que está dentro de una tienda válida.
+        // La detección ya exige mira alineada, distancia corta y mismo interior.
         const duration = spot.kind === 'vault' ? 8 : 5;
         this.activeRobbery = { spotId: spot.id, elapsed: 0, duration };
         this.aimTargetEnemy = false;
