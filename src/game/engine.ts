@@ -3882,22 +3882,10 @@ export class NuevaLimaEngine {
     let nz = z;
     const entityHeight = 1.75;
 
-    for (const b of LIMA_BUILDINGS) {
-      const baseY = b.baseY ?? 0;
-      if (y >= baseY + b.h || y + entityHeight <= baseY) continue;
-      const footprintW = b.style === 'modern' ? b.w * 0.9 : b.w;
-      const footprintD = b.style === 'modern' ? b.d * 0.9 : b.d;
-      const hw = footprintW / 2 + radius;
-      const hd = footprintD / 2 + radius;
-      const dx = nx - b.x;
-      const dz = nz - b.z;
-      if (Math.abs(dx) < hw && Math.abs(dz) < hd) {
-        const ox = hw - Math.abs(dx);
-        const oz = hd - Math.abs(dz);
-        if (ox < oz) nx += dx > 0 ? ox : -ox;
-        else nz += dz > 0 ? oz : -oz;
-      }
-    }
+    // No usar LIMA_BUILDINGS como colisión: en el mundo nuevo esa lista conserva
+    // recetas del mapa antiguo que ya no tienen malla. Sus cajas producían edificios invisibles.
+    // Los edificios actuales se colisionan exclusivamente mediante WORLD_COLLIDERS,
+    // sincronizados con la carga y descarga de cada sector.
 
     // Walk-in interior perimeter walls (including transom lintels at y=2.55)
     for (const iw of INTERIOR_WALLS) {
