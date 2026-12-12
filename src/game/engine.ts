@@ -1672,7 +1672,7 @@ export class NuevaLimaEngine {
     // Reaparecer en el acceso del Hospital Metropolitano de Lima Norte.
     // El punto queda fuera de la huella del edificio y sobre terreno transitable.
     this.px = 195;
-    this.pz = -370;
+    this.pz = -500;
     this.py = groundHeightAt(this.px, this.pz);
     this.pvx = 0;
     this.pvy = 0;
