@@ -6471,7 +6471,7 @@ export class NuevaLimaEngine {
           ? sierraMetroState(elapsed - this.sierraPhase)
           : linearMetroState(elapsed, passenger.line === 1 ? 0 : 3.4);
         const stationCount = passenger.line === 3 ? SIERRA_METRO_STATIONS.length : LINEAR_METRO_STATIONS.length;
-        const platformY = passenger.line === 1 ? 15.1 : -12.15;
+        const platformY = passenger.line === 1 ? 15.1 : -10.64;
         if (passenger.phase === 'aboard') {
           e.mesh.visible = false;
           if (trainState.station === passenger.destination) {
