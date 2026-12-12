@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Ferry } from './ferry';
-import { SIERRA_METRO_STATIONS, sierraMetroFloorAt, sierraMetroState, sierraSecondsUntilDock, sierraEntrance, sierraStationIsDeep } from './metroSierra';
+import { SIERRA_METRO_STATIONS, LINEAR_METRO_STATIONS, linearMetroState, sierraMetroFloorAt, sierraMetroState, sierraSecondsUntilDock, sierraEntrance, sierraStationIsDeep } from './metroSierra';
 import { ISLAND_CRATES, ISLAND_PEOPLE } from './island';
 import { AIRPORT } from './airportLayout';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -1052,6 +1052,8 @@ export class NuevaLimaEngine {
     citizens.forEach(([role, cx, cz]) => this.spawnEnemy(role, cx, cz));
     this.spawnAttendants();
     this.spawnMetroPassengers();
+    this.spawnLinearMetroPassengers(1);
+    this.spawnLinearMetroPassengers(2);
   }
 
   /** Pasajeros de Línea 3: esperan en andenes y recorren la ruta entre estaciones. */
@@ -1070,6 +1072,7 @@ export class NuevaLimaEngine {
         passenger.vx = 0;
         passenger.vz = 0;
         passenger.metroPassenger = {
+          line: 3,
           station: stationIndex,
           destination: stationIndex + direction,
           direction,
@@ -1077,6 +1080,27 @@ export class NuevaLimaEngine {
           waitTimer: 2 + seat * 3,
         };
         passenger.mesh.position.set(x, -12.15, z);
+      }
+    });
+  }
+
+  /** Pasajeros para las líneas 1 y 2: los puntos de espera coinciden con los andenes existentes. */
+  private spawnLinearMetroPassengers(line: 1 | 2) {
+    LINEAR_METRO_STATIONS.forEach((stationZ, stationIndex) => {
+      for (let seat = 0; seat < 2; seat++) {
+        const x = (line === 1 ? 260 : 130) + (seat === 0 ? -5.2 : 5.2);
+        const y = line === 1 ? 15.1 : -12.15;
+        const z = stationZ + (seat === 0 ? -5.5 : 5.5);
+        const passenger = this.spawnEnemy('citizen', x, z);
+        const direction: 1 | -1 = stationIndex === 2 ? -1 : stationIndex === 0 ? 1 : (seat === 0 ? 1 : -1);
+        passenger.x = x; passenger.y = y; passenger.z = z;
+        passenger.homeX = x; passenger.homeZ = z;
+        passenger.vx = 0; passenger.vz = 0;
+        passenger.metroPassenger = {
+          line, station: stationIndex, destination: stationIndex + direction,
+          direction, phase: 'waiting', waitTimer: 2 + seat * 2.5,
+        };
+        passenger.mesh.position.set(x, y, z);
       }
     });
   }
@@ -4665,18 +4689,18 @@ export class NuevaLimaEngine {
         this.playerRig.group.visible = false;
       }
     }
-    // Tren automático entre las estaciones Oeste y Centro, con desaceleración suave en terminales.
-    // Línea elevada: corredor longitudinal sobre el viaducto x=260.
-    this.world.metroTrain.position.set(260, 16.15, -100 + Math.sin(elapsed * 0.12) * 330);
-    this.world.metroTrain.rotation.y = Math.cos(elapsed * 0.12) >= 0 ? Math.PI / 2 : -Math.PI / 2;
-    // Línea subterránea: túnel paralelo, independiente y con estaciones propias.
+    // L1 y L2 comparten estaciones, pero tienen horarios desfasados y paradas reales.
+    const l1State = linearMetroState(elapsed, 0);
+    this.world.metroTrain.position.set(260, 16.15, l1State.z);
+    this.world.metroTrain.rotation.y = l1State.direction > 0 ? Math.PI / 2 : -Math.PI / 2;
     if (this.world.sierraMetroTrain) {
       const st = sierraMetroState(elapsed - this.sierraPhase);
       this.world.sierraMetroTrain.position.set(st.x, -11.45, st.z);
       this.world.sierraMetroTrain.rotation.y = st.yaw;
     }
-    this.world.metroUndergroundTrain.position.set(130, -11.45, -100 + Math.sin(elapsed * 0.095 + 1.2) * 330);
-    this.world.metroUndergroundTrain.rotation.y = Math.cos(elapsed * 0.095 + 1.2) >= 0 ? Math.PI / 2 : -Math.PI / 2;
+    const l2State = linearMetroState(elapsed, 3.4);
+    this.world.metroUndergroundTrain.position.set(130, -11.45, l2State.z);
+    this.world.metroUndergroundTrain.rotation.y = l2State.direction > 0 ? Math.PI / 2 : -Math.PI / 2;
 
     if (this.missionBeacon) {
       this.missionBeacon.rotation.y += dt * 2.4;
@@ -6442,22 +6466,30 @@ export class NuevaLimaEngine {
       const e = this.enemies[i];
       if (e.metroPassenger) {
         const passenger = e.metroPassenger;
-        const trainState = sierraMetroState(elapsed - this.sierraPhase);
+        const trainState = passenger.line === 3
+          ? sierraMetroState(elapsed - this.sierraPhase)
+          : linearMetroState(elapsed, passenger.line === 1 ? 0 : 3.4);
+        const stationCount = passenger.line === 3 ? SIERRA_METRO_STATIONS.length : LINEAR_METRO_STATIONS.length;
+        const platformY = passenger.line === 1 ? 15.1 : -12.15;
         if (passenger.phase === 'aboard') {
           e.mesh.visible = false;
           if (trainState.station === passenger.destination) {
             passenger.station = passenger.destination;
-            passenger.direction = passenger.station >= SIERRA_METRO_STATIONS.length - 1 ? -1
+            passenger.direction = passenger.station >= stationCount - 1 ? -1
               : passenger.station <= 0 ? 1 : passenger.direction;
             passenger.destination = passenger.station + passenger.direction;
             passenger.phase = 'waiting';
-            passenger.waitTimer = 6 + (e.id % 5) * 1.7;
-            const platform = SIERRA_METRO_STATIONS[passenger.station];
-            e.x = platform.x + (e.id % 2 === 0 ? -4.2 : 4.2);
-            e.z = platform.z + (e.id % 3 === 0 ? -7.5 : 7.5);
-            e.y = -12.15;
-            e.vx = 0;
-            e.vz = 0;
+            passenger.waitTimer = 5 + (e.id % 5) * 1.5;
+            if (passenger.line === 3) {
+              const platform = SIERRA_METRO_STATIONS[passenger.station];
+              e.x = platform.x + (e.id % 2 === 0 ? -4.2 : 4.2);
+              e.z = platform.z + (e.id % 3 === 0 ? -7.5 : 7.5);
+            } else {
+              e.x = (passenger.line === 1 ? 260 : 130) + (e.id % 2 === 0 ? -5.2 : 5.2);
+              e.z = LINEAR_METRO_STATIONS[passenger.station] + (e.id % 3 === 0 ? -5.5 : 5.5);
+            }
+            e.y = platformY;
+            e.vx = 0; e.vz = 0;
             e.mesh.position.set(e.x, e.y, e.z);
             e.mesh.visible = true;
           }
@@ -6465,9 +6497,8 @@ export class NuevaLimaEngine {
         }
         e.mesh.visible = true;
         passenger.waitTimer -= dt;
-        e.vx = 0;
-        e.vz = 0;
-        e.y = -12.15;
+        e.vx = 0; e.vz = 0;
+        e.y = platformY;
         e.mesh.position.set(e.x, e.y, e.z);
         if (passenger.waitTimer <= 0 && trainState.station === passenger.station) {
           passenger.phase = 'aboard';
