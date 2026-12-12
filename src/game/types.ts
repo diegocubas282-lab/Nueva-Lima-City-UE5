@@ -238,6 +238,10 @@ export interface EnemyEntity {
   isRidingWithPlayer?: boolean;
   /** Empleado fijo en su puesto (cajero, vendedor, etc.): no deambula y levanta las manos ante un robo. */
   post?: { x: number; z: number; angle: number; label: string };
+  /** Peatón de población dinámica: puede descargarse al alejarse sin afectar NPC de misiones. */
+  isAmbient?: boolean;
+  /** Rutina ligera de compra en un comercio cercano. */
+  ambientShopping?: { phase: 'toShop' | 'browsing' | 'returning'; x: number; z: number; timer: number };
   homeX: number;
   homeZ: number;
   wanderAngle: number;
