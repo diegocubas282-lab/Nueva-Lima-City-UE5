@@ -292,6 +292,8 @@ export class NuevaLimaEngine {
   private missionsCompleted = 0;
   private activeVehicle: VehicleEntity | null = null;
   private metroRide = false;
+  private metroCameraMode: 'outside' | 'inside' = 'outside';
+  private metroCameraLookAt = new THREE.Vector3();
   private metroRideLine: 'elevated' | 'underground' | 'sierra' = 'elevated';
   private sierraPhase = 0;
   private liftTimer = 0;
@@ -2819,7 +2821,11 @@ export class NuevaLimaEngine {
       if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) > 24) this.triggerHorn();
       else this.interactInteriorOrDoor();
     } else if (e.code === 'KeyC' && !this.isSwimming) this.triggerDodgeRoll();
-    else if (e.code === 'KeyV') {
+    else if (e.code === 'KeyV' && this.metroRide) {
+      this.metroCameraMode = this.metroCameraMode === 'outside' ? 'inside' : 'outside';
+      this.updateMetroCameraVisibility();
+      this.showBanner(this.metroCameraMode === 'inside' ? 'Cámara interior del metro' : 'Cámara exterior del metro', 2.0);
+    } else if (e.code === 'KeyV') {
       this.isAimToggle = !this.isAimToggle;
       this.isAiming = this.isAimToggle;
       if (this.isAiming) {
@@ -3460,6 +3466,8 @@ export class NuevaLimaEngine {
       }
       const station = SIERRA_METRO_STATIONS[st.station];
       this.metroRide = false;
+      this.metroCameraMode = 'outside';
+      this.updateMetroCameraVisibility();
       this.playerRig.group.visible = true;
       // Se baja al andén (no a la calle): desde ahí se camina a las escaleras o al pasillo de combinación.
       this.px = station.x + 5.8;
@@ -3497,6 +3505,8 @@ export class NuevaLimaEngine {
       const train = this.metroRideLine === 'elevated' ? this.world.metroTrain : this.world.metroUndergroundTrain;
       const towardNorth = train.position.z < -100;
       this.metroRide = false;
+      this.metroCameraMode = 'outside';
+      this.updateMetroCameraVisibility();
       this.playerRig.group.visible = true;
       this.px = this.metroRideLine === 'elevated' ? 260 : 140;
       this.pz = towardNorth ? 230 : -430;
@@ -4763,6 +4773,8 @@ export class NuevaLimaEngine {
       this.playerRig.group.rotation.y = this.pAngle;
       if (this.metroBoardingTimer <= 0) {
         this.metroRide = true;
+        this.metroCameraMode = 'outside';
+        this.updateMetroCameraVisibility();
         this.playerRig.group.visible = false;
       }
     }
@@ -7218,6 +7230,20 @@ export class NuevaLimaEngine {
     void fwdX; void fwdZ;
   }
 
+  private updateMetroCameraVisibility() {
+    const activeTrain = this.metroRideLine === 'sierra' ? this.world.sierraMetroTrain : this.metroRideLine === 'elevated' ? this.world.metroTrain : this.world.metroUndergroundTrain;
+    const trains = [this.world.metroTrain,this.world.metroUndergroundTrain,this.world.sierraMetroTrain].filter(Boolean) as THREE.Group[];
+    for (const train of trains) {
+      const isActive = train === activeTrain;
+      const body=train.getObjectByName('metro-exterior-body');
+      const stripe=train.getObjectByName('metro-exterior-stripe');
+      const interior=train.getObjectByName('metro-interior-fittings');
+      if (body) body.visible = !isActive || this.metroCameraMode === 'outside';
+      if (stripe) stripe.visible = !isActive || this.metroCameraMode === 'outside';
+      if (interior) interior.visible = isActive && this.metroCameraMode === 'inside';
+    }
+  }
+
   private updateCamera(dt: number) {
     this.scene.getObjectByName('sky')?.position.set(this.camera.position.x, 0, this.camera.position.z);
     const activeSpec = WEAPONS_BY_ID[this.currentWeaponId];
@@ -7234,6 +7260,26 @@ export class NuevaLimaEngine {
     }
 
     this.currentFov = THREE.MathUtils.damp(this.currentFov, targetFov, 9, dt);
+
+    if (this.metroRide) {
+      const train = this.metroRideLine === 'sierra' ? this.world.sierraMetroTrain! : this.metroRideLine === 'elevated' ? this.world.metroTrain : this.world.metroUndergroundTrain;
+      if (this.metroCameraMode === 'inside') {
+        _vec3A.set(0,2.08,0);
+        train.localToWorld(_vec3A);
+        this.camera.position.lerp(_vec3A,1-Math.exp(-8*dt));
+        this.metroCameraLookAt.set(8,1.72,0);
+        train.localToWorld(this.metroCameraLookAt);
+        this.camera.lookAt(this.metroCameraLookAt);
+      } else {
+        _vec3A.set(0,5.4,14.5);
+        train.localToWorld(_vec3A);
+        this.camera.position.lerp(_vec3A,1-Math.exp(-4.5*dt));
+        this.metroCameraLookAt.set(0,1.8,0);
+        train.localToWorld(this.metroCameraLookAt);
+        this.camera.lookAt(this.metroCameraLookAt);
+      }
+      return;
+    }
 
     // Travesía en ferry: cámara cinematográfica que rodea el barco
     if (this.ferry.passenger && this.world.ferryBoat) {
@@ -7343,7 +7389,7 @@ export class NuevaLimaEngine {
       }
       if (SIERRA_METRO_STATIONS.some((st, i) => i > 0 && Math.abs(this.px - (st.x + 5.8)) < 4 && Math.abs(this.pz - (st.z - 15.5)) < 4)) return 'Acceso Metro L3 · Baja las escaleras al andén';
     }
-    if (this.metroRide) return '[E] Bajar en la próxima estación · Metro ' + (this.metroRideLine === 'elevated' ? 'elevado' : 'subterráneo');
+    if (this.metroRide) return '[V] Cambiar vista (' + (this.metroCameraMode === 'outside' ? 'exterior' : 'interior') + ') · [E] Bajar en la próxima estación · Metro ' + (this.metroRideLine === 'elevated' ? 'elevado' : 'subterráneo');
     const ferryPrompt = this.activeVehicle ? null : this.ferry.prompt(this.px, this.pz);
     if (ferryPrompt) return ferryPrompt;
     if (this.metroBoardingTimer > 0) return 'Embarcando al tren...';
