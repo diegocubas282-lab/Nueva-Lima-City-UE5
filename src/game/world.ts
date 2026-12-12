@@ -2861,3 +2861,6 @@ export function buildLimaWorld(
     metroUndergroundTrain,
   };
 }
+
+/** Rotonda de la Torre Javier Prado (centro de ambas avenidas): anillo de 32.5 a 48.5 m. */
+export const TOWER_ROUNDABOUT = { x: 0, z: -195, r: 40.5, width: 16, inner: 32.5 } as const;

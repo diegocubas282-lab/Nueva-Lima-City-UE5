@@ -29,7 +29,7 @@ import { WEAPONS_BY_ID } from '../game/weapons';
 import { HILL_LINKS, HILL_LOOP, HILL_VILLAGE_GATES, HILL_VILLAGE_LINKS, MOUNTAIN } from '../game/terrain';
 import { buildWaypointRoute } from '../game/mapRouting';
 import { AIRPORT, AIRPORT_ROADS } from '../game/airportLayout';
-import { INTERIOR_MARKER_LOCATIONS, ROADWORK_ZONES, getDistrictName } from '../game/world';
+import { INTERIOR_MARKER_LOCATIONS, ROADWORK_ZONES, TOWER_ROUNDABOUT, getDistrictName } from '../game/world';
 
 interface PauseMapMenuProps {
   hud: HUDState;
@@ -255,6 +255,15 @@ export function PauseMapMenu({
       const b = toPx(390, rz);
       ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
     });
+    // Rotonda de la Torre Javier Prado: anillo + isleta central sobre el cruce.
+    {
+      const rc = toPx(TOWER_ROUNDABOUT.x, TOWER_ROUNDABOUT.z);
+      const ru = toPx(TOWER_ROUNDABOUT.x + 1, TOWER_ROUNDABOUT.z).x - rc.x;
+      ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(rc.x, rc.y, TOWER_ROUNDABOUT.inner * ru, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.6)'; ctx.lineWidth = Math.max(3, TOWER_ROUNDABOUT.width * ru);
+      ctx.beginPath(); ctx.arc(rc.x, rc.y, TOWER_ROUNDABOUT.r * ru, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#3f6b46'; ctx.beginPath(); ctx.arc(rc.x, rc.y, Math.max(3, (TOWER_ROUNDABOUT.inner - 3) * ru), 0, Math.PI * 2); ctx.fill();
+    }
     // Aeropuerto: pista, plataforma, rodajes y acceso
     const strip = (points: Array<[number, number]>, width: number, color: string) => {
       ctx.beginPath();

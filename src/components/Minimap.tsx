@@ -5,7 +5,7 @@ import { buildWaypointRoute } from '../game/mapRouting';
 import { MALL } from '../game/mall';
 import { AIRPORT, AIRPORT_ROADS } from '../game/airportLayout';
 import { HILL_LOOP, HILL_LINKS, HILL_VILLAGE_LINKS } from '../game/terrain';
-import { INTERIOR_MARKER_LOCATIONS, LIMA_BUILDINGS, RIMAC_BRIDGE_XS } from '../game/world';
+import { INTERIOR_MARKER_LOCATIONS, LIMA_BUILDINGS, RIMAC_BRIDGE_XS, TOWER_ROUNDABOUT } from '../game/world';
 
 interface MinimapProps {
   playerX:number; playerZ:number; playerYaw:number; camYaw:number; wanted:number;
@@ -50,7 +50,13 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
    else {road([[x,north],[x,-402]],7);road([[x,-358],[x,420]],7);}
   });
   zs.forEach(z=>road([[-265,z],[390,z]],7));
-  road([[0,-250],[0,260]],2,'#e45b5b');
+  {const c=p(TOWER_ROUNDABOUT.x,TOWER_ROUNDABOUT.z);
+   ctx.fillStyle='#383838';ctx.beginPath();ctx.arc(c.x,c.y,(TOWER_ROUNDABOUT.inner+1)*scale,0,Math.PI*2);ctx.fill();
+   ctx.beginPath();ctx.arc(c.x,c.y,TOWER_ROUNDABOUT.r*scale,0,Math.PI*2);ctx.strokeStyle='#242526';ctx.lineWidth=TOWER_ROUNDABOUT.width*scale+5;ctx.stroke();
+   ctx.strokeStyle='#c9cacc';ctx.lineWidth=TOWER_ROUNDABOUT.width*scale;ctx.stroke();
+   ctx.fillStyle='#3f6b46';ctx.beginPath();ctx.arc(c.x,c.y,(TOWER_ROUNDABOUT.inner-3)*scale,0,Math.PI*2);ctx.fill();
+   ctx.fillStyle='#9aa3a8';ctx.fillRect(c.x-3,c.y-3,6,6);}
+  road([[0,-250],[0,-245]],2,'#e45b5b');road([[0,-146],[0,260]],2,'#e45b5b');
   road([[260,-470],[260,270]],2,'#56c7e9');
   for(const z of [-430,-320,230]){
    const q=p(260,z);ctx.fillStyle='#dff7ff';ctx.strokeStyle='#087eae';ctx.lineWidth=1.5;

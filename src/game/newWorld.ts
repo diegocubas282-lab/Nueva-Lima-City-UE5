@@ -775,7 +775,7 @@ export function buildNuevaLimaWorld(
     const floor = new THREE.Mesh(new THREE.BoxGeometry(venue.w-0.8,0.16,venue.d-0.8),venueFloorMat);
     floor.position.set(venue.x,baseY+0.04,venue.z); floor.receiveShadow=true; bundleRoot.add(floor);
     const roof = new THREE.Mesh(new THREE.BoxGeometry(venue.w+0.35,0.38,venue.d+0.35),venueRoofMat);
-    roof.position.set(venue.x,baseY+venue.h+0.19,venue.z); roof.receiveShadow=true; facadeRoot.add(roof);
+    roof.position.set(venue.x,baseY+venue.h+0.19,venue.z); roof.receiveShadow=true; if (venue.style !== 'hangar') facadeRoot.add(roof);
 
     // Fachada exterior terminada: los recintos de campaña no deben verse como cajas grises provisionales.
     const front = venue.z + venue.d/2;
@@ -788,7 +788,42 @@ export function buildNuevaLimaWorld(
     const fascia = new THREE.Mesh(new THREE.BoxGeometry(venue.w-0.7,0.72,0.24),facadeAccent);
     fascia.position.set(venue.x,baseY+venue.h-0.78,front+0.22); fascia.castShadow=true; facadeRoot.add(fascia);
     const roofCoping = new THREE.Mesh(new THREE.BoxGeometry(venue.w+0.65,0.22,venue.d+0.65),facadeTrim);
-    roofCoping.position.set(venue.x,baseY+venue.h+0.42,venue.z); facadeRoot.add(roofCoping);
+    roofCoping.position.set(venue.x,baseY+venue.h+0.42,venue.z); if (venue.style !== 'hangar') facadeRoot.add(roofCoping);
+    if (venue.style === 'hangar') {
+      // Hangar: techo abovedado de chapa, frontis semielíptico, puerta corrediza gigante y franjas de seguridad.
+      const a = venue.w / 2 + 0.25, rise = 5.2, len = venue.d + 0.8;
+      const archMat = new THREE.MeshStandardMaterial({ color: 0xaeb7bf, roughness: 0.45, metalness: 0.55, side: THREE.DoubleSide });
+      const arch = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, len, 40, 1, true, Math.PI / 2, Math.PI), archMat);
+      arch.geometry.rotateX(Math.PI / 2); arch.scale.set(a, rise, 1);
+      arch.position.set(venue.x, baseY + venue.h, venue.z); arch.castShadow = true; arch.receiveShadow = true; facadeRoot.add(arch);
+      const ribMat = new THREE.MeshStandardMaterial({ color: 0x4b5560, roughness: 0.5, metalness: 0.6 });
+      for (let i = 0; i <= 8; i++) {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(1, 0.012, 6, 40, Math.PI), ribMat);
+        rib.scale.set(a + 0.05, rise + 0.05, 1); rib.position.set(venue.x, baseY + venue.h, venue.z - len / 2 + 0.4 + i * ((len - 0.8) / 8)); facadeRoot.add(rib);
+      }
+      const tym = new THREE.Shape(); tym.absarc(0, 0, 1, 0, Math.PI, false); tym.closePath();
+      for (const zEnd of [front + 0.02, venue.z - venue.d / 2 - 0.02]) {
+        const t = new THREE.Mesh(new THREE.ShapeGeometry(tym, 24), new THREE.MeshStandardMaterial({ color: 0xd8dde2, roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide }));
+        t.scale.set(a - 0.25, rise, 1); t.position.set(venue.x, baseY + venue.h, zEnd); facadeRoot.add(t);
+      }
+      // Hojas de la puerta corrediza (decorativas, el vano de 3.2 m sigue libre)
+      const doorMat = new THREE.MeshStandardMaterial({ color: 0x8e99a3, roughness: 0.5, metalness: 0.5 });
+      const hazard = new THREE.MeshStandardMaterial({ color: 0xf5c518, roughness: 0.6 });
+      const leafW = (venue.w - doorW) / 2 - 0.5;
+      for (const side of [-1, 1]) {
+        const lx = venue.x + side * (doorW / 2 + 0.25 + leafW / 2);
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW, venue.h - 0.7, 0.14), doorMat);
+        leaf.position.set(lx, baseY + (venue.h - 0.7) / 2 + 0.1, front + 0.4); leaf.castShadow = true; facadeRoot.add(leaf);
+        for (let k = 1; k < 6; k++) { const seam = new THREE.Mesh(new THREE.BoxGeometry(0.06, venue.h - 0.7, 0.05), ribMat); seam.position.set(lx - leafW / 2 + k * leafW / 6, baseY + (venue.h - 0.7) / 2 + 0.1, front + 0.5); facadeRoot.add(seam); }
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.35, 0.05), hazard); stripe.position.set(lx, baseY + 0.45, front + 0.5); facadeRoot.add(stripe);
+        const edge = new THREE.Mesh(new THREE.BoxGeometry(0.3, venue.h - 0.7, 0.18), hazard); edge.position.set(venue.x + side * (doorW / 2 + 0.4), baseY + (venue.h - 0.7) / 2 + 0.1, front + 0.42); facadeRoot.add(edge);
+      }
+      const track = new THREE.Mesh(new THREE.BoxGeometry(venue.w - 0.6, 0.3, 0.3), ribMat); track.position.set(venue.x, baseY + venue.h - 0.45, front + 0.5); facadeRoot.add(track);
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g = cv.getContext('2d')!;
+      g.fillStyle = '#0f172a'; g.fillRect(0, 0, 512, 128); g.fillStyle = '#f5c518'; g.font = 'bold 76px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('HANGAR', 256, 68);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.5), new THREE.MeshBasicMaterial({ map: tex })); sign.position.set(venue.x, baseY + venue.h + 2.2, front + 0.06); facadeRoot.add(sign);
+    }
     for (const side of [-1,1]) {
       const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.34,venue.h-1.1,0.34),facadeTrim);
       pilaster.position.set(venue.x+side*(venue.w/2-0.55),baseY+(venue.h-1.1)/2+0.48,front+0.2);
@@ -796,7 +831,7 @@ export function buildNuevaLimaWorld(
     }
     // Ventanales laterales al acceso; nunca invaden el vano central de la puerta.
     const windowWidth = Math.min(venue.w*0.24,5.2);
-    for (const side of [-1,1]) {
+    for (const side of venue.style === 'hangar' ? [] as number[] : [-1,1]) {
       const wx=venue.x+side*(venue.w*0.31);
       const wy=baseY+Math.min(2.25,venue.h*0.38);
       const frame=new THREE.Mesh(new THREE.BoxGeometry(windowWidth+0.24,1.72,0.16),facadeMetal);
