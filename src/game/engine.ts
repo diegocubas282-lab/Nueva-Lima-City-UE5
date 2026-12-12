@@ -1069,7 +1069,7 @@ export class NuevaLimaEngine {
         const direction: 1 | -1 = stationIndex >= 3 ? -1 : 1;
         passenger.x = x;
         passenger.z = z;
-        passenger.y = -12.15;
+        passenger.y = -11.91;
         passenger.homeX = x;
         passenger.homeZ = z;
         passenger.vx = 0;
@@ -1082,7 +1082,11 @@ export class NuevaLimaEngine {
           phase: 'waiting',
           waitTimer: 2 + seat * 3,
         };
-        passenger.mesh.position.set(x, -12.15, z);
+        passenger.mesh.position.set(x, -11.91, z);
+        passenger.leftLeg.rotation.x = -1.0;
+        passenger.rightLeg.rotation.x = -1.0;
+        passenger.leftArm.rotation.x = -0.38;
+        passenger.rightArm.rotation.x = -0.38;
       }
     });
   }
@@ -1091,9 +1095,10 @@ export class NuevaLimaEngine {
   private spawnLinearMetroPassengers(line: 1 | 2) {
     LINEAR_METRO_STATIONS.forEach((stationZ, stationIndex) => {
       for (let seat = 0; seat < 2; seat++) {
-        const x = (line === 1 ? 260 : 130) + (seat === 0 ? -5.2 : 5.2);
-        const y = line === 1 ? 15.1 : -12.15;
-        const z = stationZ + (seat === 0 ? -5.5 : 5.5);
+        const side = seat === 0 ? -1 : 1;
+        const x = (line === 1 ? 260 : 130) + (line === 2 ? side * 5.6 : side * 5.2);
+        const y = line === 1 ? 15.1 : -10.36;
+        const z = stationZ + (line === 2 ? (seat === 0 ? -12 : 12) : (seat === 0 ? -5.5 : 5.5));
         const passenger = this.spawnEnemy('citizen', x, z);
         const direction: 1 | -1 = stationIndex === 2 ? -1 : stationIndex === 0 ? 1 : (seat === 0 ? 1 : -1);
         passenger.x = x; passenger.y = y; passenger.z = z;
@@ -1104,6 +1109,10 @@ export class NuevaLimaEngine {
           direction, phase: 'waiting', waitTimer: 2 + seat * 2.5,
         };
         passenger.mesh.position.set(x, y, z);
+        if(line===2) {
+          passenger.leftLeg.rotation.x=-1.0; passenger.rightLeg.rotation.x=-1.0;
+          passenger.leftArm.rotation.x=-0.38; passenger.rightArm.rotation.x=-0.38;
+        }
       }
     });
   }
@@ -6550,7 +6559,7 @@ export class NuevaLimaEngine {
           ? sierraMetroState(elapsed - this.sierraPhase)
           : linearMetroState(elapsed, passenger.line === 1 ? 0 : 3.4);
         const stationCount = passenger.line === 3 ? SIERRA_METRO_STATIONS.length : LINEAR_METRO_STATIONS.length;
-        const platformY = passenger.line === 1 ? 15.1 : -10.64;
+        const platformY = passenger.line === 1 ? 15.1 : passenger.line === 2 ? -10.36 : -11.91;
         if (passenger.phase === 'aboard') {
           e.mesh.visible = false;
           if (trainState.station === passenger.destination) {
@@ -6562,15 +6571,21 @@ export class NuevaLimaEngine {
             passenger.waitTimer = 5 + (e.id % 5) * 1.5;
             if (passenger.line === 3) {
               const platform = SIERRA_METRO_STATIONS[passenger.station];
-              e.x = platform.x + (e.id % 2 === 0 ? -4.2 : 4.2);
-              e.z = platform.z + (e.id % 3 === 0 ? -7.5 : 7.5);
+              const side=e.id%2===0?-1:1;
+              e.x = platform.x + side*6.5;
+              e.z = platform.z + (e.id%3===0?-12:12);
             } else {
-              e.x = (passenger.line === 1 ? 260 : 130) + (e.id % 2 === 0 ? -5.2 : 5.2);
-              e.z = LINEAR_METRO_STATIONS[passenger.station] + (e.id % 3 === 0 ? -5.5 : 5.5);
+              const side=e.id%2===0?-1:1;
+              e.x = (passenger.line === 1 ? 260 : 130) + (passenger.line===2?side*5.6:side*5.2);
+              e.z = LINEAR_METRO_STATIONS[passenger.station] + (passenger.line===2?(e.id%3===0?-12:12):(e.id%3===0?-5.5:5.5));
             }
             e.y = platformY;
             e.vx = 0; e.vz = 0;
             e.mesh.position.set(e.x, e.y, e.z);
+            if(passenger.line!==1) {
+              e.leftLeg.rotation.x=-1.0; e.rightLeg.rotation.x=-1.0;
+              e.leftArm.rotation.x=-0.38; e.rightArm.rotation.x=-0.38;
+            }
             e.mesh.visible = true;
           }
           continue;
@@ -6580,6 +6595,10 @@ export class NuevaLimaEngine {
         e.vx = 0; e.vz = 0;
         e.y = platformY;
         e.mesh.position.set(e.x, e.y, e.z);
+        if(passenger.line!==1) {
+          e.leftLeg.rotation.x=-1.0; e.rightLeg.rotation.x=-1.0;
+          e.leftArm.rotation.x=-0.38; e.rightArm.rotation.x=-0.38;
+        }
         if (passenger.waitTimer <= 0 && trainState.station === passenger.station) {
           passenger.phase = 'aboard';
           e.mesh.visible = false;
