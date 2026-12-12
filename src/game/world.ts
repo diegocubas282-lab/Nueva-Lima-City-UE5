@@ -339,6 +339,8 @@ function getVenuePads(): VenuePad[] {
   venuePads = [];
   for (const v of MISSION_INTERIOR_VENUES) {
     if (v.x < 380 || v.id === 'estacion_central') continue;
+    // Los pueblos de la sierra construyen su plaza, calles y casas sobre el relieve original: no se toca su entorno.
+    if (SIERRA_VILLAGES.some((vl) => Math.hypot(vl.x - v.x, vl.z - v.z) < 100)) continue;
     let mn = Infinity; let mx = -Infinity;
     for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
       const h = groundHeightBase(v.x - v.w / 2 + (v.w * i) / 4, v.z - v.d / 2 + (v.d * j) / 4);

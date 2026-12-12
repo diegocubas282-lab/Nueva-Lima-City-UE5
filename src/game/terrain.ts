@@ -161,6 +161,34 @@ for (let r = 0; r < rows; r++) {
   }
 }
 
+// Terraza de cada pueblo: la plaza, los adoquines y los puestos se apoyan sobre un plano nivelado que se
+// funde con la ladera. Sin esto la malla del cerro asomaba entre los paños de la plaza en las pendientes.
+const VILLAGE_TERRACE = { hw: 33, hd: 30, blend: 18 };
+for (const v of HILL_VILLAGE_GATES) {
+  const sampleAt = (x: number, z: number) => {
+    const c = THREE.MathUtils.clamp(Math.round((x - HILLS_MIN_X) / CELL), 0, cols - 1);
+    const r = THREE.MathUtils.clamp(Math.round((z - HILLS_MIN_Z) / CELL), 0, rows - 1);
+    return heights[r * cols + c];
+  };
+  let sum = 0; let n = 0;
+  for (let ix = -1; ix <= 1; ix++) for (let iz = -1; iz <= 1; iz++) { sum += sampleAt(v.x + ix * 20, v.z + iz * 18); n++; }
+  const y = sum / n;
+  const reachX = VILLAGE_TERRACE.hw + VILLAGE_TERRACE.blend; const reachZ = VILLAGE_TERRACE.hd + VILLAGE_TERRACE.blend;
+  const c0 = Math.max(0, Math.floor((v.x - reachX - HILLS_MIN_X) / CELL)); const c1 = Math.min(cols - 1, Math.ceil((v.x + reachX - HILLS_MIN_X) / CELL));
+  const r0 = Math.max(0, Math.floor((v.z - reachZ - HILLS_MIN_Z) / CELL)); const r1 = Math.min(rows - 1, Math.ceil((v.z + reachZ - HILLS_MIN_Z) / CELL));
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    const x = HILLS_MIN_X + c * CELL; const z = HILLS_MIN_Z + r * CELL;
+    const dx = Math.max(Math.abs(x - v.x) - VILLAGE_TERRACE.hw, 0);
+    const dz = Math.max(Math.abs(z - v.z) - VILLAGE_TERRACE.hd, 0);
+    const d = Math.hypot(dx, dz);
+    if (d >= VILLAGE_TERRACE.blend) continue;
+    const t = d / VILLAGE_TERRACE.blend;
+    const w = 1 - t * t * (3 - 2 * t);
+    const i = r * cols + c;
+    heights[i] = heights[i] + (y - heights[i]) * w;
+  }
+}
+
 export function roadDistanceAt(x: number, z: number): number {
   const c = THREE.MathUtils.clamp(Math.round((x - HILLS_MIN_X) / CELL), 0, cols - 1);
   const r = THREE.MathUtils.clamp(Math.round((z - HILLS_MIN_Z) / CELL), 0, rows - 1);
