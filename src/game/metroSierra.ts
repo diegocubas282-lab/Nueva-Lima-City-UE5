@@ -171,6 +171,14 @@ export function sierraMetroFloorAt(
         if (Math.abs(y - floorY) <= 1.5) return floorY;
       }
       if (Math.abs(x - en.x) <= 4.8 && Math.abs(z - (en.z - 7.5)) <= 1.5 && y <= surfaceY - drop/2 + 1.5 && y >= surfaceY - drop/2 - 8) return surfaceY - drop/2;
+      // Pasillo subterráneo continuo entre el descanso de la escalera y el andén.
+      const ax = en.x, az = en.z - 7.5;
+      const bx = station.x + 6.2, bz = station.z + 12;
+      const vx = bx - ax, vz = bz - az;
+      const lenSq = vx * vx + vz * vz;
+      const t = lenSq > 0 ? Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / lenSq)) : 0;
+      const nearestX = ax + vx * t, nearestZ = az + vz * t;
+      if (y <= -10.65 && y >= -20.15 && Math.hypot(x - nearestX, z - nearestZ) <= 3.25) return -12.15;
     }
     const stairX = station.x + 11.5;
     const startZ = station.z - 15.5;
@@ -540,6 +548,38 @@ export function buildSierraMetro(
       };
       sign('METRO L3 · ' + st.name.toUpperCase(), gy + 4.4, sz + 20.25);
       sign('ANDÉN · LÍNEA 3', -8.6, sz - 17.7);
+      // Pasillo subterráneo cerrado desde el descanso hasta el andén lateral.
+      const corridorAX = en.x, corridorAZ = en.z - 7.5;
+      const corridorBX = st.x + 6.2, corridorBZ = st.z + 12;
+      const corridorDX = corridorBX - corridorAX, corridorDZ = corridorBZ - corridorAZ;
+      const corridorLength = Math.hypot(corridorDX, corridorDZ);
+      const corridorYaw = Math.atan2(corridorDX, corridorDZ);
+      const corridorMidX = (corridorAX + corridorBX) / 2, corridorMidZ = (corridorAZ + corridorBZ) / 2;
+      const corridorFloor = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.32, corridorLength), concrete);
+      corridorFloor.position.set(corridorMidX, -12.38, corridorMidZ);
+      corridorFloor.rotation.y = corridorYaw;
+      corridorFloor.receiveShadow = true;
+      scene.add(corridorFloor);
+      for (const side of [-1, 1]) {
+        const offsetX = Math.cos(corridorYaw) * side * 3.4;
+        const offsetZ = -Math.sin(corridorYaw) * side * 3.4;
+        const corridorWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.0, corridorLength), shell);
+        corridorWall.position.set(corridorMidX + offsetX, -10.15, corridorMidZ + offsetZ);
+        corridorWall.rotation.y = corridorYaw;
+        scene.add(corridorWall);
+        addCollider(corridorMidX + offsetX, -12.15, corridorMidZ + offsetZ, 0.32, 4.0, corridorLength, 'metro_l3_deep_corridor_wall');
+      }
+      // Plataformas laterales y cerramiento del andén profundo.
+      for (const side of [-1, 1]) {
+        const platform = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.32, 38), concrete);
+        platform.position.set(st.x + side * 6.2, -12.38, st.z);
+        platform.receiveShadow = true;
+        scene.add(platform);
+        const platformWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.0, 40), shell);
+        platformWall.position.set(st.x + side * 10.2, -10.15, st.z);
+        scene.add(platformWall);
+        addCollider(st.x + side * 10.2, -12.15, st.z, 0.32, 4.0, 40, 'metro_l3_deep_platform_wall');
+      }
       // El volumen queda contenido en la parcela de la estación, sin invadir las calles.
       decorateSierraStation(scene, addCollider, index, { cx: sx, z0: sz - 18, z1: sz + 20, w: 18.6, y0: gy, roofY: gy + 5.4 });
       return;
