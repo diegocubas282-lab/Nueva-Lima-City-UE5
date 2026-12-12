@@ -348,6 +348,8 @@ export class NuevaLimaEngine {
   private weaponWheelOpen = false;
   private supplyMenuOpen = false;
   private marketMenuOpen = false;
+  private marketMenuRestaurant = false;
+  private seatedAt: { x:number; y:number; z:number; yaw:number } | null = null;
   private activeRobbery: { spotId: string; elapsed: number; duration: number } | null = null;
   private ownedOutfits = new Set<string>();
   private pauseMenuOpen = false;
@@ -2012,11 +2014,12 @@ export class NuevaLimaEngine {
     if (line) this.showBanner(line, 2.2);
   }
 
-  public setMarketMenuOpen(open: boolean) {
+  public setMarketMenuOpen(open: boolean, restaurant = false) {
     if (!this.started || this.gameOver || this.cinematicActive) open = false;
-    if (open && this.insideInteriorId !== 'bodega_lucho') open = false;
-    if (this.marketMenuOpen === open) return;
+    if (open && this.insideInteriorId !== 'bodega_lucho' && !(restaurant && this.insideInteriorId === 'cevicheria_muelle')) open = false;
+    if (this.marketMenuOpen === open && (!open || this.marketMenuRestaurant === restaurant)) return;
     this.marketMenuOpen = open;
+    this.marketMenuRestaurant = open && restaurant;
     if (open) {
       this.supplyMenuOpen = false;
       this.weaponWheelOpen = false;
@@ -2258,12 +2261,51 @@ export class NuevaLimaEngine {
     this.pushHUD(true);
   }
 
+  private sitOnSeat(seat: {x:number;y:number;z:number;yaw:number;venueId:string;label:string}) {
+    if(this.activeVehicle || this.isSwimming || this.metroRide || this.flyingAircraft) return;
+    this.seatedAt={x:seat.x,y:seat.y,z:seat.z,yaw:seat.yaw};
+    this.px=seat.x; this.py=seat.y; this.pz=seat.z; this.pAngle=seat.yaw;
+    this.pvx=this.pvy=this.pvz=0; this.grounded=true;
+    this.playerRig.group.visible=true;
+    this.playerRig.group.position.set(this.px,this.py,this.pz);
+    this.playerRig.group.rotation.y=this.pAngle;
+    this.playerRig.bodyPivot.position.y=-0.22;
+    this.playerRig.bodyPivot.rotation.x=-0.1;
+    this.playerRig.leftLegPivot.rotation.x=-1.05;
+    this.playerRig.rightLegPivot.rotation.x=-1.05;
+    this.playerRig.leftArmPivot.rotation.x=-0.48;
+    this.playerRig.rightArmPivot.rotation.x=-0.48;
+    this.showBanner('Sentado · Pulsa E para levantarte',2.4);
+    this.pushHUD(true);
+  }
+
+  private standFromSeat() {
+    if(!this.seatedAt) return;
+    const seat=this.seatedAt; this.seatedAt=null;
+    this.px=seat.x+Math.sin(seat.yaw)*0.9;
+    this.pz=seat.z+Math.cos(seat.yaw)*0.9;
+    this.py=seat.y; this.pvx=this.pvy=this.pvz=0; this.grounded=true;
+    this.playerRig.group.position.set(this.px,this.py,this.pz);
+    this.playerRig.group.rotation.y=this.pAngle;
+    this.playerRig.bodyPivot.position.y=0;
+    this.playerRig.bodyPivot.rotation.set(0,0,0);
+    this.playerRig.leftLegPivot.rotation.set(0,0,0);
+    this.playerRig.rightLegPivot.rotation.set(0,0,0);
+    this.playerRig.leftArmPivot.rotation.set(0,0,0);
+    this.playerRig.rightArmPivot.rotation.set(0,0,0);
+    this.showBanner('Te has levantado',1.5);
+    this.pushHUD(true);
+  }
+
   public buyMarketItem(itemId: MarketItemId, payment: PaymentMethod = 'cash') {
     if (!this.started || this.gameOver || !this.marketMenuOpen) return;
     const catalog: Record<MarketItemId, { price: number; label: string; color?: number; pantsColor?: number; shoeColor?: number }> = {
       sandwich: { price: 18, label: 'Sánguche de pollo' },
       water: { price: 5, label: 'Agua embotellada' },
       menu: { price: 16, label: 'Menú del día' },
+      ceviche: { price: 28, label: 'Ceviche clásico' },
+      chicharron_pescado: { price: 32, label: 'Chicharrón de pescado' },
+      leche_tigre: { price: 12, label: 'Leche de tigre' },
       hoodie: { price: 95, label: 'Polera urbana', color: 0x2563eb, pantsColor: 0x1e293b, shoeColor: 0xe2e8f0 },
       jacket: { price: 140, label: 'Casaca deportiva', color: 0x15803d, pantsColor: 0x475569, shoeColor: 0x334155 },
       shirt: { price: 55, label: 'Polo clásico', color: 0xb45309, pantsColor: 0x334155, shoeColor: 0xf1f5f9 },
@@ -2297,6 +2339,17 @@ export class NuevaLimaEngine {
       this.health = Math.min(this.maxHealth, this.health + 32);
       this.stamina = Math.min(100, this.stamina + 40);
       this.hunger = Math.min(100, this.hunger + 55);
+    } else if (itemId === 'ceviche') {
+      this.health = Math.min(this.maxHealth,this.health+28);
+      this.stamina = Math.min(100,this.stamina+38);
+      this.hunger = Math.min(100,this.hunger+52);
+    } else if (itemId === 'chicharron_pescado') {
+      this.health = Math.min(this.maxHealth,this.health+22);
+      this.stamina = Math.min(100,this.stamina+30);
+      this.hunger = Math.min(100,this.hunger+48);
+    } else if (itemId === 'leche_tigre') {
+      this.stamina = Math.min(100,this.stamina+18);
+      this.hunger = Math.min(100,this.hunger+18);
     } else {
       this.ownedOutfits.add(itemId);
       if (this.playerRig.torso.material instanceof THREE.MeshStandardMaterial && item.color !== undefined) {
@@ -3373,6 +3426,17 @@ export class NuevaLimaEngine {
 
   private interactInteriorOrDoor() {
     if (this.freeCamera || this.metroBoardingTimer > 0 || this.liftTimer > 0) return;
+    if (this.seatedAt) { this.standFromSeat(); return; }
+    if (this.insideInteriorId === 'cevicheria_muelle') {
+      const counterX=-760+26*0.22, counterZ=-220-20*0.22;
+      if (Math.hypot(this.px-counterX,this.pz-counterZ)<3.6) {
+        this.setMarketMenuOpen(!this.marketMenuOpen,true);
+        return;
+      }
+      const seats=(this.scene.userData.sittableSeats ?? []) as Array<{x:number;y:number;z:number;yaw:number;venueId:string;label:string}>;
+      const seat=seats.filter(s=>s.venueId==='cevicheria_muelle').sort((a,b)=>Math.hypot(a.x-this.px,a.z-this.pz)-Math.hypot(b.x-this.px,b.z-this.pz))[0];
+      if(seat && Math.hypot(seat.x-this.px,seat.z-this.pz)<2.5){this.sitOnSeat(seat);return;}
+    }
     const mallShop = this.mallShopNear();
     if (mallShop) {
       this.setWardrobeOpen(true, mallShop.shop);
@@ -5117,6 +5181,15 @@ export class NuevaLimaEngine {
     }
     if (this.metroBoardingTimer > 0 || this.liftTimer > 0 || this.ferry.passenger) {
       this.pvx = this.pvy = this.pvz = 0;
+      this.updateCamera(dt);
+      return;
+    }
+    if(this.seatedAt) {
+      this.pvx=this.pvy=this.pvz=0;
+      this.playerRig.group.position.set(this.seatedAt.x,this.seatedAt.y,this.seatedAt.z);
+      this.playerRig.group.rotation.y=this.seatedAt.yaw;
+      this.updateTrafficAI(dt,elapsed);
+      this.updateInteriorsAndDoors(dt);
       this.updateCamera(dt);
       return;
     }
@@ -7259,6 +7332,14 @@ export class NuevaLimaEngine {
     if (!this.activeVehicle && elevatedEntranceZ !== undefined && this.py > -3) return '[E] Subir al andén · Metro elevado Línea 1';
     if (!this.activeVehicle && stationZs.some((z) => Math.hypot(this.px - 260, this.pz - z) < 25 && this.py > 13.5)) return '[E] Subir al tren · Metro elevado Línea 1';
     if (!this.activeVehicle && this.py < -9 && stationZs.some((z) => Math.abs(this.pz - z) < 20 && this.px >= 100 && this.px <= 150 && !(z === -320 && this.px >= 138.5 && this.pz > -309 && this.pz < -301) && this.l2TrainDocked(z))) return '[E] Subir al Metro subterráneo · Línea 2';
+    if(this.seatedAt) return '[E] Levantarte';
+    if(this.insideInteriorId==='cevicheria_muelle') {
+      const counterX=-760+26*0.22, counterZ=-220-20*0.22;
+      if(Math.hypot(this.px-counterX,this.pz-counterZ)<3.6) return '[E] Ver carta · Cevichería El Muelle';
+      const seats=(this.scene.userData.sittableSeats ?? []) as Array<{x:number;y:number;z:number;venueId:string}>;
+      const seat=seats.filter(s=>s.venueId==='cevicheria_muelle').sort((a,b)=>Math.hypot(a.x-this.px,a.z-this.pz)-Math.hypot(b.x-this.px,b.z-this.pz))[0];
+      if(seat && Math.hypot(seat.x-this.px,seat.z-this.pz)<2.5) return '[E] Sentarse · Cevichería El Muelle';
+    }
     if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) <= 24) {
       return '[E] Reparar vehículo en Taller Lima';
     }
@@ -7376,6 +7457,7 @@ export class NuevaLimaEngine {
       weaponWheelOpen: this.weaponWheelOpen,
       supplyMenuOpen: this.supplyMenuOpen,
       marketMenuOpen: this.marketMenuOpen,
+      marketMenuRestaurant: this.marketMenuRestaurant,
       wardrobeOpen: this.wardrobeOpen,
       character: this.buildCharacterHUD(),
       robbery: this.activeRobbery ? {
