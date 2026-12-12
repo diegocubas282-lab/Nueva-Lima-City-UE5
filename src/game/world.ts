@@ -1908,7 +1908,7 @@ export function buildLimaWorld(
     for (const side of [-1, 1]) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(19.2, 0.14, 0.14), stairRailMat);
       rail.position.set(156.5, -5.35, sz + side * 2.25);
-      rail.rotation.z = -Math.atan2(12.15, 19.2);
+      rail.rotation.z = Math.atan2(12.15, 19.2);
       rail.castShadow = true;
       scene.add(rail);
       for (let post = 0; post <= 8; post++) {
@@ -1920,7 +1920,7 @@ export function buildLimaWorld(
       }
       const guideLight = new THREE.Mesh(new THREE.BoxGeometry(18.8, 0.07, 0.08), l2LightMat);
       guideLight.position.set(156.5, -6.0, sz + side * 2.55);
-      guideLight.rotation.z = -Math.atan2(12.15, 19.2);
+      guideLight.rotation.z = Math.atan2(12.15, 19.2);
       scene.add(guideLight);
     }
     for (const side of [-1, 1]) {
