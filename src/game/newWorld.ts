@@ -590,6 +590,20 @@ export function buildNuevaLimaWorld(
     trafficZ.some((roadZ) => Math.abs(z - roadZ) < (d + horizontalWidth(roadZ)) * 0.5 + 3);
   const overlapsPlacedBuilding = (x:number,z:number,w:number,d:number) =>
     placedFixedBuildings.some((p) => Math.abs(p.x-x) < (p.w+w)*0.5+5 && Math.abs(p.z-z) < (p.d+d)*0.5+5);
+  // Las parcelas con interiores propios no admiten edificios genéricos superpuestos.
+  // También se reserva el mercado vecinal, cuya fachada e interior se construyen aparte.
+  const functionalLots = [
+    ...MISSION_INTERIOR_VENUES.map((v) => ({ x:v.x, z:v.z, w:v.w+4, d:v.d+4 })),
+    ...GAMARRA_SHOP_INTERIORS.map((shop) => ({
+      x:shop.x, z:shop.frontZ+shop.depth/2, w:shop.width+4, d:shop.depth+4,
+    })),
+    { x:65, z:-660, w:64, d:52 },
+  ];
+  const overlapsFunctionalLot = (x:number,z:number,w:number,d:number) =>
+    functionalLots.some((p) =>
+      Math.abs(p.x-x) < (p.w+w)*0.5 &&
+      Math.abs(p.z-z) < (p.d+d)*0.5
+    );
   // Cauce del Rímac: ningún edificio fijo ni de relleno puede ocupar el agua,
   // sus taludes o la franja de seguridad de ambas riberas.
   const overlapsRimacChannel = (x:number,z:number,w:number,d:number) =>
@@ -599,8 +613,12 @@ export function buildNuevaLimaWorld(
     z - d * 0.5 < -351 + 12;
 
   for (const b of LIMA_BUILDINGS) {
-    // Este lote se reconstruye como mercado vecinal explícito junto al JATO, no como bloque genérico.
-    if (b.x === 65 && b.z === -660) continue;
+    // Los locales con interior propio y el mercado no pueden recibir bloques genéricos:
+    // sus colliders duplicados eran las barreras invisibles reportadas en Gamarra y San Martín.
+    if (overlapsFunctionalLot(b.x,b.z,b.w,b.d)) {
+      console.info('[World placement] Generic building omitted from functional lot:', b);
+      continue;
+    }
     // El aeropuerto tiene su propia terminal y hangares; no trasladar edificios urbanos a su recinto.
     if (overlapsAirport(b.x,b.z,b.w,b.d)) continue;
     // No reubicar edificios que fueron mal colocados en el cauce: se descartan para mantener el río libre.
@@ -614,6 +632,7 @@ export function buildNuevaLimaWorld(
     const validPlot = (x:number,z:number) =>
       !overlapsAirport(x,z,b.w,b.d) &&
       !overlapsRimacChannel(x,z,b.w,b.d) &&
+      !overlapsFunctionalLot(x,z,b.w,b.d) &&
       !overlapsMissionAccess(x,z,b.w+4,b.d+4) &&
       !blocksStreetAt(x,z,b.w,b.d) &&
       !overlapsPlacedBuilding(x,z,b.w,b.d);
