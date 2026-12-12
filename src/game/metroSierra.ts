@@ -353,8 +353,8 @@ export function buildSierraMetro(
         addCollider(x,gy+h/2,z,ww,h,dd,tag);
       };
       // Fachada sur con vano central de 8 m para entrar directamente al vestíbulo.
-      addSurfaceWall(cx - 15.5, cz - d/2, 23, d*0.0 + 0.8, hallMat, 'central_station_front_west');
-      addSurfaceWall(cx + 15.5, cz - d/2, 23, 0.8, hallMat, 'central_station_front_east');
+      addSurfaceWall(cx - 12.6, cz - d/2, 28.8, 0.8, hallMat, 'central_station_front_west');
+      addSurfaceWall(cx + 19.4, cz - d/2, 17.2, 0.8, hallMat, 'central_station_front_east');
       addSurfaceWall(cx, cz + d/2, w, 0.8, hallMat, 'central_station_rear');
       addSurfaceWall(cx - w/2, cz, 0.8, d, hallMat, 'central_station_west');
       addSurfaceWall(cx + w/2, cz, 0.8, d, hallMat, 'central_station_east');
