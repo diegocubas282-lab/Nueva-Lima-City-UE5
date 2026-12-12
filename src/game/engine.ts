@@ -3556,21 +3556,8 @@ export class NuevaLimaEngine {
     if (!this.activeVehicle && !this.metroRide) {
       // La salida L3 tiene prioridad sobre la detección de espera/embarque del tren.
       const l3State = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
-      const l3ExitStation = SIERRA_METRO_STATIONS.findIndex((st, i) =>
-        this.py < -9 &&
-        Math.abs(this.px - (st.x + 6.2)) < 7 &&
-        Math.abs(this.pz - (st.z + 12)) < 8 &&
-        l3State.station !== i
-      );
-      if (l3ExitStation >= 0) {
-        const en = sierraEntrance(l3ExitStation);
-        this.beginEntryTransition(
-          new THREE.Vector3(this.px, this.py + 1.1, this.pz),
-          { x: en.x, y: groundHeightAt(en.x, en.z), z: en.z }
-        );
-        this.showBanner('Salida del Metro L3 · ' + SIERRA_METRO_STATIONS[l3ExitStation].name, 2.4);
-        return;
-      }
+      // La salida L3 ya no teletransporta: el jugador debe recorrer la escalera física
+      // desde el andén hasta la superficie, incluso si el tren está detenido en otra estación.
       const idx = SIERRA_METRO_STATIONS.findIndex((st) =>
         this.py < -9 &&
         Math.abs(this.px - st.x) < 9.5 &&
