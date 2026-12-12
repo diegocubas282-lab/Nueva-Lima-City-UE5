@@ -1669,9 +1669,10 @@ export class NuevaLimaEngine {
 
   public restart() {
     soundEngine.unlock();
-    // Reiniciar campaña desde el interior de la terminal, no desde el JATO.
-    this.px = -195;
-    this.pz = -935;
+    // Reaparecer en el acceso del Hospital Metropolitano de Lima Norte.
+    // El punto queda fuera de la huella del edificio y sobre terreno transitable.
+    this.px = 195;
+    this.pz = -370;
     this.py = groundHeightAt(this.px, this.pz);
     this.pvx = 0;
     this.pvy = 0;
@@ -1725,7 +1726,7 @@ export class NuevaLimaEngine {
     this.selectWeapon('pistol');
     this.gameOver = false;
     this.started = true;
-    this.showBanner('Reapareciste en tu JATO · San Martín de Porres', 2.5);
+    this.showBanner('Te atendieron en el Hospital Metropolitano · Lima Norte', 2.8);
     this.pushHUD(true);
   }
 
