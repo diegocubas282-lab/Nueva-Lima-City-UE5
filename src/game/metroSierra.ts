@@ -500,6 +500,13 @@ export function buildSierraMetro(
       }
       const landing = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.28, 2.2), concrete);
       landing.position.set(sx, gy - drop/2, sz - 7.5); scene.add(landing);
+      // Muros de contención de la caja de escalera profunda.
+      for (const side of [-1, 1]) {
+        const shaftWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, drop + 4.2, 38), shell);
+        shaftWall.position.set(sx + side * 5.15, (gy - 12.15) / 2 + 1.5, sz + 1);
+        scene.add(shaftWall);
+        addCollider(sx + side * 5.15, (gy - 12.15) / 2 + 1.5, sz + 1, 0.32, drop + 4.2, 38, 'metro_l3_deep_stair_wall');
+      }
       for (const side of [-1, 1]) {
         const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.05, run), dark);
         rail.position.set(sx + side * 4.95, gy - drop*0.25 + 0.52, sz + 1.25);
@@ -549,6 +556,21 @@ export function buildSierraMetro(
       rail.position.set(stairX + side * 2.65, (y + platformY) * 0.5 + 0.85, st.z);
       rail.rotation.x = handrailAngle;
       scene.add(rail);
+    }
+    // Cerramiento del andén L3 bajo tierra. Las paredes tienen colisión real;
+    // el hueco de la escalera permanece abierto para subir y bajar caminando.
+    const undergroundWallMat = new THREE.MeshStandardMaterial({ color: 0x344454, roughness: 0.86 });
+    for (const side of [-1, 1]) {
+      const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.38, 4.0, 40), undergroundWallMat);
+      sideWall.position.set(st.x + side * 10.2, -10.15, st.z);
+      scene.add(sideWall);
+      addCollider(st.x + side * 10.2, -10.15, st.z, 0.38, 4.0, 40, 'metro_l3_underground_side_wall');
+    }
+    for (const end of [-1, 1]) {
+      const endWall = new THREE.Mesh(new THREE.BoxGeometry(20.5, 4.0, 0.38), undergroundWallMat);
+      endWall.position.set(st.x, -10.15, st.z + end * 20.1);
+      scene.add(endWall);
+      addCollider(st.x, -10.15, st.z + end * 20.1, 20.5, 4.0, 0.38, 'metro_l3_underground_end_wall');
     }
     // Pabellón alargado: cubre toda la escalera y la mantiene dentro de la estación.
     const roof = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.5, 39), teal);
