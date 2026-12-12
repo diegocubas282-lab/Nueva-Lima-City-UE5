@@ -518,10 +518,10 @@ export function buildSierraMetro(
       landing.position.set(sx, gy - drop/2, sz - 7.5); scene.add(landing);
       // Muros de contención de la caja de escalera profunda.
       for (const side of [-1, 1]) {
-        const shaftWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, drop + 4.2, 38), shell);
+        const shaftWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, drop + 0.5, 38), shell);
         shaftWall.position.set(sx + side * 5.15, (gy - 12.15) / 2, sz + 1);
         scene.add(shaftWall);
-        addCollider(sx + side * 5.15, -12.15, sz + 1, 0.32, drop + 0.5, 38, 'metro_l3_deep_stair_wall');
+        addCollider(sx + side * 5.15, -12.4, sz + 1, 0.32, drop + 0.5, 38, 'metro_l3_deep_stair_wall');
       }
       for (const side of [-1, 1]) {
         const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.05, run), dark);
