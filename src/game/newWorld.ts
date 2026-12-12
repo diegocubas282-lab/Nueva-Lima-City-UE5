@@ -844,6 +844,43 @@ export function buildNuevaLimaWorld(
       const sill=new THREE.Mesh(new THREE.BoxGeometry(windowWidth+0.42,0.14,0.34),facadeTrim);
       sill.position.set(wx,wy-0.91,front+0.28); facadeRoot.add(sill);
     }
+
+    if (venue.id === 'torre_javier_prado') {
+      // Torre financiera de 22 niveles: muro cortina de vidrio, montantes y losas
+      // de concreto visibles. El lobby permanece a escala peatonal en la planta baja.
+      const towerGlass = new THREE.MeshStandardMaterial({
+        color: 0x8bb9cf, roughness: 0.2, metalness: 0.28,
+        transparent: true, opacity: 0.78, emissive: 0x16344a, emissiveIntensity: 0.12,
+      });
+      const towerConcrete = new THREE.MeshStandardMaterial({ color: 0xb9bec2, roughness: 0.88 });
+      const towerMetal = new THREE.MeshStandardMaterial({ color: 0x263746, metalness: 0.72, roughness: 0.34 });
+      const levels = 21;
+      for (let level = 0; level < levels; level++) {
+        const y = baseY + 3.25 + level * 3.25;
+        // Paños de vidrio entre losas; frente y laterales.
+        const frontPane = new THREE.Mesh(new THREE.BoxGeometry(venue.w - 1.25, 2.55, 0.12), towerGlass);
+        frontPane.position.set(venue.x, y, front + 0.26); facadeRoot.add(frontPane);
+        for (const side of [-1, 1]) {
+          const sidePane = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.55, venue.d - 1.25), towerGlass);
+          sidePane.position.set(venue.x + side * (venue.w / 2 + 0.025), y, venue.z);
+          facadeRoot.add(sidePane);
+        }
+        // Canto de losa de concreto en cada nivel.
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(venue.w + 0.22, 0.22, venue.d + 0.22), towerConcrete);
+        slab.position.set(venue.x, y - 1.48, venue.z); slab.castShadow = true; facadeRoot.add(slab);
+      }
+      // Montantes verticales del muro cortina.
+      for (let i = -4; i <= 4; i++) {
+        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.12, venue.h - 2.2, 0.16), towerMetal);
+        mullion.position.set(venue.x + i * 3.65, baseY + (venue.h - 2.2) / 2 + 1.1, front + 0.34);
+        facadeRoot.add(mullion);
+      }
+      // Zócalo y acceso ejecutivo de concreto pulido.
+      const lobbyBand = new THREE.Mesh(new THREE.BoxGeometry(venue.w + 0.5, 3.2, 0.38), towerConcrete);
+      lobbyBand.position.set(venue.x, baseY + 1.6, front + 0.28); facadeRoot.add(lobbyBand);
+      const lobbyGlass = new THREE.Mesh(new THREE.BoxGeometry(venue.w - 4.2, 2.55, 0.1), towerGlass);
+      lobbyGlass.position.set(venue.x, baseY + 1.62, front + 0.51); facadeRoot.add(lobbyGlass);
+    }
     // Marquesina sobre el vano: el acceso sigue completamente despejado a nivel de suelo.
     const canopy=new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w*0.42,6.2),0.18,1.35),facadeMetal);
     canopy.position.set(venue.x,baseY+2.82,front+0.72); canopy.castShadow=true; facadeRoot.add(canopy);
