@@ -607,8 +607,8 @@ export function buildNuevaLimaWorld(
     let buildingX = b.x, buildingZ = b.z;
     const validPlot = (x:number,z:number) =>
       !overlapsAirport(x,z,b.w,b.d) &&
-      !overlapsRimacChannel(x,z,b.w,d) &&
-      !overlapsMissionAccess(x,z,b.w+4,b.d+4)
+      !overlapsRimacChannel(x,z,b.w,b.d) &&
+      !overlapsMissionAccess(x,z,b.w+4,b.d+4) &&
       !blocksStreetAt(x,z,b.w,b.d) &&
       !overlapsPlacedBuilding(x,z,b.w,b.d);
     if (!validPlot(buildingX,buildingZ)) {
