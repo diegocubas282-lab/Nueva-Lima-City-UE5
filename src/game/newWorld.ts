@@ -756,7 +756,7 @@ export function buildNuevaLimaWorld(
     bundleRoot.userData.residency = 'resident';
     const baseY = groundHeightAt(venue.x, venue.z);
     const wallT = 0.46;
-    const doorW = venue.style === 'mall' || venue.style === 'hangar' || venue.id === 'mercado_san_martin' ? 3.2 : 2.4;
+    const doorW = venue.id === 'torre_javier_prado' ? 4.5 : venue.style === 'mall' || venue.style === 'hangar' || venue.id === 'mercado_san_martin' ? 3.2 : 2.4;
     const sideW = (venue.w - doorW) / 2;
     const frontZ = venue.z + venue.d / 2 - wallT / 2;
     const walls: Array<[number,number,number,number,number,number,string]> = [
@@ -854,9 +854,9 @@ export function buildNuevaLimaWorld(
       });
       const towerConcrete = new THREE.MeshStandardMaterial({ color: 0xb9bec2, roughness: 0.88 });
       const towerMetal = new THREE.MeshStandardMaterial({ color: 0x263746, metalness: 0.72, roughness: 0.34 });
-      const levels = 21;
+      const levels = 20;
       for (let level = 0; level < levels; level++) {
-        const y = baseY + 3.25 + level * 3.25;
+        const y = baseY + 4.2 + level * 3.25;
         // Paños de vidrio entre losas; frente y laterales.
         const frontPane = new THREE.Mesh(new THREE.BoxGeometry(venue.w - 1.25, 2.55, 0.12), towerGlass);
         frontPane.position.set(venue.x, y, front + 0.26); facadeRoot.add(frontPane);
@@ -875,11 +875,14 @@ export function buildNuevaLimaWorld(
         mullion.position.set(venue.x + i * 3.65, baseY + (venue.h - 2.2) / 2 + 1.1, front + 0.34);
         facadeRoot.add(mullion);
       }
-      // Zócalo y acceso ejecutivo de concreto pulido.
-      const lobbyBand = new THREE.Mesh(new THREE.BoxGeometry(venue.w + 0.5, 3.2, 0.38), towerConcrete);
-      lobbyBand.position.set(venue.x, baseY + 1.6, front + 0.28); facadeRoot.add(lobbyBand);
-      const lobbyGlass = new THREE.Mesh(new THREE.BoxGeometry(venue.w - 4.2, 2.55, 0.1), towerGlass);
-      lobbyGlass.position.set(venue.x, baseY + 1.62, front + 0.51); facadeRoot.add(lobbyGlass);
+      // Zócalo de concreto a ambos lados; el acceso peatonal central queda libre.
+      for (const side of [-1, 1]) {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry((venue.w - 4.5) / 2, 3.0, 0.34), towerConcrete);
+        pier.position.set(venue.x + side * (4.5 / 2 + (venue.w - 4.5) / 4), baseY + 1.5, front + 0.28);
+        facadeRoot.add(pier);
+      }
+      const lobbyLintel = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.38, 0.42), towerConcrete);
+      lobbyLintel.position.set(venue.x, baseY + 2.84, front + 0.3); facadeRoot.add(lobbyLintel);
     }
     // Marquesina sobre el vano: el acceso sigue completamente despejado a nivel de suelo.
     const canopy=new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w*0.42,6.2),0.18,1.35),facadeMetal);
