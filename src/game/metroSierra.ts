@@ -500,6 +500,25 @@ export function buildSierraMetro(
       }
       const landing = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.28, 2.2), concrete);
       landing.position.set(sx, gy - drop/2, sz - 7.5); scene.add(landing);
+      // Escalera central de acceso al recinto subterráneo: peldaños continuos,
+      // sin transición cinematográfica ni salto de coordenadas.
+      if (index === 0) {
+        const centralStairMat = new THREE.MeshStandardMaterial({ color: 0x8b9295, roughness: 0.88 });
+        const count = 70, length = 19, rise = 12.15 / count;
+        for (let step = 0; step < count; step++) {
+          const topY = -rise * (step + 1);
+          const tread = new THREE.Mesh(new THREE.BoxGeometry(5.4, rise, length / count + 0.035), centralStairMat);
+          tread.position.set(201, topY - rise / 2, -279 + (step + 0.5) * length / count);
+          tread.receiveShadow = true;
+          scene.add(tread);
+        }
+        for (const side of [-1, 1]) {
+          const stairWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 12.6, 19.2), shell);
+          stairWall.position.set(201 + side * 2.95, -5.85, -269.5);
+          scene.add(stairWall);
+          addCollider(201 + side * 2.95, -5.85, -269.5, 0.32, 12.6, 19.2, 'metro_central_stair_wall');
+        }
+      }
       // Muros de contención de la caja de escalera profunda.
       for (const side of [-1, 1]) {
         const shaftWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, drop + 4.2, 38), shell);
