@@ -1899,6 +1899,29 @@ export function buildLimaWorld(
       tread.position.set(stairX0 + (step + 0.5) * stairLength / 70, topY - stairRise / 2, sz);
       tread.receiveShadow = true;
       scene.add(tread);
+      const nosing = new THREE.Mesh(new THREE.BoxGeometry(stairLength / 70 + 0.025, 0.035, 5.12), metroYellowMat);
+      nosing.position.set(tread.position.x, topY - 0.012, sz);
+      scene.add(nosing);
+    }
+    // Pasamanos dobles y balizas lineales para una bajada legible y segura.
+    const stairRailMat = new THREE.MeshStandardMaterial({ color: 0x9aa8ad, metalness: 0.78, roughness: 0.28 });
+    for (const side of [-1, 1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(19.2, 0.14, 0.14), stairRailMat);
+      rail.position.set(156.5, -5.35, sz + side * 2.25);
+      rail.rotation.z = -Math.atan2(12.15, 19.2);
+      rail.castShadow = true;
+      scene.add(rail);
+      for (let post = 0; post <= 8; post++) {
+        const px = 147.1 + post * 2.35;
+        const py = -12.15 + 12.15 * ((px - 147) / 19);
+        const support = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.0, 0.09), stairRailMat);
+        support.position.set(px, py + 0.5, sz + side * 2.25);
+        scene.add(support);
+      }
+      const guideLight = new THREE.Mesh(new THREE.BoxGeometry(18.8, 0.07, 0.08), l2LightMat);
+      guideLight.position.set(156.5, -6.0, sz + side * 2.55);
+      guideLight.rotation.z = -Math.atan2(12.15, 19.2);
+      scene.add(guideLight);
     }
     for (const side of [-1, 1]) {
       const stairWall = new THREE.Mesh(new THREE.BoxGeometry(19.2, 12.6, 0.35), l2WallMat);
