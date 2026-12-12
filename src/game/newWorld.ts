@@ -584,18 +584,31 @@ export function buildNuevaLimaWorld(
     trafficZ.some((roadZ) => Math.abs(z - roadZ) < (d + horizontalWidth(roadZ)) * 0.5 + 3);
   const overlapsPlacedBuilding = (x:number,z:number,w:number,d:number) =>
     placedFixedBuildings.some((p) => Math.abs(p.x-x) < (p.w+w)*0.5+5 && Math.abs(p.z-z) < (p.d+d)*0.5+5);
+  // Cauce del Rímac: ningún edificio fijo ni de relleno puede ocupar el agua,
+  // sus taludes o la franja de seguridad de ambas riberas.
+  const overlapsRimacChannel = (x:number,z:number,w:number,d:number) =>
+    x + w * 0.5 > -337 - 8 &&
+    x - w * 0.5 < 405 + 8 &&
+    z + d * 0.5 > -409 - 12 &&
+    z - d * 0.5 < -351 + 12;
 
   for (const b of LIMA_BUILDINGS) {
     // Este lote se reconstruye como mercado vecinal explícito junto al JATO, no como bloque genérico.
     if (b.x === 65 && b.z === -660) continue;
     // El aeropuerto tiene su propia terminal y hangares; no trasladar edificios urbanos a su recinto.
     if (overlapsAirport(b.x,b.z,b.w,b.d)) continue;
+    // No reubicar edificios que fueron mal colocados en el cauce: se descartan para mantener el río libre.
+    if (overlapsRimacChannel(b.x,b.z,b.w,b.d)) {
+      console.warn('[World placement] Building removed from Río Rímac channel:', b);
+      continue;
+    }
     // Si la parcela original tapa una avenida, una puerta o una zona de misión,
     // buscar otra parcela libre cercana en vez de descartar el edificio (causaba edificios ausentes).
     let buildingX = b.x, buildingZ = b.z;
     const validPlot = (x:number,z:number) =>
       !overlapsAirport(x,z,b.w,b.d) &&
-      !overlapsMissionAccess(x,z,b.w+4,b.d+4) &&
+      !overlapsRimacChannel(x,z,b.w,d) &&
+      !overlapsMissionAccess(x,z,b.w+4,b.d+4)
       !blocksStreetAt(x,z,b.w,b.d) &&
       !overlapsPlacedBuilding(x,z,b.w,b.d);
     if (!validPlot(buildingX,buildingZ)) {
@@ -675,6 +688,7 @@ export function buildNuevaLimaWorld(
       const w = 18 + random() * 16;
       const d = 18 + random() * 18;
       if (overlapsAirport(x,z,w,d)) continue;
+      if (overlapsRimacChannel(x,z,w,d)) continue;
       if (!isRoadClearance(x,z,w,d)) continue;
       // Las viviendas de relleno nunca deben tapar el acceso a un objetivo de misión.
       if (overlapsMissionAccess(x, z, w + 4, d + 4)) continue;
