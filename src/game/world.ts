@@ -80,7 +80,7 @@ export const MISSION_INTERIOR_VENUES: MissionInteriorVenue[] = [
     { id: 'cevicheria_muelle', name: 'Cevichería El Muelle · Isla Costa Verde', x: -760, z: -220, w: 26, d: 20, h: 5, style: 'restaurant', color: 0x0e7490 },
     { id: 'galerias_gamarra', name: 'Galerías Gamarra', x: 295, z: 112, w: 30, d: 24, h: 7, style: 'gallery', color: 0x9333ea },
     { id: 'taller_textil_gamarra', name: 'Taller Textil · Gamarra', x: 350, z: 150, w: 20, d: 18, h: 5, style: 'textile', color: 0x9a3412 },
-    { id: 'almacen_puerto', name: 'Almacén Portuario · Callao', x: -195, z: -580, w: 30, d: 24, h: 8, style: 'warehouse', color: 0x475569 },
+    { id: 'almacen_puerto', name: 'Almacén Portuario · Callao', x: -195, z: -545, w: 30, d: 24, h: 8, style: 'warehouse', color: 0x475569 },
     { id: 'almacen_santa_rosa', name: 'Depósito de Villa Santa Rosa', x: 1368, z: -278, w: 26, d: 22, h: 7, style: 'warehouse', color: 0x92400e },
     { id: 'hangar_privado', name: 'Hangar de Vuelos Privados · Jorge Chávez', x: -195, z: -982, w: 34, d: 26, h: 9, style: 'hangar', color: 0x1d4ed8 },
     { id: 'torre_javier_prado', name: 'Torre Corporativa y Financiera · Javier Prado', x: 0, z: -195, w: 34, d: 32, h: 8, style: 'office', color: 0x0369a1 },

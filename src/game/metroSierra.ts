@@ -17,7 +17,7 @@ export const SIERRA_METRO_STATIONS = [
 /** Si la superficie está a más de esto sobre el andén, no hay escalera caminable: se usa ascensor. */
 const DEEP_LIMIT = 20;
 const deepFlags: boolean[] = [];
-const LIFT_OFFSET: Record<number, [number, number]> = { 3: [-6, 12] };
+const LIFT_OFFSET: Record<number, [number, number]> = { 3: [28, -80], 4: [52, 16] }; // pabellones fuera de la calzada serrana
 export const sierraStationIsDeep = (i: number) => !!deepFlags[i];
 /** Punto de entrada peatonal en superficie (y cabina del ascensor en el andén) de la estación i. */
 export const sierraEntrance = (i: number) => {
