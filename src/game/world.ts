@@ -308,6 +308,11 @@ export function waterSurfaceAt(x: number, z: number): number | null {
  * pero nunca elevan a un peatón que sigue caminando por la avenida.
  */
 export function metroFloorAt(x: number, z: number, y: number): number | null {
+  // Escalera interior de la terminal central L3: 70 peldaños entre z=-279 y z=-260.
+  if (Math.abs(x - 201) <= 2.9 && z >= -279 && z <= -260 && y <= 1.4 && y >= -20.2) {
+    const step = Math.min(69, Math.max(0, Math.floor((z + 279) / (19 / 70))));
+    return -12.15 * ((step + 1) / 70);
+  }
   for (const x0 of [260, 130]) {
     const elevated = x0 === 260;
     for (const sz of [-430, -320, 230]) {
