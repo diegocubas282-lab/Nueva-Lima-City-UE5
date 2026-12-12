@@ -188,7 +188,13 @@ export function buildNuevaLimaWorld(
     // el acantilado se cierra por completo, sin huecos en los extremos.
     let gapMinX = 1e9, gapMaxX = -1e9;
     for (const sm of armendarizSamples) {
-      if (Math.abs(sm.z - zc) <= segmentDepth * 0.5 + 1.5) {
+      // Solo abrir el acantilado cuando el eje real de Armendáriz cruza
+      // esta franja. Antes bastaba coincidir en Z: los puntos de la curva
+      // que aún estaban tierra adentro podían borrar tramos enteros del muro.
+      const crossesCliffBand =
+        sm.x >= cliffMinX - ARM.halfRoad - 4 &&
+        sm.x <= cliffMaxX + ARM.halfRoad + 4;
+      if (crossesCliffBand && Math.abs(sm.z - zc) <= segmentDepth * 0.5 + 1.5) {
         gapMinX = Math.min(gapMinX, sm.x - ARM.halfRoad - 2);
         gapMaxX = Math.max(gapMaxX, sm.x + ARM.halfRoad + 2);
       }
