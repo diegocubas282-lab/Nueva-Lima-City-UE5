@@ -5513,7 +5513,8 @@ export class NuevaLimaEngine {
           towerFloor += progress * towerStoryHeight;
         }
       }
-      const floorY = towerFloor ?? metroFloorAt(this.px, this.pz, this.py) ?? sierraMetroFloorAt(this.px, this.pz, this.py, groundHeightAt) ?? groundHeightAt(this.px, this.pz);
+      const metroFloor = metroFloorAt(this.px, this.pz, this.py);
+      const floorY = towerFloor ?? metroFloor ?? sierraMetroFloorAt(this.px, this.pz, this.py, groundHeightAt) ?? groundHeightAt(this.px, this.pz);
       this.pvy -= 22 * dt;
       this.py += this.pvy * dt;
 
