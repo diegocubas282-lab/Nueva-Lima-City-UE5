@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { PlayerRig } from './models';
+import { createMuscularLimbGeometry, limbProfileFor, updateAthleticTorso, UPPER_ARM_PROFILE, FOREARM_PROFILE, LEG_PROFILE } from './models';
 import type { BodyMorph, BodyState } from './bodyStats';
 import type { VehicleType } from './types';
 
@@ -491,6 +492,9 @@ export class CharacterCustomizer {
   private backpack: THREE.Mesh[] = [];
   private sleeves: THREE.Mesh[] = [];   // [izq manga, izq hombro, der manga, der hombro]
   private skinArms: THREE.Mesh[] = [];  // brazos de piel que aparecen sin manga
+  private forearms: THREE.Mesh[] = [];
+  private limbKey = -1;
+  private torsoKey = '';
   private legMeshes: THREE.Mesh[] = [];
   private skinLowerLegs: THREE.Mesh[] = [];
   private shoeMeshes: THREE.Mesh[] = [];
@@ -788,8 +792,9 @@ export class CharacterCustomizer {
       const ms = pivot.children.filter((c): c is THREE.Mesh => (c as THREE.Mesh).isMesh && (c as THREE.Mesh).material === this.jacketMat);
       // orden de creación: hombro (esfera) y manga (cápsula)
       this.sleeves.push(ms[1], ms[0]);
-      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.18, 6, 12), this.skinMat);
-      upper.position.y = -0.13; upper.visible = false;
+      for (const c of pivot.children) { const fm = c as THREE.Mesh; if (fm.isMesh && fm.material === this.skinMat) this.forearms.push(fm); }
+      const upper = new THREE.Mesh(createMuscularLimbGeometry(0.3, limbProfileFor(UPPER_ARM_PROFILE, 0.17)), this.skinMat);
+      upper.position.y = -0.14; upper.visible = false;
       const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.078, 16, 12), this.skinMat);
       shoulder.visible = false;
       pivot.add(upper, shoulder);
@@ -806,8 +811,8 @@ export class CharacterCustomizer {
       shaft.position.set(0, -0.62, 0); shaft.visible = false;
       pivot.add(shaft);
       this.shafts.push(shaft);
-      const lower = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.28, 6, 12), this.skinMat);
-      lower.position.y = -0.5; lower.visible = false;
+      const lower = new THREE.Mesh(createMuscularLimbGeometry(0.76, limbProfileFor(LEG_PROFILE, 0.17), 18, 26), this.skinMat);
+      lower.position.y = -0.38; lower.visible = false;
       pivot.add(lower);
       this.skinLowerLegs.push(lower);
     }
@@ -945,9 +950,30 @@ export class CharacterCustomizer {
     geo.computeBoundingSphere();
   }
 
+  /** Reconstruye brazos y piernas cuando cambia el desarrollo muscular (el grosor global lo da la escala del pivote). */
+  private refreshLimbs(sMus: number) {
+    const key = Math.round(sMus * 10);
+    if (key === this.limbKey) return;
+    this.limbKey = key;
+    const mus = key / 10;
+    const swap = (mesh: THREE.Mesh | undefined, geo: THREE.BufferGeometry) => { if (!mesh) return; mesh.geometry.dispose(); mesh.geometry = geo; };
+    const upper = limbProfileFor(UPPER_ARM_PROFILE, mus);
+    const fore = limbProfileFor(FOREARM_PROFILE, mus);
+    const leg = limbProfileFor(LEG_PROFILE, mus);
+    for (const i of [0, 2]) { swap(this.sleeves[i], createMuscularLimbGeometry(0.3, upper)); swap(this.skinArms[i], createMuscularLimbGeometry(0.3, upper)); }
+    for (const f of this.forearms) swap(f, createMuscularLimbGeometry(0.28, fore));
+    for (const l of this.legMeshes) swap(l, createMuscularLimbGeometry(0.76, leg, 18, 26));
+    for (const l of this.skinLowerLegs) swap(l, createMuscularLimbGeometry(0.76, leg, 18, 26));
+  }
+
   private updateMuscles() {
     const M = this.muscles;
     if (!M) return;
+    // Los músculos ahora forman parte de las mallas del torso y los miembros: se ocultan las piezas superpuestas antiguas.
+    for (const group of Object.values(M)) for (const mesh of group as THREE.Mesh[]) mesh.visible = false;
+    this.belly.visible = false;
+    return;
+    // eslint-disable-next-line no-unreachable
     const m = this.morph;
     const s = Math.min(1, Math.max(0, (m.muscle - 0.1) / 0.9));
     const k = 0.5 + 0.8 * s;
@@ -1066,9 +1092,19 @@ export class CharacterCustomizer {
     this.details.scale.set(m.chest, 1, m.depth);
     // Forma de V: hombros/pecho anchos y cintura estrecha (se deforma la malla del torso y la camiseta interior).
     const lean = Math.min(1, Math.max(0, (m.muscle - 0.1) / 0.9));
+    const sMusArm = lean;
     this.taper = lean * 0.2 * (0.55 + 0.45 * m.lean) * (1 - Math.min(1, m.belly * 1.5));
-    for (const part of [r.torso, this.tee]) if (part) this.warpTaper(part, this.taper);
-    const armX = 0.31 * m.shoulder * (1 + (m.chest - 1) * 0.55) * (1 + this.taper * 0.7);
+    if (this.tee) this.warpTaper(this.tee, this.taper);
+    // Torso y miembros: la malla se reconstruye según músculo, definición y barriga (mínimo al inicio).
+    const sMus = Math.min(1, Math.max(0, (m.muscle - 0.1) / 0.9));
+    const tKey = Math.round(sMus * 20) + '|' + Math.round(m.lean * 10) + '|' + Math.round(m.belly * 20);
+    if (tKey !== this.torsoKey) {
+      this.torsoKey = tKey;
+      updateAthleticTorso(r.torso.geometry, 0.46, 0.56, 0.26, { muscle: sMus, lean: m.lean, belly: m.belly });
+    }
+    this.refreshLimbs(sMus);
+    // el hombro del torso ya trae la forma en V: el brazo se coloca pegado a su borde
+    const armX = 0.23 * (0.98 + 0.09 * sMusArm) * m.chest + 0.05 * m.arm;
     r.leftArmPivot.position.x = -armX; r.rightArmPivot.position.x = armX;
     r.leftArmPivot.scale.set(m.arm, 1, m.arm); r.rightArmPivot.scale.set(m.arm, 1, m.arm);
     const legX = 0.135 * (1 + (m.chest - 1) * 0.4);
@@ -1131,7 +1167,7 @@ export class CharacterCustomizer {
     this.setPattern(rig.outfitMaterials.pants, legs, 0x34495e);
     const sl = legs.shorts ? legs.shortLen ?? 0.55 : 1;
     this.legMeshes.forEach((m, idx) => {
-      m.scale.y = sl; m.position.y = -0.37 * sl;
+      m.scale.set(legs.shorts ? 1.05 : 1, sl, legs.shorts ? 1.05 : 1); m.position.y = -0.38 * sl;
       this.skinLowerLegs[idx].visible = !!legs.shorts;
     });
     rig.outfitMaterials.shoes.color.setHex(shoes.color ?? 0xd6d4cc);
