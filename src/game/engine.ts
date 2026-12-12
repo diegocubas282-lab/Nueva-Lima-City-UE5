@@ -280,6 +280,7 @@ export class NuevaLimaEngine {
   private armor = 50;
   private maxArmor = 100;
   private stamina = 100;
+  private hunger = 100;
   private nitro = 100;
   private money = 450; // Soles en efectivo
   private bankMoney = 1200; // Cuenta bancaria
@@ -2284,16 +2285,18 @@ export class NuevaLimaEngine {
       this.pushHUD(true);
       return;
     }
-    if (itemId === 'sandwich' || itemId === 'menu') this.body.onEat(itemId === 'sandwich' ? 'fastfood' : 'normal');
-    else if (itemId === 'water') this.body.onEat('light');
+    // La comida afecta saciedad, salud y energía, nunca el peso o la forma corporal.
     if (itemId === 'sandwich') {
       this.health = Math.min(this.maxHealth, this.health + 18);
       this.stamina = Math.min(100, this.stamina + 24);
+      this.hunger = Math.min(100, this.hunger + 30);
     } else if (itemId === 'water') {
       this.stamina = Math.min(100, this.stamina + 35);
+      this.hunger = Math.min(100, this.hunger + 8);
     } else if (itemId === 'menu') {
       this.health = Math.min(this.maxHealth, this.health + 32);
       this.stamina = Math.min(100, this.stamina + 40);
+      this.hunger = Math.min(100, this.hunger + 55);
     } else {
       this.ownedOutfits.add(itemId);
       if (this.playerRig.torso.material instanceof THREE.MeshStandardMaterial && item.color !== undefined) {
@@ -2301,7 +2304,7 @@ export class NuevaLimaEngine {
       }
     }
     soundEngine.playCashRegister();
-    this.pushNotification(`${item.label} ${itemId === 'sandwich' || itemId === 'water' || itemId === 'menu' ? 'comprado' : 'comprada y equipada'} · -S/ ${item.price}`, 'success');
+    this.pushNotification(`${item.label} ${itemId === 'sandwich' || itemId === 'water' || itemId === 'menu' ? 'consumido' : 'comprada y equipada'} · -S/ ${item.price}`, 'success');
     this.pushHUD(true);
   }
 
@@ -5058,6 +5061,8 @@ export class NuevaLimaEngine {
       return;
     }
     this.body.tick(dt);
+    // La saciedad baja gradualmente; no modifica peso ni apariencia del personaje.
+    this.hunger = Math.max(0, this.hunger - 0.018 * dt);
     this.wardrobe.tick(dt);
     this.wardrobeMorphTimer += dt;
     if (this.wardrobeMorphTimer > 1.5) {
@@ -5403,7 +5408,8 @@ export class NuevaLimaEngine {
       this.stamina = Math.max(0, this.stamina - (this.isSwimming ? 16 : 22) * bm.staminaDrain * dt);
       if (!this.isSwimming) this.body.onSprint(dt);
     } else {
-      this.stamina = Math.min(100, this.stamina + 16 * this.body.modifiers().staminaRegen * dt);
+      const hungerRegen = this.hunger < 15 ? 0.55 : this.hunger < 35 ? 0.78 : 1;
+      this.stamina = Math.min(100, this.stamina + 16 * this.body.modifiers().staminaRegen * hungerRegen * dt);
     }
 
     let wishX = 0;
@@ -7338,6 +7344,7 @@ export class NuevaLimaEngine {
       armor: Math.round(this.armor),
       maxArmor: this.maxArmor,
       stamina: Math.round(this.stamina),
+      hunger: Math.round(this.hunger),
       nitro: Math.round(this.nitro),
       money: this.money,
       bankMoney: this.bankMoney,
