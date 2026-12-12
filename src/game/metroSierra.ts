@@ -567,7 +567,18 @@ export function buildSierraMetro(
         corridorWall.position.set(corridorMidX + offsetX, -10.15, corridorMidZ + offsetZ);
         corridorWall.rotation.y = corridorYaw;
         scene.add(corridorWall);
-        addCollider(corridorMidX + offsetX, -12.15, corridorMidZ + offsetZ, 0.32, 4.0, corridorLength, 'metro_l3_deep_corridor_wall');
+        // Los colliders son AABB: dividir el muro diagonal en tramos cortos evita
+        // una caja gigante que bloquee media estación o deje huecos atravesables.
+        const segmentCount = Math.max(1, Math.ceil(corridorLength / 4));
+        const segmentLength = corridorLength / segmentCount;
+        for (let segment = 0; segment < segmentCount; segment++) {
+          const along = (segment + 0.5) * segmentLength;
+          const centerX = corridorAX + (corridorDX / corridorLength) * along + offsetX;
+          const centerZ = corridorAZ + (corridorDZ / corridorLength) * along + offsetZ;
+          const aabbW = Math.abs(Math.cos(corridorYaw)) * 0.32 + Math.abs(Math.sin(corridorYaw)) * segmentLength;
+          const aabbD = Math.abs(Math.sin(corridorYaw)) * 0.32 + Math.abs(Math.cos(corridorYaw)) * segmentLength;
+          addCollider(centerX, -12.15, centerZ, aabbW, 4.0, aabbD, 'metro_l3_deep_corridor_wall');
+        }
       }
       // Plataformas laterales y cerramiento del andén profundo.
       for (const side of [-1, 1]) {
