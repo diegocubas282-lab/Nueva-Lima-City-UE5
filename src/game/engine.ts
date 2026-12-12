@@ -5463,14 +5463,17 @@ export class NuevaLimaEngine {
       const towerStairLength = 5.2;
       const towerStoryHeight = 4.2;
       const towerBaseY = groundHeightAt(0, -195);
-      let towerStairFloor: number | null = null;
-      if (Math.abs(this.px - towerStairX) <= towerStairWidth * 0.5 + 0.35 &&
-          this.pz >= towerStairZ - 0.25 && this.pz <= towerStairZ + towerStairLength + 0.25) {
-        const level = THREE.MathUtils.clamp(Math.floor(Math.max(0, this.py - towerBaseY) / towerStoryHeight), 0, 16);
-        const progress = THREE.MathUtils.clamp((this.pz - towerStairZ) / towerStairLength, 0, 1);
-        towerStairFloor = towerBaseY + level * towerStoryHeight + progress * towerStoryHeight;
+      let towerFloor: number | null = null;
+      const insideTower = Math.abs(this.px) <= 16.4 && Math.abs(this.pz + 195) <= 15.4;
+      if (insideTower) {
+        const level = THREE.MathUtils.clamp(Math.floor(Math.max(0, this.py - towerBaseY) / towerStoryHeight), 0, 17);
+        towerFloor = towerBaseY + level * towerStoryHeight;
+        if (Math.abs(this.px - towerStairX) <= towerStairWidth * 0.5 + 0.35 && this.pz >= towerStairZ - 0.25 && this.pz <= towerStairZ + towerStairLength + 0.25) {
+          const progress = THREE.MathUtils.clamp((this.pz - towerStairZ) / towerStairLength, 0, 1);
+          towerFloor += progress * towerStoryHeight;
+        }
       }
-      const floorY = towerStairFloor ?? metroFloorAt(this.px, this.pz, this.py) ?? sierraMetroFloorAt(this.px, this.pz, this.py, groundHeightAt) ?? groundHeightAt(this.px, this.pz);
+      const floorY = towerFloor ?? metroFloorAt(this.px, this.pz, this.py) ?? sierraMetroFloorAt(this.px, this.pz, this.py, groundHeightAt) ?? groundHeightAt(this.px, this.pz);
       this.pvy -= 22 * dt;
       this.py += this.pvy * dt;
 
