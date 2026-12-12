@@ -15,7 +15,7 @@
     "lint": "tsc --noEmit",
     "test:sectors": "node --import tsx --test tests/citySectors.test.mjs",
     "test:interiors": "node --import tsx --test tests/interiorBundles.test.mjs",
-    "test:all": "node --import tsx --test tests/citySectors.test.mjs tests/interiorBundles.test.mjs"
+    "test:all": "node --import tsx --test tests/citySectors.test.mjs tests/interiorBundles.test.mjs tests/metroPassengers.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
