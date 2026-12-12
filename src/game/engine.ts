@@ -214,6 +214,7 @@ export class NuevaLimaEngine {
   private ambientSpawnPoints: Array<{ kind: NpcRole; x: number; z: number }> = [];
   private ambientShopTargets: Array<{ x: number; z: number }> = [];
   private ambientPopulationTimer = 0;
+  private ambientPurchaseCount = 0;
   private projectiles: Projectile[] = [];
   private particles: Particle[] = [];
   private particleMaterials = new Map<number, THREE.MeshBasicMaterial>();
@@ -6824,7 +6825,15 @@ export class NuevaLimaEngine {
             activity.timer-=dt;
             e.vx=THREE.MathUtils.damp(e.vx,0,7,dt);
             e.vz=THREE.MathUtils.damp(e.vz,0,7,dt);
+            // Gesto breve de elegir/pagar; la compra se registra en la economía ambiental,
+            // sin instanciar productos ni abrir interfaces para NPC fuera de cámara.
+            e.rightArm.rotation.x=THREE.MathUtils.damp(e.rightArm.rotation.x,-0.42+Math.sin(elapsed*4+e.expressionSeed)*0.08,6,dt);
+            e.leftArm.rotation.x=THREE.MathUtils.damp(e.leftArm.rotation.x,-0.18,6,dt);
             if(activity.timer<=0) {
+              if(!activity.purchaseRecorded) {
+                activity.purchaseRecorded=true;
+                this.ambientPurchaseCount++;
+              }
               activity.phase='returning';
               activity.x=e.homeX; activity.z=e.homeZ;
             }
