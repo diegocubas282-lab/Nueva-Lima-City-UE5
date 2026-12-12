@@ -1783,7 +1783,12 @@ export function buildLimaWorld(
     scene.add(sleeper);
   }
   // Andenes amplios y despejados de la Línea 2: dos laterales, fuera del gálibo del tren.
-  for (const sz of [-430, -320, 230]) {
+  const l2SeatSpots = (scene.userData.metroSeatSpots ??= []) as Array<{ line: 1 | 2 | 3; x:number; y:number; z:number; yaw:number; station:number }>;
+  const l2WallMat = new THREE.MeshStandardMaterial({ color: 0x344454, roughness: 0.82 });
+  const l2PanelMat = new THREE.MeshStandardMaterial({ color: 0x1b8790, metalness: 0.25, roughness: 0.5 });
+  const l2LightMat = new THREE.MeshBasicMaterial({ color: 0xffe7ae });
+  const l2ScreenMat = new THREE.MeshBasicMaterial({ color: 0x102c3a });
+  for (const [stationIndex, sz] of [-430, -320, 230].entries()) {
     for (const side of [-1, 1]) {
       const platform = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.42, 38), concreteMat);
       platform.position.set(130 + side * 5.1, -10.86, sz);
@@ -1794,19 +1799,54 @@ export function buildLimaWorld(
       edge.position.set(130 + side * 2.65, -10.60, sz);
       scene.add(edge);
       for (const dz of [-12, 12]) {
-        const bench = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.48, 0.62), metroSignMat);
-        bench.position.set(130 + side * 5.6, -10.38, sz + dz);
-        scene.add(bench);
+        const bx=130+side*5.6, bz=sz+dz;
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.18, 0.62), metroSignMat);
+        bench.position.set(bx, -10.34, bz); bench.castShadow=true; scene.add(bench);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(2.0,0.72,0.14),metroSignMat);
+        back.position.set(bx,-9.91,bz-side*0.36); back.castShadow=true; scene.add(back);
+        for(const lx of [-0.78,0.78]) {
+          const leg=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.48,0.12),l2WallMat);
+          leg.position.set(bx+lx,-10.40,bz); scene.add(leg);
+        }
+        l2SeatSpots.push({line:2,x:bx,y:-10.64,z:bz,yaw:side>0?Math.PI/2:-Math.PI/2,station:stationIndex});
       }
       const canopy = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.24, 16), metroSignMat);
       canopy.position.set(130 + side * 5.1, -7.2, sz - 7);
       scene.add(canopy);
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.28,5.9,37),l2WallMat);
+      wall.position.set(130+side*8.85,-7.55,sz); wall.receiveShadow=true; scene.add(wall);
+      for(const dz of [-15,-5,5,15]) {
+        const panel=new THREE.Mesh(new THREE.BoxGeometry(0.12,1.15,3.4),l2PanelMat);
+        panel.position.set(130+side*8.68,-7.65,sz+dz); scene.add(panel);
+      }
+      const led=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.12,35),l2LightMat);
+      led.position.set(130+side*8.55,-4.45,sz); scene.add(led);
+      const screen=new THREE.Mesh(new THREE.BoxGeometry(0.16,1.65,2.6),l2ScreenMat);
+      screen.position.set(130+side*8.55,-6.2,sz-2); scene.add(screen);
+      const screenGlow=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.08,2.1),l2LightMat);
+      screenGlow.position.set(130+side*8.43,-5.72,sz-2); scene.add(screenGlow);
     }
     // Vestíbulo central amplio: conexión peatonal libre entre ambos andenes.
     const concourse = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.32, 36), concreteMat);
     concourse.position.set(130, -10.92, sz);
     concourse.receiveShadow = true;
     scene.add(concourse);
+    const ceiling=new THREE.Mesh(new THREE.BoxGeometry(18.2,0.42,39),l2WallMat);
+    ceiling.position.set(130,-2.45,sz); scene.add(ceiling);
+    for(const dz of [-14,-7,0,7,14]) {
+      const light=new THREE.Mesh(new THREE.BoxGeometry(1.4,0.08,2.8),l2LightMat);
+      light.position.set(130,-2.18,sz+dz); scene.add(light);
+    }
+    const signCanvas=document.createElement('canvas'); signCanvas.width=512; signCanvas.height=128;
+    const signCtx=signCanvas.getContext('2d')!;
+    signCtx.fillStyle='#087e86'; signCtx.fillRect(0,0,512,128);
+    signCtx.fillStyle='#ffffff'; signCtx.font='bold 34px sans-serif'; signCtx.textAlign='center'; signCtx.textBaseline='middle';
+    const stationLabel=stationIndex===1?'ESTACIÓN CENTRAL · L2':(stationIndex===0?'METRO L2 · ESTACIÓN NORTE':'METRO L2 · ESTACIÓN SUR');
+    signCtx.fillText(stationLabel,256,48);
+    signCtx.font='22px sans-serif'; signCtx.fillText('SALIDA  ·  ANDÉN  ·  CONEXIONES',256,91);
+    const signTexture=new THREE.CanvasTexture(signCanvas); signTexture.colorSpace=THREE.SRGBColorSpace;
+    const sign=new THREE.Mesh(new THREE.PlaneGeometry(8.4,2.1),new THREE.MeshBasicMaterial({map:signTexture,side:THREE.DoubleSide}));
+    sign.position.set(130,-4.25,sz-18.45); scene.add(sign);
   }
   // Estación Central: vestíbulo L2/L3 ampliado, continuo y sin pilares en el eje de paso.
   const centralHallFloor = new THREE.Mesh(new THREE.BoxGeometry(66, 0.36, 24), concreteMat);
@@ -1825,6 +1865,26 @@ export function buildLimaWorld(
   const centralWayfinding = new THREE.Mesh(new THREE.BoxGeometry(10, 0.45, 0.16), metroYellowMat);
   centralWayfinding.position.set(169, -7.8, -308.2);
   scene.add(centralWayfinding);
+  const centralWallMat=new THREE.MeshStandardMaterial({color:0x263746,roughness:0.86});
+  const centralAccentMat=new THREE.MeshStandardMaterial({color:0x0f8790,metalness:0.25,roughness:0.5});
+  for(const x of [139,199]) {
+    const wall=new THREE.Mesh(new THREE.BoxGeometry(0.28,5.5,23),centralWallMat);
+    wall.position.set(x,-7.95,-320); scene.add(wall);
+    for(const z of [-328,-320,-312]) {
+      const panel=new THREE.Mesh(new THREE.BoxGeometry(0.12,1.3,2.4),centralAccentMat);
+      panel.position.set(x+(x<169?0.18:-0.18),-7.65,z); scene.add(panel);
+    }
+  }
+  const centralCeiling=new THREE.Mesh(new THREE.BoxGeometry(60,0.4,22),centralWallMat);
+  centralCeiling.position.set(169,-2.25,-320); scene.add(centralCeiling);
+  for(const x of [148,158,169,180,190]) {
+    const light=new THREE.Mesh(new THREE.BoxGeometry(2.4,0.08,1.3),l2LightMat);
+    light.position.set(x,-2.02,-320); scene.add(light);
+  }
+  const mapBoard=new THREE.Mesh(new THREE.BoxGeometry(0.18,2.7,5.8),l2ScreenMat);
+  mapBoard.position.set(139.5,-6.3,-320); scene.add(mapBoard);
+  const mapLine=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.08,4.6),metroYellowMat);
+  mapLine.position.set(139.38,-5.55,-320); scene.add(mapLine);
 
   // Bocas de estación y escaleras de acceso desde la superficie.
   [-460, 260].forEach((sz) => {
