@@ -233,7 +233,7 @@ export interface EnemyEntity {
   companionName?: string;
   companionSlot?: number;
   /** Oculto mientras viaja como pasajero del Metro L3. */
-  metroPassenger?: { station: number; destination: number; direction: 1 | -1; phase: 'waiting' | 'aboard'; waitTimer: number };
+  metroPassenger?: { line: 1 | 2 | 3; station: number; destination: number; direction: 1 | -1; phase: 'waiting' | 'aboard'; waitTimer: number };
   /** Oculto y transportado junto al jugador mientras viaja en vehículo. */
   isRidingWithPlayer?: boolean;
   /** Empleado fijo en su puesto (cajero, vendedor, etc.): no deambula y levanta las manos ante un robo. */
