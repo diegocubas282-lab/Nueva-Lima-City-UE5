@@ -277,6 +277,10 @@ export function buildSierraMetro(
   scene.add(strips);
 
   // Estaciones: andén subterráneo y pabellón de acceso en superficie
+  const l3SeatSpots = (scene.userData.metroSeatSpots ??= []) as Array<{ line: 1 | 2 | 3; x:number; y:number; z:number; yaw:number; station:number }>;
+  const l3WallMat = new THREE.MeshStandardMaterial({color:0x344454,roughness:0.84});
+  const l3PanelMat = new THREE.MeshStandardMaterial({color:0x0f766e,metalness:0.28,roughness:0.48});
+  const l3LampMat = new THREE.MeshBasicMaterial({color:0xffe9b4});
   SIERRA_METRO_STATIONS.forEach((st, index) => {
     // Andenes laterales amplios: el centro permanece libre para las vías y el gálibo del tren.
     for (const side of [-1, 1]) {
@@ -289,18 +293,39 @@ export function buildSierraMetro(
       safetyEdge.position.set(st.x + side * 3.55, -12.11, st.z);
       scene.add(safetyEdge);
       for (const dz of [-12, 12]) {
-        const bench = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.48, 0.65), teal);
-        bench.position.set(st.x + side * 6.5, -11.91, st.z + dz);
-        scene.add(bench);
+        const bx=st.x+side*6.5,bz=st.z+dz;
+        const bench=new THREE.Mesh(new THREE.BoxGeometry(2.1,0.18,0.65),teal);
+        bench.position.set(bx,-11.96,bz); bench.castShadow=true; scene.add(bench);
+        const back=new THREE.Mesh(new THREE.BoxGeometry(2.1,0.72,0.14),teal);
+        back.position.set(bx,-11.53,bz-side*0.38); back.castShadow=true; scene.add(back);
+        for(const lx of [-0.82,0.82]) {
+          const leg=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.48,0.12),l3WallMat);
+          leg.position.set(bx+lx,-12.02,bz); scene.add(leg);
+        }
+        l3SeatSpots.push({line:3,x:bx,y:-12.15,z:bz,yaw:side>0?Math.PI/2:-Math.PI/2,station:index});
       }
       const canopy = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.24, 17), teal);
       canopy.position.set(st.x + side * 6.2, -7.25, st.z - 7);
       scene.add(canopy);
+      const wall=new THREE.Mesh(new THREE.BoxGeometry(0.26,5.8,37),l3WallMat);
+      wall.position.set(st.x+side*9.0,-9.25,st.z); scene.add(wall);
+      for(const dz of [-15,-5,5,15]) {
+        const panel=new THREE.Mesh(new THREE.BoxGeometry(0.12,1.2,3.2),l3PanelMat);
+        panel.position.set(st.x+side*8.82,-9.25,st.z+dz); scene.add(panel);
+      }
+      const led=new THREE.Mesh(new THREE.BoxGeometry(0.14,0.1,34),l3LampMat);
+      led.position.set(st.x+side*8.65,-6.65,st.z); scene.add(led);
       for (const dz of [-16, 16]) {
         const column = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.7, 0.28), teal);
         column.position.set(st.x + side * 8.6, -9.6, st.z + dz);
         scene.add(column);
       }
+    }
+    const roofStation=new THREE.Mesh(new THREE.BoxGeometry(18.8,0.38,39),l3WallMat);
+    roofStation.position.set(st.x,-7.25,st.z); scene.add(roofStation);
+    for(const dz of [-15,-7,1,9,16]) {
+      const lamp=new THREE.Mesh(new THREE.BoxGeometry(1.5,0.08,2.6),l3LampMat);
+      lamp.position.set(st.x,-7.02,st.z+dz); scene.add(lamp);
     }
     for (const dz of [-14, 14]) {
       const lamp = new THREE.Mesh(new THREE.BoxGeometry(2, 0.3, 2), glow);
