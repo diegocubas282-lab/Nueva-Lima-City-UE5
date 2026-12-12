@@ -2282,8 +2282,8 @@ export class NuevaLimaEngine {
   private standFromSeat() {
     if(!this.seatedAt) return;
     const seat=this.seatedAt; this.seatedAt=null;
-    this.px=seat.x+Math.sin(seat.yaw)*0.9;
-    this.pz=seat.z+Math.cos(seat.yaw)*0.9;
+    this.px=seat.x-Math.sin(seat.yaw)*0.9;
+    this.pz=seat.z-Math.cos(seat.yaw)*0.9;
     this.py=seat.y; this.pvx=this.pvy=this.pvz=0; this.grounded=true;
     this.playerRig.group.position.set(this.px,this.py,this.pz);
     this.playerRig.group.rotation.y=this.pAngle;
