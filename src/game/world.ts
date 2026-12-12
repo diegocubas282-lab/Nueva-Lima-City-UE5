@@ -317,8 +317,12 @@ export function metroFloorAt(x: number, z: number, y: number): number | null {
       if (stairDz <= 2.4 && x >= x0 + 17 && x <= x0 + 36) {
         const step = Math.min(13, Math.floor((x - (x0 + 17)) / (19 / 14)));
         best = elevated ? 15.4 * (1 - step / 13) : -12.6 + 12.6 * ((step + 1) / 14);
-      } else if (Math.abs(x - x0) <= 17 && (dz <= 17 || (sz === -320 && z >= -343 && z <= -337))) {
-        best = elevated ? 15.8 : -12.2;
+      } else if (elevated && Math.abs(x - x0) <= 17 && (dz <= 17 || (sz === -320 && z >= -343 && z <= -337))) {
+        best = 15.8;
+      } else if (!elevated && Math.abs(x - x0) <= 9.0 && dz <= 19) {
+        best = -10.64;
+      } else if (!elevated && sz === -320 && x >= 138 && x <= 202 && dz <= 12) {
+        best = -10.74;
       }
       if (best !== null && y <= best + 1.4 && y >= best - 8) return best;
     }
@@ -1778,6 +1782,50 @@ export function buildLimaWorld(
     sleeper.position.set(130, -11.72, z);
     scene.add(sleeper);
   }
+  // Andenes amplios y despejados de la Línea 2: dos laterales, fuera del gálibo del tren.
+  for (const sz of [-430, -320, 230]) {
+    for (const side of [-1, 1]) {
+      const platform = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.42, 38), concreteMat);
+      platform.position.set(130 + side * 5.1, -10.86, sz);
+      platform.receiveShadow = true;
+      platform.name = 'metro-l2-andén-transitable';
+      scene.add(platform);
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 36), metroYellowMat);
+      edge.position.set(130 + side * 2.65, -10.60, sz);
+      scene.add(edge);
+      for (const dz of [-12, 12]) {
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.48, 0.62), darkMetalMat);
+        bench.position.set(130 + side * 5.6, -10.38, sz + dz);
+        scene.add(bench);
+      }
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.24, 16), metroSignMat);
+      canopy.position.set(130 + side * 5.1, -7.2, sz - 7);
+      scene.add(canopy);
+    }
+    // Vestíbulo central amplio: conexión peatonal libre entre ambos andenes.
+    const concourse = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.32, 36), concreteMat);
+    concourse.position.set(130, -10.92, sz);
+    concourse.receiveShadow = true;
+    scene.add(concourse);
+  }
+  // Estación Central: vestíbulo L2/L3 ampliado, continuo y sin pilares en el eje de paso.
+  const centralHallFloor = new THREE.Mesh(new THREE.BoxGeometry(66, 0.36, 24), concreteMat);
+  centralHallFloor.position.set(169, -10.92, -320);
+  centralHallFloor.receiveShadow = true;
+  centralHallFloor.name = 'estacion-central-vestibulo-caminable';
+  scene.add(centralHallFloor);
+  for (const x of [143, 195]) {
+    for (const z of [-328, -312]) {
+      const column = new THREE.Mesh(new THREE.BoxGeometry(0.65, 4.4, 0.65), metroSignMat);
+      column.position.set(x, -8.55, z);
+      column.castShadow = true;
+      scene.add(column);
+    }
+  }
+  const centralWayfinding = new THREE.Mesh(new THREE.BoxGeometry(10, 0.45, 0.16), metroYellowMat);
+  centralWayfinding.position.set(169, -7.8, -308.2);
+  scene.add(centralWayfinding);
+
   // Bocas de estación y escaleras de acceso desde la superficie.
   [-460, 260].forEach((sz) => {
     // Portales abiertos para que las entradas de estación se lean como accesos y no como muros.
