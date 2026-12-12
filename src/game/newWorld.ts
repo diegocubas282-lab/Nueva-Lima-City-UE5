@@ -651,9 +651,10 @@ export function buildNuevaLimaWorld(
         }
       }
       if (!found) {
-        console.warn('[World placement] No vacant plot found for building; kept at original lot:', b, 'street overlap:', blocksStreetAt(b.x,b.z,b.w,b.d));
-        buildingX = b.x;
-        buildingZ = b.z;
+        // Si no existe una parcela segura, descartar la receta completa.
+        // No se registra ni malla ni collider en la ubicación que invadía la calle.
+        console.warn('[World placement] Building discarded: no vacant plot without street/venue overlap:', b);
+        continue;
       }
     }
     placedFixedBuildings.push({x:buildingX,z:buildingZ,w:b.w,d:b.d});
