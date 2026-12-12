@@ -1051,6 +1051,34 @@ export class NuevaLimaEngine {
     ];
     citizens.forEach(([role, cx, cz]) => this.spawnEnemy(role, cx, cz));
     this.spawnAttendants();
+    this.spawnMetroPassengers();
+  }
+
+  /** Pasajeros de Línea 3: esperan en andenes y recorren la ruta entre estaciones. */
+  private spawnMetroPassengers() {
+    SIERRA_METRO_STATIONS.forEach((station, stationIndex) => {
+      for (let seat = 0; seat < 2; seat++) {
+        const x = station.x + (seat === 0 ? -4.2 : 4.2);
+        const z = station.z + (seat === 0 ? -7.5 : 7.5);
+        const passenger = this.spawnEnemy('citizen', x, z);
+        const direction: 1 | -1 = stationIndex >= 3 ? -1 : 1;
+        passenger.x = x;
+        passenger.z = z;
+        passenger.y = -12.15;
+        passenger.homeX = x;
+        passenger.homeZ = z;
+        passenger.vx = 0;
+        passenger.vz = 0;
+        passenger.metroPassenger = {
+          station: stationIndex,
+          destination: stationIndex + direction,
+          direction,
+          phase: 'waiting',
+          waitTimer: 2 + seat * 3,
+        };
+        passenger.mesh.position.set(x, -12.15, z);
+      }
+    });
   }
 
   /** Empleados en sus puestos: hacen creíbles los robos a cajas, bancos y tiendas. */
@@ -6412,6 +6440,41 @@ export class NuevaLimaEngine {
 
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
+      if (e.metroPassenger) {
+        const passenger = e.metroPassenger;
+        const trainState = sierraMetroState(elapsed - this.sierraPhase);
+        if (passenger.phase === 'aboard') {
+          e.mesh.visible = false;
+          if (trainState.station === passenger.destination) {
+            passenger.station = passenger.destination;
+            passenger.direction = passenger.station >= SIERRA_METRO_STATIONS.length - 1 ? -1
+              : passenger.station <= 0 ? 1 : passenger.direction;
+            passenger.destination = passenger.station + passenger.direction;
+            passenger.phase = 'waiting';
+            passenger.waitTimer = 6 + (e.id % 5) * 1.7;
+            const platform = SIERRA_METRO_STATIONS[passenger.station];
+            e.x = platform.x + (e.id % 2 === 0 ? -4.2 : 4.2);
+            e.z = platform.z + (e.id % 3 === 0 ? -7.5 : 7.5);
+            e.y = -12.15;
+            e.vx = 0;
+            e.vz = 0;
+            e.mesh.position.set(e.x, e.y, e.z);
+            e.mesh.visible = true;
+          }
+          continue;
+        }
+        e.mesh.visible = true;
+        passenger.waitTimer -= dt;
+        e.vx = 0;
+        e.vz = 0;
+        e.y = -12.15;
+        e.mesh.position.set(e.x, e.y, e.z);
+        if (passenger.waitTimer <= 0 && trainState.station === passenger.station) {
+          passenger.phase = 'aboard';
+          e.mesh.visible = false;
+        }
+        continue;
+      }
       if (e.isRidingWithPlayer) {
         e.mesh.visible = false;
         continue;
