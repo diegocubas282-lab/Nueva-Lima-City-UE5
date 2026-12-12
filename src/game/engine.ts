@@ -3464,14 +3464,27 @@ export class NuevaLimaEngine {
   private metroEntranceAt(): { kind: 'down' | 'up' | 'wait'; label: string; tx: number; ty: number; tz: number; sz: number; line: 2 | 3; lift?: boolean } | null {
     if (this.activeVehicle || this.metroRide || this.flyingAircraft) return null;
     for (const sz of [-430, -320, 230]) {
-      const ez = sz === -320 ? -337 : sz;
-      const inCentralTransfer = sz === -320 && this.px >= 138.5 && this.px <= 196 && this.pz > -309 && this.pz < -301;
-      if (this.py > -3 && Math.hypot(this.px - 172, this.pz - ez) < 8) return { kind: 'down', label: 'Línea 2', tx: 146, ty: -12.2, tz: sz === -320 ? -330 : sz + 8, sz, line: 2 };
-      if (!inCentralTransfer && this.py < -9 && this.px >= 100 && this.px <= 150 && Math.abs(this.pz - sz) < 17) {
+      const central = sz === -320;
+      // La entrada central usa la terminal grande construida en superficie,
+      // no el antiguo punto (-337) que dejaba al jugador en una zona sin estación.
+      const ez = central ? -279 : sz;
+      const entranceX = central ? 201 : 172;
+      const inCentralTransfer = central && this.py < -9 && this.px >= 138.5 && this.px <= 196 && this.pz > -309 && this.pz < -301;
+      if (!inCentralTransfer && this.py > -3 && Math.hypot(this.px - entranceX, this.pz - ez) < 9) {
+        return central
+          ? { kind: 'down', label: 'Línea 2 · Estación Central', tx: 201, ty: -12.15, tz: -270, sz, line: 2 }
+          : { kind: 'down', label: 'Línea 2', tx: 146, ty: -12.2, tz: sz + 8, sz, line: 2 };
+      }
+      if (!central && this.py < -9 && this.px >= 100 && this.px <= 150 && Math.abs(this.pz - sz) < 17) {
         if (this.l2TrainDocked(sz)) return null;
         if (this.px >= 140) return { kind: 'up', label: 'Línea 2', tx: 172, ty: groundHeightAt(172, ez), tz: ez, sz, line: 2 };
         return { kind: 'wait', label: 'Línea 2', tx: 0, ty: 0, tz: 0, sz, line: 2 };
       }
+    }
+    // Salida común de la terminal central: retorna al vestíbulo de la estación grande,
+    // nunca a las coordenadas antiguas del parque.
+    if (this.py < -9 && this.px >= 181 && this.px <= 209 && this.pz >= -286 && this.pz <= -238) {
+      return { kind: 'up', label: 'Estación Central', tx: 201, ty: groundHeightAt(201, -279), tz: -279, sz: -320, line: 2 };
     }
     // Accesos L3 unificados: todas las estaciones serranas conectan la entrada
     // de superficie con el andén lateral, sin depender de la altura de la ladera.
