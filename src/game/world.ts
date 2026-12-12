@@ -2424,16 +2424,30 @@ export function buildLimaWorld(
       }
     }
     if (venue.style === 'restaurant') {
-      // Mesas, sillas, carta mural y lámparas cálidas de una cevichería.
+      // Mesas y sillas funcionales: no bloquean el paso y registran un punto de asiento.
+      const sitSpots = (scene.userData.sittableSeats ??= []) as Array<{ x:number; y:number; z:number; yaw:number; venueId:string; label:string }>;
       for (const dx of [-venue.w * 0.25, venue.w * 0.25]) {
         for (const dz of [-venue.d * 0.18, venue.d * 0.22]) {
           addProp(new THREE.BoxGeometry(2.7, 0.16, 1.8), venueFurnitureMat, venue.x + dx, baseY + 0.92, venue.z + dz, 1, 1, 1, [2.8, 1.0, 1.9]);
-          for (const chairX of [-1.65, 1.65]) {
-            addProp(new THREE.BoxGeometry(0.72, 0.9, 0.72), accentMat, venue.x + dx + chairX, baseY + 0.48, venue.z + dz, 1, 1, 1, [0.75, 0.95, 0.75]);
+          for (const chairX of [-2.25, 2.25]) {
+            const sx=venue.x+dx+chairX, sz=venue.z+dz;
+            const seat=new THREE.Mesh(new THREE.BoxGeometry(0.78,0.14,0.78),accentMat);
+            seat.position.set(sx,baseY+0.48,sz); seat.castShadow=true; scene.add(seat);
+            const back=new THREE.Mesh(new THREE.BoxGeometry(0.14,0.82,0.78),accentMat);
+            back.position.set(sx+(chairX<0?-0.31:0.31),baseY+0.91,sz); back.castShadow=true; scene.add(back);
+            for(const lx of [-0.29,0.29]) for(const lz of [-0.29,0.29]) {
+              const leg=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.46,0.09),darkMetalMat);
+              leg.position.set(sx+lx,baseY+0.23,sz+lz); scene.add(leg);
+            }
+            sitSpots.push({x:sx,y:baseY,z:sz,yaw:chairX<0?Math.PI/2:-Math.PI/2,venueId:venue.id,label:'Cevichería · Mesa'});
           }
         }
       }
-      addProp(new THREE.BoxGeometry(3.8, 0.12, 0.08), trimMat, venue.x, baseY + 3.15, venue.z - venue.d / 2 + 0.7);
+      const foodCounter=new THREE.Mesh(new THREE.BoxGeometry(2.4,1.05,0.85),venueFurnitureMat);
+      foodCounter.position.set(venue.x+venue.w*0.22,baseY+0.52,venue.z-venue.d*0.22);
+      foodCounter.castShadow=true; scene.add(foodCounter);
+      addCollider(foodCounter.position.x,baseY+0.52,foodCounter.position.z,2.45,1.1,0.9,venue.id+'_food_counter');
+      addProp(new THREE.BoxGeometry(3.8,0.12,0.08),trimMat,venue.x,baseY+3.15,venue.z-venue.d/2+0.7);
     } else if (venue.style === 'office') {
       // Recepción ejecutiva, escritorios y monitores.
       for (const dx of [-venue.w * 0.24, venue.w * 0.24]) {
