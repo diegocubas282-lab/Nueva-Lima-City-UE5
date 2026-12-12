@@ -148,6 +148,9 @@ export const LIMA_BUILDINGS: BuildingDef[] = [
   { x: -195, z: -530, w: 54, d: 50, h: 14, color: 0x9ca7ad, neon: 0xf97316, style: 'port' },
   { x: -195, z: -660, w: 58, d: 52, h: 14, color: 0x9ca7ad, neon: 0x38bdf8, style: 'port' },
 
+  // Hospital Metropolitano de Lima Norte: manzana libre entre las avenidas del sector.
+  { x: 195, z: -400, w: 48, d: 42, h: 14, color: 0xe5e7eb, neon: 0xdc2626, style: 'smp' },
+
   // Zona 3: Lima Norte / S.M.P. / Independencia (Av. Perú, Habich, Tomás Valle y Plaza Norte)
   { x: -65, z: -530, w: 56, d: 52, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
   { x: 195, z: -530, w: 54, d: 50, h: 13, color: 0xc7b79b, neon: 0xf59e0b, style: 'smp' },
