@@ -1794,7 +1794,7 @@ export function buildLimaWorld(
       edge.position.set(130 + side * 2.65, -10.60, sz);
       scene.add(edge);
       for (const dz of [-12, 12]) {
-        const bench = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.48, 0.62), darkMetalMat);
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.48, 0.62), metroSignMat);
         bench.position.set(130 + side * 5.6, -10.38, sz + dz);
         scene.add(bench);
       }
