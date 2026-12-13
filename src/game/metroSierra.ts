@@ -454,6 +454,7 @@ export function buildSierraMetro(
       }
       // Escalera central de acceso al recinto subterráneo: 70 peldaños continuos.
       const centralStairMat = new THREE.MeshStandardMaterial({ color: 0x8b9295, roughness: 0.88 });
+      const centralNosingMat = new THREE.MeshStandardMaterial({ color: 0xe6b84c, roughness: 0.6 });
       const centralSteps = 70, centralLength = 19, centralRise = 12.15 / centralSteps;
       for (let step = 0; step < centralSteps; step++) {
         const topY = -centralRise * (step + 1);
@@ -461,7 +462,7 @@ export function buildSierraMetro(
         tread.position.set(201, topY - centralRise / 2, -279 + (step + 0.5) * centralLength / centralSteps);
         tread.receiveShadow = true;
         scene.add(tread);
-        const nosing = new THREE.Mesh(new THREE.BoxGeometry(5.32, 0.035, centralLength / centralSteps + 0.02), metroYellowMat);
+        const nosing = new THREE.Mesh(new THREE.BoxGeometry(5.32, 0.035, centralLength / centralSteps + 0.02), centralNosingMat);
         nosing.position.set(201, topY - 0.012, tread.position.z);
         scene.add(nosing);
       }
@@ -652,7 +653,7 @@ export function buildSierraMetro(
       for (let post = 0; post <= 7; post++) {
         const pz = stairStartZ + post * (stairRun / 7);
         const progress = post / 7;
-        const support = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.95, 0.1), dark);
+        const support = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.95, 0.1), teal);
         support.position.set(stairX + side * 2.65, y - (y - platformY) * progress + 0.48, pz);
         scene.add(support);
       }
