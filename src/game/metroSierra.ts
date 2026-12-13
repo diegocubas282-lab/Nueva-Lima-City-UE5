@@ -175,7 +175,8 @@ export function sierraMetroFloorAt(
       }
       if (Math.abs(x - en.x) <= 4.8 && Math.abs(z - (en.z - 7.5)) <= 1.5 && y <= surfaceY - drop/2 + 1.5 && y >= surfaceY - drop/2 - 8) return surfaceY - drop/2;
       // Pasillo subterráneo continuo entre el descanso de la escalera y el andén.
-      // El pasillo parte del final del segundo tramo, no del descanso intermedio.\n      const ax = en.x + 3.0, az = en.z + 10;
+      // El pasillo parte del final del segundo tramo, no del descanso intermedio.
+      const ax = en.x + 3.0, az = en.z + 10;
       const bx = station.x + 6.2, bz = station.z + 12;
       const vx = bx - ax, vz = bz - az;
       const lenSq = vx * vx + vz * vz;
@@ -578,7 +579,8 @@ export function buildSierraMetro(
       sign('METRO L3 · ' + st.name.toUpperCase(), gy + 4.4, sz + 20.25);
       sign('ANDÉN · LÍNEA 3', -8.6, sz - 17.7);
       // Pasillo subterráneo cerrado desde el descanso hasta el andén lateral.
-      // El corredor subterráneo conecta con el pie del segundo tramo de la escalera en U.\n      const corridorAX = en.x + 3.0, corridorAZ = en.z + 10;
+      // El corredor subterráneo conecta con el pie del segundo tramo de la escalera en U.
+      const corridorAX = en.x + 3.0, corridorAZ = en.z + 10;
       const corridorBX = st.x + 6.2, corridorBZ = st.z + 12;
       const corridorDX = corridorBX - corridorAX, corridorDZ = corridorBZ - corridorAZ;
       const corridorLength = Math.hypot(corridorDX, corridorDZ);
