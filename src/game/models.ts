@@ -92,7 +92,7 @@ export const DEFAULT_TORSO_SHAPE: TorsoShape = { muscle: 0.62, lean: 0.8, belly:
 const TORSO_RING = 32;
 const TORSO_ROWS = 30;
 
-function torsoPositions(w: number, h: number, d: number, shape: TorsoShape): number[] {
+function torsoSampler(w: number, h: number, d: number, shape: TorsoShape) {
   const mus = THREE.MathUtils.clamp(shape.muscle, 0, 1);
   const bel = THREE.MathUtils.clamp(shape.belly, 0, 1);
   const lean = THREE.MathUtils.clamp(shape.lean, 0, 1);
@@ -103,35 +103,53 @@ function torsoPositions(w: number, h: number, d: number, shape: TorsoShape): num
   const absAmp = 0.022 * THREE.MathUtils.smoothstep(mus, 0.25, 0.8) * lean * (1 - THREE.MathUtils.smoothstep(bel, 0.05, 0.3));
   const grooveAmp = 0.02 * THREE.MathUtils.smoothstep(mus, 0.2, 0.7);
   const latAmp = 0.012 * mus;
-  const pos: number[] = [];
   const g = (v: number, sg: number) => Math.exp(-(v * v) / (sg * sg));
+  const hwAt = (t: number) => (w / 2) * profileAt(widthKeys, t);
+  const point = (t: number, a: number): [number, number] => {
+    const hw = hwAt(t);
+    const hd = (d / 2) * profileAt(depthKeys, t);
+    const c = Math.cos(a), sn = Math.sin(a);
+    const x = Math.sign(c) * Math.pow(Math.abs(c), 0.78) * hw;
+    let z = Math.sign(sn) * Math.pow(Math.abs(sn), 0.85) * hd;
+    if (sn > 0.15) {
+      const f = (sn - 0.15) / 0.85;
+      const nx = x / (w / 2);
+      z += pecAmp * g(Math.abs(nx) - 0.42, 0.26) * g(t - 0.74, 0.1) * f;
+      z -= grooveAmp * g(nx, 0.07) * g(t - 0.74, 0.14) * f;
+      const abMask = g(nx / 0.42, 1) * THREE.MathUtils.smoothstep(t, 0.08, 0.2) * (1 - THREE.MathUtils.smoothstep(t, 0.5, 0.58));
+      z += absAmp * abMask * (0.5 + 0.5 * Math.cos((t * h) / 0.085 * Math.PI * 2)) * f;
+      z -= absAmp * 0.8 * abMask * g(nx, 0.045) * f;
+      z += bel * 0.07 * g(t - 0.2, 0.17) * g(nx, 0.8) * f;
+    } else if (sn < -0.15) {
+      z -= latAmp * g(t - 0.7, 0.16) * (-sn);
+    }
+    return [x, z];
+  };
+  return { point, hwAt };
+}
+
+function torsoPositions(w: number, h: number, d: number, shape: TorsoShape): number[] {
+  const { point } = torsoSampler(w, h, d, shape);
+  const pos: number[] = [];
   for (let r = 0; r <= TORSO_ROWS; r++) {
     const t = r / TORSO_ROWS;
     const y = (t - 0.5) * h;
-    const hw = (w / 2) * profileAt(widthKeys, t);
-    const hd = (d / 2) * profileAt(depthKeys, t);
     for (let k = 0; k < TORSO_RING; k++) {
-      const a = (k / TORSO_RING) * Math.PI * 2;
-      const c = Math.cos(a), sn = Math.sin(a);
-      const x = Math.sign(c) * Math.pow(Math.abs(c), 0.78) * hw;
-      let z = Math.sign(sn) * Math.pow(Math.abs(sn), 0.85) * hd;
-      if (sn > 0.15) {
-        const f = (sn - 0.15) / 0.85;
-        const nx = x / (w / 2);
-        z += pecAmp * g(Math.abs(nx) - 0.42, 0.26) * g(t - 0.74, 0.1) * f;
-        z -= grooveAmp * g(nx, 0.07) * g(t - 0.74, 0.14) * f;
-        const abMask = g(nx / 0.42, 1) * THREE.MathUtils.smoothstep(t, 0.08, 0.2) * (1 - THREE.MathUtils.smoothstep(t, 0.5, 0.58));
-        z += absAmp * abMask * (0.5 + 0.5 * Math.cos((t * h) / 0.085 * Math.PI * 2)) * f;
-        z -= absAmp * 0.8 * abMask * g(nx, 0.045) * f;
-        // Barriga: volumen redondeado en la parte baja del frente
-        z += bel * 0.07 * g(t - 0.2, 0.17) * g(nx, 0.8) * f;
-      } else if (sn < -0.15) {
-        z -= latAmp * g(t - 0.7, 0.16) * (-sn);
-      }
+      const [x, z] = point(t, (k / TORSO_RING) * Math.PI * 2);
       pos.push(x, y, z);
     }
   }
   return pos;
+}
+
+/** Profundidad (z local, sin escala) de la superficie del torso en (x, y relativos al centro); front=false para la espalda. */
+export function torsoSurfaceZ(w: number, h: number, d: number, shape: TorsoShape, x: number, y: number, front: boolean): number {
+  const { point, hwAt } = torsoSampler(w, h, d, shape);
+  const t = THREE.MathUtils.clamp(y / h + 0.5, 0, 1);
+  const u = THREE.MathUtils.clamp(x / hwAt(t), -1, 1);
+  const c = Math.sign(u) * Math.pow(Math.abs(u), 1 / 0.78);
+  const ang = Math.acos(THREE.MathUtils.clamp(c, -1, 1));
+  return point(t, front ? ang : -ang)[1];
 }
 
 /**

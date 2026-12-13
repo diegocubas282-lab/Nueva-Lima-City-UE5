@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PlayerRig } from './models';
-import { createMuscularLimbGeometry, limbProfileFor, updateAthleticTorso, UPPER_ARM_PROFILE, FOREARM_PROFILE, LEG_PROFILE } from './models';
+import { drawTattooArt } from './tattooArt';
+import { torsoSurfaceZ, createMuscularLimbGeometry, limbProfileFor, updateAthleticTorso, UPPER_ARM_PROFILE, FOREARM_PROFILE, LEG_PROFILE } from './models';
 import type { BodyMorph, BodyState } from './bodyStats';
 import type { VehicleType } from './types';
 
@@ -14,7 +15,7 @@ export type SlotId =
   | 'cap' | 'glasses' | 'watch' | 'chain' | 'backpack' | 'ring' | 'earring';
 export type StoreId = 'barrio' | 'urbano' | 'elegante' | 'barberia' | 'tatuajes';
 export type TattooZone = 'chest' | 'back' | 'armL' | 'armR';
-export type TattooArt = 'tribal' | 'calavera' | 'alas' | 'rosa' | 'ancla' | 'lima' | 'estrella' | 'cruz' | 'brujula' | 'rayo' | 'ola' | 'sol' | 'geometrico' | 'corona' | 'serpiente' | 'condor' | 'leon' | 'dragon' | 'fenix' | 'reloj' | 'daga' | 'mandala' | 'montanas' | 'puma' | 'mariposa' | 'rosas' | 'caligrafia' | 'laberinto' | 'tigre';
+export type TattooArt = 'tribal' | 'calavera' | 'alas' | 'rosa' | 'ancla' | 'lima' | 'estrella' | 'cruz' | 'brujula' | 'rayo' | 'ola' | 'sol' | 'geometrico' | 'corona' | 'serpiente' | 'condor' | 'leon' | 'dragon' | 'fenix' | 'reloj' | 'daga' | 'mandala' | 'montanas' | 'puma' | 'mariposa' | 'rosas' | 'caligrafia' | 'laberinto' | 'tigre' | 'golondrinas' | 'rosas_azules' | 'corazon' | 'corazon_sagrado' | 'dagas' | 'manos' | 'dados' | 'pluma' | 'diamante' | 'espinas' | 'corona_espinas' | 'pluma_daga';
 
 export type PatternKind = 'stripes' | 'vstripes' | 'plaid' | 'hawaii' | 'camo' | 'andino' | 'cuero';
 
@@ -170,6 +171,18 @@ export const CATALOG: WardrobeItem[] = [
   I({ id: 'tat_caligrafia_chest', slot: 'tattoo', store: 'tatuajes', name: 'Caligrafía · pecho', price: 115, respect: 4, appeal: 5, tattooZone: 'chest', tattooArt: 'caligrafia' }),
   I({ id: 'tat_laberinto_back', slot: 'tattoo', store: 'tatuajes', name: 'Laberinto geométrico · espalda', price: 195, respect: 6, appeal: 6, tattooZone: 'back', tattooArt: 'laberinto' }),
   I({ id: 'tat_tigre_armR', slot: 'tattoo', store: 'tatuajes', name: 'Tigre · brazo derecho', price: 175, respect: 7, appeal: 6, tattooZone: 'armR', tattooArt: 'tigre' }),
+  I({ id: 'tat_golondrinas_chest', slot: 'tattoo', store: 'tatuajes', name: 'Golondrinas · pecho', price: 150, respect: 5, appeal: 7, tattooZone: 'chest', tattooArt: 'golondrinas' }),
+  I({ id: 'tat_rosas_azules_chest', slot: 'tattoo', store: 'tatuajes', name: 'Rosas azules · pecho', price: 185, respect: 4, appeal: 9, tattooZone: 'chest', tattooArt: 'rosas_azules' }),
+  I({ id: 'tat_corazon_chest', slot: 'tattoo', store: 'tatuajes', name: 'Corazón con cinta · pecho', price: 120, respect: 3, appeal: 7, tattooZone: 'chest', tattooArt: 'corazon' }),
+  I({ id: 'tat_sagrado_chest', slot: 'tattoo', store: 'tatuajes', name: 'Corazón en llamas · pecho', price: 140, respect: 5, appeal: 6, tattooZone: 'chest', tattooArt: 'corazon_sagrado' }),
+  I({ id: 'tat_dagas_chest', slot: 'tattoo', store: 'tatuajes', name: 'Dagas cruzadas · pecho', price: 160, respect: 7, appeal: 5, tattooZone: 'chest', tattooArt: 'dagas' }),
+  I({ id: 'tat_manos_back', slot: 'tattoo', store: 'tatuajes', name: 'Manos orando · espalda', price: 230, respect: 6, appeal: 6, tattooZone: 'back', tattooArt: 'manos' }),
+  I({ id: 'tat_dados_armR', slot: 'tattoo', store: 'tatuajes', name: 'Dados · brazo derecho', price: 110, respect: 4, appeal: 4, tattooZone: 'armR', tattooArt: 'dados' }),
+  I({ id: 'tat_pluma_armL', slot: 'tattoo', store: 'tatuajes', name: 'Pluma · brazo izquierdo', price: 120, respect: 3, appeal: 6, tattooZone: 'armL', tattooArt: 'pluma' }),
+  I({ id: 'tat_diamante_armR', slot: 'tattoo', store: 'tatuajes', name: 'Diamante · brazo derecho', price: 130, respect: 4, appeal: 6, tattooZone: 'armR', tattooArt: 'diamante' }),
+  I({ id: 'tat_espinas_armL', slot: 'tattoo', store: 'tatuajes', name: 'Enredadera de espinas · brazo izquierdo', price: 175, respect: 7, appeal: 6, tattooZone: 'armL', tattooArt: 'espinas' }),
+  I({ id: 'tat_corona_espinas_armR', slot: 'tattoo', store: 'tatuajes', name: 'Corona y espinas · brazo derecho', price: 195, respect: 8, appeal: 6, tattooZone: 'armR', tattooArt: 'corona_espinas' }),
+  I({ id: 'tat_pluma_daga_armR', slot: 'tattoo', store: 'tatuajes', name: 'Pluma y daga · brazo derecho', price: 210, respect: 7, appeal: 6, tattooZone: 'armR', tattooArt: 'pluma_daga' }),
   // ---- Ropa nueva y detallada ----
   I({ id: 'torso_cuadros', slot: 'torso', store: 'barrio', name: 'Camisa a cuadros', price: 55, respect: 2, appeal: 3, color: 0xb91c1c, color2: 0x111827, pattern: 'plaid', sleeves: 'long' }),
   I({ id: 'torso_polo_rayas', slot: 'torso', store: 'barrio', name: 'Polo marinero a rayas', price: 40, respect: 1, appeal: 3, color: 0xf8fafc, color2: 0x1e3a8a, pattern: 'stripes', sleeves: 'short' }),
@@ -273,137 +286,6 @@ export function computeReputation(
 }
 
 // ---------------- Tatuajes dinámicos (decals en canvas) ----------------
-function drawTattooArt(ctx: CanvasRenderingContext2D, art: TattooArt, w: number, h: number) {
-  ctx.save();
-  ctx.translate(w / 2, h / 2);
-  ctx.strokeStyle = 'rgba(18,24,58,0.92)';
-  ctx.fillStyle = 'rgba(18,24,58,0.92)';
-  ctx.lineWidth = w * 0.045;
-  ctx.lineCap = 'round';
-  const s = Math.min(w, h) * 0.38;
-  switch (art) {
-    case 'tribal':
-      ctx.lineWidth = w * 0.07;
-      for (let k = -1; k <= 1; k += 2) {
-        ctx.beginPath();
-        ctx.moveTo(k * s * 0.15, -s);
-        ctx.bezierCurveTo(k * s * 1.1, -s * 0.7, k * s * 0.2, -s * 0.1, k * s * 0.9, s * 0.4);
-        ctx.bezierCurveTo(k * s * 0.5, s * 0.5, k * s * 0.4, s * 0.8, k * s * 0.1, s);
-        ctx.stroke();
-        ctx.beginPath(); ctx.arc(k * s * 0.55, -s * 0.35, s * 0.1, 0, Math.PI * 2); ctx.fill();
-      }
-      break;
-    case 'calavera':
-      ctx.beginPath(); ctx.ellipse(0, -s * 0.15, s * 0.7, s * 0.75, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillRect(-s * 0.35, -s * 0.3, s * 0.25, s * 0.28);
-      ctx.fillRect(s * 0.1, -s * 0.3, s * 0.25, s * 0.28);
-      ctx.beginPath(); ctx.moveTo(-s * 0.4, s * 0.55); ctx.lineTo(s * 0.4, s * 0.55); ctx.stroke();
-      for (let t = -2; t <= 2; t++) { ctx.beginPath(); ctx.moveTo(t * s * 0.16, s * 0.45); ctx.lineTo(t * s * 0.16, s * 0.7); ctx.stroke(); }
-      break;
-    case 'alas':
-      for (let k = -1; k <= 1; k += 2) {
-        for (let r = 0; r < 4; r++) {
-          ctx.beginPath();
-          ctx.moveTo(k * s * 0.1, -s * 0.2 + r * s * 0.18);
-          ctx.quadraticCurveTo(k * s * 1.0, -s * 0.9 + r * s * 0.35, k * s * (1.05 - r * 0.12), s * 0.1 + r * s * 0.22);
-          ctx.stroke();
-        }
-      }
-      break;
-    case 'rosa':
-      for (let r = 1; r <= 4; r++) { ctx.beginPath(); ctx.arc(0, -s * 0.2, s * 0.17 * r, r * 0.9, r * 0.9 + 4.6); ctx.stroke(); }
-      ctx.beginPath(); ctx.moveTo(0, s * 0.45); ctx.lineTo(0, s * 1.0); ctx.stroke();
-      break;
-    case 'ancla':
-      ctx.beginPath(); ctx.arc(0, -s * 0.7, s * 0.16, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, -s * 0.55); ctx.lineTo(0, s * 0.8); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-s * 0.45, -s * 0.25); ctx.lineTo(s * 0.45, -s * 0.25); ctx.stroke();
-      ctx.beginPath(); ctx.arc(0, s * 0.25, s * 0.6, 0.1, Math.PI - 0.1); ctx.stroke();
-      break;
-    case 'lima':
-      ctx.font = `bold ${Math.round(h * 0.34)}px sans-serif`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('LIMA', 0, 0);
-      break;
-    case 'estrella': {
-      ctx.beginPath();
-      for (let k = 0; k < 10; k++) {
-        const rad = k % 2 === 0 ? s : s * 0.45;
-        const ang = -Math.PI / 2 + (k * Math.PI) / 5;
-        ctx[k === 0 ? 'moveTo' : 'lineTo'](Math.cos(ang) * rad, Math.sin(ang) * rad);
-      }
-      ctx.closePath(); ctx.fill();
-      break;
-    }
-    case 'cruz':
-      ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(0, s); ctx.moveTo(-s * 0.55, -s * 0.35); ctx.lineTo(s * 0.55, -s * 0.35); ctx.stroke();
-      break;
-    case 'brujula':
-      ctx.beginPath(); ctx.arc(0, 0, s * 0.82, 0, Math.PI * 2); ctx.stroke();
-      for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; ctx.beginPath(); ctx.moveTo(Math.cos(a) * s * 0.18, Math.sin(a) * s * 0.18); ctx.lineTo(Math.cos(a) * s * 0.72, Math.sin(a) * s * 0.72); ctx.stroke(); }
-      ctx.beginPath(); ctx.arc(0, 0, s * 0.12, 0, Math.PI * 2); ctx.fill();
-      break;
-    case 'rayo':
-      ctx.beginPath(); ctx.moveTo(s * 0.18, -s); ctx.lineTo(-s * 0.48, s * 0.02); ctx.lineTo(-s * 0.02, s * 0.02); ctx.lineTo(-s * 0.2, s); ctx.lineTo(s * 0.52, -s * 0.18); ctx.lineTo(s * 0.08, -s * 0.18); ctx.closePath(); ctx.fill();
-      break;
-    case 'ola':
-      for (let r = -1; r <= 1; r++) { ctx.beginPath(); ctx.moveTo(-s, r * s * 0.35); ctx.bezierCurveTo(-s * 0.35, r * s * 0.35 - s * 0.55, s * 0.15, r * s * 0.35 + s * 0.55, s, r * s * 0.35); ctx.stroke(); }
-      break;
-    case 'sol':
-      ctx.beginPath(); ctx.arc(0, 0, s * 0.38, 0, Math.PI * 2); ctx.stroke();
-      for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; ctx.beginPath(); ctx.moveTo(Math.cos(a) * s * 0.55, Math.sin(a) * s * 0.55); ctx.lineTo(Math.cos(a) * s, Math.sin(a) * s); ctx.stroke(); }
-      break;
-    case 'geometrico':
-      ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(s * 0.78, 0); ctx.lineTo(0, s); ctx.lineTo(-s * 0.78, 0); ctx.closePath(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, -s * 0.55); ctx.lineTo(s * 0.42, 0); ctx.lineTo(0, s * 0.55); ctx.lineTo(-s * 0.42, 0); ctx.closePath(); ctx.stroke();
-      break;
-    case 'corona':
-      ctx.beginPath(); ctx.moveTo(-s * 0.8, s * 0.45); ctx.lineTo(-s * 0.65, -s * 0.45); ctx.lineTo(-s * 0.2, -s * 0.02); ctx.lineTo(0, -s * 0.72); ctx.lineTo(s * 0.2, -s * 0.02); ctx.lineTo(s * 0.65, -s * 0.45); ctx.lineTo(s * 0.8, s * 0.45); ctx.closePath(); ctx.stroke();
-      break;
-    case 'serpiente':
-      ctx.beginPath(); ctx.moveTo(-s * 0.3, -s); ctx.bezierCurveTo(s * 0.9, -s * 0.65, -s * 0.9, -s * 0.1, s * 0.25, s * 0.18); ctx.bezierCurveTo(s * 0.9, s * 0.45, -s * 0.3, s * 0.72, s * 0.35, s); ctx.stroke();
-      ctx.beginPath(); ctx.arc(-s * 0.3, -s, s * 0.12, 0, Math.PI * 2); ctx.fill();
-      break;
-    case 'condor':
-      ctx.beginPath(); ctx.moveTo(0, -s * 0.15); ctx.quadraticCurveTo(-s * 0.6, -s, -s, -s * 0.15); ctx.quadraticCurveTo(-s * 0.45, -s * 0.32, 0, s * 0.35); ctx.quadraticCurveTo(s * 0.45, -s * 0.32, s, -s * 0.15); ctx.quadraticCurveTo(s * 0.6, -s, 0, -s * 0.15); ctx.stroke();
-      break;
-    case 'leon':
-     case 'puma':
-     case 'tigre': {
-       ctx.beginPath(); ctx.ellipse(0,0,s*.62,s*.72,0,0,Math.PI*2); ctx.stroke();
-       ctx.beginPath(); ctx.arc(-s*.24,-s*.12,s*.08,0,Math.PI*2); ctx.arc(s*.24,-s*.12,s*.08,0,Math.PI*2); ctx.stroke();
-       ctx.moveTo(-s*.22,s*.2); ctx.quadraticCurveTo(0,s*.42,s*.22,s*.2); ctx.stroke();
-       for(let q=-2;q<=2;q++){ctx.beginPath();ctx.moveTo(q*s*.13,-s*.5);ctx.lineTo(q*s*.2,-s*.82);ctx.stroke();} break;
-     }
-     case 'dragon':
-     case 'fenix':
-       for(const side of [-1,1]){ctx.beginPath();ctx.moveTo(0,-s*.65);ctx.bezierCurveTo(side*s*1.1,-s*.9,side*s*.45,s*.1,side*s*.9,s*.65);ctx.bezierCurveTo(side*s*.35,s*.45,side*s*.22,s*.9,0,s*.55);ctx.stroke();} break;
-     case 'reloj':
-       ctx.beginPath();ctx.arc(0,0,s*.65,0,Math.PI*2);ctx.stroke();
-       for(let q=0;q<12;q++){const ang=q*Math.PI/6;ctx.beginPath();ctx.moveTo(Math.cos(ang)*s*.52,Math.sin(ang)*s*.52);ctx.lineTo(Math.cos(ang)*s*.62,Math.sin(ang)*s*.62);ctx.stroke();}
-       ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(s*.12,-s*.38);ctx.moveTo(0,0);ctx.lineTo(s*.35,s*.12);ctx.stroke();break;
-     case 'daga':
-       ctx.beginPath();ctx.moveTo(0,-s);ctx.lineTo(s*.22,s*.25);ctx.lineTo(0,s*.08);ctx.lineTo(-s*.22,s*.25);ctx.closePath();ctx.stroke();
-       ctx.beginPath();ctx.moveTo(-s*.38,s*.28);ctx.lineTo(s*.38,s*.28);ctx.moveTo(0,s*.28);ctx.lineTo(0,s);ctx.stroke();break;
-     case 'mandala':
-       for(let ring=1;ring<=3;ring++){ctx.beginPath();ctx.arc(0,0,s*ring*.25,0,Math.PI*2);ctx.stroke();}
-       for(let q=0;q<12;q++){const ang=q*Math.PI/6;ctx.beginPath();ctx.ellipse(Math.cos(ang)*s*.52,Math.sin(ang)*s*.52,s*.16,s*.3,ang,0,Math.PI*2);ctx.stroke();}break;
-     case 'montanas':
-       ctx.beginPath();ctx.moveTo(-s,s*.5);ctx.lineTo(-s*.45,-s*.35);ctx.lineTo(-s*.12,s*.05);ctx.lineTo(s*.35,-s*.7);ctx.lineTo(s,s*.5);ctx.stroke();break;
-     case 'mariposa':
-       for(const side of [-1,1]){ctx.beginPath();ctx.ellipse(side*s*.34,-s*.18,s*.34,s*.48,side*.45,0,Math.PI*2);ctx.ellipse(side*s*.28,s*.38,s*.22,s*.3,side*.4,0,Math.PI*2);ctx.stroke();}
-       ctx.beginPath();ctx.moveTo(0,-s*.5);ctx.lineTo(0,s*.65);ctx.stroke();break;
-     case 'rosas':
-       for(const side of [-1,1]){ctx.beginPath();for(let q=0;q<5;q++){const ang=q*Math.PI*2/5;ctx.moveTo(side*s*.25,0);ctx.quadraticCurveTo(side*s*.25+Math.cos(ang)*s*.55,Math.sin(ang)*s*.55,side*s*.25+Math.cos(ang+.7)*s*.32,Math.sin(ang+.7)*s*.32);}ctx.stroke();}break;
-     case 'caligrafia':
-       ctx.font = `italic bold ${Math.round(h*.22)}px serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('Familia',0,0);break;
-     case 'laberinto':
-       for(let q=0;q<4;q++){const d=s*(.22+q*.2);ctx.strokeRect(-d,-d,d*2,d*2);}
-       ctx.beginPath();ctx.moveTo(-s*.65,0);ctx.lineTo(-s*.25,0);ctx.lineTo(-s*.25,s*.4);ctx.lineTo(s*.25,s*.4);ctx.lineTo(s*.25,-s*.4);ctx.lineTo(s*.65,-s*.4);ctx.stroke();break;
-  }
-  ctx.restore();
-}
-
 const patternCache = new Map<string, THREE.CanvasTexture>();
 const hex6 = (n: number) => '#' + n.toString(16).padStart(6, '0');
 /** Textura de estampado en lienzo (128 px) repetible: telas con cuadros, rayas, camuflado, etc. */
@@ -736,9 +618,9 @@ export class CharacterCustomizer {
     rig.headGroup.add(this.hairExtra);
 
     // tatuajes: un lienzo transparente por zona
-    const mk = (): [HTMLCanvasElement, THREE.CanvasTexture] => {
+    const mk = (cw = 512, ch = 512): [HTMLCanvasElement, THREE.CanvasTexture] => {
       const c = document.createElement('canvas');
-      c.width = 512; c.height = 512;
+      c.width = cw; c.height = ch;
       const t = new THREE.CanvasTexture(c);
       t.colorSpace = THREE.SRGBColorSpace;
       return [c, t];
@@ -748,17 +630,19 @@ export class CharacterCustomizer {
     this.tattooTex = {} as Record<TattooZone, THREE.CanvasTexture>;
     this.tattooMeshes = {} as Record<TattooZone, THREE.Mesh>;
     for (const z of zones) {
-      const [c, t] = mk();
+      const [c, t] = z === 'armL' || z === 'armR' ? mk(384, 576) : mk();
       this.tattooCanvases[z] = c; this.tattooTex[z] = t;
       const mat = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
       let mesh: THREE.Mesh;
       if (z === 'chest' || z === 'back') {
-        mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), mat);
-        mesh.position.set(0, 1.2, z === 'chest' ? 0.134 : -0.134);
+        mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36, 24, 24), mat);
+        mesh.position.set(0, 1.2, 0);
         if (z === 'back') mesh.rotation.y = Math.PI;
         body.add(mesh);
       } else {
-        mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.0575, 0.0575, 0.2, 16, 1, true), mat);
+        // Antebrazo: tramo de cono (sigue el perfil del brazo) que abarca ~170° mirando hacia afuera-adelante
+        const c0 = (z === 'armL' ? -1 : 1) * (Math.PI / 6), len = Math.PI * 0.95;
+        mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.073, 0.054, 0.24, 28, 1, true, c0 - len / 2, len), mat);
         mesh.position.set(0, -0.37, 0);
         (z === 'armL' ? rig.leftArmPivot : rig.rightArmPivot).add(mesh);
       }
@@ -950,6 +834,22 @@ export class CharacterCustomizer {
     geo.computeBoundingSphere();
   }
 
+  /** Ajusta los tatuajes de pecho y espalda a la superficie real del torso (pectorales, abdomen, barriga). */
+  private conformTattoos(shape: { muscle: number; lean: number; belly: number }, chest: number, depth: number) {
+    for (const z of ['chest', 'back'] as const) {
+      const mesh = this.tattooMeshes[z];
+      const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const lx = pos.getX(i), ly = pos.getY(i);
+        const zz = torsoSurfaceZ(0.46, 0.56, 0.26, shape, lx, ly + 0.05, z === 'chest') + (z === 'chest' ? 0.004 : -0.004);
+        pos.setZ(i, z === 'chest' ? zz : -zz);
+      }
+      pos.needsUpdate = true;
+      mesh.geometry.computeBoundingSphere();
+      mesh.scale.set(chest, 1, depth);
+    }
+  }
+
   /** Reconstruye brazos y piernas cuando cambia el desarrollo muscular (el grosor global lo da la escala del pivote). */
   private refreshLimbs(sMus: number) {
     const key = Math.round(sMus * 10);
@@ -1101,6 +1001,7 @@ export class CharacterCustomizer {
     if (tKey !== this.torsoKey) {
       this.torsoKey = tKey;
       updateAthleticTorso(r.torso.geometry, 0.46, 0.56, 0.26, { muscle: sMus, lean: m.lean, belly: m.belly });
+      this.conformTattoos({ muscle: sMus, lean: m.lean, belly: m.belly }, m.chest, m.depth);
     }
     this.refreshLimbs(sMus);
     // el hombro del torso ya trae la forma en V: el brazo se coloca pegado a su borde
@@ -1114,10 +1015,8 @@ export class CharacterCustomizer {
     const b = m.belly;
     this.belly.scale.set(0.95 * m.chest * (0.72 + b * 0.22), 0.82 + b * 0.18, 0.45 + b * 0.5);
     this.belly.position.z = 0.04 + 0.1 * m.depth;
-    this.tattooMeshes.chest.position.z = 0.134 * m.depth + (this.belly.visible ? 0.0 : 0);
-    this.tattooMeshes.back.position.z = -0.134 * m.depth;
-    this.tattooMeshes.chest.scale.set(m.chest, 1, 1);
-    this.tattooMeshes.back.scale.set(m.chest, 1, 1);
+    this.tattooMeshes.chest.scale.set(m.chest, 1, m.depth);
+    this.tattooMeshes.back.scale.set(m.chest, 1, m.depth);
     for (const mm of this.backpack) mm.position.z = (mm.position.z < -0.25 ? -0.3 : -0.205) * m.depth;
     this.updateMuscles();
   }
