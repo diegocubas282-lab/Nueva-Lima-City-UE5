@@ -232,10 +232,16 @@ export interface EnemyEntity {
   isMissionCompanion?: boolean;
   companionName?: string;
   companionSlot?: number;
+  /** Oculto mientras viaja como pasajero del Metro L3. */
+  metroPassenger?: { line: 1 | 2 | 3; station: number; destination: number; direction: 1 | -1; phase: 'waiting' | 'aboard'; waitTimer: number };
   /** Oculto y transportado junto al jugador mientras viaja en vehículo. */
   isRidingWithPlayer?: boolean;
   /** Empleado fijo en su puesto (cajero, vendedor, etc.): no deambula y levanta las manos ante un robo. */
   post?: { x: number; z: number; angle: number; label: string };
+  /** Peatón de población dinámica: puede descargarse al alejarse sin afectar NPC de misiones. */
+  isAmbient?: boolean;
+  /** Rutina ligera de compra en un comercio cercano. */
+  ambientShopping?: { phase: 'toShop' | 'browsing' | 'returning'; x: number; z: number; timer: number; purchaseRecorded?: boolean };
   homeX: number;
   homeZ: number;
   wanderAngle: number;
@@ -308,7 +314,7 @@ export interface HudNotification {
 }
 
 export type SupplyItemId = 'medkit' | 'vest' | 'ammo' | 'tactical_pack';
-export type MarketItemId = 'sandwich' | 'water' | 'menu' | 'hoodie' | 'jacket' | 'shirt';
+export type MarketItemId = 'sandwich' | 'water' | 'menu' | 'ceviche' | 'chicharron_pescado' | 'leche_tigre' | 'hoodie' | 'jacket' | 'shirt';
 export type PaymentMethod = 'cash' | 'bank' | 'auto';
 
 export interface RobberyHUDState {
@@ -342,6 +348,7 @@ export interface HUDState {
   armor: number;
   maxArmor: number;
   stamina: number;
+  hunger: number;
   nitro: number;
   money: number; // Soles en efectivo
   bankMoney: number; // Cuenta bancaria
@@ -373,6 +380,7 @@ export interface HUDState {
   weaponWheelOpen: boolean;
   supplyMenuOpen: boolean;
   marketMenuOpen: boolean;
+  marketMenuRestaurant: boolean;
   wardrobeOpen: boolean;
   character: CharacterHUD;
   robbery: RobberyHUDState | null;

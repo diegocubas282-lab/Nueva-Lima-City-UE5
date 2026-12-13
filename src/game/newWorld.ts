@@ -58,7 +58,7 @@ export function buildNuevaLimaWorld(
     ...legacy.cats,
     ...legacy.props.map((item) => item.mesh),
     ...legacy.pickups.map((item) => item.mesh),
-    ...legacy.interiorDoors.filter((door) => !door.interiorId.startsWith('estacion_')).map((door) => door.pivot),
+    ...legacy.interiorDoors.filter((door) => !door.interiorId.startsWith('estacion_') && door.interiorId !== 'mercado_san_martin').map((door) => door.pivot),
     ...legacy.interiorLootSpots.map((spot) => spot.markerMesh),
     ...legacy.interiorZones.filter((zone) => !zone.id.startsWith('estacion_')).map((zone) => zone.light),
   ];
@@ -188,7 +188,13 @@ export function buildNuevaLimaWorld(
     // el acantilado se cierra por completo, sin huecos en los extremos.
     let gapMinX = 1e9, gapMaxX = -1e9;
     for (const sm of armendarizSamples) {
-      if (Math.abs(sm.z - zc) <= segmentDepth * 0.5 + 1.5) {
+      // Solo abrir el acantilado cuando el eje real de Armendáriz cruza
+      // esta franja. Antes bastaba coincidir en Z: los puntos de la curva
+      // que aún estaban tierra adentro podían borrar tramos enteros del muro.
+      const crossesCliffBand =
+        sm.x >= cliffMinX - ARM.halfRoad - 4 &&
+        sm.x <= cliffMaxX + ARM.halfRoad + 4;
+      if (crossesCliffBand && Math.abs(sm.z - zc) <= segmentDepth * 0.5 + 1.5) {
         gapMinX = Math.min(gapMinX, sm.x - ARM.halfRoad - 2);
         gapMaxX = Math.max(gapMaxX, sm.x + ARM.halfRoad + 2);
       }
@@ -584,17 +590,49 @@ export function buildNuevaLimaWorld(
     trafficZ.some((roadZ) => Math.abs(z - roadZ) < (d + horizontalWidth(roadZ)) * 0.5 + 3);
   const overlapsPlacedBuilding = (x:number,z:number,w:number,d:number) =>
     placedFixedBuildings.some((p) => Math.abs(p.x-x) < (p.w+w)*0.5+5 && Math.abs(p.z-z) < (p.d+d)*0.5+5);
+  // Las parcelas con interiores propios no admiten edificios genéricos superpuestos.
+  // También se reserva el mercado vecinal, cuya fachada e interior se construyen aparte.
+  const functionalLots = [
+    ...MISSION_INTERIOR_VENUES.map((v) => ({ x:v.x, z:v.z, w:v.w+4, d:v.d+4 })),
+    ...GAMARRA_SHOP_INTERIORS.map((shop) => ({
+      x:shop.x, z:shop.frontZ+shop.depth/2, w:shop.width+4, d:shop.depth+4,
+    })),
+    { x:65, z:-660, w:64, d:52 },
+  ];
+  const overlapsFunctionalLot = (x:number,z:number,w:number,d:number) =>
+    functionalLots.some((p) =>
+      Math.abs(p.x-x) < (p.w+w)*0.5 &&
+      Math.abs(p.z-z) < (p.d+d)*0.5
+    );
+  // Cauce del Rímac: ningún edificio fijo ni de relleno puede ocupar el agua,
+  // sus taludes o la franja de seguridad de ambas riberas.
+  const overlapsRimacChannel = (x:number,z:number,w:number,d:number) =>
+    x + w * 0.5 > -337 - 8 &&
+    x - w * 0.5 < 405 + 8 &&
+    z + d * 0.5 > -409 - 12 &&
+    z - d * 0.5 < -351 + 12;
 
   for (const b of LIMA_BUILDINGS) {
-    // Este lote se reconstruye como mercado vecinal explícito junto al JATO, no como bloque genérico.
-    if (b.x === 65 && b.z === -660) continue;
+    // Los locales con interior propio y el mercado no pueden recibir bloques genéricos:
+    // sus colliders duplicados eran las barreras invisibles reportadas en Gamarra y San Martín.
+    if (overlapsFunctionalLot(b.x,b.z,b.w,b.d)) {
+      console.info('[World placement] Generic building omitted from functional lot:', b);
+      continue;
+    }
     // El aeropuerto tiene su propia terminal y hangares; no trasladar edificios urbanos a su recinto.
     if (overlapsAirport(b.x,b.z,b.w,b.d)) continue;
+    // No reubicar edificios que fueron mal colocados en el cauce: se descartan para mantener el río libre.
+    if (overlapsRimacChannel(b.x,b.z,b.w,b.d)) {
+      console.warn('[World placement] Building removed from Río Rímac channel:', b);
+      continue;
+    }
     // Si la parcela original tapa una avenida, una puerta o una zona de misión,
     // buscar otra parcela libre cercana en vez de descartar el edificio (causaba edificios ausentes).
     let buildingX = b.x, buildingZ = b.z;
     const validPlot = (x:number,z:number) =>
       !overlapsAirport(x,z,b.w,b.d) &&
+      !overlapsRimacChannel(x,z,b.w,b.d) &&
+      !overlapsFunctionalLot(x,z,b.w,b.d) &&
       !overlapsMissionAccess(x,z,b.w+4,b.d+4) &&
       !blocksStreetAt(x,z,b.w,b.d) &&
       !overlapsPlacedBuilding(x,z,b.w,b.d);
@@ -613,9 +651,10 @@ export function buildNuevaLimaWorld(
         }
       }
       if (!found) {
-        console.warn('[World placement] No vacant plot found for building; kept at original lot:', b, 'street overlap:', blocksStreetAt(b.x,b.z,b.w,b.d));
-        buildingX = b.x;
-        buildingZ = b.z;
+        // Si no existe una parcela segura, descartar la receta completa.
+        // No se registra ni malla ni collider en la ubicación que invadía la calle.
+        console.warn('[World placement] Building discarded: no vacant plot without street/venue overlap:', b);
+        continue;
       }
     }
     placedFixedBuildings.push({x:buildingX,z:buildingZ,w:b.w,d:b.d});
@@ -675,6 +714,7 @@ export function buildNuevaLimaWorld(
       const w = 18 + random() * 16;
       const d = 18 + random() * 18;
       if (overlapsAirport(x,z,w,d)) continue;
+      if (overlapsRimacChannel(x,z,w,d)) continue;
       if (!isRoadClearance(x,z,w,d)) continue;
       // Las viviendas de relleno nunca deben tapar el acceso a un objetivo de misión.
       if (overlapsMissionAccess(x, z, w + 4, d + 4)) continue;
@@ -756,7 +796,7 @@ export function buildNuevaLimaWorld(
     bundleRoot.userData.residency = 'resident';
     const baseY = groundHeightAt(venue.x, venue.z);
     const wallT = 0.46;
-    const doorW = venue.style === 'mall' || venue.style === 'hangar' ? 3.2 : 2.4;
+    const doorW = venue.id === 'torre_javier_prado' ? 4.5 : venue.style === 'mall' || venue.style === 'hangar' || venue.id === 'mercado_san_martin' ? 3.2 : 2.4;
     const sideW = (venue.w - doorW) / 2;
     const frontZ = venue.z + venue.d / 2 - wallT / 2;
     const walls: Array<[number,number,number,number,number,number,string]> = [
@@ -767,13 +807,106 @@ export function buildNuevaLimaWorld(
       [sideW,venue.h,wallT,venue.x+(doorW+sideW)/2,baseY+venue.h/2,frontZ,venue.id+'_front_right'],
       [doorW,venue.h-2.65,wallT,venue.x,baseY+(venue.h+2.65)/2,frontZ,venue.id+'_front_header'],
     ];
+    const facadeColliders: WorldColliderDef[] = [];
     for (const [w,h,d,x,y,z,tag] of walls) {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),venueWallMat);
-      wall.position.set(x,y,z); wall.castShadow = true; wall.receiveShadow = true; bundleRoot.add(wall);
-      addCollider(x,y,z,w,h,d,tag);
+      // La envolvente exterior y sus colisiones no se descargan con el interior:
+      // evita que los locales se conviertan en techos y columnas sueltas a distancia.
+      wall.position.set(x,y,z); wall.castShadow = true; wall.receiveShadow = true; facadeRoot.add(wall);
+      facadeColliders.push({ x, y: y - h / 2, z, w, h, d, tag });
     }
     const floor = new THREE.Mesh(new THREE.BoxGeometry(venue.w-0.8,0.16,venue.d-0.8),venueFloorMat);
     floor.position.set(venue.x,baseY+0.04,venue.z); floor.receiveShadow=true; bundleRoot.add(floor);
+
+    if (venue.id === 'torre_javier_prado') {
+      // La torre deja de ser una carcasa alta: cada nivel tiene losa 3D,
+      // distribución interior propia y una escalera continua desde el lobby.
+      const storyHeight = 4.2;
+      const storyCount = 17;
+      const slabThickness = 0.22;
+      const towerFloorMat = new THREE.MeshStandardMaterial({ color:0xc7cbd0, map:textures.concrete, roughness:0.86 });
+      const towerColumnMat = new THREE.MeshStandardMaterial({ color:0x64748b, metalness:0.42, roughness:0.48 });
+      const towerPartitionMat = new THREE.MeshStandardMaterial({ color:0x9aa8b5, transparent:true, opacity:0.34, metalness:0.18, roughness:0.3 });
+      const towerDeskMat = new THREE.MeshStandardMaterial({ color:0x654b38, roughness:0.76 });
+      const towerScreenMat = new THREE.MeshStandardMaterial({ color:0x172b3d, emissive:0x163c59, emissiveIntensity:0.32, roughness:0.32 });
+      // Hueco de escalera lateral: las losas se construyen en cuatro paños para no taparlo.
+      const stairX = venue.x - 10.4;
+      const stairZStart = venue.z - 11.2;
+      const stairWidth = 3.0;
+      const stairLength = 5.2;
+      const leftEdge = venue.x - (venue.w-0.8)/2;
+      const rightEdge = venue.x + (venue.w-0.8)/2;
+      const frontEdge = venue.z - (venue.d-0.8)/2;
+      const backEdge = venue.z + (venue.d-0.8)/2;
+      const holeLeft = stairX - stairWidth/2;
+      const holeRight = stairX + stairWidth/2;
+      const holeBack = stairZStart + stairLength;
+      const addTowerSlab = (cx:number,cz:number,w:number,d:number,y:number,tag:string) => {
+        if (w <= 0.1 || d <= 0.1) return;
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(w,slabThickness,d),towerFloorMat);
+        slab.position.set(cx,y-slabThickness/2,cz);
+        slab.receiveShadow=true; slab.castShadow=true; bundleRoot.add(slab);
+        addCollider(cx,y-slabThickness/2,cz,w,slabThickness,d,tag);
+      };
+      const stairSteps = 20;
+      const stepRise = storyHeight/stairSteps;
+      const tread = stairLength/stairSteps;
+      for (let level=1; level<=storyCount; level++) {
+        const levelY = baseY + level*storyHeight;
+        // Paños laterales + extremos: abertura real para subir al siguiente piso.
+        addTowerSlab((leftEdge+holeLeft)/2,venue.z,holeLeft-leftEdge,backEdge-frontEdge,levelY, 'torre_piso_'+level+'_oeste');
+        addTowerSlab((holeRight+rightEdge)/2,venue.z,rightEdge-holeRight,backEdge-frontEdge,levelY, 'torre_piso_'+level+'_este');
+        addTowerSlab(venue.x,(frontEdge+stairZStart)/2,venue.w-0.8,stairZStart-frontEdge,levelY,'torre_piso_'+level+'_frente');
+        addTowerSlab(venue.x,(holeBack+backEdge)/2,venue.w-0.8,backEdge-holeBack,levelY,'torre_piso_'+level+'_fondo');
+
+        // Escalera de hormigón: 20 peldaños visuales por tramo; la locomoción usa una rampa lógica.
+        const stairBaseY = baseY + (level-1)*storyHeight;
+        for (let step=0; step<stairSteps; step++) {
+          const height = stepRise*(step+1);
+          const z = stairZStart + (step+0.5)*tread;
+          const treadMesh = new THREE.Mesh(new THREE.BoxGeometry(stairWidth-0.28,height,tread+0.035),towerFloorMat);
+          treadMesh.position.set(stairX,stairBaseY+height/2,z);
+          treadMesh.castShadow=true; treadMesh.receiveShadow=true; bundleRoot.add(treadMesh);
+          addCollider(stairX,stairBaseY+height/2,z,stairWidth-0.28,height,tread+0.035,'torre_escalera_'+level+'_'+step);
+        }
+
+        // Columnas estructurales y oficinas abiertas: geometría real, no una imagen plana.
+        for (const dx of [-14.2,14.2]) for (const dz of [-13.2,13.2]) {
+          const column = new THREE.Mesh(new THREE.BoxGeometry(0.42,storyHeight-0.22,0.42),towerColumnMat);
+          column.position.set(venue.x+dx,levelY-storyHeight/2+0.02,venue.z+dz);
+          column.castShadow=true; bundleRoot.add(column);
+          addCollider(column.position.x,column.position.y,column.position.z,0.42,storyHeight-0.22,0.42,'torre_columna_'+level+'_'+dx+'_'+dz);
+        }
+        for (let deskIndex=0; deskIndex<4; deskIndex++) {
+          const dx = deskIndex%2===0 ? -3.8 : 3.8;
+          const dz = deskIndex<2 ? -3.0 : 5.0;
+          const desk = new THREE.Mesh(new THREE.BoxGeometry(2.6,0.12,1.25),towerDeskMat);
+          desk.position.set(venue.x+dx,levelY-storyHeight+0.82,venue.z+dz);
+          bundleRoot.add(desk);
+          const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.72,0.48,0.08),towerScreenMat);
+          monitor.position.set(venue.x+dx,levelY-storyHeight+1.12,venue.z+dz-0.28);
+          bundleRoot.add(monitor);
+        }
+        // Mamparas de vidrio en las oficinas perimetrales, dejando libre el núcleo y la circulación.
+        if (level%3===0) {
+          const partition = new THREE.Mesh(new THREE.BoxGeometry(0.1,2.15,8.5),towerPartitionMat);
+          partition.position.set(venue.x+7.8,levelY-storyHeight+1.18,venue.z+2.5);
+          bundleRoot.add(partition);
+        }
+      }
+      // Barandas del hueco de escalera para evitar caídas al cambiar de nivel.
+      const railMat = new THREE.MeshStandardMaterial({ color:0x334155, metalness:0.68, roughness:0.38 });
+      for (let level=1; level<=storyCount; level++) {
+        const y=baseY+level*storyHeight+0.52;
+        for (const side of [-1,1]) {
+          const rail=new THREE.Mesh(new THREE.BoxGeometry(0.09,1.04,stairLength),railMat);
+          rail.position.set(stairX+side*(stairWidth/2-0.08),y,stairZStart+stairLength/2);
+          bundleRoot.add(rail);
+          addCollider(rail.position.x,rail.position.y,rail.position.z,0.09,1.04,stairLength,'torre_baranda_'+level+'_'+side);
+        }
+      }
+    }
+
     const roof = new THREE.Mesh(new THREE.BoxGeometry(venue.w+0.35,0.38,venue.d+0.35),venueRoofMat);
     roof.position.set(venue.x,baseY+venue.h+0.19,venue.z); roof.receiveShadow=true; if (venue.style !== 'hangar') facadeRoot.add(roof);
 
@@ -841,6 +974,46 @@ export function buildNuevaLimaWorld(
       const sill=new THREE.Mesh(new THREE.BoxGeometry(windowWidth+0.42,0.14,0.34),facadeTrim);
       sill.position.set(wx,wy-0.91,front+0.28); facadeRoot.add(sill);
     }
+
+    if (venue.id === 'torre_javier_prado') {
+      // Torre financiera de 22 niveles: muro cortina de vidrio, montantes y losas
+      // de concreto visibles. El lobby permanece a escala peatonal en la planta baja.
+      const towerGlass = new THREE.MeshStandardMaterial({
+        color: 0x8bb9cf, roughness: 0.2, metalness: 0.28,
+        transparent: true, opacity: 0.78, emissive: 0x16344a, emissiveIntensity: 0.12,
+      });
+      const towerConcrete = new THREE.MeshStandardMaterial({ color: 0xb9bec2, roughness: 0.88 });
+      const towerMetal = new THREE.MeshStandardMaterial({ color: 0x263746, metalness: 0.72, roughness: 0.34 });
+      const levels = 20;
+      for (let level = 0; level < levels; level++) {
+        const y = baseY + 4.2 + level * 3.25;
+        // Paños de vidrio entre losas; frente y laterales.
+        const frontPane = new THREE.Mesh(new THREE.BoxGeometry(venue.w - 1.25, 2.55, 0.12), towerGlass);
+        frontPane.position.set(venue.x, y, front + 0.26); facadeRoot.add(frontPane);
+        for (const side of [-1, 1]) {
+          const sidePane = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.55, venue.d - 1.25), towerGlass);
+          sidePane.position.set(venue.x + side * (venue.w / 2 + 0.025), y, venue.z);
+          facadeRoot.add(sidePane);
+        }
+        // Canto de losa de concreto en cada nivel.
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(venue.w + 0.22, 0.22, venue.d + 0.22), towerConcrete);
+        slab.position.set(venue.x, y - 1.48, venue.z); slab.castShadow = true; facadeRoot.add(slab);
+      }
+      // Montantes verticales del muro cortina.
+      for (let i = -4; i <= 4; i++) {
+        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.12, venue.h - 2.2, 0.16), towerMetal);
+        mullion.position.set(venue.x + i * 3.65, baseY + (venue.h - 2.2) / 2 + 1.1, front + 0.34);
+        facadeRoot.add(mullion);
+      }
+      // Zócalo de concreto a ambos lados; el acceso peatonal central queda libre.
+      for (const side of [-1, 1]) {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry((venue.w - 4.5) / 2, 3.0, 0.34), towerConcrete);
+        pier.position.set(venue.x + side * (4.5 / 2 + (venue.w - 4.5) / 4), baseY + 1.5, front + 0.28);
+        facadeRoot.add(pier);
+      }
+      const lobbyLintel = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.38, 0.42), towerConcrete);
+      lobbyLintel.position.set(venue.x, baseY + 2.84, front + 0.3); facadeRoot.add(lobbyLintel);
+    }
     // Marquesina sobre el vano: el acceso sigue completamente despejado a nivel de suelo.
     const canopy=new THREE.Mesh(new THREE.BoxGeometry(Math.min(venue.w*0.42,6.2),0.18,1.35),facadeMetal);
     canopy.position.set(venue.x,baseY+2.82,front+0.72); canopy.castShadow=true; facadeRoot.add(canopy);
@@ -872,6 +1045,8 @@ export function buildNuevaLimaWorld(
     const venueLight = legacy.interiorZones.find((zone) => zone.id === venue.id)?.light;
     if (venueLight) bundleRoot.add(venueLight);
     const bundleColliders = WORLD_COLLIDERS.slice(colliderStartIndex);
+    // Mantener las colisiones de fachada activas incluso cuando se descarga el mobiliario/interior.
+    WORLD_COLLIDERS.push(...facadeColliders);
     interiorBundles.register({
       id: venue.id,
       name: venue.name,
@@ -1074,67 +1249,8 @@ export function buildNuevaLimaWorld(
     sideSign.position.set(x+w/2+0.12,2.95,z); scene.add(sideSign);
   }
 
-  // Mercado vecinal de San Martín de Porres, detrás del JATO.
-  // Sustituye el bloque genérico de LIMA_BUILDINGS por una fachada identificable y un acceso real.
-  {
-    const x=65, z=-660, w=54, d=42, h=6.4;
-    const baseY=groundHeightAt(x,z);
-    const front=z+d/2;
-    const wallMat=new THREE.MeshStandardMaterial({color:0xc7b79b,map:textures.cerroBrick,roughness:0.9});
-    const trimMat=new THREE.MeshStandardMaterial({color:0xf1e4ce,roughness:0.82});
-    const redMat=new THREE.MeshStandardMaterial({color:0x9f2727,roughness:0.58});
-    const metalMat=new THREE.MeshStandardMaterial({color:0x263746,metalness:0.58,roughness:0.4});
-    const glassMat=new THREE.MeshStandardMaterial({color:0x8bc9df,transparent:true,opacity:0.42,roughness:0.2});
-    const addMarketWall=(ww:number,hh:number,dd:number,xx:number,yy:number,zz:number,tag:string)=>{
-      const mesh=new THREE.Mesh(new THREE.BoxGeometry(ww,hh,dd),wallMat);
-      mesh.position.set(xx,yy,zz); mesh.castShadow=true; mesh.receiveShadow=true; scene.add(mesh);
-      addCollider(xx,yy,zz,ww,hh,dd,tag);
-    };
-    const floor=new THREE.Mesh(new THREE.BoxGeometry(w-0.5,0.2,d-0.5),new THREE.MeshStandardMaterial({color:0xb9b2a6,roughness:0.94}));
-    floor.position.set(x,baseY+0.02,z); floor.receiveShadow=true; scene.add(floor);
-    // Laterales y fondo; el frente queda abierto en un vano central de cinco metros.
-    addMarketWall(0.38,h,d,x-w/2+0.19,baseY+h/2,z,'jato_market_west');
-    addMarketWall(0.38,h,d,x+w/2-0.19,baseY+h/2,z,'jato_market_east');
-    addMarketWall(w,h,0.38,x,baseY+h/2,z-d/2+0.19,'jato_market_rear');
-    const sideW=(w-5)/2;
-    addMarketWall(sideW,h,0.38,x-(5+sideW)/2,baseY+h/2,front-0.19,'jato_market_front_left');
-    addMarketWall(sideW,h,0.38,x+(5+sideW)/2,baseY+h/2,front-0.19,'jato_market_front_right');
-    addMarketWall(5,h-2.55,0.38,x,baseY+(h+2.55)/2,front-0.19,'jato_market_front_header');
-    const roof=new THREE.Mesh(new THREE.BoxGeometry(w+0.8,0.34,d+0.8),wallMat);
-    roof.position.set(x,baseY+h+0.17,z); roof.castShadow=true; roof.receiveShadow=true; scene.add(roof);
-    const fascia=new THREE.Mesh(new THREE.BoxGeometry(w-0.8,0.9,0.28),redMat);
-    fascia.position.set(x,baseY+h-0.75,front+0.12); fascia.castShadow=true; scene.add(fascia);
-    const signCanvas=document.createElement('canvas'); signCanvas.width=768; signCanvas.height=128;
-    const signCtx=signCanvas.getContext('2d');
-    if(signCtx){
-      signCtx.fillStyle='#9f2727'; signCtx.fillRect(0,0,768,128);
-      signCtx.fillStyle='#fff'; signCtx.font='bold 58px Arial'; signCtx.textAlign='center'; signCtx.textBaseline='middle';
-      signCtx.fillText('MERCADO SAN MARTÍN',384,64);
-    }
-    const signTexture=new THREE.CanvasTexture(signCanvas);
-    const sign=new THREE.Mesh(new THREE.PlaneGeometry(w-2,0.78),new THREE.MeshBasicMaterial({map:signTexture,transparent:true,side:THREE.DoubleSide}));
-    sign.position.set(x,baseY+h-0.75,front+0.275); scene.add(sign);
-    const canopy=new THREE.Mesh(new THREE.BoxGeometry(15,0.22,2.2),redMat);
-    canopy.position.set(x,baseY+3.05,front+1.0); canopy.castShadow=true; scene.add(canopy);
-    for(const side of [-1,1]){
-      const pillar=new THREE.Mesh(new THREE.BoxGeometry(0.42,3.1,0.48),trimMat);
-      pillar.position.set(x+side*2.85,baseY+1.55,front+0.12); pillar.castShadow=true; scene.add(pillar);
-      const window=new THREE.Mesh(new THREE.BoxGeometry(11.2,1.75,0.12),glassMat);
-      window.position.set(x+side*15,baseY+2.35,front+0.04); scene.add(window);
-      const shutter=new THREE.Mesh(new THREE.BoxGeometry(10.8,2.35,0.12),metalMat);
-      shutter.position.set(x+side*15,baseY+1.25,front+0.11); scene.add(shutter);
-    }
-    const entranceMat=new THREE.MeshStandardMaterial({color:0xe2d8c8,roughness:0.86});
-    const step=new THREE.Mesh(new THREE.BoxGeometry(7.2,0.16,1.25),entranceMat);
-    step.position.set(x,baseY+0.08,front+0.72); step.receiveShadow=true; scene.add(step);
-    // Mostradores visibles desde el vano: el local no queda como una caja vacía.
-    const counterMat=new THREE.MeshStandardMaterial({color:0x80502f,roughness:0.8});
-    for(const side of [-1,1]){
-      const counter=new THREE.Mesh(new THREE.BoxGeometry(8.5,1.05,1.25),counterMat);
-      counter.position.set(x+side*13,baseY+0.55,z+2); counter.castShadow=true; scene.add(counter);
-      addCollider(counter.position.x,baseY+0.55,counter.position.z,8.5,1.1,1.25,'jato_market_counter');
-    }
-  }
+  // Mercado San Martín se construye como local registrado en MISSION_INTERIOR_VENUES:
+  // conserva fachada, puerta interactiva, interior con streaming y colisiones coherentes.
 
   // Mercado Don Lucho: estanterías, productos y refrigerador visibles en el nuevo mundo.
   const marketShelfMat = new THREE.MeshStandardMaterial({ color: 0x8b5a35, roughness: 0.78 });

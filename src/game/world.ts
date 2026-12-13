@@ -80,10 +80,11 @@ export const MISSION_INTERIOR_VENUES: MissionInteriorVenue[] = [
     { id: 'cevicheria_muelle', name: 'Cevichería El Muelle · Isla Costa Verde', x: -760, z: -220, w: 26, d: 20, h: 5, style: 'restaurant', color: 0x0e7490 },
     { id: 'galerias_gamarra', name: 'Galerías Gamarra', x: 295, z: 112, w: 30, d: 24, h: 7, style: 'gallery', color: 0x9333ea },
     { id: 'taller_textil_gamarra', name: 'Taller Textil · Gamarra', x: 350, z: 150, w: 20, d: 18, h: 5, style: 'textile', color: 0x9a3412 },
-    { id: 'almacen_puerto', name: 'Almacén Portuario · Callao', x: -195, z: -545, w: 30, d: 24, h: 8, style: 'warehouse', color: 0x475569 },
+    { id: 'almacen_puerto', name: 'Almacén Portuario · Callao', x: -195, z: -545, w: 30, d: 24, h: 11, style: 'warehouse', color: 0x475569 },
+    { id: 'mercado_san_martin', name: 'Mercado San Martín', x: 65, z: -660, w: 54, d: 42, h: 6.4, style: 'gallery', color: 0x9f2727 },
     { id: 'almacen_santa_rosa', name: 'Depósito de Villa Santa Rosa', x: 1368, z: -278, w: 26, d: 22, h: 7, style: 'warehouse', color: 0x92400e },
     { id: 'hangar_privado', name: 'Hangar de Vuelos Privados · Jorge Chávez', x: -195, z: -982, w: 34, d: 26, h: 9, style: 'hangar', color: 0x1d4ed8 },
-    { id: 'torre_javier_prado', name: 'Torre Corporativa y Financiera · Javier Prado', x: 0, z: -195, w: 34, d: 32, h: 8, style: 'office', color: 0x0369a1 },
+    { id: 'torre_javier_prado', name: 'Torre Corporativa y Financiera · Javier Prado', x: 0, z: -195, w: 34, d: 32, h: 72, style: 'office', color: 0x0369a1 },
     // Parcela residencial del Malecón, retirada del corredor vial de Costa Verde (eje x=-335).
     { id: 'departamento_malecon', name: 'Departamento · Malecón Cisneros', x: -235, z: -88, w: 24, d: 20, h: 5, style: 'apartment', color: 0x0f766e },
     { id: 'estacion_central', name: 'Metro L3 · Estación Central', x: 195, z: -260, w: 28, d: 22, h: 6, style: 'station', color: 0x1d4ed8 },
@@ -133,7 +134,7 @@ export const LIMA_BUILDINGS: BuildingDef[] = [
   { x: -195, z: -260, w: 60, d: 60, h: 31, color: 0xc5c0b5, neon: 0x38bdf8, style: 'modern' },
 
   // Zona 3b: Cerros y Laderas (Autoconstrucción progresiva de ladrillo y concreto)
-  { x: 432, z: -228, w: 22, d: 24, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
+  { x: 470, z: -228, w: 22, d: 24, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
   { x: 432, z: -120, w: 24, d: 26, h: 14, color: 0xa84e32, neon: 0x38bdf8, style: 'cerro', baseY: 5 },
   { x: 432, z: 20, w: 24, d: 24, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro', baseY: 5 },
   { x: 432, z: 150, w: 22, d: 26, h: 14, color: 0xa84e32, neon: 0xfacc15, style: 'cerro', baseY: 5 },
@@ -144,18 +145,17 @@ export const LIMA_BUILDINGS: BuildingDef[] = [
   { x: 432, z: -690, w: 24, d: 26, h: 14, color: 0xa84e32, neon: 0x38bdf8, style: 'cerro', baseY: 5 },
 
   // Zona 4: Callao Puerto & Nuevo Terminal Jorge Chávez (Noroeste)
-  { x: -195, z: -530, w: 54, d: 50, h: 14, color: 0x9ca7ad, neon: 0xf97316, style: 'port' },
+  // Retirado: este pabellón portuario azul se superponía al almacén principal.
   { x: -195, z: -660, w: 58, d: 52, h: 14, color: 0x9ca7ad, neon: 0x38bdf8, style: 'port' },
 
-  // Zona 3: Lima Norte / S.M.P. / Independencia (Av. Perú, Habich, Tomás Valle y Plaza Norte)
+  // Hospital Metropolitano de Lima Norte: manzana libre entre las avenidas del sector.
+    // Zona 3: Lima Norte / S.M.P. / Independencia (Av. Perú, Habich, Tomás Valle y Plaza Norte)
   { x: -65, z: -530, w: 56, d: 52, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
-  { x: 195, z: -530, w: 54, d: 50, h: 13, color: 0xc7b79b, neon: 0xf59e0b, style: 'smp' },
+  { x: 195, z: -530, w: 54, d: 50, h: 27, color: 0xe5e7eb, neon: 0xdc2626, style: 'modern' },
   { x: 325, z: -530, w: 52, d: 52, h: 14, color: 0xa84e32, neon: 0xfacc15, style: 'cerro' },
 
   // Corredor Av. José Granda / Habich
   { x: -65, z: -660, w: 54, d: 52, h: 13, color: 0xc7b79b, neon: 0xf97316, style: 'smp' },
-  // Local vecinal de Mayta Cápac: se conserva su ubicación y se habilita un interior explorable.
-  { x: 65, z: -660, w: 54, d: 42, h: 13, color: 0xc7b79b, neon: 0xfacc15, style: 'smp' },
   { x: 195, z: -660, w: 56, d: 54, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
   { x: 325, z: -660, w: 54, d: 52, h: 14, color: 0xa84e32, neon: 0xf59e0b, style: 'cerro' },
 
@@ -246,7 +246,7 @@ export const INTERIOR_MARKER_LOCATIONS: Array<{
 }> = [
   { x: 24, z: -86, name: 'Mercado Don Lucho', type: 'market', symbol: 'M', color: '#f59e0b' },
   { x: 65, z: -609, name: 'JATO · San Martín de Porres', type: 'home', symbol: 'H', color: '#38bdf8' },
-  { x: 65, z: -638, name: 'Mercado SMP · JATO', type: 'market', symbol: 'M', color: '#f59e0b' },
+  { x: 65, z: -660, name: 'Mercado San Martín', type: 'market', symbol: 'M', color: '#f59e0b' },
   { x: 130, z: -300, name: 'Taller Lima · Reparación', type: 'workshop', symbol: 'T', color: '#a78bfa' },
   { x: 274, z: -163, name: 'Banco Metropolitano', type: 'bank', symbol: '$', color: '#34d399' },
   { x: -107, z: 230, name: 'Casa Familiar · Miraflores', type: 'home', symbol: 'H', color: '#38bdf8' },
@@ -308,6 +308,11 @@ export function waterSurfaceAt(x: number, z: number): number | null {
  * pero nunca elevan a un peatón que sigue caminando por la avenida.
  */
 export function metroFloorAt(x: number, z: number, y: number): number | null {
+  // Escalera interior de la terminal central L3: 70 peldaños entre z=-279 y z=-260.
+  if (Math.abs(x - 201) <= 2.9 && z >= -279 && z <= -260 && y <= 1.4 && y >= -20.2) {
+    const step = Math.min(69, Math.max(0, Math.floor((z + 279) / (19 / 70))));
+    return -12.15 * ((step + 1) / 70);
+  }
   for (const x0 of [260, 130]) {
     const elevated = x0 === 260;
     for (const sz of [-430, -320, 230]) {
@@ -315,10 +320,20 @@ export function metroFloorAt(x: number, z: number, y: number): number | null {
       const stairDz = Math.abs(z - (sz === -320 ? -337 : sz));
       let best: number | null = null;
       if (stairDz <= 2.4 && x >= x0 + 17 && x <= x0 + 36) {
-        const step = Math.min(13, Math.floor((x - (x0 + 17)) / (19 / 14)));
-        best = elevated ? 15.4 * (1 - step / 13) : -12.6 + 12.6 * ((step + 1) / 14);
-      } else if (Math.abs(x - x0) <= 17 && (dz <= 17 || (sz === -320 && z >= -343 && z <= -337))) {
-        best = elevated ? 15.8 : -12.2;
+        if (elevated) {
+          const step = Math.min(13, Math.max(0, Math.floor((x - (x0 + 17)) / (19 / 14))));
+          best = 15.4 * (1 - step / 13);
+        } else {
+          // 70 peldaños regulares: 17.4 cm de contrahuella y huella de 27 cm.
+          const step = Math.min(69, Math.max(0, Math.floor((x - (x0 + 17)) / (19 / 70))));
+          best = -12.15 + 12.15 * ((step + 1) / 70);
+        }
+      } else if (elevated && Math.abs(x - x0) <= 17 && (dz <= 17 || (sz === -320 && z >= -343 && z <= -337))) {
+        best = 15.8;
+      } else if (!elevated && Math.abs(x - x0) <= 9.0 && dz <= 19) {
+        best = -10.64;
+      } else if (!elevated && sz === -320 && x >= 138 && x <= 202 && dz <= 12) {
+        best = -10.74;
       }
       if (best !== null && y <= best + 1.4 && y >= best - 8) return best;
     }
@@ -1723,12 +1738,44 @@ export function buildLimaWorld(
   const trainBodyMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, metalness: 0.42, roughness: 0.32 });
   const trainStripeMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, metalness: 0.35, roughness: 0.3 });
   const trainBody = new THREE.Mesh(new THREE.BoxGeometry(21, 3.0, 3.65), trainBodyMat);
+  trainBody.name = 'metro-exterior-body';
   trainBody.position.y = 1.65;
   trainBody.castShadow = true;
   metroTrain.add(trainBody);
   const trainStripe = new THREE.Mesh(new THREE.BoxGeometry(21.1, 0.52, 3.72), trainStripeMat);
+  trainStripe.name = 'metro-exterior-stripe';
   trainStripe.position.y = 1.05;
   metroTrain.add(trainStripe);
+  const metroInterior = new THREE.Group();
+  metroInterior.name = 'metro-interior-fittings';
+  const interiorSeatMat = new THREE.MeshStandardMaterial({color:0x087e86,roughness:0.72});
+  const interiorMetalMat = new THREE.MeshStandardMaterial({color:0x64748b,metalness:0.72,roughness:0.35});
+  for (const sx of [-7,-3,1,5,8]) {
+    for (const side of [-1,1]) {
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(2.4,0.22,0.72),interiorSeatMat);
+      seat.position.set(sx,0.72,side*1.12);
+      seat.castShadow=true;
+      metroInterior.add(seat);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(2.4,0.82,0.16),interiorSeatMat);
+      back.position.set(sx,1.16,side*1.48);
+      metroInterior.add(back);
+    }
+  }
+  for (const sx of [-8,-4,0,4,8]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.045,1.9,10),interiorMetalMat);
+    pole.position.set(sx,1.42,0);
+    metroInterior.add(pole);
+  }
+  const interiorRoof = new THREE.Mesh(new THREE.BoxGeometry(20.4,0.12,3.15),new THREE.MeshStandardMaterial({color:0xd5dde5,roughness:0.62}));
+  interiorRoof.position.y=2.92;
+  metroInterior.add(interiorRoof);
+  const interiorLightMat = new THREE.MeshBasicMaterial({color:0xffedc2});
+  for (const sx of [-7,-2,3,7]) {
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.8,0.05,0.65),interiorLightMat);
+    lamp.position.set(sx,2.82,0);
+    metroInterior.add(lamp);
+  }
+  metroTrain.add(metroInterior);
   for (const side of [-1, 1]) {
     for (let wx = -8; wx <= 8; wx += 4) {
       const window = new THREE.Mesh(new THREE.BoxGeometry(2.65, 1.05, 0.08), metroGlassMat);
@@ -1778,6 +1825,170 @@ export function buildLimaWorld(
     sleeper.position.set(130, -11.72, z);
     scene.add(sleeper);
   }
+  // Andenes amplios y despejados de la Línea 2: dos laterales, fuera del gálibo del tren.
+  const l2SeatSpots = (scene.userData.metroSeatSpots ??= []) as Array<{ line: 1 | 2 | 3; x:number; y:number; z:number; yaw:number; station:number }>;
+  const l2WallMat = new THREE.MeshStandardMaterial({ color: 0x344454, roughness: 0.82 });
+  const l2PanelMat = new THREE.MeshStandardMaterial({ color: 0x1b8790, metalness: 0.25, roughness: 0.5 });
+  const l2LightMat = new THREE.MeshBasicMaterial({ color: 0xffe7ae });
+  const l2ScreenMat = new THREE.MeshBasicMaterial({ color: 0x102c3a });
+  for (const [stationIndex, sz] of [-430, -320, 230].entries()) {
+    for (const side of [-1, 1]) {
+      const platform = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.42, 38), concreteMat);
+      platform.position.set(130 + side * 5.1, -10.86, sz);
+      platform.receiveShadow = true;
+      platform.name = 'metro-l2-andén-transitable';
+      scene.add(platform);
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 36), metroYellowMat);
+      edge.position.set(130 + side * 2.65, -10.60, sz);
+      scene.add(edge);
+      for (const dz of [-12, 12]) {
+        const bx=130+side*5.6, bz=sz+dz;
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.18, 0.62), metroSignMat);
+        bench.position.set(bx, -10.34, bz); bench.castShadow=true; scene.add(bench);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(2.0,0.72,0.14),metroSignMat);
+        back.position.set(bx,-9.91,bz-side*0.36); back.castShadow=true; scene.add(back);
+        for(const lx of [-0.78,0.78]) {
+          const leg=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.48,0.12),l2WallMat);
+          leg.position.set(bx+lx,-10.40,bz); scene.add(leg);
+        }
+        l2SeatSpots.push({line:2,x:bx,y:-10.64,z:bz,yaw:side>0?Math.PI/2:-Math.PI/2,station:stationIndex});
+      }
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.24, 16), metroSignMat);
+      canopy.position.set(130 + side * 5.1, -7.2, sz - 7);
+      scene.add(canopy);
+      if (side < 0) {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(0.28,5.9,37),l2WallMat);
+        wall.position.set(130+side*8.85,-7.55,sz); wall.receiveShadow=true; scene.add(wall);
+        addCollider(130+side*8.85,-10.5,sz,0.28,5.9,37,'metro_l2_platform_side_wall');
+      } else {
+        // El muro oriental queda interrumpido en el vano de acceso a la escalera.
+        for (const end of [-1,1]) {
+          const wall = new THREE.Mesh(new THREE.BoxGeometry(0.28,5.9,14),l2WallMat);
+          wall.position.set(130+side*8.85,-7.55,sz+end*11.5);
+          wall.receiveShadow=true; scene.add(wall);
+          addCollider(130+side*8.85,-10.5,sz+end*11.5,0.28,5.9,14,'metro_l2_platform_side_wall');
+        }
+      }
+      for(const dz of [-15,-5,5,15]) {
+        const panel=new THREE.Mesh(new THREE.BoxGeometry(0.12,1.15,3.4),l2PanelMat);
+        panel.position.set(130+side*8.68,-7.65,sz+dz); scene.add(panel);
+      }
+      const led=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.12,35),l2LightMat);
+      led.position.set(130+side*8.55,-4.45,sz); scene.add(led);
+      const screen=new THREE.Mesh(new THREE.BoxGeometry(0.16,1.65,2.6),l2ScreenMat);
+      screen.position.set(130+side*8.55,-6.2,sz-2); scene.add(screen);
+      const screenGlow=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.08,2.1),l2LightMat);
+      screenGlow.position.set(130+side*8.43,-5.72,sz-2); scene.add(screenGlow);
+    }
+    // Cierres de los extremos del recinto subterráneo: evitan salir del andén
+    // hacia el túnel o atravesar la estación por fuera de sus muros.
+    for (const end of [-1, 1]) {
+      const endWall = new THREE.Mesh(new THREE.BoxGeometry(18.2, 5.9, 0.3), l2WallMat);
+      endWall.position.set(130, -7.55, sz + end * 18.7);
+      scene.add(endWall);
+      addCollider(130, -10.5, sz + end * 18.7, 18.2, 5.9, 0.3, 'metro_l2_platform_end_wall');
+    }
+    // Escalera física de 70 peldaños desde el vestíbulo hasta superficie.
+    const stairMat = new THREE.MeshStandardMaterial({ color: 0x8b9295, roughness: 0.88 });
+    const stairX0 = 147;
+    const stairLength = 19;
+    const stairRise = 12.15 / 70;
+    for (let step = 0; step < 70; step++) {
+      const topY = -12.15 + stairRise * (step + 1);
+      const tread = new THREE.Mesh(new THREE.BoxGeometry(stairLength / 70 + 0.035, stairRise, 5.2), stairMat);
+      tread.position.set(stairX0 + (step + 0.5) * stairLength / 70, topY - stairRise / 2, sz);
+      tread.receiveShadow = true;
+      scene.add(tread);
+      const nosing = new THREE.Mesh(new THREE.BoxGeometry(stairLength / 70 + 0.025, 0.035, 5.12), metroYellowMat);
+      nosing.position.set(tread.position.x, topY - 0.012, sz);
+      scene.add(nosing);
+    }
+    // Pasamanos dobles y balizas lineales para una bajada legible y segura.
+    const stairRailMat = new THREE.MeshStandardMaterial({ color: 0x9aa8ad, metalness: 0.78, roughness: 0.28 });
+    for (const side of [-1, 1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(19.2, 0.14, 0.14), stairRailMat);
+      rail.position.set(156.5, -5.35, sz + side * 2.25);
+      rail.rotation.z = Math.atan2(12.15, 19.2);
+      rail.castShadow = true;
+      scene.add(rail);
+      for (let post = 0; post <= 8; post++) {
+        const px = 147.1 + post * 2.35;
+        const py = -12.15 + 12.15 * ((px - 147) / 19);
+        const support = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.0, 0.09), stairRailMat);
+        support.position.set(px, py + 0.5, sz + side * 2.25);
+        scene.add(support);
+      }
+      const guideLight = new THREE.Mesh(new THREE.BoxGeometry(18.8, 0.07, 0.08), l2LightMat);
+      guideLight.position.set(156.5, -6.0, sz + side * 2.55);
+      guideLight.rotation.z = Math.atan2(12.15, 19.2);
+      scene.add(guideLight);
+    }
+    for (const side of [-1, 1]) {
+      const stairWall = new THREE.Mesh(new THREE.BoxGeometry(19.2, 12.6, 0.35), l2WallMat);
+      stairWall.position.set(156.5, -5.85, sz + side * 2.85);
+      scene.add(stairWall);
+      addCollider(156.5, -12.15, sz + side * 2.85, 19.2, 12.6, 0.35, 'metro_l2_stair_side_wall');
+    }
+    // Vestíbulo central amplio: conexión peatonal libre entre ambos andenes.
+    const concourse = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.32, 36), concreteMat);
+    concourse.position.set(130, -10.92, sz);
+    concourse.receiveShadow = true;
+    scene.add(concourse);
+    const ceiling=new THREE.Mesh(new THREE.BoxGeometry(18.2,0.42,39),l2WallMat);
+    ceiling.position.set(130,-2.45,sz); scene.add(ceiling);
+    for(const dz of [-14,-7,0,7,14]) {
+      const light=new THREE.Mesh(new THREE.BoxGeometry(1.4,0.08,2.8),l2LightMat);
+      light.position.set(130,-2.18,sz+dz); scene.add(light);
+    }
+    const signCanvas=document.createElement('canvas'); signCanvas.width=512; signCanvas.height=128;
+    const signCtx=signCanvas.getContext('2d')!;
+    signCtx.fillStyle='#087e86'; signCtx.fillRect(0,0,512,128);
+    signCtx.fillStyle='#ffffff'; signCtx.font='bold 34px sans-serif'; signCtx.textAlign='center'; signCtx.textBaseline='middle';
+    const stationLabel=stationIndex===1?'ESTACIÓN CENTRAL · L2':(stationIndex===0?'METRO L2 · ESTACIÓN NORTE':'METRO L2 · ESTACIÓN SUR');
+    signCtx.fillText(stationLabel,256,48);
+    signCtx.font='22px sans-serif'; signCtx.fillText('SALIDA  ·  ANDÉN  ·  CONEXIONES',256,91);
+    const signTexture=new THREE.CanvasTexture(signCanvas); signTexture.colorSpace=THREE.SRGBColorSpace;
+    const sign=new THREE.Mesh(new THREE.PlaneGeometry(8.4,2.1),new THREE.MeshBasicMaterial({map:signTexture,side:THREE.DoubleSide}));
+    sign.position.set(130,-4.25,sz-18.45); scene.add(sign);
+  }
+  // Estación Central: vestíbulo L2/L3 ampliado, continuo y sin pilares en el eje de paso.
+  const centralHallFloor = new THREE.Mesh(new THREE.BoxGeometry(66, 0.36, 24), concreteMat);
+  centralHallFloor.position.set(169, -10.92, -320);
+  centralHallFloor.receiveShadow = true;
+  centralHallFloor.name = 'estacion-central-vestibulo-caminable';
+  scene.add(centralHallFloor);
+  for (const x of [143, 195]) {
+    for (const z of [-328, -312]) {
+      const column = new THREE.Mesh(new THREE.BoxGeometry(0.65, 4.4, 0.65), metroSignMat);
+      column.position.set(x, -8.55, z);
+      column.castShadow = true;
+      scene.add(column);
+    }
+  }
+  const centralWayfinding = new THREE.Mesh(new THREE.BoxGeometry(10, 0.45, 0.16), metroYellowMat);
+  centralWayfinding.position.set(169, -7.8, -308.2);
+  scene.add(centralWayfinding);
+  const centralWallMat=new THREE.MeshStandardMaterial({color:0x263746,roughness:0.86});
+  const centralAccentMat=new THREE.MeshStandardMaterial({color:0x0f8790,metalness:0.25,roughness:0.5});
+  for(const x of [139,199]) {
+    const wall=new THREE.Mesh(new THREE.BoxGeometry(0.28,5.5,23),centralWallMat);
+    wall.position.set(x,-7.95,-320); scene.add(wall);
+    for(const z of [-328,-320,-312]) {
+      const panel=new THREE.Mesh(new THREE.BoxGeometry(0.12,1.3,2.4),centralAccentMat);
+      panel.position.set(x+(x<169?0.18:-0.18),-7.65,z); scene.add(panel);
+    }
+  }
+  const centralCeiling=new THREE.Mesh(new THREE.BoxGeometry(60,0.4,22),centralWallMat);
+  centralCeiling.position.set(169,-2.25,-320); scene.add(centralCeiling);
+  for(const x of [148,158,169,180,190]) {
+    const light=new THREE.Mesh(new THREE.BoxGeometry(2.4,0.08,1.3),l2LightMat);
+    light.position.set(x,-2.02,-320); scene.add(light);
+  }
+  const mapBoard=new THREE.Mesh(new THREE.BoxGeometry(0.18,2.7,5.8),l2ScreenMat);
+  mapBoard.position.set(139.5,-6.3,-320); scene.add(mapBoard);
+  const mapLine=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.08,4.6),metroYellowMat);
+  mapLine.position.set(139.38,-5.55,-320); scene.add(mapLine);
+
   // Bocas de estación y escaleras de acceso desde la superficie.
   [-460, 260].forEach((sz) => {
     // Portales abiertos para que las entradas de estación se lean como accesos y no como muros.
@@ -2233,7 +2444,7 @@ export function buildLimaWorld(
     const baseY = groundHeightAt(venue.x, venue.z);
     const frontZ = venue.z + venue.d / 2;
     const wallT = 0.48;
-    const doorW = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' ? 3.2 : 2.4;
+    const doorW = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' || venue.id === 'mercado_san_martin' ? 3.2 : 2.4;
     const sideW = (venue.w - doorW) / 2;
     const wallParts: Array<[number, number, number, number, number, number, string]> = [
       [wallT, venue.h, venue.d, venue.x - venue.w / 2 + wallT / 2, baseY + venue.h / 2, venue.z, venue.id + '_west'],
@@ -2376,16 +2587,30 @@ export function buildLimaWorld(
       }
     }
     if (venue.style === 'restaurant') {
-      // Mesas, sillas, carta mural y lámparas cálidas de una cevichería.
+      // Mesas y sillas funcionales: no bloquean el paso y registran un punto de asiento.
+      const sitSpots = (scene.userData.sittableSeats ??= []) as Array<{ x:number; y:number; z:number; yaw:number; venueId:string; label:string }>;
       for (const dx of [-venue.w * 0.25, venue.w * 0.25]) {
         for (const dz of [-venue.d * 0.18, venue.d * 0.22]) {
           addProp(new THREE.BoxGeometry(2.7, 0.16, 1.8), venueFurnitureMat, venue.x + dx, baseY + 0.92, venue.z + dz, 1, 1, 1, [2.8, 1.0, 1.9]);
-          for (const chairX of [-1.65, 1.65]) {
-            addProp(new THREE.BoxGeometry(0.72, 0.9, 0.72), accentMat, venue.x + dx + chairX, baseY + 0.48, venue.z + dz, 1, 1, 1, [0.75, 0.95, 0.75]);
+          for (const chairX of [-2.25, 2.25]) {
+            const sx=venue.x+dx+chairX, sz=venue.z+dz;
+            const seat=new THREE.Mesh(new THREE.BoxGeometry(0.78,0.14,0.78),accentMat);
+            seat.position.set(sx,baseY+0.48,sz); seat.castShadow=true; scene.add(seat);
+            const back=new THREE.Mesh(new THREE.BoxGeometry(0.14,0.82,0.78),accentMat);
+            back.position.set(sx+(chairX<0?-0.31:0.31),baseY+0.91,sz); back.castShadow=true; scene.add(back);
+            for(const lx of [-0.29,0.29]) for(const lz of [-0.29,0.29]) {
+              const leg=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.46,0.09),darkMetalMat);
+              leg.position.set(sx+lx,baseY+0.23,sz+lz); scene.add(leg);
+            }
+            sitSpots.push({x:sx,y:baseY,z:sz,yaw:chairX<0?Math.PI/2:-Math.PI/2,venueId:venue.id,label:'Cevichería · Mesa'});
           }
         }
       }
-      addProp(new THREE.BoxGeometry(3.8, 0.12, 0.08), trimMat, venue.x, baseY + 3.15, venue.z - venue.d / 2 + 0.7);
+      const foodCounter=new THREE.Mesh(new THREE.BoxGeometry(2.4,1.05,0.85),venueFurnitureMat);
+      foodCounter.position.set(venue.x+venue.w*0.22,baseY+0.52,venue.z-venue.d*0.22);
+      foodCounter.castShadow=true; scene.add(foodCounter);
+      addCollider(foodCounter.position.x,baseY+0.52,foodCounter.position.z,2.45,1.1,0.9,venue.id+'_food_counter');
+      addProp(new THREE.BoxGeometry(3.8,0.12,0.08),trimMat,venue.x,baseY+3.15,venue.z-venue.d/2+0.7);
     } else if (venue.style === 'office') {
       // Recepción ejecutiva, escritorios y monitores.
       for (const dx of [-venue.w * 0.24, venue.w * 0.24]) {
@@ -2668,7 +2893,7 @@ export function buildLimaWorld(
       color: 0x3f6f8a,
       glass: true,
     },
-    ...MISSION_INTERIOR_VENUES.filter((venue) => venue.id !== 'gran_mall' && venue.id !== 'taller_lima_interior' && venue.style !== 'station').map((venue) => {
+    ...MISSION_INTERIOR_VENUES.filter((venue) => venue.id !== 'gran_mall' && venue.id !== 'taller_lima_interior' && venue.id !== 'mercado_san_martin' && venue.style !== 'station').map((venue) => {
       const width = venue.style === 'mall' || venue.style === 'station' || venue.style === 'hangar' ? 3.2 : 2.4;
       return {
         id: 'door_' + venue.id, interiorId: venue.id,
@@ -2780,6 +3005,41 @@ export function buildLimaWorld(
       wantedIncrease: 3,
     },
   ];
+
+  // Todas las tiendas/locales comerciales con interior reciben un punto de caja
+  // apuntable. Se excluyen viviendas, talleres, estaciones, almacenes y oficinas.
+  const commercialVenueLoot: Array<Omit<InteriorLootSpot, 'cooldown' | 'markerMesh'>> =
+    MISSION_INTERIOR_VENUES
+      .filter((venue) =>
+        venue.id !== 'gran_mall' &&
+        (venue.style === 'gallery' || venue.style === 'textile' || venue.style === 'restaurant')
+      )
+      .map((venue) => ({
+        id: 'loot_' + venue.id + '_register',
+        interiorId: venue.id,
+        kind: 'register' as const,
+        label: '[Apuntar] Robar caja de ' + venue.name,
+        x: venue.x + venue.w * 0.22,
+        y: 0,
+        z: venue.z - venue.d * 0.22,
+        rewardCash: venue.id === 'mercado_san_martin' ? 650 : 500,
+        wantedIncrease: 1,
+      }));
+
+  const gamarraShopLoot: Array<Omit<InteriorLootSpot, 'cooldown' | 'markerMesh'>> =
+    GAMARRA_SHOP_INTERIORS.map((shop) => ({
+      id: 'loot_' + shop.id + '_register',
+      interiorId: shop.id,
+      kind: 'register' as const,
+      label: '[Apuntar] Robar caja de ' + shop.name,
+      x: shop.x,
+      y: 0,
+      z: shop.frontZ + shop.depth - 1.1,
+      rewardCash: 480,
+      wantedIncrease: 1,
+    }));
+
+  lootDefs.push(...commercialVenueLoot, ...gamarraShopLoot);
 
   const interiorLootSpots: InteriorLootSpot[] = lootDefs.map((ld) => {
     const markerColor = ld.kind === 'stash' || ld.kind === 'home' ? 0x38bdf8 : 0xfacc15;

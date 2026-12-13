@@ -275,6 +275,9 @@ export function GameHUD({
               Interior
             </span>
           )}
+          <span className={`rounded-md border px-2 py-1 text-[11px] font-medium ${hud.hunger < 15 ? 'border-amber-400/45 bg-[#0b101b]/90 text-amber-300' : 'border-white/12 bg-[#0b101b]/88 text-white/75'}`}>
+            🍽️ Saciedad {hud.hunger}%
+          </span>
           {hud.inCover && (
             <span className="flex items-center gap-1 rounded-md border border-amber-400/35 bg-[#0b101b]/90 px-2 py-1 text-[11px] font-medium text-amber-300">
               <Shield className="h-3 w-3" />
@@ -582,6 +585,7 @@ export function GameHUD({
           bankMoney={hud.bankMoney}
           onBuyItem={onBuyMarketItem}
           onClose={onCloseMarket}
+          restaurant={hud.marketMenuRestaurant}
         />
       )}
 

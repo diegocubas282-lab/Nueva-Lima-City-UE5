@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Ferry } from './ferry';
-import { SIERRA_METRO_STATIONS, sierraMetroFloorAt, sierraMetroState, sierraSecondsUntilDock, sierraEntrance, sierraStationIsDeep } from './metroSierra';
+import { SIERRA_METRO_STATIONS, LINEAR_METRO_STATIONS, linearMetroState, sierraMetroFloorAt, sierraMetroState, sierraSecondsUntilDock, sierraEntrance, sierraStationIsDeep } from './metroSierra';
 import { ISLAND_CRATES, ISLAND_PEOPLE } from './island';
 import { AIRPORT } from './airportLayout';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -211,6 +211,10 @@ export class NuevaLimaEngine {
 
   private vehicles: VehicleEntity[] = [];
   private enemies: EnemyEntity[] = [];
+  private ambientSpawnPoints: Array<{ kind: NpcRole; x: number; z: number }> = [];
+  private ambientShopTargets: Array<{ x: number; z: number }> = [];
+  private ambientPopulationTimer = 0;
+  private ambientPurchaseCount = 0;
   private projectiles: Projectile[] = [];
   private particles: Particle[] = [];
   private particleMaterials = new Map<number, THREE.MeshBasicMaterial>();
@@ -280,6 +284,7 @@ export class NuevaLimaEngine {
   private armor = 50;
   private maxArmor = 100;
   private stamina = 100;
+  private hunger = 100;
   private nitro = 100;
   private money = 450; // Soles en efectivo
   private bankMoney = 1200; // Cuenta bancaria
@@ -291,6 +296,8 @@ export class NuevaLimaEngine {
   private missionsCompleted = 0;
   private activeVehicle: VehicleEntity | null = null;
   private metroRide = false;
+  private metroCameraMode: 'outside' | 'inside' = 'outside';
+  private metroCameraLookAt = new THREE.Vector3();
   private metroRideLine: 'elevated' | 'underground' | 'sierra' = 'elevated';
   private sierraPhase = 0;
   private liftTimer = 0;
@@ -347,6 +354,8 @@ export class NuevaLimaEngine {
   private weaponWheelOpen = false;
   private supplyMenuOpen = false;
   private marketMenuOpen = false;
+  private marketMenuRestaurant = false;
+  private seatedAt: { x:number; y:number; z:number; yaw:number } | null = null;
   private activeRobbery: { spotId: string; elapsed: number; duration: number } | null = null;
   private ownedOutfits = new Set<string>();
   private pauseMenuOpen = false;
@@ -945,6 +954,43 @@ export class NuevaLimaEngine {
     }
   }
 
+  /**
+   * Población urbana con presupuesto: máximo de peatones ambientales activos,
+   * actualización por intervalos y descarga fuera del radio. Empleados, metro,
+   * policías, bandas y personajes de misión nunca entran en este pool.
+   */
+  private maintainAmbientPopulation(initial = false) {
+    const softBudget = this.isSoftwareGl || this.frameAvg > 1/48;
+    const target = softBudget ? 28 : 54;
+    const despawnRadius = 178;
+    for (let i=this.enemies.length-1;i>=0;i--) {
+      const npc=this.enemies[i];
+      if (!npc.isAmbient) continue;
+      if (Math.hypot(npc.x-this.px,npc.z-this.pz)>despawnRadius) {
+        this.scene.remove(npc.mesh);
+        this.npcLeanVelocities.delete(npc.id);
+        this.enemies.splice(i,1);
+      }
+    }
+    const active=this.enemies.filter(npc=>npc.isAmbient).length;
+    let toSpawn=Math.max(0,Math.min(target-active,initial?18:3));
+    if(!toSpawn) return;
+    const spawnRadius=initial?225:128;
+    const candidates=this.ambientSpawnPoints
+      .map(point=>({point,distance:Math.hypot(point.x-this.px,point.z-this.pz)}))
+      .filter(entry=>entry.distance<spawnRadius)
+      .sort((a,b)=>a.distance-b.distance);
+    for(const entry of candidates) {
+      if(toSpawn<=0) break;
+      const {point}=entry;
+      const occupied=this.enemies.some(npc=>npc.isAmbient&&Math.hypot(npc.x-point.x,npc.z-point.z)<11);
+      if(occupied) continue;
+      const npc=this.spawnEnemy(point.kind,point.x,point.z);
+      npc.isAmbient=true;
+      toSpawn--;
+    }
+  }
+
   private spawnInitialGangEnemies() {
     const spots: Array<[number, number]> = [
       [-130, -65],
@@ -1049,8 +1095,81 @@ export class NuevaLimaEngine {
       ['citizen', 1400, -250], ['citizen', 1490, -185], ['merchant', 1450, -260],
       ['citizen', 1165, -85], ['citizen', 1245, -35], ['merchant', 1210, -95],
     ];
-    citizens.forEach(([role, cx, cz]) => this.spawnEnemy(role, cx, cz));
+    // Los puntos son recetas de población, no NPC permanentes: se materializan
+    // alrededor del jugador y se descargan al alejarse para mantener un presupuesto fijo.
+    this.ambientSpawnPoints = citizens.map(([kind,x,z]) => ({kind,x,z}));
+    this.ambientShopTargets = [
+      {x:24,z:-83.5}, // Mercado Don Lucho
+      {x:65,z:-656.5}, // Mercado San Martín
+      ...GAMARRA_SHOP_INTERIORS.map(shop => ({x:shop.x,z:shop.frontZ-2.6})),
+      ...MISSION_INTERIOR_VENUES.filter(v => v.style==='restaurant' || v.style==='gallery' || v.style==='textile')
+        .map(v => ({x:v.x,z:v.z-v.d/2-2.4})),
+      {x:-760+26*0.22,z:-220-20*0.22-2.4}, // Cevichería del muelle
+    ];
+    this.maintainAmbientPopulation(true);
     this.spawnAttendants();
+    this.spawnMetroPassengers();
+    this.spawnLinearMetroPassengers(1);
+    this.spawnLinearMetroPassengers(2);
+  }
+
+  /** Pasajeros de Línea 3: esperan en andenes y recorren la ruta entre estaciones. */
+  private spawnMetroPassengers() {
+    SIERRA_METRO_STATIONS.forEach((station, stationIndex) => {
+      for (let seat = 0; seat < 2; seat++) {
+        const side = seat === 0 ? -1 : 1;
+        const x = station.x + side * 6.5;
+        const z = station.z + (seat === 0 ? -12 : 12);
+        const passenger = this.spawnEnemy('citizen', x, z);
+        const direction: 1 | -1 = stationIndex >= 3 ? -1 : 1;
+        passenger.x = x;
+        passenger.z = z;
+        passenger.y = -11.91;
+        passenger.homeX = x;
+        passenger.homeZ = z;
+        passenger.vx = 0;
+        passenger.vz = 0;
+        passenger.metroPassenger = {
+          line: 3,
+          station: stationIndex,
+          destination: stationIndex + direction,
+          direction,
+          phase: 'waiting',
+          waitTimer: 2 + seat * 3,
+        };
+        passenger.mesh.position.set(x, -11.91, z);
+        passenger.leftLeg.rotation.x = -1.0;
+        passenger.rightLeg.rotation.x = -1.0;
+        passenger.leftArm.rotation.x = -0.38;
+        passenger.rightArm.rotation.x = -0.38;
+      }
+    });
+  }
+
+  /** Pasajeros para las líneas 1 y 2: los puntos de espera coinciden con los andenes existentes. */
+  private spawnLinearMetroPassengers(line: 1 | 2) {
+    LINEAR_METRO_STATIONS.forEach((stationZ, stationIndex) => {
+      for (let seat = 0; seat < 2; seat++) {
+        const side = seat === 0 ? -1 : 1;
+        const x = (line === 1 ? 260 : 130) + (line === 2 ? side * 5.6 : side * 5.2);
+        const y = line === 1 ? 15.1 : -10.36;
+        const z = stationZ + (line === 2 ? (seat === 0 ? -12 : 12) : (seat === 0 ? -5.5 : 5.5));
+        const passenger = this.spawnEnemy('citizen', x, z);
+        const direction: 1 | -1 = stationIndex === 2 ? -1 : stationIndex === 0 ? 1 : (seat === 0 ? 1 : -1);
+        passenger.x = x; passenger.y = y; passenger.z = z;
+        passenger.homeX = x; passenger.homeZ = z;
+        passenger.vx = 0; passenger.vz = 0;
+        passenger.metroPassenger = {
+          line, station: stationIndex, destination: stationIndex + direction,
+          direction, phase: 'waiting', waitTimer: 2 + seat * 2.5,
+        };
+        passenger.mesh.position.set(x, y, z);
+        if(line===2) {
+          passenger.leftLeg.rotation.x=-1.0; passenger.rightLeg.rotation.x=-1.0;
+          passenger.leftArm.rotation.x=-0.38; passenger.rightArm.rotation.x=-0.38;
+        }
+      }
+    });
   }
 
   /** Empleados en sus puestos: hacen creíbles los robos a cajas, bancos y tiendas. */
@@ -1669,9 +1788,10 @@ export class NuevaLimaEngine {
 
   public restart() {
     soundEngine.unlock();
-    // Reiniciar campaña desde el interior de la terminal, no desde el JATO.
-    this.px = -195;
-    this.pz = -935;
+    // Reaparecer en el acceso del Hospital Metropolitano de Lima Norte.
+    // El punto queda fuera de la huella del edificio y sobre terreno transitable.
+    this.px = 195;
+    this.pz = -500;
     this.py = groundHeightAt(this.px, this.pz);
     this.pvx = 0;
     this.pvy = 0;
@@ -1725,7 +1845,7 @@ export class NuevaLimaEngine {
     this.selectWeapon('pistol');
     this.gameOver = false;
     this.started = true;
-    this.showBanner('Reapareciste en tu JATO · San Martín de Porres', 2.5);
+    this.showBanner('Te atendieron en el Hospital Metropolitano · Lima Norte', 2.8);
     this.pushHUD(true);
   }
 
@@ -1958,11 +2078,12 @@ export class NuevaLimaEngine {
     if (line) this.showBanner(line, 2.2);
   }
 
-  public setMarketMenuOpen(open: boolean) {
+  public setMarketMenuOpen(open: boolean, restaurant = false) {
     if (!this.started || this.gameOver || this.cinematicActive) open = false;
-    if (open && this.insideInteriorId !== 'bodega_lucho') open = false;
-    if (this.marketMenuOpen === open) return;
+    if (open && this.insideInteriorId !== 'bodega_lucho' && !(restaurant && this.insideInteriorId === 'cevicheria_muelle')) open = false;
+    if (this.marketMenuOpen === open && (!open || this.marketMenuRestaurant === restaurant)) return;
     this.marketMenuOpen = open;
+    this.marketMenuRestaurant = open && restaurant;
     if (open) {
       this.supplyMenuOpen = false;
       this.weaponWheelOpen = false;
@@ -2204,12 +2325,51 @@ export class NuevaLimaEngine {
     this.pushHUD(true);
   }
 
+  private sitOnSeat(seat: {x:number;y:number;z:number;yaw:number;venueId:string;label:string}) {
+    if(this.activeVehicle || this.isSwimming || this.metroRide || this.flyingAircraft) return;
+    this.seatedAt={x:seat.x,y:seat.y,z:seat.z,yaw:seat.yaw};
+    this.px=seat.x; this.py=seat.y; this.pz=seat.z; this.pAngle=seat.yaw;
+    this.pvx=this.pvy=this.pvz=0; this.grounded=true;
+    this.playerRig.group.visible=true;
+    this.playerRig.group.position.set(this.px,this.py,this.pz);
+    this.playerRig.group.rotation.y=this.pAngle;
+    this.playerRig.bodyPivot.position.y=-0.22;
+    this.playerRig.bodyPivot.rotation.x=-0.1;
+    this.playerRig.leftLegPivot.rotation.x=-1.05;
+    this.playerRig.rightLegPivot.rotation.x=-1.05;
+    this.playerRig.leftArmPivot.rotation.x=-0.48;
+    this.playerRig.rightArmPivot.rotation.x=-0.48;
+    this.showBanner('Sentado · Pulsa E para levantarte',2.4);
+    this.pushHUD(true);
+  }
+
+  private standFromSeat() {
+    if(!this.seatedAt) return;
+    const seat=this.seatedAt; this.seatedAt=null;
+    this.px=seat.x-Math.sin(seat.yaw)*0.9;
+    this.pz=seat.z-Math.cos(seat.yaw)*0.9;
+    this.py=seat.y; this.pvx=this.pvy=this.pvz=0; this.grounded=true;
+    this.playerRig.group.position.set(this.px,this.py,this.pz);
+    this.playerRig.group.rotation.y=this.pAngle;
+    this.playerRig.bodyPivot.position.y=0;
+    this.playerRig.bodyPivot.rotation.set(0,0,0);
+    this.playerRig.leftLegPivot.rotation.set(0,0,0);
+    this.playerRig.rightLegPivot.rotation.set(0,0,0);
+    this.playerRig.leftArmPivot.rotation.set(0,0,0);
+    this.playerRig.rightArmPivot.rotation.set(0,0,0);
+    this.showBanner('Te has levantado',1.5);
+    this.pushHUD(true);
+  }
+
   public buyMarketItem(itemId: MarketItemId, payment: PaymentMethod = 'cash') {
     if (!this.started || this.gameOver || !this.marketMenuOpen) return;
     const catalog: Record<MarketItemId, { price: number; label: string; color?: number; pantsColor?: number; shoeColor?: number }> = {
       sandwich: { price: 18, label: 'Sánguche de pollo' },
       water: { price: 5, label: 'Agua embotellada' },
       menu: { price: 16, label: 'Menú del día' },
+      ceviche: { price: 28, label: 'Ceviche clásico' },
+      chicharron_pescado: { price: 32, label: 'Chicharrón de pescado' },
+      leche_tigre: { price: 12, label: 'Leche de tigre' },
       hoodie: { price: 95, label: 'Polera urbana', color: 0x2563eb, pantsColor: 0x1e293b, shoeColor: 0xe2e8f0 },
       jacket: { price: 140, label: 'Casaca deportiva', color: 0x15803d, pantsColor: 0x475569, shoeColor: 0x334155 },
       shirt: { price: 55, label: 'Polo clásico', color: 0xb45309, pantsColor: 0x334155, shoeColor: 0xf1f5f9 },
@@ -2231,16 +2391,29 @@ export class NuevaLimaEngine {
       this.pushHUD(true);
       return;
     }
-    if (itemId === 'sandwich' || itemId === 'menu') this.body.onEat(itemId === 'sandwich' ? 'fastfood' : 'normal');
-    else if (itemId === 'water') this.body.onEat('light');
+    // La comida afecta saciedad, salud y energía, nunca el peso o la forma corporal.
     if (itemId === 'sandwich') {
       this.health = Math.min(this.maxHealth, this.health + 18);
       this.stamina = Math.min(100, this.stamina + 24);
+      this.hunger = Math.min(100, this.hunger + 30);
     } else if (itemId === 'water') {
       this.stamina = Math.min(100, this.stamina + 35);
+      this.hunger = Math.min(100, this.hunger + 8);
     } else if (itemId === 'menu') {
       this.health = Math.min(this.maxHealth, this.health + 32);
       this.stamina = Math.min(100, this.stamina + 40);
+      this.hunger = Math.min(100, this.hunger + 55);
+    } else if (itemId === 'ceviche') {
+      this.health = Math.min(this.maxHealth,this.health+28);
+      this.stamina = Math.min(100,this.stamina+38);
+      this.hunger = Math.min(100,this.hunger+52);
+    } else if (itemId === 'chicharron_pescado') {
+      this.health = Math.min(this.maxHealth,this.health+22);
+      this.stamina = Math.min(100,this.stamina+30);
+      this.hunger = Math.min(100,this.hunger+48);
+    } else if (itemId === 'leche_tigre') {
+      this.stamina = Math.min(100,this.stamina+18);
+      this.hunger = Math.min(100,this.hunger+18);
     } else {
       this.ownedOutfits.add(itemId);
       if (this.playerRig.torso.material instanceof THREE.MeshStandardMaterial && item.color !== undefined) {
@@ -2248,7 +2421,7 @@ export class NuevaLimaEngine {
       }
     }
     soundEngine.playCashRegister();
-    this.pushNotification(`${item.label} ${itemId === 'sandwich' || itemId === 'water' || itemId === 'menu' ? 'comprado' : 'comprada y equipada'} · -S/ ${item.price}`, 'success');
+    this.pushNotification(`${item.label} ${itemId === 'sandwich' || itemId === 'water' || itemId === 'menu' ? 'consumido' : 'comprada y equipada'} · -S/ ${item.price}`, 'success');
     this.pushHUD(true);
   }
 
@@ -2700,7 +2873,11 @@ export class NuevaLimaEngine {
       if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) > 24) this.triggerHorn();
       else this.interactInteriorOrDoor();
     } else if (e.code === 'KeyC' && !this.isSwimming) this.triggerDodgeRoll();
-    else if (e.code === 'KeyV') {
+    else if (e.code === 'KeyV' && this.metroRide) {
+      this.metroCameraMode = this.metroCameraMode === 'outside' ? 'inside' : 'outside';
+      this.updateMetroCameraVisibility();
+      this.showBanner(this.metroCameraMode === 'inside' ? 'Cámara interior del metro' : 'Cámara exterior del metro', 2.0);
+    } else if (e.code === 'KeyV') {
       this.isAimToggle = !this.isAimToggle;
       this.isAiming = this.isAimToggle;
       if (this.isAiming) {
@@ -3287,29 +3464,52 @@ export class NuevaLimaEngine {
   private metroEntranceAt(): { kind: 'down' | 'up' | 'wait'; label: string; tx: number; ty: number; tz: number; sz: number; line: 2 | 3; lift?: boolean } | null {
     if (this.activeVehicle || this.metroRide || this.flyingAircraft) return null;
     for (const sz of [-430, -320, 230]) {
-      const ez = sz === -320 ? -337 : sz;
-      const inCentralTransfer = sz === -320 && this.px >= 138.5 && this.px <= 196 && this.pz > -309 && this.pz < -301;
-      if (this.py > -3 && Math.hypot(this.px - 172, this.pz - ez) < 8) return { kind: 'down', label: 'Línea 2', tx: 146, ty: -12.2, tz: sz === -320 ? -330 : sz + 8, sz, line: 2 };
-      if (!inCentralTransfer && this.py < -9 && this.px >= 100 && this.px <= 150 && Math.abs(this.pz - sz) < 17) {
+      const central = sz === -320;
+      // La entrada central usa la terminal grande construida en superficie,
+      // no el antiguo punto (-337) que dejaba al jugador en una zona sin estación.
+      const ez = central ? -279 : sz;
+      const entranceX = central ? 201 : 172;
+      const inCentralTransfer = central && this.py < -9 && this.px >= 138.5 && this.px <= 196 && this.pz > -309 && this.pz < -301;
+      if (!inCentralTransfer && this.py > -3 && Math.hypot(this.px - entranceX, this.pz - ez) < 9) {
+        return central
+          ? { kind: 'down', label: 'Línea 2 · Estación Central', tx: 201, ty: -12.15, tz: -270, sz, line: 2 }
+          : { kind: 'down', label: 'Línea 2', tx: 146, ty: -12.2, tz: sz + 8, sz, line: 2 };
+      }
+      if (!central && this.py < -9 && this.px >= 100 && this.px <= 150 && Math.abs(this.pz - sz) < 17) {
         if (this.l2TrainDocked(sz)) return null;
         if (this.px >= 140) return { kind: 'up', label: 'Línea 2', tx: 172, ty: groundHeightAt(172, ez), tz: ez, sz, line: 2 };
         return { kind: 'wait', label: 'Línea 2', tx: 0, ty: 0, tz: 0, sz, line: 2 };
       }
     }
-    for (let i = 1; i < SIERRA_METRO_STATIONS.length; i++) {
+    // Salida común de la terminal central: retorna al vestíbulo de la estación grande,
+    // nunca a las coordenadas antiguas del parque.
+    if (this.py < -9 && this.px >= 181 && this.px <= 209 && this.pz >= -286 && this.pz <= -238) {
+      return { kind: 'up', label: 'Estación Central', tx: 201, ty: groundHeightAt(201, -279), tz: -279, sz: -320, line: 2 };
+    }
+    // Accesos L3 unificados: todas las estaciones serranas conectan la entrada
+    // de superficie con el andén lateral, sin depender de la altura de la ladera.
+    for (let i = 0; i < SIERRA_METRO_STATIONS.length; i++) {
       const st = SIERRA_METRO_STATIONS[i];
       const en = sierraEntrance(i);
-      if (sierraStationIsDeep(i)) {
-        const stairBottomX = en.x + 3;
-        const stairBottomZ = en.z + 10;
-        if (this.py > -3 && Math.hypot(this.px - en.x, this.pz - en.z) < 7) {
-          return { kind: 'down', label: 'Línea 3 · ' + st.name + ' (escaleras)', tx: stairBottomX, ty: -12.15, tz: stairBottomZ, sz: i, line: 3 };
-        }
-        if (this.py < -9 && Math.hypot(this.px - stairBottomX, this.pz - stairBottomZ) < 8) {
-          return { kind: 'up', label: 'Línea 3 · ' + st.name + ' (escaleras)', tx: en.x, ty: groundHeightAt(en.x, en.z), tz: en.z, sz: i, line: 3 };
-        }
-      } else if (this.py > -3 && Math.hypot(this.px - en.x, this.pz - en.z) < 8) {
-        return { kind: 'down', label: 'Línea 3 · ' + st.name, tx: st.x + 5.8, ty: -12.15, tz: st.z + 9, sz: i, line: 3 };
+      const platformX = st.x + 6.2;
+      const platformZ = st.z + 12;
+      if (this.py > -3 && Math.hypot(this.px - en.x, this.pz - en.z) < 9) {
+        return {
+          kind: 'down',
+          label: 'Línea 3 · ' + st.name,
+          tx: platformX, ty: -12.15, tz: platformZ, sz: i, line: 3,
+        };
+      }
+      if (
+        this.py < -9 &&
+        Math.abs(this.px - platformX) < 7 &&
+        Math.abs(this.pz - platformZ) < 8
+      ) {
+        return {
+          kind: 'up',
+          label: 'Línea 3 · ' + st.name,
+          tx: en.x, ty: groundHeightAt(en.x, en.z), tz: en.z, sz: i, line: 3,
+        };
       }
     }
     return null;
@@ -3317,6 +3517,17 @@ export class NuevaLimaEngine {
 
   private interactInteriorOrDoor() {
     if (this.freeCamera || this.metroBoardingTimer > 0 || this.liftTimer > 0) return;
+    if (this.seatedAt) { this.standFromSeat(); return; }
+    if (this.insideInteriorId === 'cevicheria_muelle') {
+      const counterX=-760+26*0.22, counterZ=-220-20*0.22;
+      if (Math.hypot(this.px-counterX,this.pz-counterZ)<3.6) {
+        this.setMarketMenuOpen(!this.marketMenuOpen,true);
+        return;
+      }
+      const seats=(this.scene.userData.sittableSeats ?? []) as Array<{x:number;y:number;z:number;yaw:number;venueId:string;label:string}>;
+      const seat=seats.filter(s=>s.venueId==='cevicheria_muelle').sort((a,b)=>Math.hypot(a.x-this.px,a.z-this.pz)-Math.hypot(b.x-this.px,b.z-this.pz))[0];
+      if(seat && Math.hypot(seat.x-this.px,seat.z-this.pz)<2.5){this.sitOnSeat(seat);return;}
+    }
     const mallShop = this.mallShopNear();
     if (mallShop) {
       this.setWardrobeOpen(true, mallShop.shop);
@@ -3330,6 +3541,8 @@ export class NuevaLimaEngine {
       }
       const station = SIERRA_METRO_STATIONS[st.station];
       this.metroRide = false;
+      this.metroCameraMode = 'outside';
+      this.updateMetroCameraVisibility();
       this.playerRig.group.visible = true;
       // Se baja al andén (no a la calle): desde ahí se camina a las escaleras o al pasillo de combinación.
       this.px = station.x + 5.8;
@@ -3341,6 +3554,10 @@ export class NuevaLimaEngine {
       return;
     }
     if (!this.activeVehicle && !this.metroRide) {
+      // La salida L3 tiene prioridad sobre la detección de espera/embarque del tren.
+      const l3State = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
+      // La salida L3 ya no teletransporta: el jugador debe recorrer la escalera física
+      // desde el andén hasta la superficie, incluso si el tren está detenido en otra estación.
       const idx = SIERRA_METRO_STATIONS.findIndex((st) =>
         this.py < -9 &&
         Math.abs(this.px - st.x) < 9.5 &&
@@ -3367,6 +3584,8 @@ export class NuevaLimaEngine {
       const train = this.metroRideLine === 'elevated' ? this.world.metroTrain : this.world.metroUndergroundTrain;
       const towardNorth = train.position.z < -100;
       this.metroRide = false;
+      this.metroCameraMode = 'outside';
+      this.updateMetroCameraVisibility();
       this.playerRig.group.visible = true;
       this.px = this.metroRideLine === 'elevated' ? 260 : 140;
       this.pz = towardNorth ? 230 : -430;
@@ -3384,17 +3603,31 @@ export class NuevaLimaEngine {
         this.pushHUD(true);
         return;
       }
-      // Acceso explícito desde el pabellón lateral al andén elevado L1.
-      const elevatedEntrance = [-430, -320, 230].find((z) =>
+      // Acceso en ambos sentidos entre la calle y cada andén elevado L1.
+      const elevatedStationZ = [-430, -320, 230].find((z) =>
         Math.hypot(this.px - 302, this.pz - (z === -320 ? -337 : z)) < 8 && this.py > -3
       );
-      if (elevatedEntrance !== undefined) {
+      if (elevatedStationZ !== undefined) {
         this.px = 276.5;
         this.py = 15.8;
-        this.pz = elevatedEntrance;
+        this.pz = elevatedStationZ;
         this.pvx = this.pvy = this.pvz = 0;
         this.showBanner('Metro L1 · Andén elevado. Acércate al tren y pulsa E para subir.', 3);
         this.pushHUD(true);
+        return;
+      }
+      const elevatedExitZ = [-430, -320, 230].find((z) =>
+        this.py > 13.5 &&
+        this.px >= 276 && this.px <= 301 &&
+        Math.abs(this.pz - (z === -320 ? -337 : z)) < 4
+      );
+      if (elevatedExitZ !== undefined) {
+        const streetZ = elevatedExitZ === -320 ? -337 : elevatedExitZ;
+        this.beginEntryTransition(
+          new THREE.Vector3(this.px, this.py + 1.1, this.pz),
+          { x: 302, y: groundHeightAt(302, streetZ), z: streetZ }
+        );
+        this.showBanner('Salida del Metro L1 · bajando a la calle', 2.2);
         return;
       }
       // El embarque L2 tiene prioridad sobre la salida de escaleras:
@@ -3418,6 +3651,10 @@ export class NuevaLimaEngine {
       }
       const entrance = this.metroEntranceAt();
       if (entrance) {
+        if ((entrance.line === 2 || entrance.line === 3) && !entrance.lift) {
+          this.showBanner('Usa las escaleras de la estación para subir o bajar; el recorrido es peatonal.', 2.2);
+          return;
+        }
         if (entrance.kind === 'wait') {
           this.showBanner('Metro L2 · espera el tren en el andén', 1.8);
           return;
@@ -3881,22 +4118,10 @@ export class NuevaLimaEngine {
     let nz = z;
     const entityHeight = 1.75;
 
-    for (const b of LIMA_BUILDINGS) {
-      const baseY = b.baseY ?? 0;
-      if (y >= baseY + b.h || y + entityHeight <= baseY) continue;
-      const footprintW = b.style === 'modern' ? b.w * 0.9 : b.w;
-      const footprintD = b.style === 'modern' ? b.d * 0.9 : b.d;
-      const hw = footprintW / 2 + radius;
-      const hd = footprintD / 2 + radius;
-      const dx = nx - b.x;
-      const dz = nz - b.z;
-      if (Math.abs(dx) < hw && Math.abs(dz) < hd) {
-        const ox = hw - Math.abs(dx);
-        const oz = hd - Math.abs(dz);
-        if (ox < oz) nx += dx > 0 ? ox : -ox;
-        else nz += dz > 0 ? oz : -oz;
-      }
-    }
+    // No usar LIMA_BUILDINGS como colisión: en el mundo nuevo esa lista conserva
+    // recetas del mapa antiguo que ya no tienen malla. Sus cajas producían edificios invisibles.
+    // Los edificios actuales se colisionan exclusivamente mediante WORLD_COLLIDERS,
+    // sincronizados con la carga y descarga de cada sector.
 
     // Walk-in interior perimeter walls (including transom lintels at y=2.55)
     for (const iw of INTERIOR_WALLS) {
@@ -3915,6 +4140,8 @@ export class NuevaLimaEngine {
 
     // World static colliders (stations, BRT barriers, Metro piers/entrances, roadworks, monuments, cranes, counters)
     for (const wc of WORLD_COLLIDERS) {
+      // La escalera se resuelve como una rampa continua en floorY; sus cajas visuales no deben bloquear al jugador.
+      if (wc.tag.startsWith('torre_escalera_')) continue;
       if (y >= wc.y + wc.h - 0.15 || y + entityHeight <= wc.y) continue;
       const hw = wc.w / 2 + radius;
       const hd = wc.d / 2 + radius;
@@ -4643,21 +4870,23 @@ export class NuevaLimaEngine {
       this.playerRig.group.rotation.y = this.pAngle;
       if (this.metroBoardingTimer <= 0) {
         this.metroRide = true;
+        this.metroCameraMode = 'outside';
+        this.updateMetroCameraVisibility();
         this.playerRig.group.visible = false;
       }
     }
-    // Tren automático entre las estaciones Oeste y Centro, con desaceleración suave en terminales.
-    // Línea elevada: corredor longitudinal sobre el viaducto x=260.
-    this.world.metroTrain.position.set(260, 16.15, -100 + Math.sin(elapsed * 0.12) * 330);
-    this.world.metroTrain.rotation.y = Math.cos(elapsed * 0.12) >= 0 ? Math.PI / 2 : -Math.PI / 2;
-    // Línea subterránea: túnel paralelo, independiente y con estaciones propias.
+    // L1 y L2 comparten estaciones, pero tienen horarios desfasados y paradas reales.
+    const l1State = linearMetroState(elapsed, 0);
+    this.world.metroTrain.position.set(260, 16.15, l1State.z);
+    this.world.metroTrain.rotation.y = l1State.direction > 0 ? Math.PI / 2 : -Math.PI / 2;
     if (this.world.sierraMetroTrain) {
       const st = sierraMetroState(elapsed - this.sierraPhase);
       this.world.sierraMetroTrain.position.set(st.x, -11.45, st.z);
       this.world.sierraMetroTrain.rotation.y = st.yaw;
     }
-    this.world.metroUndergroundTrain.position.set(130, -11.45, -100 + Math.sin(elapsed * 0.095 + 1.2) * 330);
-    this.world.metroUndergroundTrain.rotation.y = Math.cos(elapsed * 0.095 + 1.2) >= 0 ? Math.PI / 2 : -Math.PI / 2;
+    const l2State = linearMetroState(elapsed, 3.4);
+    this.world.metroUndergroundTrain.position.set(130, -11.45, l2State.z);
+    this.world.metroUndergroundTrain.rotation.y = l2State.direction > 0 ? Math.PI / 2 : -Math.PI / 2;
 
     if (this.missionBeacon) {
       this.missionBeacon.rotation.y += dt * 2.4;
@@ -5015,6 +5244,8 @@ export class NuevaLimaEngine {
       return;
     }
     this.body.tick(dt);
+    // La saciedad baja gradualmente; no modifica peso ni apariencia del personaje.
+    this.hunger = Math.max(0, this.hunger - 0.018 * dt);
     this.wardrobe.tick(dt);
     this.wardrobeMorphTimer += dt;
     if (this.wardrobeMorphTimer > 1.5) {
@@ -5069,6 +5300,15 @@ export class NuevaLimaEngine {
     }
     if (this.metroBoardingTimer > 0 || this.liftTimer > 0 || this.ferry.passenger) {
       this.pvx = this.pvy = this.pvz = 0;
+      this.updateCamera(dt);
+      return;
+    }
+    if(this.seatedAt) {
+      this.pvx=this.pvy=this.pvz=0;
+      this.playerRig.group.position.set(this.seatedAt.x,this.seatedAt.y,this.seatedAt.z);
+      this.playerRig.group.rotation.y=this.seatedAt.yaw;
+      this.updateTrafficAI(dt,elapsed);
+      this.updateInteriorsAndDoors(dt);
       this.updateCamera(dt);
       return;
     }
@@ -5274,6 +5514,38 @@ export class NuevaLimaEngine {
     this.camera.getWorldDirection(camDir);
     const minT = this.activeVehicle ? this.camDist + this.activeVehicle.halfWidth + 1 : 1.6;
     const maxT = WEAPONS_BY_ID[this.currentWeaponId].range;
+
+    // Robo contextual: al apuntar con un arma de fuego directamente a la caja
+    // registradora o bóveda dentro de su local, inicia el evento sin pulsar E.
+    const canThreatenRegister = this.isAiming && !this.activeVehicle && !this.metroRide &&
+      this.currentWeaponId !== 'bat' && this.currentWeaponId !== 'crowbar' &&
+      !this.marketMenuOpen && !this.wardrobeOpen;
+    if (canThreatenRegister && !this.activeRobbery) {
+      for (const spot of this.world.interiorLootSpots) {
+        if ((spot.kind !== 'register' && spot.kind !== 'vault') ||
+            spot.cooldown > 0 || this.insideInteriorId !== spot.interiorId) continue;
+        const targetY = spot.y + 1.05;
+        const dx = spot.x - camPos.x, dy = targetY - camPos.y, dz = spot.z - camPos.z;
+        const proj = dx * camDir.x + dy * camDir.y + dz * camDir.z;
+        if (proj < minT || proj > Math.min(maxT, 32)) continue;
+        const cx = camPos.x + camDir.x * proj;
+        const cy = camPos.y + camDir.y * proj;
+        const cz = camPos.z + camDir.z * proj;
+        if (Math.hypot(cx - spot.x, cy - targetY, cz - spot.z) > 1.35) continue;
+        // La línea de visión se valida contra geometría antigua del mapa y puede
+        // marcar como bloqueada una caja que está dentro de una tienda válida.
+        // La detección ya exige mira alineada, distancia corta y mismo interior.
+        const duration = spot.kind === 'vault' ? 8 : 5;
+        this.activeRobbery = { spotId: spot.id, elapsed: 0, duration };
+        this.aimTargetEnemy = false;
+        this.aimTargetLabel = spot.kind === 'vault' ? 'Bóveda · Robo iniciado' : 'Caja registradora · Robo iniciado';
+        this.aimTargetEntityId = null;
+        this.showBanner('¡Estás robando! Mantén el arma apuntada y permanece en el local.', 3.0);
+        this.pushHUD(true);
+        return;
+      }
+    }
+
     let foundHostile = false;
     let targetLabel: string | null = null;
     let targetId: number | null = null;
@@ -5360,7 +5632,8 @@ export class NuevaLimaEngine {
       this.stamina = Math.max(0, this.stamina - (this.isSwimming ? 16 : 22) * bm.staminaDrain * dt);
       if (!this.isSwimming) this.body.onSprint(dt);
     } else {
-      this.stamina = Math.min(100, this.stamina + 16 * this.body.modifiers().staminaRegen * dt);
+      const hungerRegen = this.hunger < 15 ? 0.55 : this.hunger < 35 ? 0.78 : 1;
+      this.stamina = Math.min(100, this.stamina + 16 * this.body.modifiers().staminaRegen * hungerRegen * dt);
     }
 
     let wishX = 0;
@@ -5454,7 +5727,31 @@ export class NuevaLimaEngine {
       this.pz += this.pvz * dt;
       [this.px, this.pz] = this.resolveBuildingCollision(this.px, this.py, this.pz, 0.42, true);
 
-      const floorY = metroFloorAt(this.px, this.pz, this.py) ?? sierraMetroFloorAt(this.px, this.pz, this.py, groundHeightAt) ?? groundHeightAt(this.px, this.pz);
+      const towerStairX = -10.4;
+      const towerStairZ = -206.2;
+      const towerStairWidth = 3.0;
+      const towerStairLength = 5.2;
+      const towerStoryHeight = 4.2;
+      const towerBaseY = groundHeightAt(0, -195);
+      let towerFloor: number | null = null;
+      const insideTower = Math.abs(this.px) <= 16.4 && Math.abs(this.pz + 195) <= 15.4;
+      if (insideTower) {
+        const level = THREE.MathUtils.clamp(Math.floor(Math.max(0, this.py - towerBaseY) / towerStoryHeight), 0, 17);
+        towerFloor = towerBaseY + level * towerStoryHeight;
+        if (Math.abs(this.px - towerStairX) <= towerStairWidth * 0.5 + 0.35 && this.pz >= towerStairZ - 0.25 && this.pz <= towerStairZ + towerStairLength + 0.25) {
+          const progress = THREE.MathUtils.clamp((this.pz - towerStairZ) / towerStairLength, 0, 1);
+          towerFloor += progress * towerStoryHeight;
+        }
+      }
+      const metroFloor = metroFloorAt(this.px, this.pz, this.py);
+      const sierraFloor = sierraMetroFloorAt(this.px, this.pz, this.py, groundHeightAt);
+      // Dentro de la caja transitable de Estación Central, la cota válida es
+      // siempre la del andén; nunca se debe usar el terreno de superficie como fallback.
+      const inCentralUnderground = this.py < -8 &&
+        this.px >= 181 && this.px <= 209 &&
+        this.pz >= -286 && this.pz <= -238;
+      const floorY = towerFloor ?? metroFloor ?? sierraFloor ??
+        (inCentralUnderground ? -12.15 : groundHeightAt(this.px, this.pz));
       this.pvy -= 22 * dt;
       this.py += this.pvy * dt;
 
@@ -6349,6 +6646,11 @@ export class NuevaLimaEngine {
 
   private updateEnemiesAndPolice(dt: number, elapsed: number) {
     this.updatePursuitSupport(dt, elapsed);
+    this.ambientPopulationTimer -= dt;
+    if(this.ambientPopulationTimer<=0) {
+      this.ambientPopulationTimer=2.4;
+      this.maintainAmbientPopulation();
+    }
     // Respuesta escalonada: primero agentes a pie; las patrullas llegan desde la tercera estrella.
     if (this.wanted > 0) {
       const responseByStar = [
@@ -6405,6 +6707,58 @@ export class NuevaLimaEngine {
 
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
+      if (e.metroPassenger) {
+        const passenger = e.metroPassenger;
+        const trainState = passenger.line === 3
+          ? sierraMetroState(elapsed - this.sierraPhase)
+          : linearMetroState(elapsed, passenger.line === 1 ? 0 : 3.4);
+        const stationCount = passenger.line === 3 ? SIERRA_METRO_STATIONS.length : LINEAR_METRO_STATIONS.length;
+        const platformY = passenger.line === 1 ? 15.1 : passenger.line === 2 ? -10.36 : -11.91;
+        if (passenger.phase === 'aboard') {
+          e.mesh.visible = false;
+          if (trainState.station === passenger.destination) {
+            passenger.station = passenger.destination;
+            passenger.direction = passenger.station >= stationCount - 1 ? -1
+              : passenger.station <= 0 ? 1 : passenger.direction;
+            passenger.destination = passenger.station + passenger.direction;
+            passenger.phase = 'waiting';
+            passenger.waitTimer = 5 + (e.id % 5) * 1.5;
+            if (passenger.line === 3) {
+              const platform = SIERRA_METRO_STATIONS[passenger.station];
+              const side=e.id%2===0?-1:1;
+              e.x = platform.x + side*6.5;
+              e.z = platform.z + (e.id%3===0?-12:12);
+            } else {
+              const side=e.id%2===0?-1:1;
+              e.x = (passenger.line === 1 ? 260 : 130) + (passenger.line===2?side*5.6:side*5.2);
+              e.z = LINEAR_METRO_STATIONS[passenger.station] + (passenger.line===2?(e.id%3===0?-12:12):(e.id%3===0?-5.5:5.5));
+            }
+            e.y = platformY;
+            e.vx = 0; e.vz = 0;
+            e.mesh.position.set(e.x, e.y, e.z);
+            if(passenger.line!==1) {
+              e.leftLeg.rotation.x=-1.0; e.rightLeg.rotation.x=-1.0;
+              e.leftArm.rotation.x=-0.38; e.rightArm.rotation.x=-0.38;
+            }
+            e.mesh.visible = true;
+          }
+          continue;
+        }
+        e.mesh.visible = true;
+        passenger.waitTimer -= dt;
+        e.vx = 0; e.vz = 0;
+        e.y = platformY;
+        e.mesh.position.set(e.x, e.y, e.z);
+        if(passenger.line!==1) {
+          e.leftLeg.rotation.x=-1.0; e.rightLeg.rotation.x=-1.0;
+          e.leftArm.rotation.x=-0.38; e.rightArm.rotation.x=-0.38;
+        }
+        if (passenger.waitTimer <= 0 && trainState.station === passenger.station) {
+          passenger.phase = 'aboard';
+          e.mesh.visible = false;
+        }
+        continue;
+      }
       if (e.isRidingWithPlayer) {
         e.mesh.visible = false;
         continue;
@@ -6535,25 +6889,75 @@ export class NuevaLimaEngine {
           dt
         );
       } else {
-        // Peaceful ambient wandering around home anchor
-        e.wanderTimer -= dt;
-        if (e.wanderTimer <= 0) {
-          e.wanderTimer = 2.5 + Math.random() * 4.5;
-          const distHome = Math.hypot(e.x - e.homeX, e.z - e.homeZ);
-          if (distHome > 14) {
-            e.wanderAngle = Math.atan2(e.homeX - e.x, e.homeZ - e.z);
-          } else {
-            e.wanderAngle += (Math.random() - 0.5) * 2.2;
+        // Los peatones ambientales visitan ocasionalmente comercios próximos.
+        if(e.isAmbient && !e.ambientShopping) {
+          e.wanderTimer-=dt;
+          if(e.wanderTimer<=0) {
+            e.wanderTimer=4+Math.random()*6;
+            if(Math.random()<0.22) {
+              const nearby=this.ambientShopTargets
+                .map(shop=>({shop,d:Math.hypot(shop.x-e.x,shop.z-e.z)}))
+                .filter(entry=>entry.d>5&&entry.d<72)
+                .sort((a,b)=>a.d-b.d)[0];
+              if(nearby) e.ambientShopping={phase:'toShop',x:nearby.shop.x,z:nearby.shop.z,timer:5+Math.random()*8};
+            }
           }
         }
-        const walkSpd = e.kind === 'merchant' ? 0.4 : 1.45;
-        if (e.kind !== 'merchant' || Math.hypot(e.x - e.homeX, e.z - e.homeZ) > 2) {
-          e.angle = e.wanderAngle;
-          e.vx = THREE.MathUtils.damp(e.vx, Math.sin(e.wanderAngle) * walkSpd, 5, dt);
-          e.vz = THREE.MathUtils.damp(e.vz, Math.cos(e.wanderAngle) * walkSpd, 5, dt);
+        if(e.isAmbient && e.ambientShopping) {
+          const activity=e.ambientShopping;
+          if(activity.phase==='browsing') {
+            activity.timer-=dt;
+            e.vx=THREE.MathUtils.damp(e.vx,0,7,dt);
+            e.vz=THREE.MathUtils.damp(e.vz,0,7,dt);
+            // Gesto breve de elegir/pagar; la compra se registra en la economía ambiental,
+            // sin instanciar productos ni abrir interfaces para NPC fuera de cámara.
+            e.rightArm.rotation.x=THREE.MathUtils.damp(e.rightArm.rotation.x,-0.42+Math.sin(elapsed*4+e.expressionSeed)*0.08,6,dt);
+            e.leftArm.rotation.x=THREE.MathUtils.damp(e.leftArm.rotation.x,-0.18,6,dt);
+            if(activity.timer<=0) {
+              if(!activity.purchaseRecorded) {
+                activity.purchaseRecorded=true;
+                this.ambientPurchaseCount++;
+              }
+              activity.phase='returning';
+              activity.x=e.homeX; activity.z=e.homeZ;
+            }
+          } else {
+            const dxShop=activity.x-e.x,dzShop=activity.z-e.z;
+            const distance=Math.hypot(dxShop,dzShop);
+            if(distance<2.2) {
+              if(activity.phase==='toShop') {
+                // Permanecer frente al local simula elegir y pagar; no abre menús ni crea objetos.
+                activity.phase='browsing';
+                activity.timer=5+Math.random()*9;
+                e.vx=0;e.vz=0;
+              } else {
+                e.ambientShopping=undefined;
+                e.wanderTimer=3+Math.random()*4;
+              }
+            } else {
+              e.angle=Math.atan2(dxShop,dzShop);
+              e.vx=THREE.MathUtils.damp(e.vx,dxShop/distance*1.25,4.5,dt);
+              e.vz=THREE.MathUtils.damp(e.vz,dzShop/distance*1.25,4.5,dt);
+            }
+          }
         } else {
-          e.vx = THREE.MathUtils.damp(e.vx, 0, 6, dt);
-          e.vz = THREE.MathUtils.damp(e.vz, 0, 6, dt);
+          // Paseo ligero alrededor de su punto de barrio.
+          e.wanderTimer -= dt;
+          if (e.wanderTimer <= 0) {
+            e.wanderTimer = 2.5 + Math.random() * 4.5;
+            const distHome = Math.hypot(e.x - e.homeX, e.z - e.homeZ);
+            if (distHome > 14) e.wanderAngle = Math.atan2(e.homeX - e.x, e.homeZ - e.z);
+            else e.wanderAngle += (Math.random() - 0.5) * 2.2;
+          }
+          const walkSpd = e.kind === 'merchant' ? 0.4 : 1.45;
+          if (e.kind !== 'merchant' || Math.hypot(e.x - e.homeX, e.z - e.homeZ) > 2) {
+            e.angle = e.wanderAngle;
+            e.vx = THREE.MathUtils.damp(e.vx, Math.sin(e.wanderAngle) * walkSpd, 5, dt);
+            e.vz = THREE.MathUtils.damp(e.vz, Math.cos(e.wanderAngle) * walkSpd, 5, dt);
+          } else {
+            e.vx = THREE.MathUtils.damp(e.vx, 0, 6, dt);
+            e.vz = THREE.MathUtils.damp(e.vz, 0, 6, dt);
+          }
         }
         e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, 0, 8, dt);
         e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, 0, 8, dt);
@@ -6978,10 +7382,11 @@ export class NuevaLimaEngine {
 
     this.freeCamX = THREE.MathUtils.clamp(this.freeCamX + (lookX * fwd + rightX * right) * flySpeed * dt, -760, 560);
     this.freeCamZ = THREE.MathUtils.clamp(this.freeCamZ + (lookZ * fwd + rightZ * right) * flySpeed * dt, -980, 500);
-    const floorUnder = groundHeightAt(this.freeCamX, this.freeCamZ);
+    // La cámara libre debe poder atravesar la cota del terreno para inspeccionar
+    // túneles, andenes y recintos subterráneos; solo conserva un límite inferior global.
     this.freeCamY = THREE.MathUtils.clamp(
       this.freeCamY + (lookY * fwd + up) * flySpeed * dt,
-      floorUnder + 0.8,
+      -32,
       260
     );
 
@@ -7017,6 +7422,20 @@ export class NuevaLimaEngine {
     void fwdX; void fwdZ;
   }
 
+  private updateMetroCameraVisibility() {
+    const activeTrain = this.metroRideLine === 'sierra' ? this.world.sierraMetroTrain : this.metroRideLine === 'elevated' ? this.world.metroTrain : this.world.metroUndergroundTrain;
+    const trains = [this.world.metroTrain,this.world.metroUndergroundTrain,this.world.sierraMetroTrain].filter(Boolean) as THREE.Group[];
+    for (const train of trains) {
+      const isActive = train === activeTrain;
+      const body=train.getObjectByName('metro-exterior-body');
+      const stripe=train.getObjectByName('metro-exterior-stripe');
+      const interior=train.getObjectByName('metro-interior-fittings');
+      if (body) body.visible = !isActive || this.metroCameraMode === 'outside';
+      if (stripe) stripe.visible = !isActive || this.metroCameraMode === 'outside';
+      if (interior) interior.visible = isActive && this.metroCameraMode === 'inside';
+    }
+  }
+
   private updateCamera(dt: number) {
     this.scene.getObjectByName('sky')?.position.set(this.camera.position.x, 0, this.camera.position.z);
     const activeSpec = WEAPONS_BY_ID[this.currentWeaponId];
@@ -7033,6 +7452,26 @@ export class NuevaLimaEngine {
     }
 
     this.currentFov = THREE.MathUtils.damp(this.currentFov, targetFov, 9, dt);
+
+    if (this.metroRide) {
+      const train = this.metroRideLine === 'sierra' ? this.world.sierraMetroTrain! : this.metroRideLine === 'elevated' ? this.world.metroTrain : this.world.metroUndergroundTrain;
+      if (this.metroCameraMode === 'inside') {
+        _vec3A.set(0,2.08,0);
+        train.localToWorld(_vec3A);
+        this.camera.position.lerp(_vec3A,1-Math.exp(-8*dt));
+        this.metroCameraLookAt.set(8,1.72,0);
+        train.localToWorld(this.metroCameraLookAt);
+        this.camera.lookAt(this.metroCameraLookAt);
+      } else {
+        _vec3A.set(0,5.4,14.5);
+        train.localToWorld(_vec3A);
+        this.camera.position.lerp(_vec3A,1-Math.exp(-4.5*dt));
+        this.metroCameraLookAt.set(0,1.8,0);
+        train.localToWorld(this.metroCameraLookAt);
+        this.camera.lookAt(this.metroCameraLookAt);
+      }
+      return;
+    }
 
     // Travesía en ferry: cámara cinematográfica que rodea el barco
     if (this.ferry.passenger && this.world.ferryBoat) {
@@ -7112,7 +7551,15 @@ export class NuevaLimaEngine {
     if (this.flyingAircraft) return 'Avión en vuelo · W/S acelerar/frenar · A/D girar · Espacio/Ctrl altura · F aterrizar y bajar';
     if (this.towTargetId !== null) return 'Grúa en camino al deshuesadero...';
     if (this.marketMenuOpen) return null;
-    if (this.activeRobbery) return 'Evento en curso · Mantente en el círculo';
+    if (this.activeRobbery) return '¡ROBO EN CURSO! · Mantente junto a la caja y dentro del local';
+    if (!this.activeVehicle && this.isAiming === false) {
+      const robberySpot = this.world.interiorLootSpots.find((spot) =>
+        (spot.kind === 'register' || spot.kind === 'vault') &&
+        spot.cooldown <= 0 && this.insideInteriorId === spot.interiorId &&
+        Math.hypot(spot.x - this.px, spot.z - this.pz) < 12
+      );
+      if (robberySpot) return 'Apunta con un arma a la ' + (robberySpot.kind === 'vault' ? 'bóveda' : 'caja registradora') + ' para iniciar el robo';
+    }
     if (this.metroRide && this.metroRideLine === 'sierra') {
       const st = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
       return st.station >= 0
@@ -7123,16 +7570,18 @@ export class NuevaLimaEngine {
     if (mallShop) return '[E] Entrar · ' + mallShop.name;
     const entrancePrompt = this.metroEntranceAt();
     if (entrancePrompt) {
-      return entrancePrompt.kind === 'down' ? '[E] ' + (entrancePrompt.lift ? 'Bajar en ascensor al Metro ' : 'Bajar al Metro ') + entrancePrompt.label : entrancePrompt.kind === 'up' ? (entrancePrompt.lift ? '[E] Subir en ascensor a la superficie' : '[E] Subir a la calle · Metro L2 (tren en camino)') : 'Metro L2 · esperando el tren en el andén';
+      return entrancePrompt.lift
+        ? (entrancePrompt.kind === 'down' ? '[E] Bajar en ascensor · ' + entrancePrompt.label : '[E] Subir en ascensor a superficie')
+        : 'Escaleras · Camina para subir o bajar · ' + entrancePrompt.label;
     }
     if (!this.activeVehicle && !this.metroRide && this.py < -9 && this.px >= 138.5 && this.px < 200 && this.pz > -340 && this.pz < -296 && !(this.px > 180 && this.pz > -300)) {
       return 'Estación Central · Combinación Línea 2 ↔ Línea 3';
     }
     if (!this.activeVehicle && !this.metroRide) {
-      const platformIndex = SIERRA_METRO_STATIONS.findIndex((st) =>
+      const platformIndex = SIERRA_METRO_STATIONS.findIndex((st, i) =>
         this.py < -9 &&
-        Math.abs(this.px - st.x) < 9.5 &&
-        Math.abs(this.pz - st.z) < 17.5
+        Math.abs(this.px - (st.x + 6.2)) < 7 &&
+        Math.abs(this.pz - (st.z + 12)) < 8
       );
       if (platformIndex >= 0) {
         const state = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
@@ -7140,17 +7589,29 @@ export class NuevaLimaEngine {
         const eta = Math.ceil(sierraSecondsUntilDock(this.timer.getElapsed() - this.sierraPhase, platformIndex));
         return 'Metro L3 · ' + SIERRA_METRO_STATIONS[platformIndex].name + ' · el tren llega en ' + eta + ' s';
       }
-      if (SIERRA_METRO_STATIONS.some((st, i) => i > 0 && Math.abs(this.px - (st.x + 5.8)) < 4 && Math.abs(this.pz - (st.z - 15.5)) < 4)) return 'Acceso Metro L3 · Baja las escaleras al andén';
+      const l3SurfaceEntrance = SIERRA_METRO_STATIONS.findIndex((st, i) => i > 0 && Math.hypot(this.px - sierraEntrance(i).x, this.pz - sierraEntrance(i).z) < 9 && this.py > -3);
+      if (l3SurfaceEntrance >= 0) return '[E] Entrar al Metro L3 · ' + SIERRA_METRO_STATIONS[l3SurfaceEntrance].name;
+      const l3PlatformExit = SIERRA_METRO_STATIONS.findIndex((st, i) => i > 0 && this.py < -9 && Math.abs(this.px - (st.x + 6.2)) < 7 && Math.abs(this.pz - (st.z + 12)) < 8);
+      if (l3PlatformExit >= 0) return '[E] Subir a la superficie · Metro L3 ' + SIERRA_METRO_STATIONS[l3PlatformExit].name;
     }
-    if (this.metroRide) return '[E] Bajar en la próxima estación · Metro ' + (this.metroRideLine === 'elevated' ? 'elevado' : 'subterráneo');
+    if (this.metroRide) return '[V] Cambiar vista (' + (this.metroCameraMode === 'outside' ? 'exterior' : 'interior') + ') · [E] Bajar en la próxima estación · Metro ' + (this.metroRideLine === 'elevated' ? 'elevado' : 'subterráneo');
     const ferryPrompt = this.activeVehicle ? null : this.ferry.prompt(this.px, this.pz);
     if (ferryPrompt) return ferryPrompt;
     if (this.metroBoardingTimer > 0) return 'Embarcando al tren...';
     const stationZs = [-430, -320, 230];
     const elevatedEntranceZ = stationZs.find((z) => Math.hypot(this.px - 302, this.pz - (z === -320 ? -337 : z)) < 8);
     if (!this.activeVehicle && elevatedEntranceZ !== undefined && this.py > -3) return '[E] Subir al andén · Metro elevado Línea 1';
+    if (!this.activeVehicle && this.py > 13.5 && stationZs.some((z) => this.px >= 276 && this.px <= 301 && Math.abs(this.pz - (z === -320 ? -337 : z)) < 4)) return '[E] Bajar a la calle · Metro elevado Línea 1';
     if (!this.activeVehicle && stationZs.some((z) => Math.hypot(this.px - 260, this.pz - z) < 25 && this.py > 13.5)) return '[E] Subir al tren · Metro elevado Línea 1';
     if (!this.activeVehicle && this.py < -9 && stationZs.some((z) => Math.abs(this.pz - z) < 20 && this.px >= 100 && this.px <= 150 && !(z === -320 && this.px >= 138.5 && this.pz > -309 && this.pz < -301) && this.l2TrainDocked(z))) return '[E] Subir al Metro subterráneo · Línea 2';
+    if(this.seatedAt) return '[E] Levantarte';
+    if(this.insideInteriorId==='cevicheria_muelle') {
+      const counterX=-760+26*0.22, counterZ=-220-20*0.22;
+      if(Math.hypot(this.px-counterX,this.pz-counterZ)<3.6) return '[E] Ver carta · Cevichería El Muelle';
+      const seats=(this.scene.userData.sittableSeats ?? []) as Array<{x:number;y:number;z:number;venueId:string}>;
+      const seat=seats.filter(s=>s.venueId==='cevicheria_muelle').sort((a,b)=>Math.hypot(a.x-this.px,a.z-this.pz)-Math.hypot(b.x-this.px,b.z-this.pz))[0];
+      if(seat && Math.hypot(seat.x-this.px,seat.z-this.pz)<2.5) return '[E] Sentarse · Cevichería El Muelle';
+    }
     if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) <= 24) {
       return '[E] Reparar vehículo en Taller Lima';
     }
@@ -7236,6 +7697,7 @@ export class NuevaLimaEngine {
       armor: Math.round(this.armor),
       maxArmor: this.maxArmor,
       stamina: Math.round(this.stamina),
+      hunger: Math.round(this.hunger),
       nitro: Math.round(this.nitro),
       money: this.money,
       bankMoney: this.bankMoney,
@@ -7267,6 +7729,7 @@ export class NuevaLimaEngine {
       weaponWheelOpen: this.weaponWheelOpen,
       supplyMenuOpen: this.supplyMenuOpen,
       marketMenuOpen: this.marketMenuOpen,
+      marketMenuRestaurant: this.marketMenuRestaurant,
       wardrobeOpen: this.wardrobeOpen,
       character: this.buildCharacterHUD(),
       robbery: this.activeRobbery ? {
