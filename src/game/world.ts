@@ -328,6 +328,9 @@ export function metroFloorAt(x: number, z: number, y: number): number | null {
           const step = Math.min(69, Math.max(0, Math.floor((x - (x0 + 17)) / (19 / 70))));
           best = -12.15 + 12.15 * ((step + 1) / 70);
         }
+      } else if (!elevated && stairDz <= 2.4 && x > x0 + 36 && x <= x0 + 43 && y <= 1.4 && y >= -8) {
+        // Descansillo superior: une el último peldaño L2 con la entrada de superficie (x≈172).
+        best = 0;
       } else if (elevated && Math.abs(x - x0) <= 17 && (dz <= 17 || (sz === -320 && z >= -343 && z <= -337))) {
         best = 15.8;
       } else if (!elevated && Math.abs(x - x0) <= 17 && (dz <= 17 || (sz === -320 && z >= -343 && z <= -337))) {
