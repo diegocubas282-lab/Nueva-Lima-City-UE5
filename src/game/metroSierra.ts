@@ -633,7 +633,7 @@ export function buildSierraMetro(
     const stairRun = 31;
     const stairY = heightAt(stairX, stairStartZ);
     const platformY = -12.15;
-    // La primera huella coincide con la puerta stairY la última invade el andén lateral.
+    // La primera huella coincide con la puerta y la última invade el andén lateral.
     const stairCount = Math.max(22, Math.ceil((stairY - platformY) / 0.18));
     const stairDepth = stairRun / stairCount;
     const rise = (stairY - platformY) / stairCount;
@@ -656,7 +656,7 @@ export function buildSierraMetro(
     const handrailAngle = Math.atan2(stairY - platformY, stairRun);
     for (const side of [-1, 1]) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, handrailLength), teal);
-      rail.position.set(stairX + side * 2.65, (stairY + platformY) * 0.5 + 0.85, st.z);
+      rail.position.set(stairX + side * 2.65, (stairY + platformY) * 0.5 + 0.85, stairStartZ + stairRun * 0.5);
       rail.rotation.x = handrailAngle;
       rail.castShadow = true;
       scene.add(rail);
@@ -669,7 +669,7 @@ export function buildSierraMetro(
       }
     }
     // Cerramiento del andén L3 bajo tierra. Las paredes tienen colisión real;
-    // el hueco de la escalera permanece abierto para subir stairY bajar caminando.
+    // el hueco de la escalera permanece abierto para subir y bajar caminando.
     const undergroundWallMat = new THREE.MeshStandardMaterial({ color: 0x344454, roughness: 0.86 });
     for (const side of [-1, 1]) {
       const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.38, 4.0, 40), undergroundWallMat);
@@ -687,12 +687,12 @@ export function buildSierraMetro(
     // Dos andenes físicos laterales a la misma cota que el suelo de movimiento.
     for (const side of [-1, 1]) {
       const platform = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.32, 38), concrete);
-      platform.position.set(st.x + side * 6.2, -12.38, st.z);
+      platform.position.set(st.x + side * 6.2, -12.31, st.z);
       platform.receiveShadow = true;
       platform.name = 'metro-l3-plataforma-subterranea';
       scene.add(platform);
     }
-    // Pabellón alargado: cubre toda la escalera stairY la mantiene dentro de la estación.
+    // Pabellón alargado: cubre toda la escalera y la mantiene dentro de la estación.
     const roof = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.5, 39), teal);
     roof.position.set(stairX, stairY + 4.6, st.z);
     roof.castShadow = true;
