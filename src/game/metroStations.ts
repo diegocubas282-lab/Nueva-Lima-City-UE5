@@ -153,6 +153,7 @@ export function decorateMetroStation(scene: THREE.Scene, addCollider: AddCollide
     for (const dx of [-8, 0, 8]) box(0xfff4d6, 2.6, 0.06, 0.25, x + dx, 20.1, z, '', 0.3, 0, 0xfff4d6, 1.2);
   } else {
     // ---------- Andén subterráneo: muros de azulejo, bóvedas y señalética ----------
+    buildUndergroundShell(scene, addCollider, s);
     const x = s.x, z = s.z, py = -12.2;
     // Muro de azulejo del lado oeste (el este queda libre para la escalera)
     box(0xe7edf0, 0.2, 4.0, 29, x - 16.4, py, z, '', 0.35);
@@ -190,6 +191,70 @@ export function decorateMetroStation(scene: THREE.Scene, addCollider: AddCollide
     for (const side of [-1, 1]) {
       const tact = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 29), mat(0xd4a017, 0.95));
       tact.position.set(x + side * 6.4, py + 0.03, z); scene.add(tact);
+    }
+  }
+}
+
+/**
+ * Recinto cerrado del andén subterráneo L2: techo, muros y cierres con colisión,
+ * y túnel de escalera con paredes y techo inclinado. Solo hay dos pasos: la escalera
+ * (x=147) y, en Estación Central, el pasillo de combinación con la L3.
+ */
+function buildUndergroundShell(scene: THREE.Scene, addCollider: AddCollider, s: MetroStationInfo) {
+  const wallMat = mat(0xcfd6da, 0.7);
+  const ceilMat = mat(0x56606b, 0.85);
+  const central = s.z === -320;
+  const x = s.x, stz = s.sz;
+  const zMin = central ? s.z - 23 : s.z - 17;
+  const zMax = s.z + 17;
+  const FLOOR = -12.2, H = 5.0, CY = FLOOR + H / 2;
+  const wall = (cx: number, cz: number, w: number, d: number, tag: string) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, H, d), wallMat);
+    m.position.set(cx, CY, cz); m.receiveShadow = true; scene.add(m);
+    addCollider(cx, CY, cz, w, H, d, tag);
+  };
+  // Techo del andén
+  const ceil = new THREE.Mesh(new THREE.BoxGeometry(34.8, 0.4, zMax - zMin + 0.8), ceilMat);
+  ceil.position.set(x, FLOOR + H + 0.2, (zMin + zMax) / 2); scene.add(ceil);
+  // Muro oeste completo
+  wall(x - 17.2, (zMin + zMax) / 2, 0.4, zMax - zMin + 0.8, 'metro_l2_west_wall');
+  // Cierres norte y sur (el norte de Central deja pasar el pasillo L2/L3)
+  wall(central ? x - 2.6 : x, zMax + 0.2, central ? 29.6 : 34.8, 0.4, 'metro_l2_end_wall');
+  wall(x, zMin - 0.2, 34.8, 0.4, 'metro_l2_end_wall');
+  // Muro este con vanos: escalera (siempre) y pasillo de combinación (Central)
+  const openings: Array<[number, number]> = [[stz - 2.9, stz + 2.9]];
+  if (central) openings.push([-308.6, -301.4]);
+  openings.sort((a, b) => a[0] - b[0]);
+  let cursor = zMin;
+  for (const [a, b] of [...openings, [zMax, zMax] as [number, number]]) {
+    if (a > cursor + 0.1) wall(x + 17.2, (cursor + a) / 2, 0.4, a - cursor, 'metro_l2_east_wall');
+    cursor = Math.max(cursor, b);
+  }
+  // Dintel sobre los vanos (se ve el techo continuo)
+  for (const [a, b] of openings) {
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.0, b - a), wallMat);
+    lintel.position.set(x + 17.2, FLOOR + H - 0.5, (a + b) / 2); scene.add(lintel);
+  }
+  // Túnel de la escalera: paredes con colisión y techo escalonado, recortados al nivel de la calle
+  const run = 19, rise = 12.15, x0 = x + 17;
+  for (const side of [-1, 1]) addCollider(x0 + run / 2, FLOOR + rise / 2, stz + side * 2.75, run + 0.4, rise + 2, 0.3, 'metro_l2_stair_wall');
+  const N = 19;
+  for (let i = 0; i < N; i++) {
+    const cx = x0 + i + 0.5;
+    const yc = FLOOR + 0.05 + rise * ((i + 0.5) / N);
+    const bottom = yc - 0.4;
+    const top = Math.min(yc + 3.4, -0.08);
+    if (top - bottom > 0.3) for (const side of [-1, 1]) {
+      const w = new THREE.Mesh(new THREE.BoxGeometry(1.02, top - bottom, 0.3), wallMat);
+      w.position.set(cx, (top + bottom) / 2, stz + side * 2.75); scene.add(w);
+    }
+    if (yc + 3.4 < -0.4) {
+      const r = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.3, 5.8), ceilMat);
+      r.position.set(cx, yc + 3.4, stz); scene.add(r);
+      if (i % 4 === 2) {
+        const l = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.06, 0.4), mat(0xfff4d6, 0.3, 0, 0xfff4d6, 1.3));
+        l.position.set(cx, yc + 3.2, stz); scene.add(l);
+      }
     }
   }
 }

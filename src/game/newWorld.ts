@@ -1818,11 +1818,11 @@ export function buildNuevaLimaWorld(
       // atraviese la avenida. La rampa de peldaños conecta el borde del andén
       // con la entrada de superficie a lo largo de 19 m.
       const stairRun=19;
-      const stairSteps=14;
+      const stairSteps=isElevated?14:70;
       const stairWidth=4.8;
       const stairStartX=x+17;
-      const stairBaseY=isElevated?0:-12.6;
-      const stairRise=isElevated?15.4:12.6;
+      const stairBaseY=isElevated?0:-12.15;
+      const stairRise=isElevated?15.4:12.15;
       for(let step=0;step<stairSteps;step++){
         const progress=isElevated?step/(stairSteps-1):(step+1)/stairSteps;
         const topY=isElevated?stairRise*(1-progress):stairBaseY+stairRise*progress;
@@ -1844,7 +1844,7 @@ export function buildNuevaLimaWorld(
       const railAngle=Math.atan2(isElevated?-stairRise:stairRise,stairRun);
       for(const side of [-1,1]){
         const handrail=new THREE.Mesh(new THREE.BoxGeometry(railLength,0.16,0.16),railMat);
-        handrail.position.set(x+26.5,isElevated?7.9:-6.3,sz+side*2.7);
+        handrail.position.set(x+26.5,isElevated?7.9:-5.2,sz+side*2.7);
         handrail.rotation.z=railAngle;
         scene.add(handrail);
       }

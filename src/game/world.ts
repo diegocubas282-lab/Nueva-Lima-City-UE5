@@ -330,10 +330,9 @@ export function metroFloorAt(x: number, z: number, y: number): number | null {
         }
       } else if (elevated && Math.abs(x - x0) <= 17 && (dz <= 17 || (sz === -320 && z >= -343 && z <= -337))) {
         best = 15.8;
-      } else if (!elevated && Math.abs(x - x0) <= 9.0 && dz <= 19) {
-        best = -10.64;
-      } else if (!elevated && sz === -320 && x >= 138 && x <= 202 && dz <= 12) {
-        best = -10.74;
+      } else if (!elevated && Math.abs(x - x0) <= 17 && (dz <= 17 || (sz === -320 && z >= -343 && z <= -337))) {
+        // Andén continuo (a la cota visible del andén nuevo): sin huecos entre la escalera y el andén.
+        best = -12.15;
       }
       if (best !== null && y <= best + 1.4 && y >= best - 8) return best;
     }
