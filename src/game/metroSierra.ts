@@ -547,7 +547,7 @@ export function buildSierraMetro(
         }
       }
       const landing = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.28, 2.2), concrete);
-      landing.position.set(sx, gy - drop/2, sz - 7.5); scene.add(landing);
+      landing.position.set(sx, gy - drop/2 - 0.14, sz - 7.5); scene.add(landing);
       // Descansillo de superficie: cubre la distancia entre la entrada y el primer peldaño.
       const surfaceLanding = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.3, 10.2), concrete);
       surfaceLanding.position.set(sx, gy - 0.15, sz + 5.0);
@@ -585,7 +585,7 @@ export function buildSierraMetro(
       const corridorYaw = Math.atan2(corridorDX, corridorDZ);
       const corridorMidX = (corridorAX + corridorBX) / 2, corridorMidZ = (corridorAZ + corridorBZ) / 2;
       const corridorFloor = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.32, corridorLength), concrete);
-      corridorFloor.position.set(corridorMidX, -12.38, corridorMidZ);
+      corridorFloor.position.set(corridorMidX, -12.31, corridorMidZ);
       corridorFloor.rotation.y = corridorYaw;
       corridorFloor.receiveShadow = true;
       scene.add(corridorFloor);
@@ -612,7 +612,7 @@ export function buildSierraMetro(
       // Plataformas laterales y cerramiento del andén profundo.
       for (const side of [-1, 1]) {
         const platform = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.32, 38), concrete);
-        platform.position.set(st.x + side * 6.2, -12.38, st.z);
+        platform.position.set(st.x + side * 6.2, -12.31, st.z);
         platform.receiveShadow = true;
         scene.add(platform);
         const platformWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.0, 40), shell);
