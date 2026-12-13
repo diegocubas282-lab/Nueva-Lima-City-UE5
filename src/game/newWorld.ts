@@ -1,3 +1,4 @@
+import { decorateMetroStation } from './metroStations';
 import * as THREE from 'three';
 import { ARM, armendarizNearest, armendarizSamples } from './armendariz';
 import { decorateGamarraShop, decorateBodega, decorateJato, decorateBanco, decorateCasa, decorateVenue } from './interiorScenes';
@@ -1812,6 +1813,7 @@ export function buildNuevaLimaWorld(
         const routeSign=new THREE.Mesh(new THREE.BoxGeometry(7.5,1.0,0.16),new THREE.MeshStandardMaterial({color:0x0f766e,emissive:0x064e3b,emissiveIntensity:0.2}));
         routeSign.position.set(x+12.2,-8.2,z-12.8); scene.add(routeSign);
       }
+      decorateMetroStation(scene,addCollider,{x,z,sz,entranceX,elevated:isElevated,line:isElevated?1:2,name:(isElevated?{'-430':'Cercado Central','-320':'Plaza Mayor','230':'Miraflores Sur'}:{'-430':'Puerto Callao','-320':'Plaza Mayor','230':'Barranco Sur'})[String(z) as '-430']});
       // Escalera modelada con peldaños individuales; no más bloque macizo que
       // atraviese la avenida. La rampa de peldaños conecta el borde del andén
       // con la entrada de superficie a lo largo de 19 m.
