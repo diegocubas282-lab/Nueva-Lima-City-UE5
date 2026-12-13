@@ -183,11 +183,11 @@ export function sierraMetroFloorAt(
     const stairX = station.x + 11.5;
     const startZ = station.z - 15.5;
     const run = 31;
-    const count = 22;
     const platformY = -12.15;
-    if (station !== SIERRA_METRO_STATIONS[0] && heightAt(station.x, startZ) <= DEEP_LIMIT && Math.abs(x - stairX) <= 2.5 && z >= startZ && z <= startZ + run) {
+    const surfaceY = heightAt(station.x, startZ);
+    const count = Math.max(22, Math.ceil((surfaceY - platformY) / 0.18));
+    if (station !== SIERRA_METRO_STATIONS[0] && surfaceY <= DEEP_LIMIT && Math.abs(x - stairX) <= 2.5 && z >= startZ && z <= startZ + run) {
       const index = Math.min(count - 1, Math.max(0, Math.floor((z - startZ) / (run / count))));
-      const surfaceY = heightAt(station.x, startZ);
       const stepY = surfaceY - ((surfaceY - platformY) / count) * (index + 1);
       if (y <= stepY + 1.5 && y >= stepY - 8) return stepY;
     }
@@ -620,9 +620,11 @@ export function buildSierraMetro(
     const stairX = st.x + 11.5;
     const stairStartZ = st.z - 15.5;
     const stairRun = 31;
-    const stairCount = 22;
-    const stairDepth = stairRun / stairCount;
     const platformY = -12.15;
+    // Limita la contrahuella a ~18 cm incluso en estaciones serranas elevadas.
+    // El suelo lógico usa el mismo número de peldaños en sierraMetroFloorAt.
+    const stairCount = Math.max(22, Math.ceil((y - platformY) / 0.18));
+    const stairDepth = stairRun / stairCount;
     const rise = (y - platformY) / stairCount;
     const stairWidth = 4.8;
     for (let step = 0; step < stairCount; step++) {
