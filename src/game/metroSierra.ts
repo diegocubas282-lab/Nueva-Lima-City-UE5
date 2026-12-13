@@ -522,7 +522,7 @@ export function buildSierraMetro(
       const fascia = new THREE.Mesh(new THREE.BoxGeometry(12, 1.05, 0.28), teal);
       fascia.position.set(sx, gy + 4.25, sz + 20.1); scene.add(fascia);
       // Dos tramos paralelos con descanso central. Cada peldaño conserva una huella transitable.
-      const run = 17.5, count = Math.max(34, Math.ceil(drop / 0.34));
+      const run = 17.5, count = Math.max(34, Math.ceil(drop / 0.18));
       const halfCount = Math.ceil(count / 2);
       const stepRun = run / halfCount;
       const stairWidth = 3.4;
