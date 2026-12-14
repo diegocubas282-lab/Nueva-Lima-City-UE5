@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { decorateCentralSurface, decorateCentralUnderground } from './centralStation';
 import { decorateSierraStation } from './sierraStations';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -354,7 +355,7 @@ export function buildSierraMetro(
       const roofMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, metalness: 0.3, roughness: 0.48 });
       const cx = st.x, cz = st.z, w = 54, d = 46, h = 11;
       const floor = new THREE.Mesh(new THREE.BoxGeometry(w - 1, 0.28, d - 1), concrete);
-      floor.position.set(cx, gy + 0.08, cz); floor.receiveShadow = true; scene.add(floor);
+      floor.position.set(cx, gy + 0.08, cz); // el piso visible lo construye decorateCentralSurface (con el vano de la escalera)
       const addSurfaceWall = (x:number,z:number,ww:number,dd:number,material:THREE.Material,tag:string) => {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(ww,h,dd),material);
         mesh.position.set(x,gy+h/2,z); mesh.castShadow=true; mesh.receiveShadow=true; scene.add(mesh);
@@ -402,7 +403,7 @@ export function buildSierraMetro(
       const surfaceSignTexture = new THREE.CanvasTexture(surfaceSignCanvas);
       surfaceSignTexture.colorSpace = THREE.SRGBColorSpace;
       const surfaceSign = new THREE.Mesh(new THREE.PlaneGeometry(27,5),new THREE.MeshBasicMaterial({map:surfaceSignTexture}));
-      surfaceSign.position.set(cx,gy+8.2,cz-d/2-0.68); scene.add(surfaceSign);
+      surfaceSign.position.set(cx,gy+8.2,cz-d/2-0.68); surfaceSign.rotation.y = Math.PI; scene.add(surfaceSign);
       const c = document.createElement('canvas');
       c.width = 512; c.height = 96;
       const g = c.getContext('2d')!;
@@ -411,7 +412,7 @@ export function buildSierraMetro(
       g.fillText('ESTACIÓN CENTRAL · L3', 256, 50, 490);
       const tx = new THREE.CanvasTexture(c);
       tx.colorSpace = THREE.SRGBColorSpace;
-      const sg = new THREE.Mesh(new THREE.PlaneGeometry(14, 2.6), new THREE.MeshBasicMaterial({ map: tx, side: THREE.DoubleSide }));
+      const sg = new THREE.Mesh(new THREE.PlaneGeometry(14, 2.6), new THREE.MeshBasicMaterial({ map: tx }));
       sg.position.set(st.x, -9.4, st.z - 16.6);
       scene.add(sg);
       // Estación Central L3: recinto subterráneo amplio, con piso propio,
@@ -486,6 +487,8 @@ export function buildSierraMetro(
         scene.add(stairWall);
         addCollider(201 + side * 2.95, -12.15, -269.5, 0.32, 12.6, 19.2, 'metro_central_stair_wall');
       }
+      decorateCentralSurface(scene, addCollider, { cx, cz, gy, w, d, h });
+      decorateCentralUnderground(scene, addCollider, st);
       return;
     }
     const y = heightAt(st.x, st.z - 15.5);
