@@ -27,7 +27,7 @@ export const sierraEntrance = (i: number) => {
     const off = LIFT_OFFSET[i] ?? [-6, -16]; // se aleja de caminos y aldeas
     return { x: st.x + off[0], z: st.z + off[1] };
   }
-  return { x: st.x + 11.5, z: st.z - 19 };
+  return { x: st.x + 8.0, z: st.z - 19 };
 };
 
 const SEQUENCE = [0, 1, 2, 3, 4, 3, 2, 1];
@@ -159,6 +159,9 @@ export function sierraMetroFloorAt(
       const en = sierraEntrance(stationIndex);
       const surfaceY = heightAt(en.x, en.z);
       const drop = surfaceY - (-12.15);
+      // La explanada superior une la puerta con el primer tramo de la escalera.
+      if (Math.abs(x - en.x) <= 4.8 && z >= en.z && z <= en.z + 10 &&
+          y <= surfaceY + 1.5 && y >= surfaceY - 8) return surfaceY;
       const run = 17.5;
       const xFlights = [en.x - 3.0, en.x + 3.0];
       for (let flight = 0; flight < 2; flight++) {
@@ -173,7 +176,8 @@ export function sierraMetroFloorAt(
       }
       if (Math.abs(x - en.x) <= 4.8 && Math.abs(z - (en.z - 7.5)) <= 1.5 && y <= surfaceY - drop/2 + 1.5 && y >= surfaceY - drop/2 - 8) return surfaceY - drop/2;
       // Pasillo subterráneo continuo entre el descanso de la escalera y el andén.
-      const ax = en.x, az = en.z - 7.5;
+      // El pasillo parte del final del segundo tramo, no del descanso intermedio.
+      const ax = en.x + 3.0, az = en.z + 10;
       const bx = station.x + 6.2, bz = station.z + 12;
       const vx = bx - ax, vz = bz - az;
       const lenSq = vx * vx + vz * vz;
@@ -181,11 +185,11 @@ export function sierraMetroFloorAt(
       const nearestX = ax + vx * t, nearestZ = az + vz * t;
       if (y <= -10.65 && y >= -20.15 && Math.hypot(x - nearestX, z - nearestZ) <= 3.25) return -12.15;
     }
-    const stairX = station.x + 11.5;
-    const startZ = station.z - 15.5;
+    const stairX = station.x + 8.0;
+    const startZ = station.z - 19;
     const run = 31;
     const platformY = -12.15;
-    const surfaceY = heightAt(station.x, startZ);
+    const surfaceY = heightAt(stairX, startZ);
     const count = Math.max(22, Math.ceil((surfaceY - platformY) / 0.18));
     if (station !== SIERRA_METRO_STATIONS[0] && surfaceY <= DEEP_LIMIT && Math.abs(x - stairX) <= 2.5 && z >= startZ && z <= startZ + run) {
       const index = Math.min(count - 1, Math.max(0, Math.floor((z - startZ) / (run / count))));
@@ -547,7 +551,12 @@ export function buildSierraMetro(
         }
       }
       const landing = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.28, 2.2), concrete);
-      landing.position.set(sx, gy - drop/2, sz - 7.5); scene.add(landing);
+      landing.position.set(sx, gy - drop/2 - 0.14, sz - 7.5); scene.add(landing);
+      // Descansillo de superficie: cubre la distancia entre la entrada y el primer peldaño.
+      const surfaceLanding = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.3, 10.2), concrete);
+      surfaceLanding.position.set(sx, gy - 0.15, sz + 5.0);
+      surfaceLanding.receiveShadow = true;
+      scene.add(surfaceLanding);
       // Muros de contención de la caja de escalera profunda.
       for (const side of [-1, 1]) {
         const shaftWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, drop + 0.5, 38), shell);
@@ -573,14 +582,15 @@ export function buildSierraMetro(
       sign('METRO L3 · ' + st.name.toUpperCase(), gy + 4.4, sz + 20.25);
       sign('ANDÉN · LÍNEA 3', -8.6, sz - 17.7);
       // Pasillo subterráneo cerrado desde el descanso hasta el andén lateral.
-      const corridorAX = en.x, corridorAZ = en.z - 7.5;
+      // El corredor subterráneo conecta con el pie del segundo tramo de la escalera en U.
+      const corridorAX = en.x + 3.0, corridorAZ = en.z + 10;
       const corridorBX = st.x + 6.2, corridorBZ = st.z + 12;
       const corridorDX = corridorBX - corridorAX, corridorDZ = corridorBZ - corridorAZ;
       const corridorLength = Math.hypot(corridorDX, corridorDZ);
       const corridorYaw = Math.atan2(corridorDX, corridorDZ);
       const corridorMidX = (corridorAX + corridorBX) / 2, corridorMidZ = (corridorAZ + corridorBZ) / 2;
       const corridorFloor = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.32, corridorLength), concrete);
-      corridorFloor.position.set(corridorMidX, -12.38, corridorMidZ);
+      corridorFloor.position.set(corridorMidX, -12.31, corridorMidZ);
       corridorFloor.rotation.y = corridorYaw;
       corridorFloor.receiveShadow = true;
       scene.add(corridorFloor);
@@ -607,7 +617,7 @@ export function buildSierraMetro(
       // Plataformas laterales y cerramiento del andén profundo.
       for (const side of [-1, 1]) {
         const platform = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.32, 38), concrete);
-        platform.position.set(st.x + side * 6.2, -12.38, st.z);
+        platform.position.set(st.x + side * 6.2, -12.31, st.z);
         platform.receiveShadow = true;
         scene.add(platform);
         const platformWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.0, 40), shell);
@@ -621,18 +631,18 @@ export function buildSierraMetro(
     }
     // Escalera física de superficie al andén: 22 peldaños, hueco central abierto
     // y pasamanos laterales. La escalera queda fuera del eje del tren.
-    const stairX = st.x + 11.5;
-    const stairStartZ = st.z - 15.5;
+    const stairX = st.x + 8.0;
+    const stairStartZ = st.z - 19;
     const stairRun = 31;
+    const stairY = heightAt(stairX, stairStartZ);
     const platformY = -12.15;
-    // Limita la contrahuella a ~18 cm incluso en estaciones serranas elevadas.
-    // El suelo lógico usa el mismo número de peldaños en sierraMetroFloorAt.
-    const stairCount = Math.max(22, Math.ceil((y - platformY) / 0.18));
+    // La primera huella coincide con la puerta y la última invade el andén lateral.
+    const stairCount = Math.max(22, Math.ceil((stairY - platformY) / 0.18));
     const stairDepth = stairRun / stairCount;
-    const rise = (y - platformY) / stairCount;
+    const rise = (stairY - platformY) / stairCount;
     const stairWidth = 4.8;
     for (let step = 0; step < stairCount; step++) {
-      const topY = y - rise * (step + 1);
+      const topY = stairY - rise * (step + 1);
       const tread = new THREE.Mesh(
         new THREE.BoxGeometry(stairWidth, Math.max(0.12, rise), stairDepth + 0.06),
         concrete
@@ -645,11 +655,11 @@ export function buildSierraMetro(
       nosing.position.set(stairX, topY - 0.012, tread.position.z - stairDepth * 0.47);
       scene.add(nosing);
     }
-    const handrailLength = Math.hypot(stairRun, y - platformY);
-    const handrailAngle = Math.atan2(y - platformY, stairRun);
+    const handrailLength = Math.hypot(stairRun, stairY - platformY);
+    const handrailAngle = Math.atan2(stairY - platformY, stairRun);
     for (const side of [-1, 1]) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, handrailLength), teal);
-      rail.position.set(stairX + side * 2.65, (y + platformY) * 0.5 + 0.85, st.z);
+      rail.position.set(stairX + side * 2.65, (stairY + platformY) * 0.5 + 0.85, stairStartZ + stairRun * 0.5);
       rail.rotation.x = handrailAngle;
       rail.castShadow = true;
       scene.add(rail);
@@ -657,7 +667,7 @@ export function buildSierraMetro(
         const pz = stairStartZ + post * (stairRun / 7);
         const progress = post / 7;
         const support = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.95, 0.1), teal);
-        support.position.set(stairX + side * 2.65, y - (y - platformY) * progress + 0.48, pz);
+        support.position.set(stairX + side * 2.65, stairY - (stairY - platformY) * progress + 0.48, pz);
         scene.add(support);
       }
     }
@@ -680,30 +690,30 @@ export function buildSierraMetro(
     // Dos andenes físicos laterales a la misma cota que el suelo de movimiento.
     for (const side of [-1, 1]) {
       const platform = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.32, 38), concrete);
-      platform.position.set(st.x + side * 6.2, -12.38, st.z);
+      platform.position.set(st.x + side * 6.2, -12.31, st.z);
       platform.receiveShadow = true;
       platform.name = 'metro-l3-plataforma-subterranea';
       scene.add(platform);
     }
     // Pabellón alargado: cubre toda la escalera y la mantiene dentro de la estación.
     const roof = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.5, 39), teal);
-    roof.position.set(stairX, y + 4.6, st.z);
+    roof.position.set(stairX, stairY + 4.6, st.z);
     roof.castShadow = true;
     scene.add(roof);
     for (const side of [-1, 1]) {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(0.38, 4.2, 38), new THREE.MeshStandardMaterial({color:0xd8d2c5,roughness:0.82}));
-      wall.position.set(stairX + side * 7.35, y + 2.1, st.z);
+      wall.position.set(stairX + side * 7.35, stairY + 2.1, st.z);
       wall.castShadow = true; scene.add(wall);
-      addCollider(stairX + side * 7.35, y + 2.1, st.z, 0.38, 4.2, 38, 'metro_sierra_station_side');
+      addCollider(stairX + side * 7.35, stairY, st.z, 0.38, 4.2, 38, 'metro_sierra_station_side');
     }
     for (const dx of [-7, 7]) for (const dz of [-18, 18]) {
       const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.5, 4.2, 0.5), concrete);
-      pillar.position.set(stairX + dx, y + 2.1, st.z + dz);
+      pillar.position.set(stairX + dx, stairY + 2.1, st.z + dz);
       pillar.castShadow = true;
       scene.add(pillar);
-      addCollider(stairX + dx, y + 2.1, st.z + dz, 0.6, 4.2, 0.6, 'metro_sierra_pillar');
+      addCollider(stairX + dx, stairY, st.z + dz, 0.6, 4.2, 0.6, 'metro_sierra_pillar');
     }
-    decorateSierraStation(scene, addCollider, index, { cx: stairX, z0: st.z - 19.5, z1: st.z + 19.5, w: 15.5, y0: y, roofY: y + 4.85, dir: -1 });
+    decorateSierraStation(scene, addCollider, index, { cx: stairX, z0: st.z - 19.5, z1: st.z + 19.5, w: 15.5, y0: stairY, roofY: stairY + 4.85, dir: -1 });
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = 96;
