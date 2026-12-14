@@ -256,6 +256,8 @@ export interface EnemyEntity {
   maxHp: number;
   fireCooldown: number;
   walkCycle: number;
+  /** Amplitud de marcha suavizada (0 = quieto). */
+  gaitAmp?: number;
   hitFlash: number;
 }
 

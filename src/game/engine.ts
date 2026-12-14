@@ -267,6 +267,7 @@ export class NuevaLimaEngine {
   private stablePerformanceTime = 0;
   private routes = new Map<number, Route>();
   private walkCycle = 0;
+  private playerGaitAmp = 0;
   private playerRollVelocity = 0;
   private npcLeanVelocities = new Map<number, number>();
   private dashTimer = 0;
@@ -5886,26 +5887,47 @@ export class NuevaLimaEngine {
       const onMetroStairs =
         ((this.px >= 147 && this.px <= 168) || (this.px >= 277 && this.px <= 298)) &&
         stairStations.some((z) => Math.abs(this.pz - (z === -320 ? -337 : z)) <= 3.2);
-      const targetBodyY = this.inCover ? -0.44 : (movingOnFoot ? Math.abs(Math.sin(this.walkCycle * 2)) * (sprinting ? 0.055 : onMetroStairs ? 0.065 : 0.025) : 0);
-      this.playerRig.bodyPivot.position.y = THREE.MathUtils.damp(this.playerRig.bodyPivot.position.y, targetBodyY, 7.5, dt);
-      const targetPitch = this.dashTimer > 0 ? -0.16 : this.inCover ? 0.24 : onMetroStairs && movingOnFoot ? -0.13 : movingOnFoot ? -Math.min(0.12, horizSpeed * 0.009) : 0;
-      this.playerRig.bodyPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.bodyPivot.rotation.x, targetPitch, 7, dt);
-
-      if (movingOnFoot) {
-        this.walkCycle += dt * (onMetroStairs ? 9.6 : sprinting ? 11.8 : 7.4 + Math.min(2, horizSpeed * 0.28));
-        const phase = this.walkCycle;
-        const stride = Math.sin(phase);
-        const legSwing = stride * (onMetroStairs ? 0.68 : sprinting ? 0.58 : 0.43);
-        const armSwing = stride * (onMetroStairs ? 0.46 : sprinting ? 0.42 : 0.3);
-        this.playerRig.leftLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftLegPivot.rotation.x, legSwing, 10, dt);
-        this.playerRig.rightLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightLegPivot.rotation.x, -legSwing, 10, dt);
-        this.playerRig.leftArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftArmPivot.rotation.x, -armSwing, 8, dt);
-        this.playerRig.headGroup.rotation.x = THREE.MathUtils.damp(this.playerRig.headGroup.rotation.x, Math.sin(phase * 2) * 0.018, 5, dt);
-      } else {
-        this.playerRig.leftLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftLegPivot.rotation.x, 0, 7, dt);
-        this.playerRig.rightLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightLegPivot.rotation.x, 0, 7, dt);
-        this.playerRig.leftArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftArmPivot.rotation.x, 0, 6, dt);
-        this.playerRig.headGroup.rotation.x = THREE.MathUtils.damp(this.playerRig.headGroup.rotation.x, 0, 4, dt);
+      // --- Marcha natural: amplitud y cadencia siguen la velocidad real (sin frenazos ni patinaje) ---
+      const gaitTarget = movingOnFoot ? THREE.MathUtils.clamp(horizSpeed / 6.2, 0.35, 1.7) : 0;
+      this.playerGaitAmp = THREE.MathUtils.damp(this.playerGaitAmp, gaitTarget, movingOnFoot ? 10 : 7, dt);
+      const amp = this.playerGaitAmp;
+      const gaitOn = amp > 0.03;
+      if (gaitOn) this.walkCycle += dt * (onMetroStairs ? 9.6 : (6.2 + 2.4 * Math.min(1.7, horizSpeed / 6.2)) * (sprinting ? 1.15 : 1));
+      const phase = this.walkCycle;
+      const run = sprinting ? 1 : 0;
+      const stride = Math.sin(phase) + 0.12 * Math.sin(2 * phase + 0.6);       // el paso no es una senoide pura
+      const ampN = Math.min(1.25, amp);
+      const legSwing = stride * ampN * (onMetroStairs ? 0.62 : 0.34 + run * 0.2);
+      const armSwing = Math.sin(phase - 0.35) * ampN * (onMetroStairs ? 0.4 : 0.26 + run * 0.2);  // los brazos van un poco desfasados
+      const stepLift = (c: number) => Math.pow(Math.max(0, c), 1.4);                        // la pierna que avanza se acorta (la rodilla flexiona)
+      const rig = this.playerRig;
+      const lLift = stepLift(Math.cos(phase)) * ampN, rLift = stepLift(-Math.cos(phase)) * ampN;
+      const kneeBend = 0.055 + run * 0.05;
+      const standing = this.inCover ? 0 : 1;
+      rig.leftLegPivot.rotation.x = THREE.MathUtils.damp(rig.leftLegPivot.rotation.x, legSwing, 16, dt);
+      rig.rightLegPivot.rotation.x = THREE.MathUtils.damp(rig.rightLegPivot.rotation.x, -legSwing, 16, dt);
+      rig.leftLegPivot.scale.y = 1 - lLift * kneeBend * standing;
+      rig.rightLegPivot.scale.y = 1 - rLift * kneeBend * standing;
+      rig.leftArmPivot.rotation.x = THREE.MathUtils.damp(rig.leftArmPivot.rotation.x, -armSwing - (gaitOn ? 0.06 : 0), 12, dt);
+      // Rebote del cuerpo: más alto con la pierna recta (apoyo medio), más bajo al contacto
+      const bob = (0.5 + 0.5 * Math.cos(2 * phase)) * ampN * (onMetroStairs ? 0.05 : sprinting ? 0.05 : 0.03);
+      // Respiración y cambio de peso cuando está quieto
+      const t = this.timer.getElapsed();
+      const idle = 1 - Math.min(1, amp * 2.5);
+      const breath = Math.sin(t * 1.7) * 0.006 * idle;
+      const targetBodyY = this.inCover ? -0.44 : bob + breath;
+      rig.bodyPivot.position.y = THREE.MathUtils.damp(rig.bodyPivot.position.y, targetBodyY, 14, dt);
+      const targetPitch = this.dashTimer > 0 ? -0.16 : this.inCover ? 0.24 : onMetroStairs && movingOnFoot ? -0.13 : -Math.min(0.14, amp * 0.07 * (1 + run * 0.7));
+      rig.bodyPivot.rotation.x = THREE.MathUtils.damp(rig.bodyPivot.rotation.x, targetPitch, 7, dt);
+      // Torsión de hombros contra caderas y cabeza estabilizada
+      rig.bodyPivot.rotation.y = THREE.MathUtils.damp(rig.bodyPivot.rotation.y, -Math.sin(phase) * ampN * 0.07 + Math.sin(t * 0.5) * 0.012 * idle, 12, dt);
+      const headLook = Math.sin(t * 0.37) * 0.07 * idle;
+      rig.headGroup.rotation.x = THREE.MathUtils.damp(rig.headGroup.rotation.x, Math.sin(phase * 2) * 0.014 * ampN + Math.sin(t * 0.9) * 0.012 * idle, 5, dt);
+      rig.headGroup.rotation.y = THREE.MathUtils.damp(rig.headGroup.rotation.y, -rig.bodyPivot.rotation.y * 0.9 + headLook, 6, dt);
+      if (!gaitOn) {
+        rig.leftLegPivot.scale.y = THREE.MathUtils.damp(rig.leftLegPivot.scale.y, 1, 10, dt);
+        rig.rightLegPivot.scale.y = THREE.MathUtils.damp(rig.rightLegPivot.scale.y, 1, 10, dt);
+        rig.leftArmPivot.rotation.x = THREE.MathUtils.damp(rig.leftArmPivot.rotation.x, Math.sin(t * 1.3) * 0.025, 6, dt);
       }
 
       if (this.currentWeaponId === 'bat' || this.currentWeaponId === 'crowbar') {
@@ -5919,7 +5941,7 @@ export class NuevaLimaEngine {
       // Inercia corporal: el torso y la cabeza compensan los cambios laterales de velocidad.
       // El resorte amortiguado evita giros rígidos y no depende de clips prefabricados.
       const lateralSpeed = this.pvx * Math.cos(this.pAngle) - this.pvz * Math.sin(this.pAngle);
-      const targetRoll = THREE.MathUtils.clamp(-lateralSpeed * 0.032, -0.17, 0.17);
+      const targetRoll = THREE.MathUtils.clamp(-lateralSpeed * 0.032, -0.17, 0.17) + Math.cos(this.walkCycle) * Math.min(1.25, this.playerGaitAmp) * 0.03 + Math.sin(this.timer.getElapsed() * 0.45) * 0.01 * (1 - Math.min(1, this.playerGaitAmp * 2.5));
       const [roll, rollVelocity] = stepPoseSpring(
         this.playerRig.bodyPivot.rotation.z, this.playerRollVelocity, targetRoll, 46, 12, dt
       );
@@ -7056,23 +7078,30 @@ export class NuevaLimaEngine {
         brow.rotation.z = THREE.MathUtils.damp(brow.rotation.z, side * (0.035 + talking * 0.055), 4.5, dt);
       });
       e.mouth.scale.y = THREE.MathUtils.damp(e.mouth.scale.y, 0.65 + talking * 0.65, 5, dt);
-      if (spd > 0.35) {
-        e.walkCycle += dt * (spd > 3.5 ? 9.2 : 5.2 + Math.min(1.5, spd * 0.35));
-        const gait = Math.sin(e.walkCycle);
-        const legTarget = gait * (spd > 3.5 ? 0.52 : 0.36);
-        const armTarget = -gait * (spd > 3.5 ? 0.34 : 0.24);
-        e.leftLeg.rotation.x = THREE.MathUtils.damp(e.leftLeg.rotation.x, legTarget, 8, dt);
-        e.rightLeg.rotation.x = THREE.MathUtils.damp(e.rightLeg.rotation.x, -legTarget, 8, dt);
-        e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, armTarget, 7, dt);
-        e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, -armTarget, 7, dt);
-        e.mesh.position.y += Math.abs(Math.sin(e.walkCycle * 2)) * 0.018;
-        e.mesh.rotation.x = THREE.MathUtils.damp(e.mesh.rotation.x, -Math.min(0.08, spd * 0.018), 5, dt);
-      } else {
-        e.leftLeg.rotation.x = THREE.MathUtils.damp(e.leftLeg.rotation.x, 0, 6, dt);
-        e.rightLeg.rotation.x = THREE.MathUtils.damp(e.rightLeg.rotation.x, 0, 6, dt);
-        e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, 0, 5, dt);
-        e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, 0, 5, dt);
-        e.mesh.rotation.x = THREE.MathUtils.damp(e.mesh.rotation.x, 0, 4, dt);
+      {
+        // Marcha natural por NPC: la amplitud sigue la velocidad (arranque y frenada suaves)
+        const nAmpTarget = spd > 0.35 ? THREE.MathUtils.clamp(spd / 2.6, 0.4, 1.6) : 0;
+        const nAmp = THREE.MathUtils.damp(e.gaitAmp ?? 0, nAmpTarget, nAmpTarget > 0 ? 9 : 6, dt);
+        e.gaitAmp = nAmp;
+        const seed = e.expressionSeed;
+        if (nAmp > 0.03) e.walkCycle += dt * (spd > 3.5 ? 9.0 : 4.6 + Math.min(2.2, spd * 0.9));
+        const ph = e.walkCycle;
+        const run = spd > 3.5 ? 1 : 0;
+        const stride = Math.sin(ph) + 0.12 * Math.sin(2 * ph + 0.6);
+        const a = Math.min(1.25, nAmp);
+        const swing = stride * a * (0.3 + run * 0.22);
+        const aSwing = Math.sin(ph - 0.35) * a * (0.22 + run * 0.2);
+        e.leftLeg.rotation.x = THREE.MathUtils.damp(e.leftLeg.rotation.x, swing, 14, dt);
+        e.rightLeg.rotation.x = THREE.MathUtils.damp(e.rightLeg.rotation.x, -swing, 14, dt);
+        e.leftLeg.scale.y = 1 - Math.pow(Math.max(0, Math.cos(ph)), 1.4) * a * (0.05 + run * 0.05);
+        e.rightLeg.scale.y = 1 - Math.pow(Math.max(0, -Math.cos(ph)), 1.4) * a * (0.05 + run * 0.05);
+        const idle = 1 - Math.min(1, nAmp * 2.5);
+        const sway = Math.sin(elapsed * 1.3 + seed) * 0.03 * idle;
+        e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, -aSwing + sway, 10, dt);
+        e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, aSwing - sway, 10, dt);
+        e.mesh.position.y += (0.5 + 0.5 * Math.cos(2 * ph)) * a * (run ? 0.04 : 0.024) + Math.sin(elapsed * 1.6 + seed) * 0.004 * idle;
+        e.mesh.rotation.x = THREE.MathUtils.damp(e.mesh.rotation.x, -Math.min(0.12, a * 0.05 * (1 + run * 0.8)), 6, dt);
+        e.headGroup.rotation.y = THREE.MathUtils.damp(e.headGroup.rotation.y, Math.sin(elapsed * 0.4 + seed * 3) * 0.12 * idle, 4, dt);
       }
 
       if (e.post) {
