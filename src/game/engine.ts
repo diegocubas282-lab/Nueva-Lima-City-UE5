@@ -57,6 +57,7 @@ import {
   waterSurfaceAt,
   type WorldHandles,
 } from './world';
+import type { InteriorLootSpot } from './types';
 import { HILLS_MAX_X, roadDistanceAt } from './terrain';
 import { mergeStaticMeshes } from './optimize';
 import { buildRooftopDetail, buildCityDetail, buildStreetInfrastructure } from './cityDetail';
@@ -356,7 +357,9 @@ export class NuevaLimaEngine {
   private marketMenuOpen = false;
   private marketMenuRestaurant = false;
   private seatedAt: { x:number; y:number; z:number; yaw:number } | null = null;
-  private activeRobbery: { spotId: string; elapsed: number; duration: number } | null = null;
+  private activeRobbery: { spotId: string; elapsed: number; duration: number; radius?: number; attendantId?: number; virtual?: { id: string; kind: 'register' | 'vault'; interiorId: string; x: number; z: number; rewardCash: number; wantedIncrease: number; cooldown: number } } | null = null;
+  /** Enfriamiento de robos a empleados sin caja propia (por id de empleado). */
+  private attendantRobberyCooldown = new Map<number, number>();
   private ownedOutfits = new Set<string>();
   private pauseMenuOpen = false;
   private cinematicActive = false;
@@ -5415,17 +5418,71 @@ export class NuevaLimaEngine {
     }
   }
 
+  /** Objetivo del robo en curso: caja/bóveda del mapa o caja virtual de un empleado. */
+  private activeRobberySpot() {
+    const r = this.activeRobbery;
+    if (!r) return undefined;
+    return r.virtual ?? this.world.interiorLootSpots.find((entry) => entry.id === r.spotId);
+  }
+
+  /** Robo apuntando a un empleado (cajero, vendedor, mozo...): usa la caja cercana o una caja virtual. */
+  private tryThreatenAttendant(camPos: THREE.Vector3, camDir: THREE.Vector3, minT: number, maxT: number): boolean {
+    for (const e of this.enemies) {
+      if (!e.post || e.hp <= 0 || /Boletería|Recepcionista/.test(e.post.label)) continue;
+      const tx = e.x, ty = e.y + 1.1, tz = e.z;
+      const dx = tx - camPos.x, dy = ty - camPos.y, dz = tz - camPos.z;
+      const proj = dx * camDir.x + dy * camDir.y + dz * camDir.z;
+      if (proj < minT || proj > Math.min(maxT, 26)) continue;
+      const miss = Math.hypot(camPos.x + camDir.x * proj - tx, camPos.y + camDir.y * proj - ty, camPos.z + camDir.z * proj - tz);
+      if (miss > 0.95) continue;
+      const interiorId = this.insideInteriorId;
+      // Caja o bóveda más cercana al empleado dentro del mismo local.
+      let best: InteriorLootSpot | null = null; let bestD = 14;
+      for (const sp of this.world.interiorLootSpots) {
+        if ((sp.kind !== 'register' && sp.kind !== 'vault') || sp.interiorId !== interiorId) continue;
+        const d = Math.hypot(sp.x - e.x, sp.z - e.z);
+        if (d < bestD) { best = sp; bestD = d; }
+      }
+      const who = e.post.label.split(' · ')[0].toLowerCase();
+      if (best) {
+        if (best.cooldown > 0) continue;
+        this.aimTargetEnemy = false; this.aimTargetEntityId = null;
+        const duration = best.kind === 'vault' ? 8 : 5;
+        this.activeRobbery = { spotId: best.id, elapsed: 0, duration, radius: 11, attendantId: e.id };
+        this.aimTargetLabel = `${e.post.label} · Robo iniciado`;
+      } else {
+        if (this.attendantRobberyCooldown.has(e.id)) continue;
+        this.aimTargetEnemy = false; this.aimTargetEntityId = null;
+        const reward = 220 + (e.id * 37) % 160;
+        this.activeRobbery = {
+          spotId: 'att_' + e.id, elapsed: 0, duration: 5, radius: 11, attendantId: e.id,
+          virtual: { id: 'att_' + e.id, kind: 'register', interiorId: interiorId as string, x: e.x, z: e.z, rewardCash: reward, wantedIncrease: 1, cooldown: 0 },
+        };
+        this.aimTargetLabel = `${e.post.label} · Robo iniciado`;
+      }
+      this.showBanner(`¡Estás robando! ${who.charAt(0).toUpperCase() + who.slice(1)} entrega la caja: mantén el arma apuntada y quédate cerca.`, 3.2);
+      this.pushHUD(true);
+      return true;
+    }
+    return false;
+  }
+
   private updateRobbery(dt: number) {
+    for (const [id, t] of this.attendantRobberyCooldown) {
+      if (t - dt <= 0) this.attendantRobberyCooldown.delete(id); else this.attendantRobberyCooldown.set(id, t - dt);
+    }
     if (!this.activeRobbery) return;
-    const spot = this.world.interiorLootSpots.find((entry) => entry.id === this.activeRobbery?.spotId);
+    const spot = this.activeRobberySpot();
     if (!spot) {
       this.activeRobbery = null;
       this.pushHUD(true);
       return;
     }
-    if (Math.hypot(spot.x - this.px, spot.z - this.pz) > 4.8 || this.activeVehicle || this.insideInteriorId !== spot.interiorId) {
+    const att = this.activeRobbery.attendantId != null ? this.enemies.find((e) => e.id === this.activeRobbery!.attendantId) : undefined;
+    const attGone = this.activeRobbery.attendantId != null && (!att || att.hp <= 0);
+    if (attGone || Math.hypot(spot.x - this.px, spot.z - this.pz) > (this.activeRobbery.radius ?? 4.8) || this.activeVehicle || this.insideInteriorId !== spot.interiorId) {
       this.activeRobbery = null;
-      this.showBanner('Evento cancelado: saliste del área', 2.2);
+      this.showBanner(attGone ? 'Robo cancelado: el empleado ya no está' : 'Evento cancelado: saliste del área', 2.2);
       this.pushHUD(true);
       return;
     }
@@ -5434,6 +5491,7 @@ export class NuevaLimaEngine {
       this.money += spot.rewardCash;
       this.score += spot.rewardCash;
       spot.cooldown = spot.kind === 'vault' ? 90 : 55;
+      if (this.activeRobbery.attendantId != null) this.attendantRobberyCooldown.set(this.activeRobbery.attendantId, 55);
       this.activeRobbery = null;
       soundEngine.playCashRegister();
       this.pushNotification(`Evento completado: +S/ ${spot.rewardCash}`, 'warning');
@@ -5521,6 +5579,7 @@ export class NuevaLimaEngine {
       this.currentWeaponId !== 'bat' && this.currentWeaponId !== 'crowbar' &&
       !this.marketMenuOpen && !this.wardrobeOpen;
     if (canThreatenRegister && !this.activeRobbery) {
+      if (this.tryThreatenAttendant(camPos, camDir, minT, maxT)) return;
       for (const spot of this.world.interiorLootSpots) {
         if ((spot.kind !== 'register' && spot.kind !== 'vault') ||
             spot.cooldown > 0 || this.insideInteriorId !== spot.interiorId) continue;
@@ -7018,7 +7077,7 @@ export class NuevaLimaEngine {
 
       if (e.post) {
         // Postura de atención: mira al cliente cercano; con arma apuntada o robo en curso levanta las manos.
-        const robSpot = this.activeRobbery ? this.world.interiorLootSpots.find((sp) => sp.id === this.activeRobbery!.spotId) : undefined;
+        const robSpot = this.activeRobberySpot();
         const robberyNear = !!robSpot && Math.hypot(robSpot.x - e.x, robSpot.z - e.z) < 14;
         const handsUp = robberyNear || isAimedAt || e.behaviorState === 'fleeing';
         e.angle = dist < 9 || handsUp ? Math.atan2(dx, dz) : e.post.angle;
@@ -7558,7 +7617,7 @@ export class NuevaLimaEngine {
         spot.cooldown <= 0 && this.insideInteriorId === spot.interiorId &&
         Math.hypot(spot.x - this.px, spot.z - this.pz) < 12
       );
-      if (robberySpot) return 'Apunta con un arma a la ' + (robberySpot.kind === 'vault' ? 'bóveda' : 'caja registradora') + ' para iniciar el robo';
+      if (robberySpot) return 'Apunta con un arma al empleado o a la ' + (robberySpot.kind === 'vault' ? 'bóveda' : 'caja registradora') + ' para iniciar el robo';
     }
     if (this.metroRide && this.metroRideLine === 'sierra') {
       const st = sierraMetroState(this.timer.getElapsed() - this.sierraPhase);
