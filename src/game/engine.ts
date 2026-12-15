@@ -3567,7 +3567,7 @@ export class NuevaLimaEngine {
       this.pz = station.z + 12;
       this.py = -12.15;
       this.pvx = this.pvy = this.pvz = 0;
-      this.showBanner('Estación ' + station.name + ' · Metro L3' + (st.station === 0 ? ' · Combinación con L2 por el pasillo oeste' : (sierraStationIsDeep(st.station) ? ' · Ascensor a la superficie en el extremo norte del andén' : ' · Escaleras al norte')), 3.5);
+      this.showBanner('Estación ' + station.name + ' · Metro L3' + (st.station === 0 ? ' · Combinación con L2 por el pasillo oeste' : (sierraStationIsDeep(st.station) ? ' · Pasillo y escalera helicoidal al pabellón de superficie (o [E] ascensor rápido)' : ' · Escaleras al norte')), 3.5);
       this.pushHUD(true);
       return;
     }

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { decorateCentralSurface, decorateCentralUnderground } from './centralStation';
 import { decorateSierraStation } from './sierraStations';
+import { buildDeepStation, shaftAccess, sierraDeepFloor, SHAFT_HALF } from './sierraShafts';
+import { SIERRA_SHAFTS } from './terrain';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 type AddCollider = (x: number, y: number, z: number, w: number, h: number, d: number, tag: string) => void;
@@ -18,14 +20,13 @@ export const SIERRA_METRO_STATIONS = [
 /** Si la superficie está a más de esto sobre el andén, no hay escalera caminable: se usa ascensor. */
 const DEEP_LIMIT = 20;
 const deepFlags: boolean[] = [];
-const LIFT_OFFSET: Record<number, [number, number]> = { 3: [28, -80], 4: [52, 16] }; // pabellones fuera de la calzada serrana
 export const sierraStationIsDeep = (i: number) => !!deepFlags[i];
 /** Punto de entrada peatonal en superficie (y cabina del ascensor en el andén) de la estación i. */
 export const sierraEntrance = (i: number) => {
   const st = SIERRA_METRO_STATIONS[i];
-  if (deepFlags[i]) {
-    const off = LIFT_OFFSET[i] ?? [-6, -16]; // se aleja de caminos y aldeas
-    return { x: st.x + off[0], z: st.z + off[1] };
+  if (deepFlags[i] && SIERRA_SHAFTS[i]) {
+    // Pabellón del pozo (lejos de la pista, sobre terraza): la marca queda frente a su puerta.
+    return { x: SIERRA_SHAFTS[i].x, z: SIERRA_SHAFTS[i].z + SHAFT_HALF + 4 };
   }
   return { x: st.x + 8.0, z: st.z - 19 };
 };
@@ -155,35 +156,12 @@ export function sierraMetroFloorAt(
   }
   for (let stationIndex = 1; stationIndex < SIERRA_METRO_STATIONS.length; stationIndex++) {
     const station = SIERRA_METRO_STATIONS[stationIndex];
-    if (deepFlags[stationIndex]) {
-      const en = sierraEntrance(stationIndex);
-      const surfaceY = heightAt(en.x, en.z);
-      const drop = surfaceY - (-12.15);
-      // La explanada superior une la puerta con el primer tramo de la escalera.
-      if (Math.abs(x - en.x) <= 4.8 && z >= en.z && z <= en.z + 10 &&
-          y <= surfaceY + 1.5 && y >= surfaceY - 8) return surfaceY;
-      const run = 17.5;
-      const xFlights = [en.x - 3.0, en.x + 3.0];
-      for (let flight = 0; flight < 2; flight++) {
-        const inFlight = Math.abs(x - xFlights[flight]) <= 2.0;
-        if (!inFlight) continue;
-        const progress = flight === 0
-          ? (en.z + 10 - z) / run
-          : (z - (en.z - 7.5)) / run;
-        if (progress < 0 || progress > 1) continue;
-        const floorY = surfaceY - drop * (flight * 0.5 + progress * 0.5);
-        if (Math.abs(y - floorY) <= 1.5) return floorY;
-      }
-      if (Math.abs(x - en.x) <= 4.8 && Math.abs(z - (en.z - 7.5)) <= 1.5 && y <= surfaceY - drop/2 + 1.5 && y >= surfaceY - drop/2 - 8) return surfaceY - drop/2;
-      // Pasillo subterráneo continuo entre el descanso de la escalera y el andén.
-      // El pasillo parte del final del segundo tramo, no del descanso intermedio.
-      const ax = en.x + 3.0, az = en.z + 10;
-      const bx = station.x + 6.2, bz = station.z + 12;
-      const vx = bx - ax, vz = bz - az;
-      const lenSq = vx * vx + vz * vz;
-      const t = lenSq > 0 ? Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / lenSq)) : 0;
-      const nearestX = ax + vx * t, nearestZ = az + vz * t;
-      if (y <= -10.65 && y >= -20.15 && Math.hypot(x - nearestX, z - nearestZ) <= 3.25) return -12.15;
+    if (deepFlags[stationIndex] && SIERRA_SHAFTS[stationIndex]) {
+      const sh = SIERRA_SHAFTS[stationIndex];
+      const surfaceY = heightAt(sh.x, sh.z);
+      const acc = shaftAccess(stationIndex, station, surfaceY);
+      const f = sierraDeepFloor(acc, surfaceY, x, z, y);
+      if (f !== null) return f;
     }
     const stairX = station.x + 8.0;
     const startZ = station.z - 19;
@@ -498,122 +476,9 @@ export function buildSierraMetro(
     const y = heightAt(st.x, st.z - 15.5);
     deepFlags[index] = y > DEEP_LIMIT;
     if (deepFlags[index]) {
-      // Estación de superficie cerrada: el acceso al andén es una escalera interior en U,
-      // con dos tramos largos y descanso intermedio (sin ascensor ni pozo exterior).
-      const en = sierraEntrance(index);
-      const sx = en.x;
-      const sz = en.z;
-      const gy = heightAt(sx, sz);
-      const drop = gy - (-12.15);
+      // Pozo de acceso en pabellón propio (lejos de la pista): escalera helicoidal + pasillo hasta el andén.
+      buildDeepStation({ scene, addCollider, index, st, surfaceY: heightAt(SIERRA_SHAFTS[index].x, SIERRA_SHAFTS[index].z), materials: { concrete, teal, glow } });
       const shell = new THREE.MeshStandardMaterial({ color: 0xd6d0c2, roughness: 0.82 });
-      const dark = new THREE.MeshStandardMaterial({ color: 0x253746, metalness: 0.45, roughness: 0.48 });
-      const glass = new THREE.MeshStandardMaterial({ color: 0x80c9df, transparent: true, opacity: 0.38, roughness: 0.2 });
-      // Suelo en dos bandas laterales: el hueco central queda abierto para ver y recorrer la escalera.
-      for (const side of [-1, 1]) {
-        const floor = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.3, 38), concrete);
-        floor.position.set(sx + side * 7.25, gy - 0.15, sz + 1);
-        floor.receiveShadow = true; scene.add(floor);
-      }
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(18.6, 0.42, 38.6), teal);
-      roof.position.set(sx, gy + 5.2, sz + 1); roof.castShadow = true; scene.add(roof);
-      // Muros laterales y posterior; frente abierto hacia la vereda.
-      for (const side of [-1, 1]) {
-        const wall = new THREE.Mesh(new THREE.BoxGeometry(0.42, 5.1, 38), shell);
-        wall.position.set(sx + side * 8.8, gy + 2.55, sz + 1); scene.add(wall);
-        addCollider(sx + side * 8.8, gy, sz + 1, 0.42, 5.1, 38, 'metro_sierra_station_wall');
-        const window = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 18), glass);
-        window.position.set(sx + side * 8.55, gy + 2.9, sz + 1); scene.add(window);
-      }
-      const rear = new THREE.Mesh(new THREE.BoxGeometry(18, 5.1, 0.42), shell);
-      rear.position.set(sx, gy + 2.55, sz - 18); scene.add(rear);
-      addCollider(sx, gy, sz - 18, 18, 5.1, 0.42, 'metro_sierra_station_rear');
-      const fascia = new THREE.Mesh(new THREE.BoxGeometry(12, 1.05, 0.28), teal);
-      fascia.position.set(sx, gy + 4.25, sz + 20.1); scene.add(fascia);
-      // Dos tramos paralelos con descanso central. Cada peldaño conserva una huella transitable.
-      const run = 17.5, count = Math.max(34, Math.ceil(drop / 0.18));
-      const halfCount = Math.ceil(count / 2);
-      const stepRun = run / halfCount;
-      const stairWidth = 3.4;
-      const xFlights = [sx - 3.0, sx + 3.0];
-      for (let flight = 0; flight < 2; flight++) {
-        for (let step = 0; step < halfCount; step++) {
-          const progress = (flight * halfCount + step + 1) / (halfCount * 2);
-          const topY = gy - drop * progress;
-          const tread = new THREE.Mesh(new THREE.BoxGeometry(stairWidth, Math.max(0.14, drop/(halfCount*2)), stepRun + 0.08), concrete);
-          const treadZ = flight === 0
-            ? sz + 10 - (step + 0.5) * stepRun
-            : sz - 7.5 + (step + 0.5) * stepRun;
-          tread.position.set(xFlights[flight], topY - drop/(halfCount*4), treadZ);
-          tread.castShadow = true; tread.receiveShadow = true; scene.add(tread);
-          const nosing = new THREE.Mesh(new THREE.BoxGeometry(stairWidth - 0.12, 0.035, stepRun * 0.32), new THREE.MeshStandardMaterial({ color: 0xe6b84c, roughness: 0.6 }));
-          nosing.position.set(xFlights[flight], topY - 0.012, treadZ - (flight === 0 ? 1 : -1) * stepRun * 0.38);
-          scene.add(nosing);
-        }
-      }
-      const landing = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.28, 2.2), concrete);
-      landing.position.set(sx, gy - drop/2 - 0.14, sz - 7.5); scene.add(landing);
-      // Descansillo de superficie: cubre la distancia entre la entrada y el primer peldaño.
-      const surfaceLanding = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.3, 10.2), concrete);
-      surfaceLanding.position.set(sx, gy - 0.15, sz + 5.0);
-      surfaceLanding.receiveShadow = true;
-      scene.add(surfaceLanding);
-      // Muros de contención de la caja de escalera profunda.
-      for (const side of [-1, 1]) {
-        const shaftWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, drop + 0.5, 38), shell);
-        shaftWall.position.set(sx + side * 5.15, (gy - 12.15) / 2, sz + 1);
-        scene.add(shaftWall);
-        addCollider(sx + side * 5.15, -12.4, sz + 1, 0.32, drop + 0.5, 38, 'metro_l3_deep_stair_wall');
-      }
-      for (const side of [-1, 1]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.05, run), dark);
-        rail.position.set(sx + side * 4.95, gy - drop*0.25 + 0.52, sz + 1.25);
-        rail.rotation.x = Math.atan2(drop/2, run); scene.add(rail);
-      }
-      const sign = (label: string, y: number, z: number) => {
-        const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 96;
-        const ctx = canvas.getContext('2d')!;
-        ctx.fillStyle = '#0f766e'; ctx.fillRect(0,0,512,96);
-        ctx.fillStyle = '#fff'; ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(label,256,48,490);
-        const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(8,1.5),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));
-        mesh.position.set(sx,y,z); scene.add(mesh);
-      };
-      sign('METRO L3 · ' + st.name.toUpperCase(), gy + 4.4, sz + 20.25);
-      sign('ANDÉN · LÍNEA 3', -8.6, sz - 17.7);
-      // Pasillo subterráneo cerrado desde el descanso hasta el andén lateral.
-      // El corredor subterráneo conecta con el pie del segundo tramo de la escalera en U.
-      const corridorAX = en.x + 3.0, corridorAZ = en.z + 10;
-      const corridorBX = st.x + 6.2, corridorBZ = st.z + 12;
-      const corridorDX = corridorBX - corridorAX, corridorDZ = corridorBZ - corridorAZ;
-      const corridorLength = Math.hypot(corridorDX, corridorDZ);
-      const corridorYaw = Math.atan2(corridorDX, corridorDZ);
-      const corridorMidX = (corridorAX + corridorBX) / 2, corridorMidZ = (corridorAZ + corridorBZ) / 2;
-      const corridorFloor = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.32, corridorLength), concrete);
-      corridorFloor.position.set(corridorMidX, -12.31, corridorMidZ);
-      corridorFloor.rotation.y = corridorYaw;
-      corridorFloor.receiveShadow = true;
-      scene.add(corridorFloor);
-      for (const side of [-1, 1]) {
-        const offsetX = Math.cos(corridorYaw) * side * 3.4;
-        const offsetZ = -Math.sin(corridorYaw) * side * 3.4;
-        const corridorWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.0, corridorLength), shell);
-        corridorWall.position.set(corridorMidX + offsetX, -10.15, corridorMidZ + offsetZ);
-        corridorWall.rotation.y = corridorYaw;
-        scene.add(corridorWall);
-        // Los colliders son AABB: dividir el muro diagonal en tramos cortos evita
-        // una caja gigante que bloquee media estación o deje huecos atravesables.
-        const segmentCount = Math.max(1, Math.ceil(corridorLength / 4));
-        const segmentLength = corridorLength / segmentCount;
-        for (let segment = 0; segment < segmentCount; segment++) {
-          const along = (segment + 0.5) * segmentLength;
-          const centerX = corridorAX + (corridorDX / corridorLength) * along + offsetX;
-          const centerZ = corridorAZ + (corridorDZ / corridorLength) * along + offsetZ;
-          const aabbW = Math.abs(Math.cos(corridorYaw)) * 0.32 + Math.abs(Math.sin(corridorYaw)) * segmentLength;
-          const aabbD = Math.abs(Math.sin(corridorYaw)) * 0.32 + Math.abs(Math.cos(corridorYaw)) * segmentLength;
-          addCollider(centerX, -12.15, centerZ, aabbW, 4.0, aabbD, 'metro_l3_deep_corridor_wall');
-        }
-      }
       // Plataformas laterales y cerramiento del andén profundo.
       for (const side of [-1, 1]) {
         const platform = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.32, 38), concrete);
@@ -623,10 +488,8 @@ export function buildSierraMetro(
         const platformWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.0, 40), shell);
         platformWall.position.set(st.x + side * 10.2, -10.15, st.z);
         scene.add(platformWall);
-        addCollider(st.x + side * 10.2, -12.15, st.z, 0.32, 4.0, 40, 'metro_l3_deep_platform_wall');
+        addCollider(st.x + side * 10.2, -10.15, st.z, 0.32, 4.0, 40, 'metro_l3_deep_platform_wall');
       }
-      // El volumen queda contenido en la parcela de la estación, sin invadir las calles.
-      decorateSierraStation(scene, addCollider, index, { cx: sx, z0: sz - 18, z1: sz + 20, w: 18.6, y0: gy, roofY: gy + 5.4 });
       return;
     }
     // Escalera física de superficie al andén: 22 peldaños, hueco central abierto
@@ -856,7 +719,7 @@ export function buildSierraMetro(
   // Señalización de entradas al metro: baliza luminosa + cartel "BAJAR" (las escaleras quedan bajo la calle)
   const entrances: Array<{ x: number; z: number; label: string; color: number; css: string }> = [
     ...[-430, -337, 230].map((z) => ({ x: 172, z, label: 'METRO L2 · BAJAR [E]', color: 0xc084fc, css: '#7e22ce' })),
-    ...SIERRA_METRO_STATIONS.slice(1).map((st, k) => ({ ...sierraEntrance(k + 1), label: deepFlags[k + 1] ? 'METRO L3 · ASCENSOR [E]' : 'METRO L3 · BAJAR [E]', color: 0x2dd4bf, css: '#0f766e' })),
+    ...SIERRA_METRO_STATIONS.slice(1).map((st, k) => ({ ...sierraEntrance(k + 1), label: 'METRO L3 · BAJAR [E]', color: 0x2dd4bf, css: '#0f766e' })),
   ];
   for (const en of entrances) {
     const gy = heightAt(en.x, en.z);

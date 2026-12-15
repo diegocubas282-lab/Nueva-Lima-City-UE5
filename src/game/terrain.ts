@@ -189,6 +189,37 @@ for (const v of HILL_VILLAGE_GATES) {
   }
 }
 
+/** Pozos de acceso (escalera helicoidal) del Metro L3 en la sierra: lejos de la pista y sobre una terraza nivelada. */
+export const SIERRA_SHAFTS: Record<number, { x: number; z: number }> = {
+  2: { x: 792, z: -592 },
+  3: { x: 1505, z: -257 },
+  4: { x: 1137, z: 132 },
+};
+export const SHAFT_TERRACE = { flat: 22, blend: 8 };
+/** Semilado del recorte cuadrado de la malla del cerro bajo el pabellón de cada pozo. */
+export const SHAFT_HOLE_HALF = 8.9;
+for (const sh of Object.values(SIERRA_SHAFTS)) {
+  const sampleAt = (x: number, z: number) => {
+    const c = THREE.MathUtils.clamp(Math.round((x - HILLS_MIN_X) / CELL), 0, cols - 1);
+    const r = THREE.MathUtils.clamp(Math.round((z - HILLS_MIN_Z) / CELL), 0, rows - 1);
+    return heights[r * cols + c];
+  };
+  let sum = 0; let n = 0;
+  for (let ix = -1; ix <= 1; ix++) for (let iz = -1; iz <= 1; iz++) { sum += sampleAt(sh.x + ix * 8, sh.z + iz * 8); n++; }
+  const y = sum / n;
+  const reach = SHAFT_TERRACE.flat + SHAFT_TERRACE.blend;
+  const c0 = Math.max(0, Math.floor((sh.x - reach - HILLS_MIN_X) / CELL)); const c1 = Math.min(cols - 1, Math.ceil((sh.x + reach - HILLS_MIN_X) / CELL));
+  const r0 = Math.max(0, Math.floor((sh.z - reach - HILLS_MIN_Z) / CELL)); const r1 = Math.min(rows - 1, Math.ceil((sh.z + reach - HILLS_MIN_Z) / CELL));
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    const d = Math.max(Math.hypot(HILLS_MIN_X + c * CELL - sh.x, HILLS_MIN_Z + r * CELL - sh.z) - SHAFT_TERRACE.flat, 0);
+    if (d >= SHAFT_TERRACE.blend) continue;
+    const t = d / SHAFT_TERRACE.blend;
+    const w = 1 - t * t * (3 - 2 * t);
+    const i = r * cols + c;
+    heights[i] = heights[i] + (y - heights[i]) * w;
+  }
+}
+
 export function roadDistanceAt(x: number, z: number): number {
   const c = THREE.MathUtils.clamp(Math.round((x - HILLS_MIN_X) / CELL), 0, cols - 1);
   const r = THREE.MathUtils.clamp(Math.round((z - HILLS_MIN_Z) / CELL), 0, rows - 1);
@@ -224,6 +255,20 @@ export function buildHills(
   for (let i = 0; i < pos.count; i++) {
     pos.setY(i, heightAt(pos.getX(i), pos.getZ(i)));
     uv.setXY(i, pos.getX(i) / 18, pos.getZ(i) / 18);
+  }
+  // Recorte de los pozos del metro: las celdas que tocan el pabellón se quitan; la plaza de la estación las cubre.
+  {
+    const idx = geo.index!;
+    const keep: number[] = [];
+    const shafts = Object.values(SIERRA_SHAFTS);
+    for (let t = 0; t < idx.count; t += 3) {
+      const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
+      const xs = [pos.getX(a), pos.getX(b), pos.getX(c)], zs = [pos.getZ(a), pos.getZ(b), pos.getZ(c)];
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+      const cut = shafts.some((sh) => x1 > sh.x - SHAFT_HOLE_HALF && x0 < sh.x + SHAFT_HOLE_HALF && z1 > sh.z - SHAFT_HOLE_HALF && z0 < sh.z + SHAFT_HOLE_HALF);
+      if (!cut) keep.push(a, b, c);
+    }
+    geo.setIndex(keep);
   }
   geo.computeVertexNormals();
   // Cumbre rocosa
