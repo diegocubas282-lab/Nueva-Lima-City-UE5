@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PlayerRig } from './models';
 import { drawTattooArt } from './tattooArt';
-import { torsoSurfaceZ, createMuscularLimbGeometry, limbProfileFor, updateAthleticTorso, UPPER_ARM_PROFILE, FOREARM_PROFILE, LEG_PROFILE } from './models';
+import { torsoSurfaceZ, updateAthleticTorso, armUpperGeo, armLowerGeo, legUpperGeo, legLowerGeo } from './models';
 import type { BodyMorph, BodyState } from './bodyStats';
 import type { VehicleType } from './types';
 
@@ -379,6 +379,9 @@ export class CharacterCustomizer {
   private torsoKey = '';
   private legMeshes: THREE.Mesh[] = [];
   private skinLowerLegs: THREE.Mesh[] = [];
+  private skinUpperLegs: THREE.Mesh[] = [];
+  private legLower: THREE.Mesh[] = [];
+  private lowerSleeves: THREE.Mesh[] = [];
   private shoeMeshes: THREE.Mesh[] = [];
   private belly: THREE.Mesh;
   private blazerPanels = new THREE.Group();
@@ -562,9 +565,9 @@ export class CharacterCustomizer {
       new THREE.CylinderGeometry(0.064, 0.064, 0.035, 16),
       new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.3 })
     );
-    this.watch.position.set(0, -0.5, 0);
+    this.watch.position.set(0, -0.25, 0);
     this.watch.visible = false;
-    rig.leftArmPivot.add(this.watch);
+    rig.leftElbow.add(this.watch);
 
     // barba y extras de peinado
     const hairMat = rig.hairMaterial;
@@ -643,8 +646,8 @@ export class CharacterCustomizer {
         // Antebrazo: tramo de cono (sigue el perfil del brazo) que abarca ~170° mirando hacia afuera-adelante
         const c0 = (z === 'armL' ? -1 : 1) * (Math.PI / 6), len = Math.PI * 0.95;
         mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.073, 0.054, 0.24, 28, 1, true, c0 - len / 2, len), mat);
-        mesh.position.set(0, -0.37, 0);
-        (z === 'armL' ? rig.leftArmPivot : rig.rightArmPivot).add(mesh);
+        mesh.position.set(0, -0.12, 0);
+        (z === 'armL' ? rig.leftElbow : rig.rightElbow).add(mesh);
       }
       mesh.visible = false;
       this.tattooMeshes[z] = mesh;
@@ -672,32 +675,47 @@ export class CharacterCustomizer {
       else if (hex === 0x26343a) this.backpack.push(m);
       else if (m.geometry instanceof THREE.TorusGeometry && m.material === this.jacketMat) this.hood = m;
     }
-    for (const pivot of [rig.leftArmPivot, rig.rightArmPivot]) {
+    for (const [pivot, elbow] of [[rig.leftArmPivot, rig.leftElbow], [rig.rightArmPivot, rig.rightElbow]] as const) {
       const ms = pivot.children.filter((c): c is THREE.Mesh => (c as THREE.Mesh).isMesh && (c as THREE.Mesh).material === this.jacketMat);
       // orden de creación: hombro (esfera) y manga (cápsula)
       this.sleeves.push(ms[1], ms[0]);
-      for (const c of pivot.children) { const fm = c as THREE.Mesh; if (fm.isMesh && fm.material === this.skinMat) this.forearms.push(fm); }
-      const upper = new THREE.Mesh(createMuscularLimbGeometry(0.3, limbProfileFor(UPPER_ARM_PROFILE, 0.17)), this.skinMat);
+      for (const c of elbow.children) { const fm = c as THREE.Mesh; if (fm.isMesh && fm.material === this.skinMat) this.forearms.push(fm); }
+      const upper = new THREE.Mesh(armUpperGeo(0.17), this.skinMat);
       upper.position.y = -0.14; upper.visible = false;
       const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.078, 16, 12), this.skinMat);
       shoulder.visible = false;
       pivot.add(upper, shoulder);
       this.skinArms.push(upper, shoulder);
+      // Manga larga: la tela cubre también el antebrazo (antes quedaba la piel al aire)
+      const lowerSleeve = new THREE.Mesh(armLowerGeo(0.17), this.jacketMat);
+      lowerSleeve.position.y = -0.14; lowerSleeve.scale.set(1.045, 1, 1.045); lowerSleeve.castShadow = true; lowerSleeve.visible = false;
+      elbow.add(lowerSleeve);
+      this.lowerSleeves.push(lowerSleeve);
     }
-    for (const pivot of [rig.leftLegPivot, rig.rightLegPivot]) {
+    for (const [pivot, knee, ankle] of [[rig.leftLegPivot, rig.leftKnee, rig.leftAnkle], [rig.rightLegPivot, rig.rightKnee, rig.rightAnkle]] as const) {
       for (const c of pivot.children) {
         const m = c as THREE.Mesh;
-        if (!m.isMesh) continue;
-        if (m.material === rig.outfitMaterials.pants) this.legMeshes.push(m);
-        if (m.material === rig.outfitMaterials.shoes) this.shoeMeshes.push(m);
+        if (m.isMesh && m.material === rig.outfitMaterials.pants) this.legMeshes.push(m);
+      }
+      for (const c of knee.children) {
+        const m = c as THREE.Mesh;
+        if (m.isMesh && m.material === rig.outfitMaterials.pants) this.legLower.push(m);
+      }
+      for (const c of ankle.children) {
+        const m = c as THREE.Mesh;
+        if (m.isMesh && m.material === rig.outfitMaterials.shoes) this.shoeMeshes.push(m);
       }
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.093, 0.1, 0.2, 14), rig.outfitMaterials.shoes);
-      shaft.position.set(0, -0.62, 0); shaft.visible = false;
-      pivot.add(shaft);
+      shaft.position.set(0, -0.24, 0); shaft.visible = false;
+      knee.add(shaft);
       this.shafts.push(shaft);
-      const lower = new THREE.Mesh(createMuscularLimbGeometry(0.76, limbProfileFor(LEG_PROFILE, 0.17), 18, 26), this.skinMat);
-      lower.position.y = -0.38; lower.visible = false;
-      pivot.add(lower);
+      const skinUp = new THREE.Mesh(legUpperGeo(0.17), this.skinMat);
+      skinUp.position.y = -0.19; skinUp.visible = false;
+      pivot.add(skinUp);
+      this.skinUpperLegs.push(skinUp);
+      const lower = new THREE.Mesh(legLowerGeo(0.17), this.skinMat);
+      lower.position.y = -0.19; lower.visible = false;
+      knee.add(lower);
       this.skinLowerLegs.push(lower);
     }
   }
@@ -705,11 +723,11 @@ export class CharacterCustomizer {
   /** Joyería: anillos en ambas manos y aretes en ambas orejas; solo se muestra el estilo equipado. */
   private buildJewelry(rig: PlayerRig) {
     const J = this.jewelMat, G = this.gemMat;
-    for (const pivot of [rig.leftArmPivot, rig.rightArmPivot]) {
+    for (const pivot of [rig.leftElbow, rig.rightElbow]) {
       const band = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.008, 8, 18), J);
-      band.rotation.x = Math.PI / 2; band.position.set(0.0, -0.515, 0.0); band.name = 'j-band';
+      band.rotation.x = Math.PI / 2; band.position.set(0.0, -0.255, 0.0); band.name = 'j-band';
       const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.016, 0), G);
-      gem.position.set(0.0, -0.515, 0.036); gem.name = 'j-gem';
+      gem.position.set(0.0, -0.255, 0.036); gem.name = 'j-gem';
       for (const m of [band, gem]) { m.visible = false; pivot.add(m); }
     }
     for (const sd of [-1, 1]) {
@@ -736,7 +754,7 @@ export class CharacterCustomizer {
       else if (c.name === 'j-stud') c.visible = es === 'stud';
       else if (c.name === 'j-pearl') c.visible = es === 'pearl';
     });
-    toggle(this.rig.leftArmPivot); toggle(this.rig.rightArmPivot); toggle(this.rig.headGroup);
+    toggle(this.rig.leftElbow); toggle(this.rig.rightElbow); toggle(this.rig.headGroup);
     this.jewelMat.color.setHex(metal);
     this.gemMat.color.setHex(ring.color2 ?? 0xdc2626);
     this.earMat.color.setHex(ear.color ?? 0xfacc15);
@@ -857,13 +875,13 @@ export class CharacterCustomizer {
     this.limbKey = key;
     const mus = key / 10;
     const swap = (mesh: THREE.Mesh | undefined, geo: THREE.BufferGeometry) => { if (!mesh) return; mesh.geometry.dispose(); mesh.geometry = geo; };
-    const upper = limbProfileFor(UPPER_ARM_PROFILE, mus);
-    const fore = limbProfileFor(FOREARM_PROFILE, mus);
-    const leg = limbProfileFor(LEG_PROFILE, mus);
-    for (const i of [0, 2]) { swap(this.sleeves[i], createMuscularLimbGeometry(0.3, upper)); swap(this.skinArms[i], createMuscularLimbGeometry(0.3, upper)); }
-    for (const f of this.forearms) swap(f, createMuscularLimbGeometry(0.28, fore));
-    for (const l of this.legMeshes) swap(l, createMuscularLimbGeometry(0.76, leg, 18, 26));
-    for (const l of this.skinLowerLegs) swap(l, createMuscularLimbGeometry(0.76, leg, 18, 26));
+    for (const i of [0, 2]) { swap(this.sleeves[i], armUpperGeo(mus)); swap(this.skinArms[i], armUpperGeo(mus)); }
+    for (const f of this.forearms) swap(f, armLowerGeo(mus));
+    for (const f of this.lowerSleeves) swap(f, armLowerGeo(mus));
+    for (const l of this.legMeshes) swap(l, legUpperGeo(mus));
+    for (const l of this.skinUpperLegs) swap(l, legUpperGeo(mus));
+    for (const l of this.legLower) swap(l, legLowerGeo(mus));
+    for (const l of this.skinLowerLegs) swap(l, legLowerGeo(mus));
   }
 
   private updateMuscles() {
@@ -1058,16 +1076,25 @@ export class CharacterCustomizer {
       sh.visible = sleeve !== 'none';
       if (sleeve === 'short') { sl.scale.y = 0.55; sl.position.y = -0.057; } else { sl.scale.y = 1; sl.position.y = -0.13; }
       this.skinArms[i].visible = sleeve === 'none';
+      if (this.lowerSleeves[i / 2]) this.lowerSleeves[i / 2].visible = sleeve === 'long';
       this.skinArms[i + 1].visible = sleeve === 'none';
       // al acortar la manga, el antebrazo de piel queda al descubierto con un tramo extra
       this.skinArms[i].scale.y = 1;
     }
     // Piernas: pantalón largo / short con pantorrilla de piel descubierta
     this.setPattern(rig.outfitMaterials.pants, legs, 0x34495e);
-    const sl = legs.shorts ? legs.shortLen ?? 0.55 : 1;
+    // El short cubre el muslo y, si es largo (bermuda), parte de la pantorrilla; lo demás deja ver piel.
+    const shorts = !!legs.shorts;
+    const shortLen = shorts ? legs.shortLen ?? 0.55 : 1;
+    const lowerFrac = shorts ? Math.min(1, Math.max(0, (shortLen - 0.5) / 0.5)) : 1;
+    const wide = shorts ? 1.05 : 1;
     this.legMeshes.forEach((m, idx) => {
-      m.scale.set(legs.shorts ? 1.05 : 1, sl, legs.shorts ? 1.05 : 1); m.position.y = -0.38 * sl;
-      this.skinLowerLegs[idx].visible = !!legs.shorts;
+      m.scale.set(wide, 1, wide); m.position.y = -0.19;
+      const low = this.legLower[idx];
+      low.visible = lowerFrac > 0.04;
+      low.scale.set(wide, Math.max(0.01, lowerFrac), wide); low.position.y = -0.19 * Math.max(0.01, lowerFrac);
+      this.skinUpperLegs[idx].visible = shorts;
+      this.skinLowerLegs[idx].visible = shorts;
     });
     rig.outfitMaterials.shoes.color.setHex(shoes.color ?? 0xd6d4cc);
     const ss = shoes.shoeStyle ?? 'sneaker';
@@ -1080,7 +1107,7 @@ export class CharacterCustomizer {
     this.shafts.forEach((sh) => {
       sh.visible = ss === 'boot' || ss === 'high';
       sh.scale.y = ss === 'boot' ? 1.45 : 0.9;
-      sh.position.y = ss === 'boot' ? -0.6 : -0.67;
+      sh.position.y = ss === 'boot' ? -0.22 : -0.29;
     });
 
 

@@ -2055,6 +2055,7 @@ export class NuevaLimaEngine {
     this.playerRig.rightArmPivot.rotation.set(0.04, 0, -0.05);
     this.playerRig.leftLegPivot.rotation.set(0, 0, 0);
     this.playerRig.rightLegPivot.rotation.set(0, 0, 0);
+    this.resetJoints(0.12);
     const r = 3.3;
     const camX = this.px + Math.sin(this.wardrobeOrbit) * r;
     const camZ = this.pz + Math.cos(this.wardrobeOrbit) * r;
@@ -2343,8 +2344,19 @@ export class NuevaLimaEngine {
     this.playerRig.rightLegPivot.rotation.x=-1.05;
     this.playerRig.leftArmPivot.rotation.x=-0.48;
     this.playerRig.rightArmPivot.rotation.x=-0.48;
+    // Sentado: rodillas dobladas a ~90°, pies planos y manos sobre las piernas
+    this.playerRig.leftKnee.rotation.x=1.15; this.playerRig.rightKnee.rotation.x=1.15;
+    this.playerRig.leftAnkle.rotation.x=-0.1; this.playerRig.rightAnkle.rotation.x=-0.1;
+    this.playerRig.leftElbow.rotation.x=-0.7; this.playerRig.rightElbow.rotation.x=-0.7;
     this.showBanner('Sentado · Pulsa E para levantarte',2.4);
     this.pushHUD(true);
+  }
+
+  /** Vuelve codos, rodillas y tobillos a la pose recta/relajada. */
+  private resetJoints(elbow = 0) {
+    const r = this.playerRig;
+    r.leftElbow.rotation.set(-elbow, 0, 0); r.rightElbow.rotation.set(-elbow, 0, 0);
+    for (const j of [r.leftKnee, r.rightKnee, r.leftAnkle, r.rightAnkle]) j.rotation.set(0, 0, 0);
   }
 
   private standFromSeat() {
@@ -2361,6 +2373,7 @@ export class NuevaLimaEngine {
     this.playerRig.rightLegPivot.rotation.set(0,0,0);
     this.playerRig.leftArmPivot.rotation.set(0,0,0);
     this.playerRig.rightArmPivot.rotation.set(0,0,0);
+    this.resetJoints();
     this.showBanner('Te has levantado',1.5);
     this.pushHUD(true);
   }
@@ -3318,6 +3331,7 @@ export class NuevaLimaEngine {
     rig.bodyPivot.position.y = 0;
     rig.bodyPivot.rotation.set(0, 0, 0);
     for (const limb of [rig.leftArmPivot, rig.rightArmPivot, rig.leftLegPivot, rig.rightLegPivot]) limb.rotation.x = 0;
+    this.resetJoints();
   }
 
   /** Los aliados de la misión viajan con Diego en lugar de quedarse corriendo por la carretera. */
@@ -5026,6 +5040,8 @@ export class NuevaLimaEngine {
       rig.rightArmPivot.rotation.x = -Math.sin(t * 1.3) * 0.03;
       rig.leftLegPivot.rotation.x = 0;
       rig.rightLegPivot.rotation.x = 0;
+      for (const j of [rig.leftKnee, rig.rightKnee, rig.leftAnkle, rig.rightAnkle]) j.rotation.x = 0;
+      rig.leftElbow.rotation.x = -0.12; rig.rightElbow.rotation.x = -0.12;
     };
 
     if (t < 7) {
@@ -5076,6 +5092,10 @@ export class NuevaLimaEngine {
       rig.rightLegPivot.rotation.x = walking ? -Math.sin(ph) * 0.7 : 0;
       rig.leftArmPivot.rotation.x = walking ? -Math.sin(ph) * 0.5 : 0;
       rig.rightArmPivot.rotation.x = walking ? Math.sin(ph) * 0.5 : 0;
+      rig.leftKnee.rotation.x = walking ? 0.1 + Math.max(0, -Math.cos(ph + 0.45)) * 0.55 : 0;
+      rig.rightKnee.rotation.x = walking ? 0.1 + Math.max(0, Math.cos(ph + 0.45)) * 0.55 : 0;
+      rig.leftAnkle.rotation.x = 0; rig.rightAnkle.rotation.x = 0;
+      rig.leftElbow.rotation.x = walking ? -0.15 : -0.1; rig.rightElbow.rotation.x = walking ? -0.15 : -0.1;
       cam.set(standX + lerp(5.4, 3.2, a), this.py + lerp(1.0, 1.7, a), z + lerp(1.0, 3.4, a));
       this.camera.lookAt(standX, this.py + 1.25, z + 0.6);
       shake(0.012);
@@ -5101,8 +5121,8 @@ export class NuevaLimaEngine {
         this.phoneProp = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.014), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3, metalness: 0.5 }));
         const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.1), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
         screen.position.z = 0.0075; this.phoneProp.add(screen);
-        this.phoneProp.position.set(0, -0.56, 0.04);
-        rig.rightArmPivot.add(this.phoneProp);
+        this.phoneProp.position.set(0, -0.27, 0.04);
+        rig.rightElbow.add(this.phoneProp);
       }
       const ringing = a < 0.2;
       const up = sstep(THREE.MathUtils.clamp((a - 0.1) / 0.12, 0, 1)) * (1 - sstep(THREE.MathUtils.clamp((a - 0.9) / 0.1, 0, 1)));
@@ -5111,7 +5131,8 @@ export class NuevaLimaEngine {
           : 'Tío Lucho: «Ven a verme al parque Kennedy. Aquí hay mucho por recuperar»';
       subtitle = 'Llamada · Tío Lucho';
       idlePose(0.012);
-      rig.rightArmPivot.rotation.x = -2.05 * up;
+      rig.rightArmPivot.rotation.x = -1.35 * up;
+      rig.rightElbow.rotation.x = -1.6 * up - 0.12 * (1 - up);
       rig.rightArmPivot.rotation.z = -0.55 * up;
       rig.headGroup.rotation.z = -0.1 * up;
       rig.headGroup.rotation.y = 0.12 * up;
@@ -5181,6 +5202,7 @@ export class NuevaLimaEngine {
     const r = this.playerRig;
     for (const arm of [r.leftArmPivot, r.rightArmPivot]) arm.rotation.set(0, 0, 0);
     for (const leg of [r.leftLegPivot, r.rightLegPivot]) leg.rotation.set(0, 0, 0);
+    this.resetJoints();
     r.headGroup.rotation.set(0, 0, 0);
     r.bodyPivot.rotation.set(0, 0, 0);
     r.bodyPivot.position.y = 0;
@@ -5763,6 +5785,10 @@ export class NuevaLimaEngine {
       this.playerRig.rightArmPivot.rotation.x = -Math.PI * 0.55 - stroke * 1.15;
       this.playerRig.leftLegPivot.rotation.x = -stroke * 0.55;
       this.playerRig.rightLegPivot.rotation.x = stroke * 0.55;
+      this.playerRig.leftKnee.rotation.x = 0.25 + Math.max(0, stroke) * 0.5;
+      this.playerRig.rightKnee.rotation.x = 0.25 + Math.max(0, -stroke) * 0.5;
+      this.playerRig.leftElbow.rotation.x = -0.15 - Math.max(0, -stroke) * 0.9;
+      this.playerRig.rightElbow.rotation.x = -0.15 - Math.max(0, stroke) * 0.9;
 
       if (horizSpeed > 0.8 && this.swimSplashCooldown <= 0) {
         this.swimSplashCooldown = sprinting ? 0.14 : 0.28;
@@ -5899,16 +5925,26 @@ export class NuevaLimaEngine {
       const ampN = Math.min(1.25, amp);
       const legSwing = stride * ampN * (onMetroStairs ? 0.62 : 0.34 + run * 0.2);
       const armSwing = Math.sin(phase - 0.35) * ampN * (onMetroStairs ? 0.4 : 0.26 + run * 0.2);  // los brazos van un poco desfasados
-      const stepLift = (c: number) => Math.pow(Math.max(0, c), 1.4);                        // la pierna que avanza se acorta (la rodilla flexiona)
       const rig = this.playerRig;
-      const lLift = stepLift(Math.cos(phase)) * ampN, rLift = stepLift(-Math.cos(phase)) * ampN;
-      const kneeBend = 0.055 + run * 0.05;
-      const standing = this.inCover ? 0 : 1;
-      rig.leftLegPivot.rotation.x = THREE.MathUtils.damp(rig.leftLegPivot.rotation.x, legSwing, 16, dt);
-      rig.rightLegPivot.rotation.x = THREE.MathUtils.damp(rig.rightLegPivot.rotation.x, -legSwing, 16, dt);
-      rig.leftLegPivot.scale.y = 1 - lLift * kneeBend * standing;
-      rig.rightLegPivot.scale.y = 1 - rLift * kneeBend * standing;
+      // Flexión de rodilla: máxima al despegar el pie (primera mitad de la fase de balanceo)
+      const swingBump = (ph: number) => Math.pow(Math.max(0, -Math.cos(ph + 0.45)), 1.25);
+      const kneeK = (0.5 + run * 0.65) * ampN;
+      const lKnee = 0.07 * Math.min(1, ampN) + kneeK * swingBump(phase);
+      const rKnee = 0.07 * Math.min(1, ampN) + kneeK * swingBump(phase + Math.PI);
+      const hipL = legSwing, hipR = -legSwing;
+      rig.leftLegPivot.rotation.x = THREE.MathUtils.damp(rig.leftLegPivot.rotation.x, hipL, 18, dt);
+      rig.rightLegPivot.rotation.x = THREE.MathUtils.damp(rig.rightLegPivot.rotation.x, hipR, 18, dt);
+      rig.leftKnee.rotation.x = THREE.MathUtils.damp(rig.leftKnee.rotation.x, lKnee, 20, dt);
+      rig.rightKnee.rotation.x = THREE.MathUtils.damp(rig.rightKnee.rotation.x, rKnee, 20, dt);
+      // El pie intenta quedar plano: compensa cadera + rodilla (y levanta la punta al despegar)
+      rig.leftAnkle.rotation.x = THREE.MathUtils.damp(rig.leftAnkle.rotation.x, -(hipL + lKnee) * 0.8 + Math.max(0, hipL) * 0.25, 20, dt);
+      rig.rightAnkle.rotation.x = THREE.MathUtils.damp(rig.rightAnkle.rotation.x, -(hipR + rKnee) * 0.8 + Math.max(0, hipR) * 0.25, 20, dt);
+      // Codos: ligera flexión al caminar, brazos doblados al correr (más al adelantar el brazo)
+      const elbowBase = 0.12 * Math.min(1, ampN) + run * 0.75 * Math.min(1, ampN);
+      const lForward = Math.max(0, Math.sin(phase - 0.35));
       rig.leftArmPivot.rotation.x = THREE.MathUtils.damp(rig.leftArmPivot.rotation.x, -armSwing - (gaitOn ? 0.06 : 0), 12, dt);
+      rig.leftElbow.rotation.x = THREE.MathUtils.damp(rig.leftElbow.rotation.x, -(elbowBase + lForward * ampN * (0.22 + run * 0.35) + (gaitOn ? 0 : 0.1)), 14, dt);
+      rig.rightElbow.rotation.x = THREE.MathUtils.damp(rig.rightElbow.rotation.x, this.currentWeaponId === 'bat' || this.currentWeaponId === 'crowbar' ? -0.35 : -0.06, 12, dt);
       // Rebote del cuerpo: más alto con la pierna recta (apoyo medio), más bajo al contacto
       const bob = (0.5 + 0.5 * Math.cos(2 * phase)) * ampN * (onMetroStairs ? 0.05 : sprinting ? 0.05 : 0.03);
       // Respiración y cambio de peso cuando está quieto
@@ -5925,8 +5961,6 @@ export class NuevaLimaEngine {
       rig.headGroup.rotation.x = THREE.MathUtils.damp(rig.headGroup.rotation.x, Math.sin(phase * 2) * 0.014 * ampN + Math.sin(t * 0.9) * 0.012 * idle, 5, dt);
       rig.headGroup.rotation.y = THREE.MathUtils.damp(rig.headGroup.rotation.y, -rig.bodyPivot.rotation.y * 0.9 + headLook, 6, dt);
       if (!gaitOn) {
-        rig.leftLegPivot.scale.y = THREE.MathUtils.damp(rig.leftLegPivot.scale.y, 1, 10, dt);
-        rig.rightLegPivot.scale.y = THREE.MathUtils.damp(rig.rightLegPivot.scale.y, 1, 10, dt);
         rig.leftArmPivot.rotation.x = THREE.MathUtils.damp(rig.leftArmPivot.rotation.x, Math.sin(t * 1.3) * 0.025, 6, dt);
       }
 

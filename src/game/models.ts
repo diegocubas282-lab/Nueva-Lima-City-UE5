@@ -21,6 +21,13 @@ export interface PlayerRig {
   muzzleFlash: THREE.Mesh;
   leftLegPivot: THREE.Group;
   rightLegPivot: THREE.Group;
+  /** Articulaciones: el codo flexiona con rotation.x negativa; la rodilla con positiva. */
+  leftElbow: THREE.Group;
+  rightElbow: THREE.Group;
+  leftKnee: THREE.Group;
+  rightKnee: THREE.Group;
+  leftAnkle: THREE.Group;
+  rightAnkle: THREE.Group;
 }
 
 /**
@@ -199,23 +206,43 @@ export function limbProfileFor(profile: Array<[number, number]>, muscle: number)
  * Miembro con musculatura: perfil de revolución (t=0 arriba → t=1 abajo, radios en metros) centrado en el origen.
  * Sirve para brazo (bíceps/antebrazo) y pierna (muslo/rodilla/pantorrilla).
  */
-export function createMuscularLimbGeometry(length: number, profile: Array<[number, number]>, radial = 16, steps = 22): THREE.BufferGeometry {
+export interface LimbSegmentOpts {
+  /** Tramo del perfil que cubre la malla (0 = arriba, 1 = abajo). */
+  t0?: number; t1?: number;
+  /** Extremo articulado: semiesfera del radio del perfil, centrada en la articulación (sin huecos al flexionar). */
+  jointTop?: boolean; jointBottom?: boolean;
+}
+export function createMuscularLimbGeometry(length: number, profile: Array<[number, number]>, radial = 16, steps = 22, opts: LimbSegmentOpts = {}): THREE.BufferGeometry {
+  const t0 = opts.t0 ?? 0, t1 = opts.t1 ?? 1;
+  const seg = (t1 - t0) * length;
   const pts: THREE.Vector2[] = [];
-  const cap = profile[0][1] * 0.55;
-  pts.push(new THREE.Vector2(0.0001, length / 2));
-  pts.push(new THREE.Vector2(cap, length / 2 - 0.006));
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    pts.push(new THREE.Vector2(profileAt(profile, t), length / 2 - t * length));
+  const rTop = profileAt(profile, t0), rBot = profileAt(profile, t1);
+  if (opts.jointTop) {
+    for (let k = 0; k <= 6; k++) { const a = (k / 6) * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(0.0001, rTop * Math.sin(a)), seg / 2 + rTop * Math.cos(a))); }
+  } else {
+    pts.push(new THREE.Vector2(0.0001, seg / 2));
+    pts.push(new THREE.Vector2(rTop * 0.55, seg / 2 - 0.006));
   }
-  const rEnd = profile[profile.length - 1][1];
-  pts.push(new THREE.Vector2(rEnd * 0.6, -length / 2 - 0.004));
-  pts.push(new THREE.Vector2(0.0001, -length / 2 - 0.008));
+  for (let i = 0; i <= steps; i++) {
+    const f = i / steps;
+    pts.push(new THREE.Vector2(profileAt(profile, t0 + f * (t1 - t0)), seg / 2 - f * seg));
+  }
+  if (opts.jointBottom) {
+    for (let k = 0; k <= 6; k++) { const a = (k / 6) * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(0.0001, rBot * Math.cos(a)), -seg / 2 - rBot * Math.sin(a))); }
+  } else {
+    pts.push(new THREE.Vector2(rBot * 0.6, -seg / 2 - 0.004));
+    pts.push(new THREE.Vector2(0.0001, -seg / 2 - 0.008));
+  }
   pts.reverse(); // de abajo hacia arriba: las caras quedan hacia afuera
   const geo = new THREE.LatheGeometry(pts, radial);
   geo.computeVertexNormals();
   return geo;
 }
+/** Geometrías articuladas de un brazo (hombro→codo, codo→muñeca) y una pierna (cadera→rodilla, rodilla→tobillo). */
+export const armUpperGeo = (mus: number) => createMuscularLimbGeometry(0.3, limbProfileFor(UPPER_ARM_PROFILE, mus), 16, 22, { jointBottom: true });
+export const armLowerGeo = (mus: number) => createMuscularLimbGeometry(0.28, limbProfileFor(FOREARM_PROFILE, mus), 16, 22, { jointTop: true });
+export const legUpperGeo = (mus: number) => createMuscularLimbGeometry(0.76, limbProfileFor(LEG_PROFILE, mus), 18, 14, { t0: 0, t1: 0.5, jointBottom: true });
+export const legLowerGeo = (mus: number) => createMuscularLimbGeometry(0.76, limbProfileFor(LEG_PROFILE, mus), 18, 14, { t0: 0.5, t1: 1, jointTop: true });
 export const ARM_PROFILE: Array<[number, number]> = [[0, 0.062], [0.16, 0.074], [0.34, 0.07], [0.5, 0.05], [0.62, 0.058], [0.8, 0.046], [1, 0.034]];
 export const UPPER_ARM_PROFILE: Array<[number, number]> = [[0, 0.07], [0.3, 0.085], [0.65, 0.08], [1, 0.062]];
 export const FOREARM_PROFILE: Array<[number, number]> = [[0, 0.062], [0.25, 0.066], [0.7, 0.048], [1, 0.036]];
@@ -420,15 +447,18 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   const leftShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.09, 24, 16), jacketMat);
   leftArmPivot.add(leftShoulder);
 
-  const leftSleeve = new THREE.Mesh(createMuscularLimbGeometry(0.3, limbProfileFor(UPPER_ARM_PROFILE, 0.17)), jacketMat);
+  const leftSleeve = new THREE.Mesh(armUpperGeo(0.17), jacketMat);
   leftSleeve.position.y = -0.14;
   leftSleeve.castShadow = true;
   leftArmPivot.add(leftSleeve);
 
-  const leftForearm = new THREE.Mesh(createMuscularLimbGeometry(0.28, limbProfileFor(FOREARM_PROFILE, 0.17)), skinMat);
-  leftForearm.position.y = -0.39;
+  const leftElbow = new THREE.Group();
+  leftElbow.position.y = -0.29;
+  leftArmPivot.add(leftElbow);
+  const leftForearm = new THREE.Mesh(armLowerGeo(0.17), skinMat);
+  leftForearm.position.y = -0.14;
   leftForearm.castShadow = true;
-  leftArmPivot.add(leftForearm);
+  leftElbow.add(leftForearm);
 
   const rightArmPivot = new THREE.Group();
   rightArmPivot.position.set(0.31, 1.4, 0);
@@ -437,21 +467,24 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   const rightShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.09, 24, 16), jacketMat);
   rightArmPivot.add(rightShoulder);
 
-  const rightSleeve = new THREE.Mesh(createMuscularLimbGeometry(0.3, limbProfileFor(UPPER_ARM_PROFILE, 0.17)), jacketMat);
+  const rightSleeve = new THREE.Mesh(armUpperGeo(0.17), jacketMat);
   rightSleeve.position.y = -0.14;
   rightSleeve.castShadow = true;
   rightArmPivot.add(rightSleeve);
 
-  const rightForearm = new THREE.Mesh(createMuscularLimbGeometry(0.28, limbProfileFor(FOREARM_PROFILE, 0.17)), skinMat);
-  rightForearm.position.y = -0.39;
+  const rightElbow = new THREE.Group();
+  rightElbow.position.y = -0.29;
+  rightArmPivot.add(rightElbow);
+  const rightForearm = new THREE.Mesh(armLowerGeo(0.17), skinMat);
+  rightForearm.position.y = -0.14;
   rightForearm.castShadow = true;
-  rightArmPivot.add(rightForearm);
+  rightElbow.add(rightForearm);
 
-  // Weapon mount at right hand (y = -0.54 m below shoulder)
+  // Weapon mount at right hand (just below the forearm end)
   const weaponMount = new THREE.Group();
-  weaponMount.position.set(0, -0.54, 0.04);
+  weaponMount.position.set(0, -0.29, 0.04);
   weaponMount.rotation.x = Math.PI / 2;
-  rightArmPivot.add(weaponMount);
+  rightElbow.add(weaponMount);
 
   const muzzleFlash = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.14, 0),
@@ -466,27 +499,32 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   leftLegPivot.position.set(-0.135, 0.84, 0);
   bodyPivot.add(leftLegPivot);
 
-  const leftLegMesh = new THREE.Mesh(createMuscularLimbGeometry(0.76, limbProfileFor(LEG_PROFILE, 0.17), 18, 26), pantsMat);
-  leftLegMesh.position.y = -0.38;
-  leftLegMesh.castShadow = true;
-  leftLegPivot.add(leftLegMesh);
-
-  const leftShoe = new THREE.Mesh(createBeveledBoxGeometry(0.18, 0.105, 0.27, 0.032, 2), shoeMat);
-  leftShoe.position.set(0, -0.785, 0.03);
-  leftLegPivot.add(leftShoe);
+  const makeLeg = (pivot: THREE.Group) => {
+    const upper = new THREE.Mesh(legUpperGeo(0.17), pantsMat);
+    upper.position.y = -0.19;
+    upper.castShadow = true;
+    pivot.add(upper);
+    const knee = new THREE.Group();
+    knee.position.y = -0.38;
+    pivot.add(knee);
+    const lower = new THREE.Mesh(legLowerGeo(0.17), pantsMat);
+    lower.position.y = -0.19;
+    lower.castShadow = true;
+    knee.add(lower);
+    const ankle = new THREE.Group();
+    ankle.position.y = -0.36;
+    knee.add(ankle);
+    const shoe = new THREE.Mesh(createBeveledBoxGeometry(0.18, 0.105, 0.27, 0.032, 2), shoeMat);
+    shoe.position.set(0, -0.045, 0.03);
+    ankle.add(shoe);
+    return { knee, ankle };
+  };
+  const leftLeg = makeLeg(leftLegPivot);
 
   const rightLegPivot = new THREE.Group();
   rightLegPivot.position.set(0.135, 0.84, 0);
   bodyPivot.add(rightLegPivot);
-
-  const rightLegMesh = new THREE.Mesh(createMuscularLimbGeometry(0.76, limbProfileFor(LEG_PROFILE, 0.17), 18, 26), pantsMat);
-  rightLegMesh.position.y = -0.38;
-  rightLegMesh.castShadow = true;
-  rightLegPivot.add(rightLegMesh);
-
-  const rightShoe = new THREE.Mesh(createBeveledBoxGeometry(0.18, 0.105, 0.27, 0.032, 2), shoeMat);
-  rightShoe.position.set(0, -0.785, 0.03);
-  rightLegPivot.add(rightShoe);
+  const rightLeg = makeLeg(rightLegPivot);
 
   return {
     group,
@@ -502,6 +540,12 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
     muzzleFlash,
     leftLegPivot,
     rightLegPivot,
+    leftElbow,
+    rightElbow,
+    leftKnee: leftLeg.knee,
+    rightKnee: rightLeg.knee,
+    leftAnkle: leftLeg.ankle,
+    rightAnkle: rightLeg.ankle,
   };
 }
 
