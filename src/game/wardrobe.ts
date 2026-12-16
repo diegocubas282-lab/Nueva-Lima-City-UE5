@@ -404,6 +404,7 @@ export class CharacterCustomizer {
   private tattooCanvases: Record<TattooZone, HTMLCanvasElement>;
   private tattooTex: Record<TattooZone, THREE.CanvasTexture>;
   private tattooMeshes: Record<TattooZone, THREE.Mesh>;
+  private anatomy!: { front: THREE.Mesh; back: THREE.Mesh; fc: HTMLCanvasElement; bc: HTMLCanvasElement; ft: THREE.CanvasTexture; bt: THREE.CanvasTexture };
   private morph: BodyMorph = { chest: 1, depth: 1, arm: 1, leg: 1, belly: 0, shoulder: 1, muscle: 0.25, lean: 0.6 };
   private capMat2 = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.9 });
   private stubbleMat: THREE.MeshStandardMaterial;
@@ -652,6 +653,23 @@ export class CharacterCustomizer {
       mesh.visible = false;
       this.tattooMeshes[z] = mesh;
     }
+    // Anatomía pintada sobre el torso desnudo: clavículas, pectorales, esternón, abdominales, ombligo y espalda.
+    {
+      const mkLayer = (back: boolean): [HTMLCanvasElement, THREE.CanvasTexture, THREE.Mesh] => {
+        const c = document.createElement('canvas'); c.width = 512; c.height = 576;
+        const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+        const mat = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, side: THREE.DoubleSide });
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.52, 28, 28), mat);
+        m.position.set(0, 1.15, 0);
+        if (back) m.rotation.y = Math.PI;
+        m.renderOrder = 1; m.visible = false;
+        body.add(m);
+        return [c, t, m];
+      };
+      const [fc, ft, front] = mkLayer(false);
+      const [bc, bt, back] = mkLayer(true);
+      this.anatomy = { front, back, fc, bc, ft, bt };
+    }
     this.apply();
   }
 
@@ -853,6 +871,70 @@ export class CharacterCustomizer {
   }
 
   /** Ajusta los tatuajes de pecho y espalda a la superficie real del torso (pectorales, abdomen, barriga). */
+  /** Dibuja el relieve del torso (sombras suaves) según músculo, definición y barriga. */
+  private drawAnatomy(shape: { muscle: number; lean: number; belly: number }) {
+    const { fc, bc, ft, bt } = this.anatomy;
+    const W = fc.width, H = fc.height;
+    const X = (x: number) => (x / 0.46 + 0.5) * W;
+    const Y = (y: number) => (0.5 - y / 0.52) * H;
+    const mus = THREE.MathUtils.clamp(shape.muscle, 0, 1), lean = THREE.MathUtils.clamp(shape.lean, 0, 1), belly = THREE.MathUtils.clamp(shape.belly, 0, 1);
+    const def = (0.35 + 0.65 * mus) * (0.4 + 0.6 * lean) * (1 - belly * 0.8);
+    const shade = (ctx: CanvasRenderingContext2D, a: number, w: number, blur: number, path: () => void, light = false) => {
+      ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = light ? `rgba(255,236,214,${a})` : `rgba(70,32,18,${a})`;
+      ctx.lineWidth = w; ctx.filter = `blur(${blur}px)`;
+      ctx.beginPath(); path(); ctx.stroke(); ctx.restore();
+    };
+    const blob = (ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, a: number, light = false, blur = 6) => {
+      ctx.save(); ctx.filter = `blur(${blur}px)`; ctx.fillStyle = light ? `rgba(255,238,220,${a})` : `rgba(70,32,18,${a})`;
+      ctx.beginPath(); ctx.ellipse(X(x), Y(y), rx * W / 0.46, ry * H / 0.52, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    };
+    // ---- frente ----
+    const f = fc.getContext('2d')!; f.clearRect(0, 0, W, H);
+    for (const sd of [-1, 1]) {
+      // clavículas
+      shade(f, 0.30, 5, 2.5, () => { f.moveTo(X(sd * 0.018), Y(0.215)); f.quadraticCurveTo(X(sd * 0.09), Y(0.235), X(sd * 0.17), Y(0.2)); });
+      // pectoral: luz arriba y borde inferior sombreado
+      blob(f, sd * 0.085, 0.13, 0.075, 0.045, 0.10 + 0.12 * def, true, 10);
+      shade(f, 0.22 + 0.4 * def, 9, 5, () => { f.moveTo(X(sd * 0.012), Y(0.075)); f.bezierCurveTo(X(sd * 0.06), Y(0.045), X(sd * 0.13), Y(0.05), X(sd * 0.19), Y(0.12)); });
+      // pezón
+      blob(f, sd * 0.085, 0.082, 0.012, 0.011, 0.45, false, 1.5);
+      // costillas / serrato
+      for (let r = 0; r < 3; r++) shade(f, 0.12 + 0.2 * def, 3, 2.5, () => { f.moveTo(X(sd * 0.145), Y(0.0 - r * 0.045)); f.lineTo(X(sd * 0.19), Y(0.015 - r * 0.045)); });
+      // oblicuos / V iliaca
+      shade(f, 0.10 + 0.34 * def, 6, 4, () => { f.moveTo(X(sd * 0.1), Y(-0.15)); f.quadraticCurveTo(X(sd * 0.075), Y(-0.19), X(sd * 0.05), Y(-0.235)); });
+      // costado
+      shade(f, 0.12, 14, 9, () => { f.moveTo(X(sd * 0.215), Y(0.15)); f.lineTo(X(sd * 0.19), Y(-0.2)); });
+    }
+    // esternón y línea alba
+    shade(f, 0.20 + 0.3 * def, 3.5, 2, () => { f.moveTo(X(0), Y(0.17)); f.lineTo(X(0), Y(0.06)); });
+    shade(f, 0.10 + 0.3 * def, 3.5, 2, () => { f.moveTo(X(0), Y(0.0)); f.lineTo(X(0), Y(-0.19)); });
+    // abdominales (cuatro filas)
+    for (let r = 0; r < 4; r++) {
+      const y = -0.01 - r * 0.052, hw = 0.05 - r * 0.004;
+      shade(f, 0.04 + 0.38 * def, 4, 2.5, () => { f.moveTo(X(-hw), Y(y)); f.quadraticCurveTo(X(0), Y(y - 0.008), X(hw), Y(y)); });
+      for (const sd of [-1, 1]) blob(f, sd * hw * 0.55, y + 0.026, hw * 0.45, 0.014, 0.05 * def * 2, true, 4);
+    }
+    // ombligo
+    blob(f, 0, -0.205, 0.011, 0.013, 0.55, false, 1.5);
+    // barriga: sombra bajo el vientre y pliegue
+    if (belly > 0.15) {
+      shade(f, 0.12 + 0.3 * belly, 10, 7, () => { f.moveTo(X(-0.12), Y(-0.17)); f.quadraticCurveTo(X(0), Y(-0.235 - belly * 0.03), X(0.12), Y(-0.17)); });
+      blob(f, 0, -0.1, 0.1, 0.07, 0.06 * belly, true, 12);
+    }
+    ft.needsUpdate = true;
+    // ---- espalda ----
+    const b = bc.getContext('2d')!; b.clearRect(0, 0, W, H);
+    shade(b, 0.28, 4, 2, () => { b.moveTo(X(0), Y(0.24)); b.lineTo(X(0), Y(-0.2)); });           // columna
+    for (const sd of [-1, 1]) {
+      shade(b, 0.18 + 0.35 * def, 7, 4.5, () => { b.moveTo(X(sd * 0.012), Y(0.2)); b.quadraticCurveTo(X(sd * 0.12), Y(0.17), X(sd * 0.15), Y(0.05)); });   // omóplato
+      shade(b, 0.14 + 0.3 * def, 8, 5, () => { b.moveTo(X(sd * 0.04), Y(0.0)); b.quadraticCurveTo(X(sd * 0.14), Y(-0.06), X(sd * 0.19), Y(0.04)); });      // dorsal
+      blob(b, sd * 0.09, 0.2, 0.07, 0.035, 0.1 + 0.1 * def, true, 9);                                                                                      // trapecio
+      blob(b, sd * 0.03, -0.17, 0.02, 0.012, 0.25, false, 2);                                                                                              // hoyuelos lumbares
+    }
+    bt.needsUpdate = true;
+  }
+
   private conformTattoos(shape: { muscle: number; lean: number; belly: number }, chest: number, depth: number) {
     for (const z of ['chest', 'back'] as const) {
       const mesh = this.tattooMeshes[z];
@@ -864,6 +946,18 @@ export class CharacterCustomizer {
       }
       pos.needsUpdate = true;
       mesh.geometry.computeBoundingSphere();
+      mesh.scale.set(chest, 1, depth);
+    }
+  }
+
+  private conformAnatomy(shape: { muscle: number; lean: number; belly: number }, chest: number, depth: number) {
+    for (const [mesh, front] of [[this.anatomy.front, true], [this.anatomy.back, false]] as const) {
+      const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const zz = torsoSurfaceZ(0.46, 0.56, 0.26, shape, pos.getX(i), pos.getY(i), front) + (front ? 0.003 : -0.003);
+        pos.setZ(i, front ? zz : -zz);
+      }
+      pos.needsUpdate = true; mesh.geometry.computeBoundingSphere();
       mesh.scale.set(chest, 1, depth);
     }
   }
@@ -1020,6 +1114,8 @@ export class CharacterCustomizer {
       this.torsoKey = tKey;
       updateAthleticTorso(r.torso.geometry, 0.46, 0.56, 0.26, { muscle: sMus, lean: m.lean, belly: m.belly });
       this.conformTattoos({ muscle: sMus, lean: m.lean, belly: m.belly }, m.chest, m.depth);
+      this.drawAnatomy({ muscle: sMus, lean: m.lean, belly: m.belly });
+      this.conformAnatomy({ muscle: sMus, lean: m.lean, belly: m.belly }, m.chest, m.depth);
     }
     this.refreshLimbs(sMus);
     // el hombro del torso ya trae la forma en V: el brazo se coloca pegado a su borde
@@ -1139,6 +1235,7 @@ export class CharacterCustomizer {
     this.applyHairStyle();
     this.applyGrowth();
     this.applyTattoos(bare, sleeve);
+    if (this.anatomy) { const show = bare && !torso.openFront; this.anatomy.front.visible = show; this.anatomy.back.visible = show; }
     this.updateBodyMorph(this.morph);
   }
 
