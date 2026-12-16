@@ -1240,6 +1240,9 @@ export function createEnemyModel(
   rightArm: THREE.Object3D;
   leftLeg: THREE.Object3D;
   rightLeg: THREE.Object3D;
+  leftElbow: THREE.Object3D; rightElbow: THREE.Object3D;
+  leftKnee: THREE.Object3D; rightKnee: THREE.Object3D;
+  leftAnkle: THREE.Object3D; rightAnkle: THREE.Object3D;
   headGroup: THREE.Group;
   eyes: THREE.Mesh[];
   brows: THREE.Mesh[];
@@ -1597,99 +1600,91 @@ export function createEnemyModel(
       dj.position.set(0, 1.3, 0.155); mesh.add(dj);
     }
   }
-  const leftArm = new THREE.Group();
-  leftArm.position.set(-0.3, 1.38, 0);
-  const laMesh = new THREE.Mesh(createMuscularLimbGeometry(0.5, armProfileNpc), npcSleeve === 'long' ? torsoMat : skinMat);
-  laMesh.position.y = -0.25;
-  leftArm.add(laMesh);
-  if (npcSleeve === 'short') {
-    const sl = new THREE.Mesh(createMuscularLimbGeometry(0.22, [[0, 0.072], [0.5, 0.08], [1, 0.07]]), torsoMat);
-    sl.position.y = -0.11;
-    leftArm.add(sl);
-  } else if (npcSleeve === 'none') {
-    const strap = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), torsoMat);
-    strap.scale.set(1, 0.6, 1);
-    strap.position.y = -0.01;
-    leftArm.add(strap);
-  }
+  // Brazos articulados: hombro (leftArm/rightArm) → codo → antebrazo. Mismas mallas que el jugador.
+  const upperArmMat = npcSleeve === 'none' ? skinMat : torsoMat;
+  const foreArmMat = npcSleeve === 'long' ? torsoMat : skinMat;
+  const makeArm = (side: -1 | 1) => {
+    const arm = new THREE.Group();
+    arm.position.set(side * 0.3, 1.38, 0);
+    const upper = new THREE.Mesh(armUpperGeo(npcMus), upperArmMat);
+    upper.position.y = -0.14; upper.castShadow = true;
+    arm.add(upper);
+    if (npcSleeve === 'none') {
+      const strap = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), torsoMat);
+      strap.scale.set(1, 0.6, 1); strap.position.y = -0.01; arm.add(strap);
+    }
+    const elbow = new THREE.Group();
+    elbow.position.y = -0.29;
+    arm.add(elbow);
+    const fore = new THREE.Mesh(armLowerGeo(npcMus), foreArmMat);
+    fore.position.y = -0.14; fore.castShadow = true;
+    elbow.add(fore);
+    mesh.add(arm);
+    return { arm, elbow };
+  };
+  const { arm: leftArm, elbow: leftElbow } = makeArm(-1);
+  const { arm: rightArm, elbow: rightElbow } = makeArm(1);
   if (npcWatch) {
     const w = new THREE.Mesh(new THREE.CylinderGeometry(0.067, 0.067, 0.035, 12), new THREE.MeshStandardMaterial({ color: npcWatch.color ?? 0x9ca3af, metalness: 0.85, roughness: 0.3 }));
-    w.position.y = -0.46; leftArm.add(w);
+    w.position.y = -0.24; leftElbow.add(w);
   }
-  mesh.add(leftArm);
-
-  const rightArm = new THREE.Group();
-  rightArm.position.set(0.3, 1.38, 0);
-  const raMesh = new THREE.Mesh(createMuscularLimbGeometry(0.5, armProfileNpc), npcSleeve === 'long' ? torsoMat : skinMat);
-  raMesh.position.y = -0.25;
-  rightArm.add(raMesh);
-  if (npcSleeve === 'short') {
-    const sl = new THREE.Mesh(createMuscularLimbGeometry(0.22, [[0, 0.072], [0.5, 0.08], [1, 0.07]]), torsoMat);
-    sl.position.y = -0.11;
-    rightArm.add(sl);
-  } else if (npcSleeve === 'none') {
-    const strap = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), torsoMat);
-    strap.scale.set(1, 0.6, 1);
-    strap.position.y = -0.01;
-    rightArm.add(strap);
-  }
-
   if (npcRing) {
     const rg = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.007, 6, 12), new THREE.MeshStandardMaterial({ color: npcRing.color ?? 0xfacc15, metalness: 0.9, roughness: 0.2 }));
-    rg.rotation.x = Math.PI / 2; rg.position.y = -0.56; rightArm.add(rg);
+    rg.rotation.x = Math.PI / 2; rg.position.y = -0.275; rightElbow.add(rg);
   }
   if (kind === 'gang' || kind === 'police' || kind === 'suat') {
     const gun = new THREE.Mesh(
       createBeveledBoxGeometry(0.055, 0.075, 0.32, 0.015, 2),
       new THREE.MeshStandardMaterial({ color: 0x090d16, metalness: 0.85, roughness: 0.25 })
     );
-    gun.position.set(0, -0.48, 0.14);
-    rightArm.add(gun);
+    gun.position.set(0, -0.27, 0.14);
+    rightElbow.add(gun);
   }
-  mesh.add(rightArm);
 
+  // Piernas articuladas: cadera → rodilla → tobillo. Shorts/bermudas dejan ver la piel en el tramo que no cubren.
   const shoeMat = new THREE.MeshStandardMaterial({ color: shoeColor, roughness: 0.86 });
-  const leftLeg = new THREE.Group();
-  leftLeg.position.set(-0.13, 0.84, 0);
-  const llMesh = new THREE.Mesh(createMuscularLimbGeometry(0.784, legProfileNpc, 16, 24), pantsMat);
-  llMesh.position.y = -0.42;
-  leftLeg.add(llMesh);
-  const leftShoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.11, 0.28), shoeMat);
-  leftShoe.position.set(0, -0.77, 0.055);
-  leftLeg.add(leftShoe);
-  mesh.add(leftLeg);
-
-  const rightLeg = new THREE.Group();
-  rightLeg.position.set(0.13, 0.84, 0);
-  const rlMesh = new THREE.Mesh(createMuscularLimbGeometry(0.784, legProfileNpc, 16, 24), pantsMat);
-  rlMesh.position.y = -0.42;
-  rightLeg.add(rlMesh);
-  const rightShoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.11, 0.28), shoeMat);
-  rightShoe.position.set(0, -0.77, 0.055);
-  rightLeg.add(rightShoe);
-  mesh.add(rightLeg);
-
-  // Piernas: shorts/bermudas dejan ver la piel; botas, zapatillas altas, sandalias y charol cambian la silueta del calzado.
-  if (useWardrobe && npcLegs?.shorts) {
-    const sl = npcLegs.shortLen ?? 0.55;
-    for (const [leg, lm] of [[leftLeg, llMesh], [rightLeg, rlMesh]] as const) {
-      const skinLeg = new THREE.Mesh(createMuscularLimbGeometry(0.784, legProfileNpc, 16, 24), skinMat);
-      skinLeg.position.y = -0.42;
-      leg.add(skinLeg);
-      lm.scale.set(1.05, sl, 1.05);
-      lm.position.y = -0.028 - 0.392 * sl;
-    }
-  }
   const shoeStyle = useWardrobe ? npcShoes?.shoeStyle ?? 'sneaker' : 'sneaker';
-  for (const [leg, shoe] of [[leftLeg, leftShoe], [rightLeg, rightShoe]] as const) {
+  const shortFrac = useWardrobe && npcLegs?.shorts ? npcLegs.shortLen ?? 0.55 : 1;
+  const makeLeg = (side: -1 | 1) => {
+    const leg = new THREE.Group();
+    leg.position.set(side * 0.13, 0.84, 0);
+    const upper = new THREE.Mesh(legUpperGeo(npcMus), pantsMat);
+    upper.position.y = -0.19; upper.castShadow = true;
+    leg.add(upper);
+    const knee = new THREE.Group();
+    knee.position.y = -0.39;
+    leg.add(knee);
+    const lower = new THREE.Mesh(legLowerGeo(npcMus), pantsMat);
+    lower.position.y = -0.19; lower.castShadow = true;
+    knee.add(lower);
+    if (shortFrac < 1) {
+      for (const [seg, parent, f] of [[upper, leg, Math.min(1, shortFrac / 0.5)], [lower, knee, Math.max(0, (shortFrac - 0.5) / 0.5)]] as const) {
+        const skin = new THREE.Mesh(seg.geometry, skinMat);
+        skin.position.copy(seg.position);
+        parent.add(skin);
+        seg.scale.set(1.05, Math.max(0.001, f), 1.05);
+        seg.position.y = -0.19 * f;
+        seg.visible = f > 0.01;
+      }
+    }
+    const ankle = new THREE.Group();
+    ankle.position.y = -0.37;
+    knee.add(ankle);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.11, 0.28), shoeMat);
+    shoe.position.set(0, -0.045, 0.06);
+    ankle.add(shoe);
     if (shoeStyle === 'boot' || shoeStyle === 'high') {
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.1, shoeStyle === 'boot' ? 0.3 : 0.17, 12), shoeMat);
-      shaft.position.set(0, shoeStyle === 'boot' ? -0.65 : -0.7, 0);
-      leg.add(shaft);
+      shaft.position.set(0, shoeStyle === 'boot' ? 0.1 : 0.02, 0);
+      ankle.add(shaft);
       if (shoeStyle === 'boot') shoe.scale.set(1.05, 1.1, 1.05);
     } else if (shoeStyle === 'dress') shoe.scale.set(0.88, 0.9, 1.1);
     else if (shoeStyle === 'sandal') shoe.scale.set(1, 0.5, 1);
-  }
+    mesh.add(leg);
+    return { leg, knee, ankle };
+  };
+  const { leg: leftLeg, knee: leftKnee, ankle: leftAnkle } = makeLeg(-1);
+  const { leg: rightLeg, knee: rightKnee, ankle: rightAnkle } = makeLeg(1);
 
   // Prendas regionales por capas: siluetas reconocibles sin cambiar el esqueleto.
   if (kind !== 'police' && kind !== 'suat') {
@@ -1856,12 +1851,12 @@ export function createEnemyModel(
       for (const zone of armChoices) {
         const item = tattooItems[Math.floor(Math.random() * tattooItems.length)];
         if (!item) continue;
-        const arm = zone === 'armL' ? leftArm : rightArm;
+        const arm = zone === 'armL' ? leftElbow : rightElbow;
         const exposed = new THREE.Mesh(
           new THREE.CapsuleGeometry(0.052, 0.19, 4, 8),
           skinMat
         );
-        exposed.position.set(0, -0.35, 0.008);
+        exposed.position.set(0, -0.12, 0.008);
         exposed.castShadow = true;
         exposed.visible = true;
         arm.add(exposed);
@@ -1876,7 +1871,7 @@ export function createEnemyModel(
             side: THREE.DoubleSide,
           })
         );
-        ink.position.set(0, -0.35, 0.059);
+        ink.position.set(0, -0.12, 0.059);
         ink.rotation.z = zone === 'armL' ? -0.08 : 0.08;
         arm.add(ink);
       }
@@ -1894,7 +1889,7 @@ export function createEnemyModel(
     rightArm.scale.set(1.06, 1, 1.04);
   }
 
-  return { mesh, leftArm, rightArm, leftLeg, rightLeg, headGroup, eyes, brows, mouth };
+  return { mesh, leftArm, rightArm, leftLeg, rightLeg, leftElbow, rightElbow, leftKnee, rightKnee, leftAnkle, rightAnkle, headGroup, eyes, brows, mouth };
 }
 
 export function createPickupModel(kind: PickupKind): THREE.Group {

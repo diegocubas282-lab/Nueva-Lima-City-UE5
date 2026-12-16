@@ -37,6 +37,7 @@ function applyBuildingUVs(geometry: THREE.BoxGeometry, width: number, height: nu
  */
 import { buildAirport } from './airport';
 import { buildSierraMetro } from './metroSierra';
+import { addSeat } from './seats';
 import { buildIsland } from './island';
 import { buildScrapyard } from './scrapyard';
 import { buildMall, MALL, MALL_SHOP_POINTS } from './mall';
@@ -1797,6 +1798,7 @@ export function buildNuevaLimaWorld(
           const bench=new THREE.Mesh(new THREE.BoxGeometry(5.2,0.52,0.9),new THREE.MeshStandardMaterial({color:0x334155,metalness:0.45,roughness:0.5}));
           bench.position.set(x+side*9.1,15.98,z); scene.add(bench);
           addCollider(bench.position.x,15.98,bench.position.z,5.2,0.55,0.9,'metro_l1_station_bench');
+          for(const o of [-1.4,1.4]) addSeat(scene,bench.position.x,15.72,bench.position.z+o,side>0?-Math.PI/2:Math.PI/2,'Banca · Metro elevado');
           const edge=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.035,29),new THREE.MeshBasicMaterial({color:0xfacc15}));
           edge.position.set(x+side*4.5,15.82,z); scene.add(edge);
         }

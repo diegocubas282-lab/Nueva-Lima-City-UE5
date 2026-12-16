@@ -357,7 +357,10 @@ export class NuevaLimaEngine {
   private supplyMenuOpen = false;
   private marketMenuOpen = false;
   private marketMenuRestaurant = false;
-  private seatedAt: { x:number; y:number; z:number; yaw:number } | null = null;
+  private seatedAt: { x:number; y:number; z:number; yaw:number; exitYaw?: number } | null = null;
+  private seatBlend = 0;
+  private seatStanding = false;
+  private seatFrom = { x: 0, y: 0, z: 0 };
   private activeRobbery: { spotId: string; elapsed: number; duration: number; radius?: number; attendantId?: number; virtual?: { id: string; kind: 'register' | 'vault'; interiorId: string; x: number; z: number; rewardCash: number; wantedIncrease: number; cooldown: number } } | null = null;
   /** Enfriamiento de robos a empleados sin caja propia (por id de empleado). */
   private attendantRobberyCooldown = new Map<number, number>();
@@ -1142,10 +1145,7 @@ export class NuevaLimaEngine {
           waitTimer: 2 + seat * 3,
         };
         passenger.mesh.position.set(x, -11.91, z);
-        passenger.leftLeg.rotation.x = -1.0;
-        passenger.rightLeg.rotation.x = -1.0;
-        passenger.leftArm.rotation.x = -0.38;
-        passenger.rightArm.rotation.x = -0.38;
+        this.poseNpcSeated(passenger);
       }
     });
   }
@@ -1169,8 +1169,7 @@ export class NuevaLimaEngine {
         };
         passenger.mesh.position.set(x, y, z);
         if(line===2) {
-          passenger.leftLeg.rotation.x=-1.0; passenger.rightLeg.rotation.x=-1.0;
-          passenger.leftArm.rotation.x=-0.38; passenger.rightArm.rotation.x=-0.38;
+          this.poseNpcSeated(passenger);
         }
       }
     });
@@ -1208,6 +1207,15 @@ export class NuevaLimaEngine {
     }
   }
 
+  /** Pose sentada de un NPC: caderas a 90°, rodillas dobladas, pies planos y manos sobre los muslos. */
+  private poseNpcSeated(e: EnemyEntity) {
+    e.leftLeg.rotation.x = -1.5; e.rightLeg.rotation.x = -1.5;
+    e.leftKnee.rotation.x = 1.5; e.rightKnee.rotation.x = 1.5;
+    e.leftAnkle.rotation.x = 0; e.rightAnkle.rotation.x = 0;
+    e.leftArm.rotation.x = -0.55; e.rightArm.rotation.x = -0.55;
+    e.leftElbow.rotation.x = -0.7; e.rightElbow.rotation.x = -0.7;
+  }
+
   private spawnEnemy(kind: NpcRole, x: number, z: number): EnemyEntity {
     const rawY = groundHeightAt(x, z);
     const [sx, sz] = this.resolveBuildingCollision(x, rawY, z, 0.65);
@@ -1239,6 +1247,9 @@ export class NuevaLimaEngine {
       rightArm: rig.rightArm,
       leftLeg: rig.leftLeg,
       rightLeg: rig.rightLeg,
+      leftElbow: rig.leftElbow, rightElbow: rig.rightElbow,
+      leftKnee: rig.leftKnee, rightKnee: rig.rightKnee,
+      leftAnkle: rig.leftAnkle, rightAnkle: rig.rightAnkle,
       headGroup: rig.headGroup,
       eyes: rig.eyes,
       brows: rig.brows,
@@ -2330,24 +2341,27 @@ export class NuevaLimaEngine {
     this.pushHUD(true);
   }
 
-  private sitOnSeat(seat: {x:number;y:number;z:number;yaw:number;venueId:string;label:string}) {
+  /** Asiento libre más cercano (banca o silla) a menos de 1,8 m y a la misma altura. */
+  private nearestSeat() {
+    if (this.seatedAt || this.activeVehicle || this.isSwimming || this.metroRide || this.flyingAircraft) return null;
+    const seats = (this.scene.userData.sittableSeats ?? []) as Array<{x:number;y:number;z:number;yaw:number;venueId:string;label:string;exitYaw?:number}>;
+    let best: (typeof seats)[number] | null = null; let bd = 1.8;
+    for (const sp of seats) {
+      if (Math.abs(sp.y - this.py) > 1.2) continue;
+      const d = Math.hypot(sp.x - this.px, sp.z - this.pz);
+      if (d < bd) { bd = d; best = sp; }
+    }
+    return best;
+  }
+
+  private sitOnSeat(seat: {x:number;y:number;z:number;yaw:number;venueId:string;label:string;exitYaw?:number}) {
     if(this.activeVehicle || this.isSwimming || this.metroRide || this.flyingAircraft) return;
-    this.seatedAt={x:seat.x,y:seat.y,z:seat.z,yaw:seat.yaw};
-    this.px=seat.x; this.py=seat.y; this.pz=seat.z; this.pAngle=seat.yaw;
+    // Se sienta con una transición: gira hacia el asiento, el cuerpo baja y las articulaciones se doblan.
+    this.seatFrom = { x: this.px, y: this.py, z: this.pz };
+    this.seatedAt={x:seat.x,y:seat.y,z:seat.z,yaw:seat.yaw,exitYaw:seat.exitYaw};
+    this.seatBlend = 0; this.seatStanding = false;
     this.pvx=this.pvy=this.pvz=0; this.grounded=true;
     this.playerRig.group.visible=true;
-    this.playerRig.group.position.set(this.px,this.py,this.pz);
-    this.playerRig.group.rotation.y=this.pAngle;
-    this.playerRig.bodyPivot.position.y=-0.22;
-    this.playerRig.bodyPivot.rotation.x=-0.1;
-    this.playerRig.leftLegPivot.rotation.x=-1.05;
-    this.playerRig.rightLegPivot.rotation.x=-1.05;
-    this.playerRig.leftArmPivot.rotation.x=-0.48;
-    this.playerRig.rightArmPivot.rotation.x=-0.48;
-    // Sentado: rodillas dobladas a ~90°, pies planos y manos sobre las piernas
-    this.playerRig.leftKnee.rotation.x=1.15; this.playerRig.rightKnee.rotation.x=1.15;
-    this.playerRig.leftAnkle.rotation.x=-0.1; this.playerRig.rightAnkle.rotation.x=-0.1;
-    this.playerRig.leftElbow.rotation.x=-0.7; this.playerRig.rightElbow.rotation.x=-0.7;
     this.showBanner('Sentado · Pulsa E para levantarte',2.4);
     this.pushHUD(true);
   }
@@ -2360,10 +2374,19 @@ export class NuevaLimaEngine {
   }
 
   private standFromSeat() {
+    if(!this.seatedAt || this.seatStanding) return;
+    const seat = this.seatedAt;
+    const ex = seat.exitYaw ?? seat.yaw + Math.PI;
+    this.seatFrom = { x: seat.x + Math.sin(ex) * 0.9, y: seat.y, z: seat.z + Math.cos(ex) * 0.9 };
+    this.seatStanding = true;
+  }
+
+  private finishStand() {
     if(!this.seatedAt) return;
-    const seat=this.seatedAt; this.seatedAt=null;
-    this.px=seat.x-Math.sin(seat.yaw)*0.9;
-    this.pz=seat.z-Math.cos(seat.yaw)*0.9;
+    const seat=this.seatedAt; this.seatedAt=null; this.seatStanding = false; this.seatBlend = 0;
+    const ex2 = seat.exitYaw ?? seat.yaw + Math.PI;
+    this.px=seat.x+Math.sin(ex2)*0.9;
+    this.pz=seat.z+Math.cos(ex2)*0.9;
     this.py=seat.y; this.pvx=this.pvy=this.pvz=0; this.grounded=true;
     this.playerRig.group.position.set(this.px,this.py,this.pz);
     this.playerRig.group.rotation.y=this.pAngle;
@@ -3536,6 +3559,7 @@ export class NuevaLimaEngine {
   private interactInteriorOrDoor() {
     if (this.freeCamera || this.metroBoardingTimer > 0 || this.liftTimer > 0) return;
     if (this.seatedAt) { this.standFromSeat(); return; }
+
     if (this.insideInteriorId === 'cevicheria_muelle') {
       const counterX=-760+26*0.22, counterZ=-220-20*0.22;
       if (Math.hypot(this.px-counterX,this.pz-counterZ)<3.6) {
@@ -3785,6 +3809,8 @@ export class NuevaLimaEngine {
         return;
       }
     }
+    const bench = this.nearestSeat();
+    if (bench) this.sitOnSeat(bench);
   }
 
   private trySoftLockOn() {
@@ -5331,8 +5357,36 @@ export class NuevaLimaEngine {
     }
     if(this.seatedAt) {
       this.pvx=this.pvy=this.pvz=0;
-      this.playerRig.group.position.set(this.seatedAt.x,this.seatedAt.y,this.seatedAt.z);
-      this.playerRig.group.rotation.y=this.seatedAt.yaw;
+      const seat = this.seatedAt;
+      this.seatBlend = THREE.MathUtils.clamp(this.seatBlend + (this.seatStanding ? -dt / 0.45 : dt / 0.6), 0, 1);
+      const b = this.seatBlend * this.seatBlend * (3 - 2 * this.seatBlend);
+      const hop = Math.sin(Math.PI * this.seatBlend) * 0.1;
+      this.px = this.seatFrom.x + (seat.x - this.seatFrom.x) * b;
+      this.pz = this.seatFrom.z + (seat.z - this.seatFrom.z) * b;
+      this.py = this.seatFrom.y + (seat.y - this.seatFrom.y) * b;
+      this.pAngle = seat.yaw;
+      const r = this.playerRig;
+      r.group.position.set(this.px, this.py + hop, this.pz);
+      // Gira suavemente hacia la orientación del asiento
+      let dy = seat.yaw - r.group.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      r.group.rotation.y += dy * Math.min(1, dt * 12);
+      const tt = this.timer.getElapsed();
+      const calm = b > 0.95 ? 1 : 0;
+      const breath = Math.sin(tt * 1.6) * 0.008 * calm;
+      // Cambio de postura ocasional: el cuerpo se recuesta o se inclina un poco
+      const shift = Math.sin(tt * 0.23) * Math.sin(tt * 0.61) * 0.05 * calm;
+      r.bodyPivot.position.y = THREE.MathUtils.damp(r.bodyPivot.position.y, -0.22 * b + breath, 14, dt);
+      r.bodyPivot.rotation.x = THREE.MathUtils.damp(r.bodyPivot.rotation.x, -0.1 * b + shift, 6, dt);
+      r.bodyPivot.rotation.y = THREE.MathUtils.damp(r.bodyPivot.rotation.y, Math.sin(tt * 0.31) * 0.05 * calm, 4, dt);
+      const j = (o: THREE.Object3D, v: number, k = 12) => { o.rotation.x = THREE.MathUtils.damp(o.rotation.x, v, k, dt); };
+      j(r.leftLegPivot, -1.5 * b + 0.03 * Math.sin(tt * 0.4) * calm); j(r.rightLegPivot, -1.5 * b - 0.03 * Math.sin(tt * 0.4) * calm);
+      j(r.leftKnee, 1.5 * b); j(r.rightKnee, 1.5 * b);
+      j(r.leftAnkle, 0); j(r.rightAnkle, 0);
+      j(r.leftArmPivot, -0.5 * b); j(r.rightArmPivot, -0.5 * b);
+      j(r.leftElbow, -0.75 * b); j(r.rightElbow, -0.75 * b);
+      r.headGroup.rotation.y = THREE.MathUtils.damp(r.headGroup.rotation.y, Math.sin(tt * 0.37) * 0.16 * calm, 3, dt);
+      r.headGroup.rotation.x = THREE.MathUtils.damp(r.headGroup.rotation.x, 0.06 * b + Math.sin(tt * 0.9) * 0.02 * calm, 4, dt);
+      if (this.seatStanding && this.seatBlend <= 0) this.finishStand();
       this.updateTrafficAI(dt,elapsed);
       this.updateInteriorsAndDoors(dt);
       this.updateCamera(dt);
@@ -6852,8 +6906,7 @@ export class NuevaLimaEngine {
             e.vx = 0; e.vz = 0;
             e.mesh.position.set(e.x, e.y, e.z);
             if(passenger.line!==1) {
-              e.leftLeg.rotation.x=-1.0; e.rightLeg.rotation.x=-1.0;
-              e.leftArm.rotation.x=-0.38; e.rightArm.rotation.x=-0.38;
+              this.poseNpcSeated(e);
             }
             e.mesh.visible = true;
           }
@@ -6865,8 +6918,7 @@ export class NuevaLimaEngine {
         e.y = platformY;
         e.mesh.position.set(e.x, e.y, e.z);
         if(passenger.line!==1) {
-          e.leftLeg.rotation.x=-1.0; e.rightLeg.rotation.x=-1.0;
-          e.leftArm.rotation.x=-0.38; e.rightArm.rotation.x=-0.38;
+          this.poseNpcSeated(e);
         }
         if (passenger.waitTimer <= 0 && trainState.station === passenger.station) {
           passenger.phase = 'aboard';
@@ -7127,8 +7179,19 @@ export class NuevaLimaEngine {
         const aSwing = Math.sin(ph - 0.35) * a * (0.22 + run * 0.2);
         e.leftLeg.rotation.x = THREE.MathUtils.damp(e.leftLeg.rotation.x, swing, 14, dt);
         e.rightLeg.rotation.x = THREE.MathUtils.damp(e.rightLeg.rotation.x, -swing, 14, dt);
-        e.leftLeg.scale.y = 1 - Math.pow(Math.max(0, Math.cos(ph)), 1.4) * a * (0.05 + run * 0.05);
-        e.rightLeg.scale.y = 1 - Math.pow(Math.max(0, -Math.cos(ph)), 1.4) * a * (0.05 + run * 0.05);
+        const bump = (q: number) => Math.pow(Math.max(0, -Math.cos(q + 0.45)), 1.25);
+        const kneeK = (0.5 + run * 0.65) * a;
+        const lK = 0.07 * Math.min(1, a) + kneeK * bump(ph);
+        const rK = 0.07 * Math.min(1, a) + kneeK * bump(ph + Math.PI);
+        e.leftKnee.rotation.x = THREE.MathUtils.damp(e.leftKnee.rotation.x, lK, 18, dt);
+        e.rightKnee.rotation.x = THREE.MathUtils.damp(e.rightKnee.rotation.x, rK, 18, dt);
+        e.leftAnkle.rotation.x = THREE.MathUtils.damp(e.leftAnkle.rotation.x, -(swing + lK) * 0.8 + Math.max(0, swing) * 0.25, 18, dt);
+        e.rightAnkle.rotation.x = THREE.MathUtils.damp(e.rightAnkle.rotation.x, -(-swing + rK) * 0.8 + Math.max(0, -swing) * 0.25, 18, dt);
+        const eb = 0.12 * Math.min(1, a) + run * 0.7 * Math.min(1, a);
+        e.leftElbow.rotation.x = THREE.MathUtils.damp(e.leftElbow.rotation.x, -(eb + Math.max(0, Math.sin(ph - 0.35)) * a * (0.2 + run * 0.3)), 12, dt);
+        if (!(e.kind === 'gang' || e.kind === 'police' || e.kind === 'suat') || e.behaviorState === 'peaceful') {
+          e.rightElbow.rotation.x = THREE.MathUtils.damp(e.rightElbow.rotation.x, -(eb + Math.max(0, -Math.sin(ph - 0.35)) * a * (0.2 + run * 0.3)), 12, dt);
+        }
         const idle = 1 - Math.min(1, nAmp * 2.5);
         const sway = Math.sin(elapsed * 1.3 + seed) * 0.03 * idle;
         e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, -aSwing + sway, 10, dt);
@@ -7763,6 +7826,8 @@ export class NuevaLimaEngine {
         return `[F] Subir a ${v.name}`;
       }
     }
+    const bench = this.nearestSeat();
+    if (bench) return '[E] Sentarte · ' + bench.label;
     return null;
   }
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addSeat } from './seats';
 
 type AddCollider = (x: number, y: number, z: number, w: number, h: number, d: number, tag: string) => void;
 
@@ -181,6 +182,7 @@ export function decorateMetroStation(scene: THREE.Scene, addCollider: AddCollide
     for (const dz of [-6, 6]) {
       box(0x475569, 0.7, 0.5, 4.2, x - 13.5, py, z + dz, 'metro_l2_bench', 0.5, 0.3);
       box(0x475569, 0.1, 0.55, 4.2, x - 13.9, py + 0.5, z + dz, '', 0.5, 0.3);
+      for (const o of [-1.2, 1.2]) addSeat(scene, x - 13.4, py, z + dz + o, Math.PI / 2, 'Banca · Metro');
     }
     box(0x1f2937, 0.5, 0.8, 0.5, x - 13.5, py, z + 0.5, 'metro_bin', 0.6, 0.3);
     box(0x0f172a, 0.6, 1.8, 0.7, x - 12.8, py, z - 11.5, 'metro_ticket_machine', 0.4, 0.5);

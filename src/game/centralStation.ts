@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addSeat } from './seats';
 
 type AddCollider = (x: number, y: number, z: number, w: number, h: number, d: number, tag: string) => void;
 
@@ -204,6 +205,7 @@ export function decorateCentralSurface(scene: THREE.Scene, addCollider: AddColli
   for (const dx of [-19, 19]) {
     box(0x44403c, 3.6, 0.5, 0.9, cx + dx, gy, fz - 10, 'central_bench', 0.8);
     box(0x44403c, 3.6, 0.8, 0.12, cx + dx, gy + 0.5, fz - 10.4, '', 0.8);
+    for (const o of [-0.9, 0.9]) addSeat(scene, cx + dx + o, gy, fz - 9.95, 0, 'Banca · Estación Central');
   }
   for (let i = -3; i <= 3; i++) if (i !== 0) box(0x94a3b8, 0.3, 0.9, 0.3, cx + 6.3 + i * 1.4, gy, fz - 1.5, 'central_bollard', 0.4, 0.7);
 
@@ -211,6 +213,7 @@ export function decorateCentralSurface(scene: THREE.Scene, addCollider: AddColli
   for (const bx of [-19, -9, 12, 22]) for (const bz of [-8, 6]) {
     box(0x7c4a2b, 4.0, 0.5, 1.0, cx + bx, gy + 0.22, cz + bz, '', 0.7);
     box(0x7c4a2b, 4.0, 0.8, 0.12, cx + bx, gy + 0.72, cz + bz + 0.5, '', 0.7);
+    for (const o of [-1, 1]) addSeat(scene, cx + bx + o, gy, cz + bz - 0.05, Math.PI, 'Banca · Estación Central');
   }
   for (const [px, pz] of [[-23, 16], [23, 16], [-23, -16], [23, -16]]) {
     box(0x8a6b4a, 1.4, 0.8, 1.4, cx + px, gy + 0.2, cz + pz, '', 0.9);

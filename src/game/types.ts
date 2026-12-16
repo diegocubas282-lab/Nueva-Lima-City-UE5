@@ -224,6 +224,9 @@ export interface EnemyEntity {
   rightArm: THREE.Object3D;
   leftLeg: THREE.Object3D;
   rightLeg: THREE.Object3D;
+  leftElbow: THREE.Object3D; rightElbow: THREE.Object3D;
+  leftKnee: THREE.Object3D; rightKnee: THREE.Object3D;
+  leftAnkle: THREE.Object3D; rightAnkle: THREE.Object3D;
   headGroup: THREE.Group;
   eyes: THREE.Mesh[];
   brows: THREE.Mesh[];
