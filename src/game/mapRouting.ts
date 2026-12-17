@@ -42,13 +42,30 @@ for (const x of X_ROADS) {
   const zs = x === -265 ? [...Z_ROADS.slice(0, 7), 55, ...Z_ROADS.slice(7)] : Z_ROADS;
   for (let i = 0; i + 1 < zs.length; i++) {
     if (zs[i] === -465 && !BRIDGES.includes(x)) continue;
+    if (x === 0 && (zs[i] === -195 || zs[i + 1] === -195)) continue; // la rotonda sustituye el cruce
     road([[x, zs[i]], [x, zs[i + 1]]]);
   }
 }
 for (const z of Z_ROADS) {
   // El desvío al aeropuerto parte la avenida z=-855
   const xs = z === -855 ? [-265, -195, ...X_ROADS.slice(1)] : X_ROADS;
-  road(xs.map((x): Point => [x, z]));
+  if (z === -195) {
+    // Rotonda de Javier Prado: la avenida no atraviesa la torre, entra al anillo y lo rodea.
+    for (let i = 0; i + 1 < xs.length; i++) if (xs[i] !== 0 && xs[i + 1] !== 0) road([[xs[i], z], [xs[i + 1], z]]);
+  } else road(xs.map((x): Point => [x, z]));
+}
+{
+  const R = 40, cz = -195;
+  const ring: Point[] = Array.from({ length: 12 }, (_, i) => {
+    const a = (Math.PI * 2 * i) / 12;
+    return [Math.sin(a) * R, cz - Math.cos(a) * R];
+  });
+  road([...ring, ring[0]]);
+  // Accesos: norte (z=-325), este (x=130), sur (z=-65) y oeste (x=-130) enlazan con el anillo
+  road([[0, -325], [0, -243.5], ring[0]]);
+  road([[130, cz], [48.5, cz], ring[3]]);
+  road([[0, -65], [0, -146.5], ring[6]]);
+  road([[-130, cz], [-48.5, cz], ring[9]]);
 }
 // Costa Verde, bajada Armendáriz, muelle, ferry e isla
 road([[-335, -855], [-335, -500], [-335, -220], [-335, -150], [-335, 150], [-335, 225], [-335, 325]]);
