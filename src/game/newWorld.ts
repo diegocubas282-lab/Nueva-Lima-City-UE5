@@ -2,7 +2,7 @@ import { decorateMetroStation } from './metroStations';
 import * as THREE from 'three';
 import { ARM, armendarizNearest, armendarizSamples } from './armendariz';
 import { decorateGamarraShop, decorateBodega, decorateJato, decorateBanco, decorateCasa, decorateVenue } from './interiorScenes';
-import { applyWorldBoxUVs, buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, COVER_WALLS, WORLD_COLLIDERS, MISSION_INTERIOR_VENUES, GAMARRA_SHOP_INTERIORS, groundHeightAt, type WorldHandles, type WorldColliderDef } from './world';
+import { applyWorldBoxUVs, buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, COVER_WALLS, WORLD_COLLIDERS, MISSION_INTERIOR_VENUES, GAMARRA_SHOP_INTERIORS, groundHeightAt, metroFloorAt, type WorldHandles, type WorldColliderDef } from './world';
 import { buildHills, HILL_LINKS, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
 import { buildSierra } from './sierra';
 import { buildRiverSource } from './river';
@@ -36,7 +36,8 @@ function applyBuildingUVs(geometry: THREE.BoxGeometry, width: number, height: nu
  * Su geometría de ciudad se descarta; la escena visible se construye aquí.
  */
 import { buildAirport } from './airport';
-import { buildSierraMetro } from './metroSierra';
+import { buildSierraMetro, sierraMetroFloorAt } from './metroSierra';
+import { sealUndergroundEdges } from './undergroundSeal';
 import { addSeat } from './seats';
 import { buildIsland } from './island';
 import { buildScrapyard } from './scrapyard';
@@ -1853,6 +1854,11 @@ export function buildNuevaLimaWorld(
     }
   }
   const sierraMetroTrain = buildSierraMetro(scene, addCollider, legacy.metroUndergroundTrain, groundHeightAt);
+  sealUndergroundEdges(
+    (x, z, y) => metroFloorAt(x, z, y) ?? sierraMetroFloorAt(x, z, y, groundHeightAt),
+    WORLD_COLLIDERS, addCollider,
+    [[100, 215, -470, 270], [380, 430, -270, -200], [740, 935, -630, -440], [1490, 1560, -300, -150], [1120, 1260, 0, 150]]
+  );
   legacy.metroTrain.name='metro-l1-tren-nuevo';
   legacy.metroUndergroundTrain.name='metro-l2-tren-nuevo';
 

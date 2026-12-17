@@ -5290,12 +5290,44 @@ export class NuevaLimaEngine {
     }
   }
 
+  private ugBlend = 0;
+  private ugCeiling: THREE.Mesh | null = null;
+  private ugSavedBg: THREE.Color | null = null;
+  private ugSavedFog: THREE.FogExp2 | null = null;
+
+  /** Subterráneo cerrado: sin cielo ni ciudad a la vista, techo oscuro, niebla corta y luz fría. */
+  private updateUndergroundAmbience(dt: number) {
+    const under = this.py < -9 && !this.freeCamera;
+    this.ugBlend = THREE.MathUtils.damp(this.ugBlend, under ? 1 : 0, 6, dt);
+    if (!this.ugCeiling) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0x141a22, side: THREE.FrontSide });
+      this.ugCeiling = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000).rotateX(Math.PI / 2), mat);
+      this.ugCeiling.position.set(900, -6.6, -200);
+      this.ugCeiling.visible = false;
+      this.scene.add(this.ugCeiling);
+    }
+    this.ugCeiling.visible = this.ugBlend > 0.4 && this.py < -9.5;
+    if (this.ugBlend > 0.02) {
+      if (!this.ugSavedBg) { this.ugSavedBg = (this.scene.background as THREE.Color).clone(); this.ugSavedFog = this.scene.fog as THREE.FogExp2; }
+      const dark = new THREE.Color(0x0d131a);
+      const bg = this.scene.background as THREE.Color;
+      bg.copy(this.ugSavedBg).lerp(dark, this.ugBlend);
+      const fog = this.scene.fog as THREE.FogExp2;
+      fog.color.copy(bg);
+      fog.density = THREE.MathUtils.lerp(0.0011, 0.011, this.ugBlend);
+    } else if (this.ugSavedBg) {
+      this.ugSavedBg = null; this.ugSavedFog = null;
+      this.applyWeatherVisuals(this.weather);
+    }
+  }
+
   private updateGame(dt: number, elapsed: number) {
     if (this.wardrobeOpen) {
       this.updateWardrobeScene(dt, elapsed);
       return;
     }
     this.body.tick(dt);
+    this.updateUndergroundAmbience(dt);
     // La saciedad baja gradualmente; no modifica peso ni apariencia del personaje.
     this.hunger = Math.max(0, this.hunger - 0.018 * dt);
     this.wardrobe.tick(dt);
