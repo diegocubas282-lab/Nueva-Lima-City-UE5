@@ -236,6 +236,7 @@ export interface EnemyEntity {
   isMissionCompanion?: boolean;
   companionName?: string;
   companionSlot?: number;
+  companionMode?: 'ally' | 'contact';
   /** Oculto mientras viaja como pasajero del Metro L3. */
   metroPassenger?: { line: 1 | 2 | 3; station: number; destination: number; direction: 1 | -1; phase: 'waiting' | 'aboard'; waitTimer: number };
   /** Oculto y transportado junto al jugador mientras viaja en vehículo. */

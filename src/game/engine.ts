@@ -438,6 +438,7 @@ export class NuevaLimaEngine {
   private activeMissionDefinition: MissionDefinition | null = null;
   private missionStageEnemyIds = new Set<number>();
   private missionCompanionIds = new Set<number>();
+  private pendingCompanions: Array<{ name: string; role: NpcRole; slot: number; mode: 'ally' | 'contact'; stage: number; spawned: boolean; wait: number }> = [];
   private missionIdCounter = 1;
   private campaignMissionNumber = 1;
   private nextEntityId = 100;
@@ -1478,6 +1479,7 @@ export class NuevaLimaEngine {
   }
 
   private clearMissionCompanions() {
+    this.pendingCompanions = [];
     for (const id of this.missionCompanionIds) {
       const index = this.enemies.findIndex((enemy) => enemy.id === id);
       if (index < 0) continue;
@@ -1521,13 +1523,64 @@ export class NuevaLimaEngine {
     const forwardZ = Math.cos(this.pAngle);
     const sideX = Math.cos(this.pAngle);
     const sideZ = -Math.sin(this.pAngle);
-    roster.forEach((entry, slot) => {
-      const side = slot % 2 === 0 ? -1 : 1;
-      const distance = 3.2 + Math.floor(slot / 2) * 1.7;
-      const companion = this.spawnEnemy(entry.role, this.px - forwardX * distance + sideX * side * 2.2, this.pz - forwardZ * distance + sideZ * side * 2.2);
+    // Nadie aparece "de la nada" al iniciar: los contactos esperan en el destino de la última etapa
+    // y los aliados se incorporan en la etapa donde hacen falta (ver updatePendingCompanions).
+    const stages = definition.stages;
+    const firstFight = stages.findIndex((st) => st.type === 'eliminate');
+    const allyStage = firstFight >= 0 ? firstFight : Math.max(0, stages.length - 1);
+    this.pendingCompanions = roster.map((entry, slot) => {
+      const contact = entry.name === 'Don Lucho' || entry.name === 'Informante' || entry.role === 'merchant' || entry.name === 'Lanchero aliado';
+      return { ...entry, slot, mode: contact ? 'contact' as const : 'ally' as const,
+        stage: contact ? Math.max(0, stages.length - 1) : allyStage, spawned: false, wait: 0 };
+    });
+  }
+
+  /**
+   * Los personajes de la misión aparecen cuando hacen falta, no al iniciar:
+   * - contacto (Don Lucho, informante…): espera cerca del destino de la última etapa y aparece cuando te acercas;
+   * - aliado (Mateo, Chacal…): llega corriendo desde fuera de tu vista al empezar la etapa donde se necesita.
+   */
+  private updatePendingCompanions(dt: number) {
+    if (!this.pendingCompanions.length || !this.mission || this.cinematicActive || this.missionCinematic) return;
+    const stage = this.mission.stageIndex ?? 0;
+    for (const pc of this.pendingCompanions) {
+      if (pc.spawned || stage < pc.stage) continue;
+      if (pc.mode === 'contact') {
+        const tx = this.mission.targetX, tz = this.mission.targetZ;
+        if (Math.hypot(this.px - tx, this.pz - tz) > 120) continue;
+        const ang = Math.atan2(this.px - tx, this.pz - tz) + (pc.slot % 2 ? 0.8 : -0.8);
+        const [sx, sz] = this.resolveBuildingCollision(tx + Math.sin(ang) * 3.2, groundHeightAt(tx, tz), tz + Math.cos(ang) * 3.2, 0.48, true);
+        this.materializeCompanion(pc, pc.slot, sx, sz, 'contact');
+        pc.spawned = true;
+        continue;
+      }
+      if (this.activeVehicle || this.metroRide || this.flyingAircraft) continue;
+      pc.wait += dt;
+      if (pc.wait < (stage === 0 ? 5 : 1.5)) continue;
+      const camFwd = _cutP;
+      this.camera.getWorldDirection(camFwd);
+      for (let i = 0; i < 14; i++) {
+        const ang = this.pAngle + Math.PI + (i - 7) * 0.45;
+        const dist = 42 + (i % 3) * 7;
+        const x = this.px + Math.sin(ang) * dist, z = this.pz + Math.cos(ang) * dist;
+        const inView = ((x - this.px) * camFwd.x + (z - this.pz) * camFwd.z) / dist > -0.2;
+        if (inView && this.hasLineOfSight(this.px, this.pz, x, z)) continue;
+        const [rx, rz] = this.resolveBuildingCollision(x, groundHeightAt(x, z), z, 0.48, true);
+        if (Math.hypot(rx - x, rz - z) > 0.3 || Math.abs(groundHeightAt(x, z) - this.py) > 3) continue;
+        this.materializeCompanion(pc, pc.slot, x, z, 'ally');
+        pc.spawned = true;
+        this.showBanner(`${pc.name} se une a ti`, 2.2);
+        break;
+      }
+    }
+  }
+
+  private materializeCompanion(entry: { name: string; role: NpcRole }, slot: number, x: number, z: number, mode: 'ally' | 'contact') {
+      const companion = this.spawnEnemy(entry.role, x, z);
       companion.isMissionCompanion = true;
       companion.companionName = entry.name;
       companion.companionSlot = slot;
+      companion.companionMode = mode;
       companion.behaviorState = 'peaceful';
       companion.alertScore = 0;
       companion.hp = companion.maxHp = 9999;
@@ -1561,7 +1614,7 @@ export class NuevaLimaEngine {
         companion.mesh.add(label);
       }
       this.missionCompanionIds.add(companion.id);
-    });
+      return companion;
   }
 
   private spawnMissionStageEnemies() {
@@ -3460,7 +3513,7 @@ export class NuevaLimaEngine {
   private boardMissionCompanions() {
     let boarded = 0;
     for (const companion of this.enemies) {
-      if (!companion.isMissionCompanion || companion.isRidingWithPlayer) continue;
+      if (!companion.isMissionCompanion || companion.companionMode === 'contact' || companion.isRidingWithPlayer) continue;
       companion.isRidingWithPlayer = true;
       companion.vx = 0;
       companion.vz = 0;
@@ -5616,6 +5669,7 @@ export class NuevaLimaEngine {
     if (this.policeAiAccumulator >= 1 / 30) {
       const policeDt = Math.min(this.policeAiAccumulator, 0.1);
       this.policeAiAccumulator = 0;
+      this.updatePendingCompanions(policeDt);
       this.updateEnemiesAndPolice(policeDt, elapsed);
     }
     this.updateHelicopter(simDt, elapsed);
@@ -7145,7 +7199,12 @@ export class NuevaLimaEngine {
 
       // Los aliados siguen al jugador con separación lateral, corren para alcanzarlo
       // y se detienen cerca; nunca disparan ni se alejan a vagar como peatones.
-      if (e.isMissionCompanion && e.staggerTimer <= 0) {
+      if (e.isMissionCompanion && e.companionMode === 'contact' && e.staggerTimer <= 0) {
+        // Contacto de la misión: espera en su sitio y se gira hacia ti cuando te acercas.
+        e.vx = THREE.MathUtils.damp(e.vx, 0, 7, dt);
+        e.vz = THREE.MathUtils.damp(e.vz, 0, 7, dt);
+        if (dist < 28) e.angle = Math.atan2(dx, dz);
+      } else if (e.isMissionCompanion && e.staggerTimer <= 0) {
         const slot = e.companionSlot ?? 0;
         const side = slot % 2 === 0 ? -1 : 1;
         const followDistance = 3.2 + Math.floor(slot / 2) * 1.7;
