@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Ferry } from './ferry';
 import { towerStairFloor } from './towerStairs';
 import { shotPose, pickShot, handheld, easeInOut, clearFraction } from './cinematicCamera';
+import { actConversation, turnToward, dialoguePose, parseSpeaker, isPlayerName, isOffscreenName, type Actor } from './cutsceneActing';
 import { SIERRA_METRO_STATIONS, LINEAR_METRO_STATIONS, linearMetroState, sierraMetroFloorAt, sierraMetroState, sierraSecondsUntilDock, sierraEntrance, sierraStationIsDeep } from './metroSierra';
 import { ISLAND_CRATES, ISLAND_PEOPLE } from './island';
 import { AIRPORT } from './airportLayout';
@@ -130,6 +131,8 @@ interface ExplosionVisual {
 // Reusable math helpers (zero GC inside render loop)
 const _vec3A = new THREE.Vector3();
 const _camTarget = new THREE.Vector3();
+const _cutP = new THREE.Vector3();
+const _cutA = new THREE.Vector3();
 
 /** Spring-damper de articulaciones: aporta inercia y recuperación física sin simular un ragdoll completo. */
 function stepPoseSpring(position: number, velocity: number, target: number, stiffness: number, damping: number, dt: number): [number, number] {
@@ -387,6 +390,11 @@ export class NuevaLimaEngine {
   } | null = null;
   private lastMissionVoicePhase = -1;
   private cinPhaseKey = -1;
+  private cutStaged = false;
+  private cutWeaponWasVisible = true;
+  private cutActors = new Map<string, { mesh: THREE.Group; actor: Actor }>();
+  private cutHidden: EnemyEntity[] = [];
+  private cutPlayerActor: Actor | null = null;
   private cinFlip = 1;
   private cinPull = 1;
   private completedMissionForCutscene: MissionState | null = null;
@@ -1426,6 +1434,7 @@ export class NuevaLimaEngine {
     this.missionCinematic = true;
     this.lastMissionVoicePhase = -1;
     this.cinPhaseKey = -1;
+    this.unstageCutscene();
     soundEngine.stopVoice();
     this.cinematicActive = true;
     this.cinematicElapsed = 0;
@@ -1637,6 +1646,7 @@ export class NuevaLimaEngine {
 
   private finishMissionCinematic() {
     if (!this.missionCinematic) return;
+    this.unstageCutscene();
     const intro = this.introMissionForCutscene;
     const completed = this.completedMissionForCutscene;
     this.missionCinematic = false;
@@ -1671,6 +1681,75 @@ export class NuevaLimaEngine {
     this.pushHUD(true);
   }
 
+  /** Coloca a los interlocutores de la escena frente a Diego (en terreno libre) y esconde a los acompañantes. */
+  private stageCutscene(lines: string[]) {
+    this.unstageCutscene();
+    this.cutStaged = true;
+    this.cutWeaponWasVisible = this.playerRig.weaponMount.visible;
+    this.playerRig.weaponMount.visible = false;   // sin arma en mano durante la conversación
+    const names: string[] = [];
+    for (const l of lines) {
+      const sp = parseSpeaker(l);
+      if (sp && !isPlayerName(sp.speaker) && !isOffscreenName(sp.speaker) && !names.includes(sp.speaker)) names.push(sp.speaker);
+    }
+    for (const e of this.enemies) if (e.isMissionCompanion && e.mesh.visible) { e.mesh.visible = false; this.cutHidden.push(e); }
+    const aboveGround = this.py - groundHeightAt(this.px, this.pz) > 0.4;
+    const blocked = (x: number, y: number, z: number) => WORLD_COLLIDERS.some((c) =>
+      Math.abs(x - c.x) < c.w / 2 + 0.45 && Math.abs(z - c.z) < c.d / 2 + 0.45 && c.y < y + 1.7 && c.y + c.h > y + 0.3);
+    const offsets = [0, 0.55, -0.55, 1.1, -1.1, 1.7, -1.7];
+    names.slice(0, 3).forEach((name) => {
+      const role: NpcRole = /lucho|comerciante|transportista|portuario|vendedor|mozo|tendero|señora|doña/i.test(name) ? 'merchant'
+        : /polic|serenazgo/i.test(name) ? 'police' : /chacal|matón|pandill|armend/i.test(name) ? 'gang' : 'citizen';
+      const model = createEnemyModel(role, this.textures.contactShadow, 'lima');
+      let placed = false;
+      for (const dist of [2.4, 3.0, 1.9, 3.8]) {
+        for (const off of offsets) {
+          const ang = this.pAngle + off;
+          const x = this.px + Math.sin(ang) * dist, z = this.pz + Math.cos(ang) * dist;
+          const gy = groundHeightAt(x, z);
+          if (!aboveGround && Math.abs(gy - this.py) > 0.5) continue;
+          if (blocked(x, this.py, z)) continue;
+          if ([...this.cutActors.values()].some((a) => Math.hypot(a.mesh.position.x - x, a.mesh.position.z - z) < 1.3)) continue;
+          model.mesh.position.set(x, this.py, z);
+          placed = true;
+          break;
+        }
+        if (placed) break;
+      }
+      if (!placed) return;
+      model.mesh.rotation.y = Math.atan2(this.px - model.mesh.position.x, this.pz - model.mesh.position.z);
+      this.scene.add(model.mesh);
+      let h = 0; for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 997;
+      this.cutActors.set(name.toLowerCase(), { mesh: model.mesh, actor: {
+        root: model.mesh, head: model.headGroup, lArm: model.leftArm, rArm: model.rightArm,
+        lElbow: model.leftElbow, rElbow: model.rightElbow, lLeg: model.leftLeg, rLeg: model.rightLeg,
+        lKnee: model.leftKnee, rKnee: model.rightKnee, lAnkle: model.leftAnkle, rAnkle: model.rightAnkle,
+        mouth: model.mouth, brows: model.brows, eyes: model.eyes, seed: 0.6 + (h % 50) / 10,
+      } });
+    });
+  }
+
+  private unstageCutscene() {
+    for (const { mesh } of this.cutActors.values()) {
+      this.scene.remove(mesh);
+      mesh.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry?.dispose(); });
+    }
+    this.cutActors.clear();
+    for (const e of this.cutHidden) e.mesh.visible = true;
+    this.cutHidden = [];
+    if (this.cutStaged) {
+      const r = this.playerRig;
+      for (const j of [r.leftArmPivot, r.rightArmPivot, r.leftLegPivot, r.rightLegPivot, r.headGroup, r.bodyPivot]) j.rotation.set(0, 0, 0);
+      r.bodyPivot.position.y = 0;
+      this.resetJoints();
+      r.weaponMount.visible = this.cutWeaponWasVisible;
+      if (r.mouth) r.mouth.scale.y = 0.65;
+      r.brows?.forEach((b, i) => { b.rotation.z = (i === 0 ? -1 : 1) * -0.08; });
+    }
+    this.cutPlayerActor = null;
+    this.cutStaged = false;
+  }
+
   private updateMissionCinematic(dt: number) {
     this.cinematicElapsed += dt;
     const t = this.cinematicElapsed;
@@ -1685,11 +1764,19 @@ export class NuevaLimaEngine {
       'El siguiente paso empieza ahora.',
     ];
     const lines = intro?.introScene ?? definition?.outroScene ?? fallback;
-    const duration = Math.max(7.2, lines.length * 1.9);
+    // Cada línea dura según su texto: los diálogos necesitan tiempo para leerse y actuarse.
+    const lineDur = lines.map((l) => {
+      const sp = parseSpeaker(l);
+      if (sp) return THREE.MathUtils.clamp(1.2 + sp.text.length * 0.058, 3.0, 8.0);
+      if (/^[A-ZÁÉÍÓÚÑ ·.\-/0-9]{6,}$/.test(l.trim())) return 2.6;
+      return THREE.MathUtils.clamp(1.8 + l.length * 0.04, 2.8, 6.5);
+    });
+    const duration = Math.max(7.2, lineDur.reduce((a, b) => a + b, 0));
     const progress = THREE.MathUtils.clamp(t / duration, 0, 1);
-    const phaseLength = duration / lines.length;
-    const phase = Math.min(lines.length - 1, Math.floor(t / phaseLength));
-    const phaseProgress = THREE.MathUtils.clamp((t - phase * phaseLength) / phaseLength, 0, 1);
+    let phase = 0, phaseStart = 0;
+    while (phase < lines.length - 1 && t >= phaseStart + lineDur[phase]) { phaseStart += lineDur[phase]; phase++; }
+    const phaseLength = lineDur[phase];
+    const phaseProgress = THREE.MathUtils.clamp((t - phaseStart) / phaseLength, 0, 1);
     this.cinematicCaption = lines[phase];
     if (phase !== this.lastMissionVoicePhase) {
       this.lastMissionVoicePhase = phase;
@@ -1712,80 +1799,80 @@ export class NuevaLimaEngine {
     // siendo los del jugador, sin sustituirlo por un modelo genérico.
     this.playerRig.group.visible = true;
     this.playerRig.group.position.set(this.px, this.py, this.pz);
-    this.playerRig.group.rotation.y = this.pAngle;
+    if (!this.cutStaged) { this.stageCutscene(lines); this.playerRig.group.rotation.y = this.pAngle; }
 
-    // Actuación sutil y continua: respiración, mirada, balanceo y gesto de manos.
-    // Se evita congelar articulaciones en la pose que tenían al iniciar la escena.
-    const breath = Math.sin(t * 2.15) * 0.018;
-    const weightShift = Math.sin(t * 1.05) * 0.035;
-    const gestureEnvelope = THREE.MathUtils.smoothstep(phaseProgress, 0.12, 0.42)
-      * (1 - THREE.MathUtils.smoothstep(phaseProgress, 0.72, 0.96));
-    const gesture = shot === 0 ? gestureEnvelope : gestureEnvelope * 0.45;
-    this.playerRig.bodyPivot.position.y = THREE.MathUtils.damp(
-      this.playerRig.bodyPivot.position.y, breath, 5.5, dt
-    );
-    this.playerRig.bodyPivot.rotation.x = THREE.MathUtils.damp(
-      this.playerRig.bodyPivot.rotation.x, Math.sin(t * 1.1) * 0.018, 4.5, dt
-    );
-    this.playerRig.bodyPivot.rotation.z = THREE.MathUtils.damp(
-      this.playerRig.bodyPivot.rotation.z, weightShift, 4.5, dt
-    );
-    this.playerRig.headGroup.rotation.x = THREE.MathUtils.damp(
-      this.playerRig.headGroup.rotation.x, Math.sin(t * 0.8) * 0.035, 4.0, dt
-    );
-    this.playerRig.headGroup.rotation.y = THREE.MathUtils.damp(
-      this.playerRig.headGroup.rotation.y, Math.sin(t * 0.57 + 0.6) * 0.11, 3.8, dt
-    );
-    this.playerRig.leftArmPivot.rotation.x = THREE.MathUtils.damp(
-      this.playerRig.leftArmPivot.rotation.x, 0.08 - gesture * 0.28 + Math.sin(t * 1.4) * 0.025, 4.2, dt
-    );
-    this.playerRig.rightArmPivot.rotation.x = THREE.MathUtils.damp(
-      this.playerRig.rightArmPivot.rotation.x, 0.08 - gesture * 0.18 - Math.sin(t * 1.25) * 0.025, 4.2, dt
-    );
-    this.playerRig.leftArmPivot.rotation.z = THREE.MathUtils.damp(
-      this.playerRig.leftArmPivot.rotation.z, 0.04 - gesture * 0.12, 4.0, dt
-    );
-    this.playerRig.rightArmPivot.rotation.z = THREE.MathUtils.damp(
-      this.playerRig.rightArmPivot.rotation.z, -0.04 + gesture * 0.16, 4.0, dt
-    );
-    this.playerRig.leftLegPivot.rotation.x = THREE.MathUtils.damp(
-      this.playerRig.leftLegPivot.rotation.x, Math.sin(t * 0.75) * 0.012, 4.0, dt
-    );
-    this.playerRig.rightLegPivot.rotation.x = THREE.MathUtils.damp(
-      this.playerRig.rightLegPivot.rotation.x, -Math.sin(t * 0.75) * 0.012, 4.0, dt
-    );
+    // Reparto en pantalla: Diego y sus interlocutores se miran, hablan con gestos y escuchan con reacciones.
+    const spoken = parseSpeaker(lines[phase]);
+    const diegoSpeaks = !!spoken && isPlayerName(spoken.speaker);
+    const speakerActor = spoken && !diegoSpeaks ? this.cutActors.get(spoken.speaker.toLowerCase()) : undefined;
+    const firstActor = this.cutActors.values().next().value as { mesh: THREE.Group; actor: Actor } | undefined;
+    const focusActor = speakerActor ?? firstActor;
+    const rg0 = this.playerRig.group;
+    let headRel = 0;
+    if (focusActor) headRel = turnToward(rg0, focusActor.mesh.position.x, focusActor.mesh.position.z, dt, 3.2);
+    else rg0.rotation.y += (Math.atan2(Math.sin(this.pAngle - rg0.rotation.y), Math.cos(this.pAngle - rg0.rotation.y))) * (1 - Math.exp(-3 * dt));
+    if (!this.cutPlayerActor) {
+      const r = this.playerRig;
+      this.cutPlayerActor = {
+        root: r.group, body: r.bodyPivot, head: r.headGroup, lArm: r.leftArmPivot, rArm: r.rightArmPivot,
+        lElbow: r.leftElbow, rElbow: r.rightElbow, lLeg: r.leftLegPivot, rLeg: r.rightLegPivot,
+        lKnee: r.leftKnee, rKnee: r.rightKnee, lAnkle: r.leftAnkle, rAnkle: r.rightAnkle,
+        mouth: r.mouth, brows: r.brows, seed: 1.7,
+      };
+    }
+    actConversation(this.cutPlayerActor, t, diegoSpeaks ? 'speak' : 'listen', dt, 0.85, headRel);
+    for (const { mesh, actor } of this.cutActors.values()) {
+      const rel = turnToward(mesh, this.px, this.pz, dt, 3.2);
+      actConversation(actor, t, actor === speakerActor?.actor ? 'speak' : 'listen', dt, 0.55 + (actor.seed % 1) * 0.45, rel);
+    }
 
     // Plano por línea de guion: cada uno con su trayectoria, lente y empuje propios (ver cinematicCamera.ts).
-    const shotKind = pickShot(lines[phase], phase, lines.length, phase > 0 ? pickShot(lines[phase - 1], phase - 1, lines.length, null) : null);
-    const shotIn = (flip: number, u: number) => ({
-      kind: shotKind, u,
-      px: this.px, py: this.py, pz: this.pz,
-      fx: Math.sin(this.pAngle), fz: Math.cos(this.pAngle),
-      tx: targetX, ty: groundHeightAt(targetX, targetZ), tz: targetZ,
-      flip,
-    });
+    const isHeading = /^[A-ZÁÉÍÓÚÑ ·.\-/0-9]{6,}$/.test(lines[phase].trim());
+    const dialogue = !!focusActor && !isHeading && (!spoken || !isOffscreenName(spoken.speaker));
+    let shotKind: ReturnType<typeof pickShot> | 'dialogue' = dialogue ? 'dialogue' : pickShot(lines[phase], phase, lines.length, phase > 0 ? pickShot(lines[phase - 1], phase - 1, lines.length, null) : null);
+    if (!dialogue && spoken && isOffscreenName(spoken.speaker)) shotKind = 'closeup';
+    const pPos = _cutP.set(this.px, this.py, this.pz);
+    const poseFor = (flip: number, u: number) => {
+      if (shotKind === 'dialogue' && focusActor) {
+        const aPos = _cutA.copy(focusActor.mesh.position);
+        // Quién habla y quién escucha. Sin hablante (narración) se encuadra a los dos.
+        const S = diegoSpeaks ? pPos : aPos, L = diegoSpeaks ? aPos : pPos;
+        if (!spoken) return dialoguePose('two', u, aPos, pPos, flip);
+        const order = phase % 2 === 0 ? ['ots', 'closeup'] as const : ['two', 'closeup'] as const;
+        if (u < 0.5) return dialoguePose(order[0], u / 0.5, S, L, flip);
+        if (u < 0.82) return dialoguePose(order[1], (u - 0.5) / 0.32, S, L, flip);
+        return dialoguePose('closeup', (u - 0.82) / 0.18, L, S, -flip);   // plano de reacción del que escucha
+      }
+      return shotPose({
+        kind: shotKind as Exclude<typeof shotKind, 'dialogue'>, u,
+        px: this.px, py: this.py, pz: this.pz,
+        fx: Math.sin(this.pAngle), fz: Math.cos(this.pAngle),
+        tx: targetX, ty: groundHeightAt(targetX, targetZ), tz: targetZ,
+        flip,
+      });
+    };
     // Al empezar cada plano se elige el lado de cámara con la vista más despejada (sin atravesar muros).
     if (this.cinPhaseKey !== phase) {
       this.cinPhaseKey = phase;
       let bestFlip = phase % 2 === 0 ? 1 : -1, bestScore = -1;
       for (const f of [bestFlip, -bestFlip]) {
         let score = 1;
-        for (const u of [0, 0.5, 1]) {
-          const pz = shotPose(shotIn(f, u));
+        for (const u of [0.1, 0.4, 0.65, 0.95]) {
+          const pz = poseFor(f, u);
           score = Math.min(score, clearFraction(WORLD_COLLIDERS, pz.lx, pz.ly, pz.lz, pz.x, pz.y, pz.z));
         }
         if (score > bestScore + 0.02) { bestScore = score; this.cinFlip = f; }
       }
       this.cinPull = 1;
     }
-    const cam = shotPose(shotIn(this.cinFlip, phaseProgress));
+    const cam = poseFor(this.cinFlip, phaseProgress);
     // Si hay un muro entre foco y cámara, acercar la cámara (rápido al cerrarse, suave al abrirse).
     const free = clearFraction(WORLD_COLLIDERS, cam.lx, cam.ly, cam.lz, cam.x, cam.y, cam.z);
     this.cinPull = free < this.cinPull ? free : THREE.MathUtils.damp(this.cinPull, free, 2.5, dt);
     cam.x = cam.lx + (cam.x - cam.lx) * this.cinPull;
     cam.y = cam.ly + (cam.y - cam.ly) * this.cinPull;
     cam.z = cam.lz + (cam.z - cam.lz) * this.cinPull;
-    const hh = handheld(t, shotKind === 'wide' ? 0.05 : 0.025);
+    const hh = handheld(t, shotKind === 'wide' ? 0.05 : 0.02);
     const cx = cam.x + hh.x, cz = cam.z + hh.z;
     const cy = Math.max(cam.y + hh.y, groundHeightAt(cx, cz) + 0.45);
     this.camera.position.set(cx, cy, cz);
@@ -4712,6 +4799,7 @@ export class NuevaLimaEngine {
     // Hold the next mission until the story sequence has played.
     this.completedMissionForCutscene = completedMission;
     this.cinPhaseKey = -1;
+    this.unstageCutscene();
     this.missionBeacon.visible = false;
     this.missionRing.visible = false;
     this.missionCinematic = true;

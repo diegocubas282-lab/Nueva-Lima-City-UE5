@@ -28,6 +28,9 @@ export interface PlayerRig {
   rightKnee: THREE.Group;
   leftAnkle: THREE.Group;
   rightAnkle: THREE.Group;
+  /** Rasgos faciales (cinemáticas). */
+  mouth?: THREE.Mesh;
+  brows?: THREE.Mesh[];
 }
 
 /**
@@ -410,6 +413,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   const playerPupil = new THREE.MeshBasicMaterial({ color: 0x090909 });
   const playerBrow = new THREE.MeshStandardMaterial({ color: 0x211a16, roughness: 0.88 });
   const playerMouth = new THREE.MeshStandardMaterial({ color: 0x78443b, roughness: 0.84 });
+  const playerBrows: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.021, 24, 16), playerEyeWhite);
     eye.scale.set(1.08, 0.8, 0.48);
@@ -425,6 +429,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
     brow.position.set(side * 0.046, 0.207, 0.116);
     brow.rotation.z = side * -0.08;
     headGroup.add(brow);
+    playerBrows.push(brow);
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.026, 24, 16), skinMat);
     ear.scale.set(0.62, 1.0, 0.55);
     ear.position.set(side * 0.126, 0.165, 0);
@@ -545,6 +550,8 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
     leftKnee: leftLeg.knee,
     rightKnee: rightLeg.knee,
     leftAnkle: leftLeg.ankle,
+    mouth: playerMouthMesh,
+    brows: playerBrows,
     rightAnkle: rightLeg.ankle,
   };
 }
