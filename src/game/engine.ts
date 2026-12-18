@@ -278,6 +278,7 @@ export class NuevaLimaEngine {
   private dashTimer = 0;
   private dashCooldown = 0;
   private meleeSwingTimer = 0;
+  private punchHand = 0;
   private muzzleFlashTimer = 0;
   private recoilOffset = 0;
   private inCover = false;
@@ -2789,7 +2790,8 @@ export class NuevaLimaEngine {
             : 0;
           restoredWeapons.push({ id: id as WeaponId, ammoInMag, reserveAmmo });
         }
-        if (restoredWeapons.length > 0) this.weapons = restoredWeapons;
+        if (!restoredWeapons.some((w) => w.id === 'fists')) restoredWeapons.unshift({ id: 'fists', ammoInMag: 0, reserveAmmo: 0 });
+        if (restoredWeapons.length > 1) this.weapons = restoredWeapons;
       }
       if (typeof save.currentWeaponId === 'string' &&
           Object.prototype.hasOwnProperty.call(WEAPONS_BY_ID, save.currentWeaponId)) {
@@ -2983,7 +2985,12 @@ export class NuevaLimaEngine {
     if (this.freeCamera) return;
 
     if (e.code === 'Digit1') {
-      this.selectWeapon(this.currentWeaponId === 'bat' ? 'crowbar' : 'bat');
+      const meleeOrder: WeaponId[] = ['fists', 'bat', 'crowbar'];
+      const mi = meleeOrder.indexOf(this.currentWeaponId);
+      this.selectWeapon(meleeOrder[mi < 0 ? 0 : (mi + 1) % meleeOrder.length]);
+    } else if (e.code === 'KeyH') {
+      this.selectWeapon('fists');
+      this.showBanner('Guardas el arma · Puños', 1.4);
     } else if (e.code === 'Digit2') this.selectWeapon('pistol');
     else if (e.code === 'Digit3') this.selectWeapon('uzi');
     else if (e.code === 'Digit4') this.selectWeapon('shotgun');
@@ -3965,6 +3972,7 @@ export class NuevaLimaEngine {
     if (spec.fireMode === 'melee') {
       this.fireCooldown = 1 / spec.fireRate;
       this.meleeSwingTimer = 0.25;
+      if (spec.id === 'fists') this.punchHand = this.punchHand === 1 ? 0 : 1;
       soundEngine.playWeaponFire(spec.id);
       this.performMeleeStrike(spec.damage * this.body.modifiers().meleeDamage, spec.range);
       return;
@@ -5788,7 +5796,7 @@ export class NuevaLimaEngine {
     // Robo contextual: al apuntar con un arma de fuego directamente a la caja
     // registradora o bóveda dentro de su local, inicia el evento sin pulsar E.
     const canThreatenRegister = this.isAiming && !this.activeVehicle && !this.metroRide &&
-      this.currentWeaponId !== 'bat' && this.currentWeaponId !== 'crowbar' &&
+      this.currentWeaponId !== 'fists' && this.currentWeaponId !== 'bat' && this.currentWeaponId !== 'crowbar' &&
       !this.marketMenuOpen && !this.wardrobeOpen;
     if (canThreatenRegister && !this.activeRobbery) {
       if (this.tryThreatenAttendant(camPos, camDir, minT, maxT)) return;
@@ -6072,7 +6080,7 @@ export class NuevaLimaEngine {
       }
 
       const horizSpeed = Math.hypot(this.pvx, this.pvz);
-      if (this.currentWeaponId !== 'bat' || this.isAiming || this.isMouseFiring) {
+      if ((this.currentWeaponId !== 'bat' && this.currentWeaponId !== 'fists') || this.isAiming || this.isMouseFiring) {
         const targetAng = this.camYaw + Math.PI;
         let diff = targetAng - this.pAngle;
         while (diff > Math.PI) diff -= Math.PI * 2;
@@ -6147,7 +6155,19 @@ export class NuevaLimaEngine {
         rig.leftArmPivot.rotation.x = THREE.MathUtils.damp(rig.leftArmPivot.rotation.x, Math.sin(t * 1.3) * 0.025, 6, dt);
       }
 
-      if (this.currentWeaponId === 'bat' || this.currentWeaponId === 'crowbar') {
+      if (this.currentWeaponId === 'fists') {
+        // Guardia de boxeo: puños arriba, codos flexionados; cada golpe lanza una mano y la otra cubre.
+        const sw = this.meleeSwingTimer > 0 ? Math.sin((1 - this.meleeSwingTimer / 0.25) * Math.PI) : 0;
+        const rp = this.punchHand === 1 ? sw : 0, lp = this.punchHand === 0 ? sw : 0;
+        const rg = this.playerRig;
+        rg.rightArmPivot.rotation.x = THREE.MathUtils.damp(rg.rightArmPivot.rotation.x, -1.0 - rp * 0.6, 22, dt);
+        rg.rightElbow.rotation.x = THREE.MathUtils.damp(rg.rightElbow.rotation.x, -1.75 + rp * 1.6, 22, dt);
+        rg.rightArmPivot.rotation.z = THREE.MathUtils.damp(rg.rightArmPivot.rotation.z, -0.14 + rp * 0.1, 14, dt);
+        rg.leftArmPivot.rotation.x = THREE.MathUtils.damp(rg.leftArmPivot.rotation.x, -1.0 - lp * 0.6, 22, dt);
+        rg.leftElbow.rotation.x = THREE.MathUtils.damp(rg.leftElbow.rotation.x, -1.75 + lp * 1.6, 22, dt);
+        rg.leftArmPivot.rotation.z = THREE.MathUtils.damp(rg.leftArmPivot.rotation.z, 0.14 - lp * 0.1, 14, dt);
+        rg.bodyPivot.rotation.y += (rp - lp) * -0.25 * Math.min(1, dt * 20);
+      } else if (this.currentWeaponId === 'bat' || this.currentWeaponId === 'crowbar') {
         const swingAng = this.meleeSwingTimer > 0 ? -Math.PI * 0.65 + Math.sin(this.meleeSwingTimer * 18) * 1.05 : -0.28;
         this.playerRig.rightArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightArmPivot.rotation.x, swingAng, 9, dt);
       } else {
@@ -7113,7 +7133,7 @@ export class NuevaLimaEngine {
 
         if (isElimMissionHostile || isAimedAt) {
           e.alertScore = Math.min(100, e.alertScore + 52 * dt);
-        } else if (dist < 7.5 && !this.activeVehicle && this.currentWeaponId !== 'bat' && this.currentWeaponId !== 'crowbar') {
+        } else if (dist < 7.5 && !this.activeVehicle && this.currentWeaponId !== 'fists' && this.currentWeaponId !== 'bat' && this.currentWeaponId !== 'crowbar') {
           // Threatening personal space with firearm drawn
           e.alertScore = Math.min(100, e.alertScore + 34 * dt);
         } else if (dist > 38 || (!this.isAiming && !this.isMouseFiring)) {

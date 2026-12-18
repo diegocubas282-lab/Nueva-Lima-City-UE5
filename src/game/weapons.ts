@@ -13,13 +13,39 @@ export const WEAPON_WHEEL_CATEGORIES: WeaponWheelCategoryDef[] = [
   { id: 'sniper', label: 'Francotiradores', shortLabel: 'Franco', weaponIds: ['sniper'] },
   { id: 'heavy', label: 'Armamento Pesado', shortLabel: 'Pesada', weaponIds: ['rpg'] },
   { id: 'throwable', label: 'Arrojadizos', shortLabel: 'Arroj.', weaponIds: ['grenade', 'molotov'] },
-  { id: 'melee', label: 'Cuerpo a Cuerpo', shortLabel: 'Melee', weaponIds: ['bat', 'crowbar'] },
+  { id: 'melee', label: 'Cuerpo a Cuerpo', shortLabel: 'Melee', weaponIds: ['fists', 'bat', 'crowbar'] },
   { id: 'pistol', label: 'Pistolas', shortLabel: 'Pistola', weaponIds: ['pistol'] },
   { id: 'smg', label: 'Subfusiles', shortLabel: 'SMG', weaponIds: ['uzi'] },
   { id: 'shotgun', label: 'Escopetas', shortLabel: 'Escopeta', weaponIds: ['shotgun'] },
 ];
 
 export const WEAPON_LIST: WeaponSpec[] = [
+  {
+    id: 'fists',
+    category: 'melee',
+    categoryLabel: 'Cuerpo a Cuerpo',
+    slot: 1,
+    name: 'Puños',
+    shortName: 'Puños',
+    fireMode: 'melee',
+    damage: 16,
+    pellets: 1,
+    fireRate: 3.1,
+    spread: 0,
+    range: 1.7,
+    projectileSpeed: 0,
+    magSize: 0,
+    maxReserve: 0,
+    reloadTime: 0,
+    recoilKick: 0.01,
+    explosiveRadius: 0,
+    tracerColor: 0xfde68a,
+    accentHex: '#fde68a',
+    driveByAllowed: false,
+    damageScore: 20,
+    rateScore: 70,
+    accuracyScore: 100,
+  },
   {
     id: 'bat',
     category: 'melee',
@@ -293,6 +319,7 @@ export const WEAPONS_BY_ID: Record<WeaponId, WeaponSpec> = WEAPON_LIST.reduce(
 
 export function createInitialWeapons(): WeaponState[] {
   return [
+    { id: 'fists', ammoInMag: 0, reserveAmmo: 0 },
     { id: 'bat', ammoInMag: 0, reserveAmmo: 0 },
     { id: 'crowbar', ammoInMag: 0, reserveAmmo: 0 },
     { id: 'pistol', ammoInMag: 15, reserveAmmo: 60 },
@@ -311,6 +338,7 @@ export function createInitialWeapons(): WeaponState[] {
  */
 export function createWeaponMesh(id: WeaponId): THREE.Group {
   const group = new THREE.Group();
+  if (id === 'fists') return group;   // manos vacías
   // Metric normalization: 0.40 of legacy 5.3m rig -> authentic 1.80m human hand proportions
   const buildMesh = (): THREE.Group => {
     const inner = new THREE.Group();

@@ -11,6 +11,7 @@ export type WeaponCategoryId =
   | 'throwable';
 
 export type WeaponId =
+  | 'fists'
   | 'bat'
   | 'crowbar'
   | 'pistol'

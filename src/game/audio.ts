@@ -254,6 +254,9 @@ class SoundEngine {
 
   public playWeaponFire(weaponId: WeaponId) {
     switch (weaponId) {
+      case 'fists':
+        this.playNoise(0.07, 900, 'bandpass', 0.1, 260);   // puñetazo al aire
+        break;
       case 'bat':
       case 'crowbar':
         this.playNoise(0.12, 650, 'bandpass', 0.14, 220);
