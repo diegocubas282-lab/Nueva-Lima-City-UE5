@@ -38,6 +38,7 @@ function applyBuildingUVs(geometry: THREE.BoxGeometry, width: number, height: nu
 import { buildAirport } from './airport';
 import { buildSierraMetro, sierraMetroFloorAt } from './metroSierra';
 import { sealUndergroundEdges } from './undergroundSeal';
+import { TOWER_STAIR, TOWER_CORE_DEPTH, buildTowerStairs } from './towerStairs';
 import { addSeat } from './seats';
 import { buildIsland } from './island';
 import { buildScrapyard } from './scrapyard';
@@ -833,10 +834,10 @@ export function buildNuevaLimaWorld(
       const towerDeskMat = new THREE.MeshStandardMaterial({ color:0x654b38, roughness:0.76 });
       const towerScreenMat = new THREE.MeshStandardMaterial({ color:0x172b3d, emissive:0x163c59, emissiveIntensity:0.32, roughness:0.32 });
       // Hueco de escalera lateral: las losas se construyen en cuatro paños para no taparlo.
-      const stairX = venue.x - 10.4;
-      const stairZStart = venue.z - 11.2;
-      const stairWidth = 3.0;
-      const stairLength = 5.2;
+      const stairX = venue.x + TOWER_STAIR.xc;
+      const stairZStart = venue.z + TOWER_STAIR.zs;
+      const stairWidth = 2 * TOWER_STAIR.hx + 0.5;
+      const stairLength = TOWER_CORE_DEPTH + 0.2;
       const leftEdge = venue.x - (venue.w-0.8)/2;
       const rightEdge = venue.x + (venue.w-0.8)/2;
       const frontEdge = venue.z - (venue.d-0.8)/2;
@@ -851,9 +852,7 @@ export function buildNuevaLimaWorld(
         slab.receiveShadow=true; slab.castShadow=true; bundleRoot.add(slab);
         addCollider(cx,y-slabThickness/2,cz,w,slabThickness,d,tag);
       };
-      const stairSteps = 20;
-      const stepRise = storyHeight/stairSteps;
-      const tread = stairLength/stairSteps;
+      buildTowerStairs(bundleRoot, addCollider, venue.x, venue.z, baseY);
       for (let level=1; level<=storyCount; level++) {
         const levelY = baseY + level*storyHeight;
         // Paños laterales + extremos: abertura real para subir al siguiente piso.
@@ -861,17 +860,6 @@ export function buildNuevaLimaWorld(
         addTowerSlab((holeRight+rightEdge)/2,venue.z,rightEdge-holeRight,backEdge-frontEdge,levelY, 'torre_piso_'+level+'_este');
         addTowerSlab(venue.x,(frontEdge+stairZStart)/2,venue.w-0.8,stairZStart-frontEdge,levelY,'torre_piso_'+level+'_frente');
         addTowerSlab(venue.x,(holeBack+backEdge)/2,venue.w-0.8,backEdge-holeBack,levelY,'torre_piso_'+level+'_fondo');
-
-        // Escalera de hormigón: 20 peldaños visuales por tramo; la locomoción usa una rampa lógica.
-        const stairBaseY = baseY + (level-1)*storyHeight;
-        for (let step=0; step<stairSteps; step++) {
-          const height = stepRise*(step+1);
-          const z = stairZStart + (step+0.5)*tread;
-          const treadMesh = new THREE.Mesh(new THREE.BoxGeometry(stairWidth-0.28,height,tread+0.035),towerFloorMat);
-          treadMesh.position.set(stairX,stairBaseY+height/2,z);
-          treadMesh.castShadow=true; treadMesh.receiveShadow=true; bundleRoot.add(treadMesh);
-          addCollider(stairX,stairBaseY+height/2,z,stairWidth-0.28,height,tread+0.035,'torre_escalera_'+level+'_'+step);
-        }
 
         // Columnas estructurales y oficinas abiertas: geometría real, no una imagen plana.
         for (const dx of [-14.2,14.2]) for (const dz of [-13.2,13.2]) {
@@ -895,17 +883,6 @@ export function buildNuevaLimaWorld(
           const partition = new THREE.Mesh(new THREE.BoxGeometry(0.1,2.15,8.5),towerPartitionMat);
           partition.position.set(venue.x+7.8,levelY-storyHeight+1.18,venue.z+2.5);
           bundleRoot.add(partition);
-        }
-      }
-      // Barandas del hueco de escalera para evitar caídas al cambiar de nivel.
-      const railMat = new THREE.MeshStandardMaterial({ color:0x334155, metalness:0.68, roughness:0.38 });
-      for (let level=1; level<=storyCount; level++) {
-        const y=baseY+level*storyHeight+0.52;
-        for (const side of [-1,1]) {
-          const rail=new THREE.Mesh(new THREE.BoxGeometry(0.09,1.04,stairLength),railMat);
-          rail.position.set(stairX+side*(stairWidth/2-0.08),y,stairZStart+stairLength/2);
-          bundleRoot.add(rail);
-          addCollider(rail.position.x,rail.position.y,rail.position.z,0.09,1.04,stairLength,'torre_baranda_'+level+'_'+side);
         }
       }
     }

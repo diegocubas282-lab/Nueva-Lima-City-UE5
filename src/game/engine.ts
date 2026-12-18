@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Ferry } from './ferry';
+import { towerStairFloor } from './towerStairs';
 import { SIERRA_METRO_STATIONS, LINEAR_METRO_STATIONS, linearMetroState, sierraMetroFloorAt, sierraMetroState, sierraSecondsUntilDock, sierraEntrance, sierraStationIsDeep } from './metroSierra';
 import { ISLAND_CRATES, ISLAND_PEOPLE } from './island';
 import { AIRPORT } from './airportLayout';
@@ -5899,21 +5900,15 @@ export class NuevaLimaEngine {
       this.pz += this.pvz * dt;
       [this.px, this.pz] = this.resolveBuildingCollision(this.px, this.py, this.pz, 0.42, true);
 
-      const towerStairX = -10.4;
-      const towerStairZ = -206.2;
-      const towerStairWidth = 3.0;
-      const towerStairLength = 5.2;
       const towerStoryHeight = 4.2;
       const towerBaseY = groundHeightAt(0, -195);
       let towerFloor: number | null = null;
       const insideTower = Math.abs(this.px) <= 16.4 && Math.abs(this.pz + 195) <= 15.4;
       if (insideTower) {
-        const level = THREE.MathUtils.clamp(Math.floor(Math.max(0, this.py - towerBaseY) / towerStoryHeight), 0, 17);
+        const level = THREE.MathUtils.clamp(Math.floor(Math.max(0, this.py - towerBaseY) / towerStoryHeight + 0.03), 0, 17);
         towerFloor = towerBaseY + level * towerStoryHeight;
-        if (Math.abs(this.px - towerStairX) <= towerStairWidth * 0.5 + 0.35 && this.pz >= towerStairZ - 0.25 && this.pz <= towerStairZ + towerStairLength + 0.25) {
-          const progress = THREE.MathUtils.clamp((this.pz - towerStairZ) / towerStairLength, 0, 1);
-          towerFloor += progress * towerStoryHeight;
-        }
+        const stairFloor = towerStairFloor(this.px, this.pz, this.py, towerBaseY);
+        if (stairFloor !== null) towerFloor = stairFloor;
       }
       const metroFloor = metroFloorAt(this.px, this.pz, this.py);
       const sierraFloor = sierraMetroFloorAt(this.px, this.pz, this.py, groundHeightAt);
