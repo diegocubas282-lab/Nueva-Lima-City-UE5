@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Ferry } from './ferry';
 import { towerStairFloor } from './towerStairs';
+import { shotPose, pickShot, handheld, easeInOut, clearFraction } from './cinematicCamera';
 import { SIERRA_METRO_STATIONS, LINEAR_METRO_STATIONS, linearMetroState, sierraMetroFloorAt, sierraMetroState, sierraSecondsUntilDock, sierraEntrance, sierraStationIsDeep } from './metroSierra';
 import { ISLAND_CRATES, ISLAND_PEOPLE } from './island';
 import { AIRPORT } from './airportLayout';
@@ -385,6 +386,9 @@ export class NuevaLimaEngine {
     arrived: boolean;
   } | null = null;
   private lastMissionVoicePhase = -1;
+  private cinPhaseKey = -1;
+  private cinFlip = 1;
+  private cinPull = 1;
   private completedMissionForCutscene: MissionState | null = null;
   private introMissionForCutscene: MissionDefinition | null = null;
   private timeOfDayHours = 15.5;
@@ -1421,6 +1425,7 @@ export class NuevaLimaEngine {
     this.completedMissionForCutscene = null;
     this.missionCinematic = true;
     this.lastMissionVoicePhase = -1;
+    this.cinPhaseKey = -1;
     soundEngine.stopVoice();
     this.cinematicActive = true;
     this.cinematicElapsed = 0;
@@ -1645,6 +1650,8 @@ export class NuevaLimaEngine {
     this.playerRig.group.position.set(this.px, this.py, this.pz);
     this.playerRig.group.rotation.y = this.pAngle;
     this.cinematicBlend = 1;
+    this.cinematicFade = 0;
+    this.camera.rotation.z = 0;
     if (intro) {
       this.showBanner(`Misión iniciada · ${intro.title}`, 3.2);
       this.pushHUD(true);
@@ -1748,54 +1755,51 @@ export class NuevaLimaEngine {
       this.playerRig.rightLegPivot.rotation.x, -Math.sin(t * 0.75) * 0.012, 4.0, dt
     );
 
-    // Cada plano sigue una trayectoria propia. La cámara interpola hacia ella
-    // en vez de teletransportarse, con un pequeño arco y movimiento de grúa.
-    const orbit = t * (shot === 0 ? 0.19 : shot === 1 ? 0.105 : 0.065);
-    const sway = Math.sin(t * 0.72) * (shot === 0 ? 0.18 : 0.42);
-    let desiredCameraX: number;
-    let desiredCameraY: number;
-    let desiredCameraZ: number;
-    let focusX: number;
-    let focusY: number;
-    let focusZ: number;
-
-    if (shot === 0) {
-      const radius = 5.7 - THREE.MathUtils.smoothstep(localShot, 0.55, 1) * 0.65;
-      focusX = this.px;
-      focusY = this.py + 1.16 + breath * 0.5;
-      focusZ = this.pz;
-      desiredCameraX = this.px + Math.sin(cinematicAngle + orbit) * radius + sway;
-      desiredCameraY = this.py + 2.45 + Math.sin(t * 0.9) * 0.10;
-      desiredCameraZ = this.pz + Math.cos(cinematicAngle + orbit) * radius;
-    } else if (shot === 1) {
-      const reveal = THREE.MathUtils.smoothstep(localShot, 0.08, 0.92);
-      focusX = THREE.MathUtils.lerp(this.px, targetX, reveal * 0.58);
-      focusZ = THREE.MathUtils.lerp(this.pz, targetZ, reveal * 0.58);
-      focusY = groundHeightAt(focusX, focusZ) + 2.15;
-      const radius = 12.5 + reveal * 4.5;
-      desiredCameraX = focusX + Math.sin(cinematicAngle + orbit) * radius + sway;
-      desiredCameraY = focusY + 4.8 + Math.sin(t * 0.55) * 0.22;
-      desiredCameraZ = focusZ + Math.cos(cinematicAngle + orbit) * radius;
-    } else {
-      const reveal = THREE.MathUtils.smoothstep(localShot, 0.05, 0.95);
-      focusX = THREE.MathUtils.lerp(this.px, targetX, 0.72 + reveal * 0.28);
-      focusZ = THREE.MathUtils.lerp(this.pz, targetZ, 0.72 + reveal * 0.28);
-      focusY = groundHeightAt(focusX, focusZ) + 2.6;
-      const radius = 29 + Math.sin(t * 0.22) * 1.8;
-      desiredCameraX = focusX + Math.sin(cinematicAngle + orbit) * radius + sway * 1.4;
-      desiredCameraY = focusY + 12.5 + Math.sin(t * 0.32) * 0.45;
-      desiredCameraZ = focusZ + Math.cos(cinematicAngle + orbit) * radius;
+    // Plano por línea de guion: cada uno con su trayectoria, lente y empuje propios (ver cinematicCamera.ts).
+    const shotKind = pickShot(lines[phase], phase, lines.length, phase > 0 ? pickShot(lines[phase - 1], phase - 1, lines.length, null) : null);
+    const shotIn = (flip: number, u: number) => ({
+      kind: shotKind, u,
+      px: this.px, py: this.py, pz: this.pz,
+      fx: Math.sin(this.pAngle), fz: Math.cos(this.pAngle),
+      tx: targetX, ty: groundHeightAt(targetX, targetZ), tz: targetZ,
+      flip,
+    });
+    // Al empezar cada plano se elige el lado de cámara con la vista más despejada (sin atravesar muros).
+    if (this.cinPhaseKey !== phase) {
+      this.cinPhaseKey = phase;
+      let bestFlip = phase % 2 === 0 ? 1 : -1, bestScore = -1;
+      for (const f of [bestFlip, -bestFlip]) {
+        let score = 1;
+        for (const u of [0, 0.5, 1]) {
+          const pz = shotPose(shotIn(f, u));
+          score = Math.min(score, clearFraction(WORLD_COLLIDERS, pz.lx, pz.ly, pz.lz, pz.x, pz.y, pz.z));
+        }
+        if (score > bestScore + 0.02) { bestScore = score; this.cinFlip = f; }
+      }
+      this.cinPull = 1;
     }
-
-    const cameraSmooth = shot === 0 ? 2.8 : shot === 1 ? 2.0 : 1.35;
-    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, desiredCameraX, cameraSmooth, dt);
-    this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, desiredCameraY, cameraSmooth, dt);
-    this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, desiredCameraZ, cameraSmooth, dt);
-    _camTarget.set(focusX, focusY, focusZ);
+    const cam = shotPose(shotIn(this.cinFlip, phaseProgress));
+    // Si hay un muro entre foco y cámara, acercar la cámara (rápido al cerrarse, suave al abrirse).
+    const free = clearFraction(WORLD_COLLIDERS, cam.lx, cam.ly, cam.lz, cam.x, cam.y, cam.z);
+    this.cinPull = free < this.cinPull ? free : THREE.MathUtils.damp(this.cinPull, free, 2.5, dt);
+    cam.x = cam.lx + (cam.x - cam.lx) * this.cinPull;
+    cam.y = cam.ly + (cam.y - cam.ly) * this.cinPull;
+    cam.z = cam.lz + (cam.z - cam.lz) * this.cinPull;
+    const hh = handheld(t, shotKind === 'wide' ? 0.05 : 0.025);
+    const cx = cam.x + hh.x, cz = cam.z + hh.z;
+    const cy = Math.max(cam.y + hh.y, groundHeightAt(cx, cz) + 0.45);
+    this.camera.position.set(cx, cy, cz);
+    _camTarget.set(cam.lx, cam.ly, cam.lz);
     this.camera.lookAt(_camTarget);
-    const targetFov = shot === 0 ? 48 : shot === 1 ? 58 : 64;
-    this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 1.8, dt);
+    this.camera.rotateZ(cam.roll + hh.roll);
+    this.camera.fov = cam.fov;
     this.camera.updateProjectionMatrix();
+    // Entrada desde negro, corte con breve fundido entre planos y salida a negro.
+    const toCut = Math.min(phaseProgress * phaseLength, (1 - phaseProgress) * phaseLength);
+    let fade = Math.max(0, 1 - t / 0.7, 1 - (duration - t) / 0.7);
+    if (phase > 0 || phaseProgress < 1) fade = Math.max(fade, THREE.MathUtils.clamp(1 - toCut / 0.16, 0, 1) * 0.55);
+    this.cinematicFade = THREE.MathUtils.clamp(fade, 0, 1);
+    void shot; void localShot; void cinematicAngle; void progress;
 
     this.scene.getObjectByName('sky')?.position.set(this.camera.position.x, 0, this.camera.position.z);
     if (t >= duration) this.finishMissionCinematic();
@@ -4707,6 +4711,7 @@ export class NuevaLimaEngine {
     }
     // Hold the next mission until the story sequence has played.
     this.completedMissionForCutscene = completedMission;
+    this.cinPhaseKey = -1;
     this.missionBeacon.visible = false;
     this.missionRing.visible = false;
     this.missionCinematic = true;
@@ -5054,9 +5059,9 @@ export class NuevaLimaEngine {
     const standZ = -912;
     // Cámara en mano: temblor leve en los planos con Diego en tierra.
     const shake = (amount: number) => {
-      cam.x += Math.sin(t * 7.3) * amount + Math.sin(t * 13.1) * amount * 0.4;
-      cam.y += Math.sin(t * 5.9 + 1) * amount * 0.8;
-      cam.z += Math.cos(t * 6.7) * amount;
+      const h = handheld(t, amount * 2.6);
+      cam.x += h.x; cam.y += h.y; cam.z += h.z;
+      this.camera.rotateZ(h.roll);
     };
     let caption = '';
     let subtitle = '';
@@ -5202,6 +5207,15 @@ export class NuevaLimaEngine {
       return;
     }
 
+    // Lente por plano: teleobjetivo en la costa, focal normal en el aterrizaje, lente larga en primeros planos.
+    {
+      const lp = (a: number, b: number, f: number, to: number) => lerp(a, b, part(f, to));
+      const fovNow = t < 7 ? lp(46, 38, 0, 7) : t < 14 ? lp(30, 24, 7, 14) : t < 20 ? lp(38, 46, 14, 20)
+        : t < 27 ? lp(40, 34, 20, 27) : t < 33 ? lp(34, 28, 27, 33) : t < 40 ? lp(32, 36, 33, 40)
+        : t < 46 ? lp(40, 46, 40, 46) : lerp(46, this.currentFov, easeInOut(part(46, PROLOGUE_DURATION)));
+      this.camera.fov = fovNow;
+      this.camera.updateProjectionMatrix();
+    }
     // Subtítulos, voces y fundidos a negro entre planos.
     if (caption !== this.cinematicCaption) {
       this.cinematicCaption = caption;
