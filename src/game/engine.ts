@@ -975,6 +975,11 @@ export class NuevaLimaEngine {
       this.scene.add(car.mesh);
       this.vehicles.push(car);
     }
+
+    // Personal del Hospital Metropolitano: paramédicos SUAT en recepción y la entrada, y pacientes en espera.
+    for (const [kind, x, z] of [['suat', 195, -521.6], ['suat', 186.5, -514.2], ['suat', 195, -500.5], ['citizen', 191, -516.6], ['citizen', 199, -516.4]] as Array<[NpcRole, number, number]>) {
+      this.spawnEnemy(kind, x, z);
+    }
   }
 
   /**

@@ -42,6 +42,7 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
    ctx.fillStyle=b.style==='modern'?'#858e91':b.style==='colonial'?'#a99a7f':b.style==='smp'?'#a58c70':'#777b7c';
    ctx.fillRect(a.x,a.y,q.x-a.x,q.y-a.y);
   }
+  {const h=p(195,-535);ctx.fillStyle='#f8fafc';ctx.fillRect(h.x-7,h.y-5,14,10);ctx.fillStyle='#dc2626';ctx.fillRect(h.x-1.5,h.y-4,3,8);ctx.fillRect(h.x-5,h.y-1.5,10,3);}
   {const a=p(MALL.x-MALL.w/2,MALL.z-MALL.d/2),q=p(MALL.x+MALL.w/2,MALL.z+MALL.d/2);ctx.fillStyle='#d9a0c0';ctx.fillRect(a.x,a.y,q.x-a.x,q.y-a.y);}
   const xs=[-265,-130,0,130,260,390],zs=[-855,-725,-595,-465,-325,-195,-65,65,195,325];
   const north=-855;

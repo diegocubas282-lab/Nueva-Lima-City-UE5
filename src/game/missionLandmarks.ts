@@ -190,18 +190,63 @@ function buildHospital(scene: THREE.Scene, addCollider: AddCollider, gy: Ground)
   const blue = new THREE.MeshStandardMaterial({ color: 0x1e6fb8, roughness: 0.6 });
   const asphalt = new THREE.MeshStandardMaterial({ color: 0x3b3f44, roughness: 0.95 });
   const redM = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6, emissive: 0x450a0a, emissiveIntensity: 0.4 });
-  // Bloque de Emergencia que sobresale al sur, con marquesina para ambulancias.
-  const ent = new THREE.Mesh(new THREE.BoxGeometry(22, 8, 10), white); ent.position.set(195, base + 4, -518); ent.castShadow = true; scene.add(ent);
-  addCollider(195, base + 4, -518, 22, 8, 10, 'hospital');
-  const band = new THREE.Mesh(new THREE.BoxGeometry(22.2, 1.2, 10.2), blue); band.position.set(195, base + 7.2, -518); scene.add(band);
+  // Bloque de Emergencia: sala de recepción hueca y transitable (x 184..206, z -523..-513).
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0xcfe3ee, roughness: 0.5, metalness: 0.1 });
+  const RH = 5; // altura interior
+  const box = (x: number, y: number, z: number, w: number, h: number, d: number, mat: THREE.Material, tag?: string) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, base + y, z); m.castShadow = true; m.receiveShadow = true; scene.add(m);
+    if (tag) addCollider(x, base + y, z, w, h, d, tag);
+    return m;
+  };
+  box(195, 0.08, -518, 21.6, 0.16, 9.6, floorMat);
+  box(184, RH / 2, -518, 0.4, RH, 10, wallMat, 'hospital');
+  box(206, RH / 2, -518, 0.4, RH, 10, wallMat, 'hospital');
+  // Fachada sur con puerta central de 6 m.
+  for (const s of [-1, 1]) box(195 + s * 6.5, RH / 2, -513, 8, RH, 0.4, wallMat, 'hospital');
+  box(195, RH + 1.5, -513, 22, 2.6, 0.4, wallMat, 'hospital');
+  box(195, RH + 0.15, -518, 22, 0.4, 10.4, wallMat); // techo
+  box(195, RH + 2.9, -518, 22.2, 1.2, 10.4, blue);
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff7e0 });
+  for (const lx of [188, 195, 202]) box(lx, RH - 0.12, -518, 2.6, 0.1, 2.6, lampMat);
+  // Mostrador de recepción, camillas, sillas de espera y cruz al fondo.
+  box(195, 0.55, -520, 7, 1.1, 1.0, blue, 'hospital');
+  box(195, 1.12, -520, 7.2, 0.1, 1.2, wallMat);
+  const bedMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 });
+  for (const bx of [186.4, 203.6]) for (const bz of [-520, -516.8]) {
+    box(bx, 0.55, bz, 1.0, 0.18, 2.0, bedMat, 'hospital');
+    box(bx, 0.9, bz, 0.95, 0.12, 1.9, blue);
+  }
+  const chairMat = new THREE.MeshStandardMaterial({ color: 0x1e6fb8, roughness: 0.7 });
+  for (const cx of [190, 192, 198, 200]) { box(cx, 0.4, -515, 1.2, 0.8, 0.5, chairMat); }
+  const crossIn = new THREE.Group();
+  crossIn.add(new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.9, 0.1), redM)); crossIn.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.6, 0.1), redM));
+  crossIn.position.set(195, base + 3.4, -522.8); scene.add(crossIn);
   const canopy = new THREE.Mesh(new THREE.BoxGeometry(22, 0.5, 10), blue); canopy.position.set(195, base + 5.6, -508); canopy.castShadow = true; scene.add(canopy);
   for (const dx of [-10, 10]) {
     const pil = new THREE.Mesh(new THREE.BoxGeometry(0.6, 5.6, 0.6), white); pil.position.set(195 + dx, base + 2.8, -503.5); scene.add(pil);
     addCollider(195 + dx, base + 2.8, -503.5, 0.7, 5.6, 0.7, 'hospital');
   }
-  const door = new THREE.Mesh(new THREE.BoxGeometry(7, 3.4, 0.2), new THREE.MeshStandardMaterial({ color: 0x9bd1ee, roughness: 0.2, metalness: 0.4 })); door.position.set(195, base + 1.7, -512.95); scene.add(door);
   panel(scene, 195, base + 6.4, -503.1, 14, 2.2, signTexture(['EMERGENCIA'], '#b91c1c', '#ffffff'));
   panel(scene, 195, base + 6.4, -503.1 - 0.02, 14, 2.2, signTexture(['EMERGENCIA'], '#b91c1c', '#ffffff'), Math.PI);
+  // Ambulancias estacionadas (utilería, no conducibles).
+  const ambulance = (ax: number, az: number) => {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.9, 4.2), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 })); body.position.y = 1.35; g.add(body);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.3, 1.5), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 })); cab.position.set(0, 1.0, 2.8); g.add(cab);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.6, 0.1), new THREE.MeshStandardMaterial({ color: 0x1f3a52, roughness: 0.2, metalness: 0.5 })); glass.position.set(0, 1.4, 3.56); g.add(glass);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.35, 4.24), redM); stripe.position.y = 1.0; g.add(stripe);
+    const lightR = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.2, 0.3), new THREE.MeshBasicMaterial({ color: 0xef4444 })); lightR.position.set(-0.5, 2.4, 1.2); g.add(lightR);
+    const lightB = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.2, 0.3), new THREE.MeshBasicMaterial({ color: 0x3b82f6 })); lightB.position.set(0.5, 2.4, 1.2); g.add(lightB);
+    for (const [wx, wz] of [[-1.05, -1.3], [1.05, -1.3], [-1.05, 2.5], [1.05, 2.5]]) {
+      const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 12), new THREE.MeshStandardMaterial({ color: 0x111827 })); wh.rotation.z = Math.PI / 2; wh.position.set(wx, 0.42, wz); g.add(wh);
+    }
+    const cr = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 0.9), redM); cr.position.set(1.07, 1.7, -0.4); g.add(cr);
+    const cr2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 0.9), redM); cr2.position.set(-1.07, 1.7, -0.4); g.add(cr2);
+    g.position.set(ax, base, az); g.rotation.y = Math.PI; scene.add(g);
+    addCollider(ax, base + 1.6, az + 0.5, 2.2, 3.2, 6, 'ambulance_prop');
+  };
+  ambulance(176, -497); ambulance(180.5, -497);
   // Acceso vehicular desde la avenida hasta la marquesina.
   const drive = new THREE.Mesh(new THREE.BoxGeometry(14, 0.1, 36), asphalt); drive.position.set(195, base + 0.05, -489); drive.receiveShadow = true; scene.add(drive);
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.02, 34), new THREE.MeshBasicMaterial({ color: 0xf8fafc })); stripe.position.set(195, base + 0.12, -489); scene.add(stripe);
@@ -214,17 +259,17 @@ function buildHospital(scene: THREE.Scene, addCollider: AddCollider, gy: Ground)
     g.position.set(x, y, z); g.rotation.y = rotY; scene.add(g);
   };
   cross(220, base + 10.5, -522.8, 5);
-  cross(195, base + 11.6, -512.8, 3.6);
+  cross(195, base + 9.4, -512.7, 3.6);
   // Cruz alta sobre la azotea, visible desde lejos, y helipuerto.
-  cross(180, base + 18.5, -523.5, 7);
-  cross(180, base + 18.5, -546.5, 7, Math.PI);
+  cross(180, base + 19, -523.5, 7);
+  cross(180, base + 19, -546.5, 7, Math.PI);
   const pad = document.createElement('canvas'); pad.width = pad.height = 256;
   const g = pad.getContext('2d')!; g.fillStyle = '#3b3f44'; g.fillRect(0, 0, 256, 256);
   g.strokeStyle = '#facc15'; g.lineWidth = 10; g.beginPath(); g.arc(128, 128, 112, 0, Math.PI * 2); g.stroke();
   g.fillStyle = '#facc15'; g.font = 'bold 150px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('H', 128, 138);
   const padTex = new THREE.CanvasTexture(pad); padTex.colorSpace = THREE.SRGBColorSpace;
   const heli = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 0.25, 36), [new THREE.MeshStandardMaterial({ color: 0x3b3f44 }), new THREE.MeshBasicMaterial({ map: padTex }), new THREE.MeshStandardMaterial({ color: 0x3b3f44 })]);
-  heli.position.set(215, base + 15.2, -535); scene.add(heli);
+  heli.position.set(215, base + 15.55, -535); scene.add(heli);
   // Ambulancias estacionadas bajo la marquesina (cajas simples con cruz) no se agregan:
   // los vehículos reales se crean desde engine.ts; aquí solo la estructura.
   // Carteles de orientación en la avenida.

@@ -444,6 +444,24 @@ export function PauseMapMenu({
       }
     }
 
+    // Hospital Metropolitano (punto de reaparición al morir): siempre visible.
+    {
+      const hp = toPx(195, -520);
+      const hr = Math.max(9, Math.min(15, 9 * zoom));
+      ctx.save();
+      ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#08111f'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(hp.x, hp.y, hr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(hp.x - hr * 0.2, hp.y - hr * 0.6, hr * 0.4, hr * 1.2);
+      ctx.fillRect(hp.x - hr * 0.6, hp.y - hr * 0.2, hr * 1.2, hr * 0.4);
+      if (zoom >= 1.2) {
+        ctx.font = 'bold 13px Arial'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4, 10, 20, .9)'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.strokeText('Hospital Metropolitano', hp.x + hr + 5, hp.y);
+        ctx.fillStyle = '#fff'; ctx.fillText('Hospital Metropolitano', hp.x + hr + 5, hp.y);
+      }
+      ctx.restore();
+    }
+
     // Marcadores permanentes de negocios y servicios (estilo GTA).
     if (filters.interior) {
       for (const poi of INTERIOR_MARKER_LOCATIONS) {
