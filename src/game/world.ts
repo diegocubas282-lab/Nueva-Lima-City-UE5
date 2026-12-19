@@ -151,7 +151,8 @@ export const LIMA_BUILDINGS: BuildingDef[] = [
   // Hospital Metropolitano de Lima Norte: manzana libre entre las avenidas del sector.
     // Zona 3: Lima Norte / S.M.P. / Independencia (Av. Perú, Habich, Tomás Valle y Plaza Norte)
   { x: -65, z: -530, w: 56, d: 52, h: 13, color: 0xc7b79b, neon: 0x38bdf8, style: 'smp' },
-  { x: 195, z: -530, w: 54, d: 50, h: 27, color: 0xe5e7eb, neon: 0xdc2626, style: 'modern' },
+  // Hospital Metropolitano: cuerpo principal (el resto lo construye missionLandmarks.ts).
+  { x: 195, z: -535, w: 76, d: 24, h: 15, color: 0xf1f5f9, neon: 0xdc2626, style: 'modern' },
   { x: 325, z: -530, w: 52, d: 52, h: 14, color: 0xa84e32, neon: 0xfacc15, style: 'cerro' },
 
   // Corredor Av. José Granda / Habich

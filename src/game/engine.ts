@@ -7,6 +7,7 @@ import { SIERRA_METRO_STATIONS, LINEAR_METRO_STATIONS, linearMetroState, sierraM
 import { ISLAND_CRATES, ISLAND_PEOPLE } from './island';
 import { AIRPORT } from './airportLayout';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { HOSPITAL_SPAWN } from './missionLandmarks';
 import { soundEngine } from './audio';
 import {
   createEnemyModel,
@@ -1951,8 +1952,8 @@ export class NuevaLimaEngine {
     soundEngine.unlock();
     // Reaparecer en el acceso del Hospital Metropolitano de Lima Norte.
     // El punto queda fuera de la huella del edificio y sobre terreno transitable.
-    this.px = 195;
-    this.pz = -500;
+    this.px = HOSPITAL_SPAWN.x;
+    this.pz = HOSPITAL_SPAWN.z;
     this.py = groundHeightAt(this.px, this.pz);
     this.pvx = 0;
     this.pvy = 0;
