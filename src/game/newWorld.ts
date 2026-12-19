@@ -590,9 +590,16 @@ export function buildNuevaLimaWorld(
     x - w * 0.5 < AIRPORT.maxX + 12 &&
     z + d * 0.5 > AIRPORT.north - 12 &&
     z - d * 0.5 < AIRPORT.south + 12;
-  const blocksStreetAt = (x:number,z:number,w:number,d:number) =>
-    trafficX.some((roadX) => Math.abs(x - roadX) < (w + verticalWidth(roadX)) * 0.5 + 3) ||
-    trafficZ.some((roadZ) => Math.abs(z - roadZ) < (d + horizontalWidth(roadZ)) * 0.5 + 3);
+  const blocksStreetAt = (x:number,z:number,w:number,d:number) => {
+    const orthogonalRoad = trafficX.some((roadX) => Math.abs(x - roadX) < (w + verticalWidth(roadX)) * 0.5 + 3) ||
+      trafficZ.some((roadZ) => Math.abs(z - roadZ) < (d + horizontalWidth(roadZ)) * 0.5 + 3);
+    // Las parcelas reubicadas también deben respetar la vía costera y la Bajada Armendáriz:
+    // ambas se construyen fuera de la cuadrícula ortogonal y antes podían quedar sin protección.
+    const coastalRoad = Math.abs(x + 335) < (w + 18) * 0.5 + 5 &&
+      z + d * 0.5 > -855 && z - d * 0.5 < 325;
+    const armendarizRoad = armendarizNearest(x, z, ARM.halfRoad + Math.hypot(w, d) * 0.5 + 5) !== null;
+    return orthogonalRoad || coastalRoad || armendarizRoad;
+  };
   const overlapsPlacedBuilding = (x:number,z:number,w:number,d:number) =>
     placedFixedBuildings.some((p) => Math.abs(p.x-x) < (p.w+w)*0.5+5 && Math.abs(p.z-z) < (p.d+d)*0.5+5);
   // Las parcelas con interiores propios no admiten edificios genéricos superpuestos.
@@ -702,6 +709,9 @@ export function buildNuevaLimaWorld(
       const halfRoad = horizontalWidth(roadZ) * 0.5 + d * 0.5 + 5;
       if(Math.abs(z-roadZ) < halfRoad) return false;
     }
+    // Mantener despejados también los corredores costeros no ortogonales.
+    if (Math.abs(x + 335) < (w + 18) * 0.5 + 5 && z + d * 0.5 > -855 && z - d * 0.5 < 325) return false;
+    if (armendarizNearest(x, z, ARM.halfRoad + Math.hypot(w, d) * 0.5 + 5)) return false;
     return true;
   };
   const fillerZones = [
