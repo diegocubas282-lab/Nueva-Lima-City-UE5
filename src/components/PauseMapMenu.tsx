@@ -28,7 +28,7 @@ import type {
 import { WEAPONS_BY_ID } from '../game/weapons';
 import { HILL_LINKS, HILL_LOOP, HILL_VILLAGE_GATES, HILL_VILLAGE_LINKS, MOUNTAIN } from '../game/terrain';
 import { buildWaypointRoute } from '../game/mapRouting';
-import { getMapFootprints } from '../game/mapFootprints';
+import { getMapFootprints, SERVICE_ICONS } from '../game/mapFootprints';
 import { AIRPORT, AIRPORT_ROADS } from '../game/airportLayout';
 import { INTERIOR_MARKER_LOCATIONS, ROADWORK_ZONES, TOWER_ROUNDABOUT, getDistrictName } from '../game/world';
 
@@ -454,6 +454,20 @@ export function PauseMapMenu({
         ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+
+    for (const ic of SERVICE_ICONS) {
+      const q = toPx(ic.x, ic.z);
+      const r2 = Math.max(9, Math.min(15, 9 * zoom));
+      ctx.save();
+      ctx.fillStyle = ic.color; ctx.strokeStyle = '#08111f'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(q.x, q.y, r2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 13px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(ic.symbol, q.x, q.y + 0.5);
+      if (zoom >= 1.2) {
+        ctx.textAlign = 'left'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(4, 10, 20, .9)';
+        ctx.strokeText(ic.name, q.x + r2 + 5, q.y); ctx.fillText(ic.name, q.x + r2 + 5, q.y);
+      }
+      ctx.restore();
     }
 
     // Hospital Metropolitano (punto de reaparición al morir): siempre visible.

@@ -35,6 +35,7 @@ export function getMapFootprints(): MapFootprint[] {
     const q = parcels[poi.name];
     if (q) list.push({ x: q[0], z: q[1], w: q[2], d: q[3], color: poi.color, kind: 'venue' });
   }
+  list.push({ x: 190, z: -97, w: 40, d: 20, color: '#2f6b4f', kind: 'venue' });             // Comisaría
   list.push({ x: 195, z: -518, w: 22, d: 10, color: '#f1f5f9', kind: 'landmark' });           // Emergencia
   list.push({ x: -198, z: -620.5, w: 104, d: 21, color: '#5b6f86', kind: 'landmark' });       // Patio portuario
   list.push({ x: 455, z: -785, w: 78, d: 74, color: '#756b5b', kind: 'landmark' });           // Deshuesadero
@@ -42,3 +43,8 @@ export function getMapFootprints(): MapFootprint[] {
   cache = list;
   return list;
 }
+
+/** Íconos fijos de servicios (se dibujan sobre su figura en ambos mapas). */
+export const SERVICE_ICONS = [
+  { x: 190, z: -97, name: 'Comisaría PNP Lima Centro', symbol: '★', color: '#2f6b4f' },
+];

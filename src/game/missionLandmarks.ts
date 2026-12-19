@@ -181,6 +181,13 @@ function buildCostaVerde(scene: THREE.Scene, addCollider: AddCollider, gy: Groun
   postSign(scene, addCollider, gy, -352, -150.5, 7, ['PUESTO COSTERO', 'Circuito de Playas'], 'costa_sign', '#0b5d8a', '#ffffff', Math.PI / 2);
 }
 
+/** Comisaría PNP Lima Centro: patrulleros y agentes que crea engine.ts. */
+export const POLICE_STATION = {
+  x: 190, z: -97,
+  cars: [[172, -82, Math.PI / 2], [181, -82, Math.PI / 2], [190, -82, Math.PI / 2]] as Array<[number, number, number]>,
+  officers: [[190, -88.5], [184, -91], [198, -87]] as Array<[number, number]>,
+};
+
 /** Punto donde despierta el jugador al morir: frente a la entrada de Emergencia. */
 /** Plazas de ambulancia junto a la marquesina: [x, z, ángulo]. */
 export const HOSPITAL_AMBULANCES: Array<[number, number, number]> = [[176, -498, 0], [180.5, -498, 0]];
@@ -261,6 +268,55 @@ function buildHospital(scene: THREE.Scene, addCollider: AddCollider, gy: Ground)
   postSign(scene, addCollider, gy, 165, -470.5, 8, ['HOSPITAL', 'Emergencias 24 h'], 'sign_hospital', '#1e6fb8');
 }
 
+function buildPoliceStation(scene: THREE.Scene, addCollider: AddCollider, gy: Ground) {
+  const cx = 190, base = gy(cx, -95);
+  const wall = new THREE.MeshStandardMaterial({ color: 0xdfe3e6, roughness: 0.85 });
+  const green = new THREE.MeshStandardMaterial({ color: 0x1f4d36, roughness: 0.7 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0xb9c0c6, roughness: 0.6 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x2b2f33, roughness: 0.8 });
+  const box = (x: number, y: number, z: number, w: number, h: number, d: number, mat: THREE.Material, tag?: string) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, base + y, z); m.castShadow = true; m.receiveShadow = true; scene.add(m);
+    if (tag) addCollider(x, base + y, z, w, h, d, tag);
+    return m;
+  };
+  // Estacionamiento al frente.
+  box(cx, 0.05, -82.5, 40, 0.1, 9, new THREE.MeshStandardMaterial({ color: 0x4a4f54, roughness: 0.95 }));
+  // Cuerpo principal de dos pisos al fondo.
+  box(cx, 4, -101, 38, 8, 14, wall, 'comisaria');
+  box(cx, 8.25, -101, 39, 0.5, 15, green);
+  box(cx, 5.2, -93.9, 38.2, 0.8, 0.3, green);
+  const win = new THREE.MeshStandardMaterial({ color: 0x35546b, roughness: 0.2, metalness: 0.4 });
+  for (let i = 0; i < 7; i++) for (const y of [2.6, 6.1]) box(cx - 15 + i * 5, y, -93.8, 2.6, 1.5, 0.12, win);
+  // Recepción hueca y transitable al frente (x 180..200, z -94..-87).
+  box(cx, 0.08, -90.5, 19.6, 0.16, 6.6, floorMat);
+  box(cx - 10, 2.2, -90.5, 0.4, 4.4, 7, wall, 'comisaria');
+  box(cx + 10, 2.2, -90.5, 0.4, 4.4, 7, wall, 'comisaria');
+  for (const s2 of [-1, 1]) box(cx + s2 * 6.5, 2.2, -87, 7, 4.4, 0.4, wall, 'comisaria');
+  box(cx, 3.9, -87, 20, 1.0, 0.4, wall, 'comisaria');
+  box(cx, 4.55, -90.5, 20.8, 0.4, 7.4, green);
+  const lamp = new THREE.MeshBasicMaterial({ color: 0xfff7e0 });
+  box(cx - 4, 4.3, -90.5, 2.4, 0.08, 2.4, lamp); box(cx + 4, 4.3, -90.5, 2.4, 0.08, 2.4, lamp);
+  box(cx, 0.55, -92, 6, 1.1, 0.9, green, 'comisaria');          // mostrador
+  box(cx - 7.5, 0.4, -92.8, 3, 0.8, 0.7, dark);                  // banca
+  // Calabozo con rejas a la derecha del fondo.
+  for (let i = 0; i < 6; i++) box(cx + 14 + i * 0.9, 1.3, -93.7, 0.08, 2.6, 0.08, dark);
+  // Letrero principal y escudo.
+  panel(scene, cx, base + 6.2, -86.7, 16, 3.2, signTexture(['COMISARÍA', 'PNP · Lima Centro'], '#1f4d36', '#ffffff', '#d4af37'));
+  panel(scene, cx, base + 6.2, -86.72, 16, 3.2, signTexture(['COMISARÍA', 'PNP · Lima Centro'], '#1f4d36', '#ffffff', '#d4af37'), Math.PI);
+  // Asta con bandera del Perú.
+  const poleX = 175, poleZ = -86;
+  box(poleX, 5, poleZ, 0.14, 10, 0.14, new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.7, roughness: 0.3 }), 'comisaria');
+  const fc = document.createElement('canvas'); fc.width = 192; fc.height = 128;
+  const g = fc.getContext('2d')!; g.fillStyle = '#d91023'; g.fillRect(0, 0, 192, 128); g.fillStyle = '#ffffff'; g.fillRect(64, 0, 64, 128);
+  const ft = new THREE.CanvasTexture(fc); ft.colorSpace = THREE.SRGBColorSpace;
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 1.8), new THREE.MeshBasicMaterial({ map: ft, side: THREE.DoubleSide }));
+  flag.position.set(poleX + 1.4, base + 9, poleZ); scene.add(flag);
+  // Conos y barrera ligera frente al estacionamiento.
+  const cone = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.6 });
+  for (const x of [168, 212]) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.8, 8), cone); c.position.set(x, base + 0.4, -78.5); scene.add(c); }
+  postSign(scene, addCollider, gy, 214, -80.5, 6, ['COMISARÍA', 'Policía Nacional'], 'sign_comisaria', '#1f4d36');
+}
+
 export function buildMissionLandmarks(scene: THREE.Scene, addCollider: AddCollider, gy: Ground) {
   // Avenidas con pórtico: coinciden con los puntos de las misiones.
   gantry(scene, addCollider, gy, -130, -672, 26, ['AV. PERÚ', 'Sector industrial · Callao'], 'sign_peru');
@@ -274,4 +330,5 @@ export function buildMissionLandmarks(scene: THREE.Scene, addCollider: AddCollid
   buildContainerYard(scene, addCollider, gy);
   buildCostaVerde(scene, addCollider, gy);
   buildHospital(scene, addCollider, gy);
+  buildPoliceStation(scene, addCollider, gy);
 }

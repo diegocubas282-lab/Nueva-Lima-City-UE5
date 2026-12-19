@@ -7,7 +7,7 @@ import { SIERRA_METRO_STATIONS, LINEAR_METRO_STATIONS, linearMetroState, sierraM
 import { ISLAND_CRATES, ISLAND_PEOPLE } from './island';
 import { AIRPORT } from './airportLayout';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { HOSPITAL_AMBULANCES, HOSPITAL_SPAWN } from './missionLandmarks';
+import { HOSPITAL_AMBULANCES, HOSPITAL_SPAWN, POLICE_STATION } from './missionLandmarks';
 import { soundEngine } from './audio';
 import {
   createEnemyModel,
@@ -987,6 +987,19 @@ export class NuevaLimaEngine {
       this.scene.add(car.mesh);
       this.vehicles.push(car);
     }
+
+    // Comisaría PNP Lima Centro: patrulleros reales (responden a la búsqueda policial) y agentes en la puerta.
+    for (const [px2, pz2, pa] of POLICE_STATION.cars) {
+      const car = createVehicleModel(this.nextEntityId++, 'police', px2, groundHeightAt(px2, pz2) + 0.12, pz2, pa, this.textures.contactShadow);
+      car.aiMode = 'grid';
+      car.speed = car.vx = car.vy = car.vz = 0;
+      car.mesh.position.set(car.x, car.y, car.z);
+      car.mesh.rotation.y = car.angle;
+      this.emptied.add(car.id);
+      this.scene.add(car.mesh);
+      this.vehicles.push(car);
+    }
+    for (const [ox, oz] of POLICE_STATION.officers) this.spawnEnemy('police', ox, oz);
 
     // Personal del Hospital Metropolitano: paramédicos SUAT en recepción y la entrada, y pacientes en espera.
     for (const [kind, x, z] of [['suat', 195, -521.6], ['suat', 186.5, -514.2], ['suat', 195, -500.5], ['citizen', 191, -516.6], ['citizen', 199, -516.4]] as Array<[NpcRole, number, number]>) {

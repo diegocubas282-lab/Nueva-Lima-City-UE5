@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { MapWaypoint, MinimapBlip, MissionState } from '../game/types';
 import { buildWaypointRoute } from '../game/mapRouting';
 import { MALL } from '../game/mall';
-import { getMapFootprints } from '../game/mapFootprints';
+import { getMapFootprints, SERVICE_ICONS } from '../game/mapFootprints';
 import { AIRPORT, AIRPORT_ROADS } from '../game/airportLayout';
 import { HILL_LOOP, HILL_LINKS, HILL_VILLAGE_LINKS } from '../game/terrain';
 import { INTERIOR_MARKER_LOCATIONS, RIMAC_BRIDGE_XS, TOWER_ROUNDABOUT } from '../game/world';
@@ -44,6 +44,7 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
    ctx.fillRect(a.x,a.y,q.x-a.x,q.y-a.y);
    if(b.kind==='venue'){ctx.strokeStyle='rgba(255,255,255,.75)';ctx.lineWidth=1;ctx.strokeRect(a.x,a.y,q.x-a.x,q.y-a.y);}
   }
+  for(const ic of SERVICE_ICONS){const q=p(ic.x,ic.z);ctx.fillStyle=ic.color;ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(q.x,q.y,6.5,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#fff';ctx.font='bold 9px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(ic.symbol,q.x,q.y+0.5);}
   {const h=p(195,-535);ctx.fillStyle='#f8fafc';ctx.fillRect(h.x-7,h.y-5,14,10);ctx.fillStyle='#dc2626';ctx.fillRect(h.x-1.5,h.y-4,3,8);ctx.fillRect(h.x-5,h.y-1.5,10,3);}
   {const a=p(MALL.x-MALL.w/2,MALL.z-MALL.d/2),q=p(MALL.x+MALL.w/2,MALL.z+MALL.d/2);ctx.fillStyle='#d9a0c0';ctx.fillRect(a.x,a.y,q.x-a.x,q.y-a.y);}
   const xs=[-265,-130,0,130,260,390],zs=[-855,-725,-595,-465,-325,-195,-65,65,195,325];
