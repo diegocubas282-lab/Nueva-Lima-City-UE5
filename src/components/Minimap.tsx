@@ -3,9 +3,10 @@ import { useEffect, useRef } from 'react';
 import type { MapWaypoint, MinimapBlip, MissionState } from '../game/types';
 import { buildWaypointRoute } from '../game/mapRouting';
 import { MALL } from '../game/mall';
+import { getMapFootprints } from '../game/mapFootprints';
 import { AIRPORT, AIRPORT_ROADS } from '../game/airportLayout';
 import { HILL_LOOP, HILL_LINKS, HILL_VILLAGE_LINKS } from '../game/terrain';
-import { INTERIOR_MARKER_LOCATIONS, LIMA_BUILDINGS, RIMAC_BRIDGE_XS, TOWER_ROUNDABOUT } from '../game/world';
+import { INTERIOR_MARKER_LOCATIONS, RIMAC_BRIDGE_XS, TOWER_ROUNDABOUT } from '../game/world';
 
 interface MinimapProps {
   playerX:number; playerZ:number; playerYaw:number; camYaw:number; wanted:number;
@@ -37,10 +38,11 @@ export function Minimap({playerX,playerZ,playerYaw,camYaw,wanted,health,maxHealt
   const mouthA=p(-337,-409),mouthB=p(-432,-397);
   ctx.beginPath();ctx.moveTo(mouthA.x,mouthA.y);ctx.lineTo(mouthB.x,mouthB.y);ctx.lineWidth=58*scale;ctx.strokeStyle='#176b8b';ctx.stroke();
   // Huellas reales de edificios y manzanas, sin bloques inventados ni calles diagonales antiguas.
-  for(const b of LIMA_BUILDINGS){
+  for(const b of getMapFootprints()){
    const a=p(b.x-b.w/2,b.z-b.d/2),q=p(b.x+b.w/2,b.z+b.d/2);
-   ctx.fillStyle=b.style==='modern'?'#858e91':b.style==='colonial'?'#a99a7f':b.style==='smp'?'#a58c70':'#777b7c';
+   ctx.fillStyle=b.color;
    ctx.fillRect(a.x,a.y,q.x-a.x,q.y-a.y);
+   if(b.kind==='venue'){ctx.strokeStyle='rgba(255,255,255,.75)';ctx.lineWidth=1;ctx.strokeRect(a.x,a.y,q.x-a.x,q.y-a.y);}
   }
   {const h=p(195,-535);ctx.fillStyle='#f8fafc';ctx.fillRect(h.x-7,h.y-5,14,10);ctx.fillStyle='#dc2626';ctx.fillRect(h.x-1.5,h.y-4,3,8);ctx.fillRect(h.x-5,h.y-1.5,10,3);}
   {const a=p(MALL.x-MALL.w/2,MALL.z-MALL.d/2),q=p(MALL.x+MALL.w/2,MALL.z+MALL.d/2);ctx.fillStyle='#d9a0c0';ctx.fillRect(a.x,a.y,q.x-a.x,q.y-a.y);}

@@ -28,6 +28,7 @@ import type {
 import { WEAPONS_BY_ID } from '../game/weapons';
 import { HILL_LINKS, HILL_LOOP, HILL_VILLAGE_GATES, HILL_VILLAGE_LINKS, MOUNTAIN } from '../game/terrain';
 import { buildWaypointRoute } from '../game/mapRouting';
+import { getMapFootprints } from '../game/mapFootprints';
 import { AIRPORT, AIRPORT_ROADS } from '../game/airportLayout';
 import { INTERIOR_MARKER_LOCATIONS, ROADWORK_ZONES, TOWER_ROUNDABOUT, getDistrictName } from '../game/world';
 
@@ -199,6 +200,17 @@ export function PauseMapMenu({
     const mouthA=toPx(-337,-409),mouthB=toPx(-432,-397);
     ctx.strokeStyle='#075985';ctx.lineWidth=Math.max(4,58*zoom);
     ctx.beginPath();ctx.moveTo(mouthA.x,mouthA.y);ctx.lineTo(mouthB.x,mouthB.y);ctx.stroke();
+
+    // Construcciones: casas, edificios, locales con interior y lugares propios.
+    for (const b of getMapFootprints()) {
+      const a = toPx(b.x - b.w / 2, b.z - b.d / 2);
+      const q = toPx(b.x + b.w / 2, b.z + b.d / 2);
+      ctx.fillStyle = b.color;
+      ctx.globalAlpha = b.kind === 'house' ? 0.75 : 0.9;
+      ctx.fillRect(a.x, a.y, q.x - a.x, q.y - a.y);
+      ctx.globalAlpha = 1;
+      if (b.kind === 'venue') { ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.5; ctx.strokeRect(a.x, a.y, q.x - a.x, q.y - a.y); }
+    }
 
     // Green Parks
     ctx.fillStyle = 'rgba(22, 163, 74, 0.45)';
