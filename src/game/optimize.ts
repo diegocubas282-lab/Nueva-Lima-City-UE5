@@ -39,7 +39,7 @@ export function mergeStaticMeshes(scene: THREE.Scene, handles: object) {
     if (!mesh.isMesh || (mesh as unknown as THREE.InstancedMesh).isInstancedMesh) return;
     const mat = mesh.material;
     if (keepObjects.has(mesh) || mesh.children.length || Array.isArray(mat)) return;
-    if (mat.transparent || mesh.name || !mesh.visible || mesh.renderOrder !== 0) return;
+    if (mat.transparent || (mesh.name && !/^(nuevo-edificio|nuevo-trazado-vial|empalme-asfaltado|edificio-relleno|nuevo-muro-interior)/.test(mesh.name)) || !mesh.visible || mesh.renderOrder !== 0) return;
     if (mesh.matrixWorld.determinant() < 0) return;
     const p = new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld);
     const attrs = Object.keys(mesh.geometry.attributes).sort().join();

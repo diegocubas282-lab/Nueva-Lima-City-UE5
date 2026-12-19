@@ -54,3 +54,6 @@
     background: rgba(251, 191, 36, 0.72);
   }
 }
+
+/* Viñeta barata (sin filtros ni mezclas que obliguen a recomponer el lienzo WebGL). */
+.vc-vignette { background: radial-gradient(ellipse at center, transparent 60%, rgba(15, 10, 25, 0.3) 100%); z-index: 1; }

@@ -1,3 +1,4 @@
+import { armendarizPath } from './armendariz';
 import { HILL_LINKS, HILL_LOOP, HILL_VILLAGE_LINKS } from './terrain';
 
 /** Red vial: cada vehículo avanza por su carril de un nodo al siguiente. */
@@ -18,17 +19,68 @@ const XS = [-265, -130, 0, 130, 260, 390];
 const ZS = [-855, -725, -595, -465, -325, -195, -65, 65, 195, 325];
 const BRIDGE_XS = [-130, 0, 130, 260];
 const grid = XS.map((x) => ZS.map((z) => addNode(x, z)));
+
+// Rotonda de Javier Prado: el nodo central anterior hacía que la IA trazara
+// una línea recta por la torre/isleta. Se sustituye por un anillo de circulación.
+const roundaboutZ = -195;
+const roundaboutCenterX = 0;
+const roundaboutCenterNode = grid[XS.indexOf(roundaboutCenterX)][ZS.indexOf(roundaboutZ)];
 XS.forEach((x, i) => {
   ZS.forEach((z, j) => {
-    if (i + 1 < XS.length) link(grid[i][j], grid[i + 1][j]);
+    if (i + 1 < XS.length) {
+      const a = grid[i][j], b = grid[i + 1][j];
+      if (a !== roundaboutCenterNode && b !== roundaboutCenterNode) link(a, b);
+    }
     const crossesRiver = z === -465;
-    if (j + 1 < ZS.length && (!crossesRiver || BRIDGE_XS.includes(x))) link(grid[i][j], grid[i][j + 1]);
+    if (j + 1 < ZS.length && (!crossesRiver || BRIDGE_XS.includes(x))) {
+      const a = grid[i][j], b = grid[i][j + 1];
+      if (a !== roundaboutCenterNode && b !== roundaboutCenterNode) link(a, b);
+    }
   });
 });
 
-// Circuito de Playas
-const coast = [-855, -500, -150, 150, 325].map((z) => addNode(-335, z));
+const roundaboutRadius = 40;
+const roundaboutNodes = Array.from({ length: 12 }, (_, i) => {
+  const angle = (Math.PI * 2 * i) / 12;
+  return addNode(
+    roundaboutCenterX + Math.sin(angle) * roundaboutRadius,
+    roundaboutZ - Math.cos(angle) * roundaboutRadius
+  );
+});
+roundaboutNodes.forEach((node, i) => link(node, roundaboutNodes[(i + 1) % roundaboutNodes.length]));
+
+// Cuatro accesos enlazados al borde exterior del anillo, sin atravesar su centro.
+const roundaboutEntries = [
+  { gridNode: grid[XS.indexOf(0)][ZS.indexOf(-325)], x: 0, z: -243.5, ringIndex: 0 },
+  { gridNode: grid[XS.indexOf(130)][ZS.indexOf(-195)], x: 48.5, z: -195, ringIndex: 3 },
+  { gridNode: grid[XS.indexOf(0)][ZS.indexOf(-65)], x: 0, z: -146.5, ringIndex: 6 },
+  { gridNode: grid[XS.indexOf(-130)][ZS.indexOf(-195)], x: -48.5, z: -195, ringIndex: 9 },
+];
+roundaboutEntries.forEach((entry) => {
+  const connector = addNode(entry.x, entry.z);
+  link(entry.gridNode, connector);
+  link(connector, roundaboutNodes[entry.ringIndex]);
+});
+
+// Acceso al aeropuerto
+const gate = addNode(-195, -905);
+const turnoff = addNode(-195, -855);
+const parking = addNode(-35, -905);
+link(grid[0][0], turnoff);
+link(turnoff, grid[1][0]);
+link(turnoff, gate);
+link(gate, parking);
+
+// Circuito de Playas y extremo inferior de la Bajada Armendáriz.
+const coast = [-855, -500, -150, 150, 225, 325].map((z) => addNode(-335, z));
 coast.slice(1).forEach((n, i) => link(coast[i], n));
+
+// Conexión de tráfico por la rampa diagonal real: Lima (-265, 55)
+// hasta el circuito de playas (-335, 225), sin teletransportes ni atajos.
+const armendarizPts = armendarizPath(8).map(([x, z]) => addNode(x, z));
+link(armendarizPts[0], grid[0][ZS.indexOf(65)]);
+armendarizPts.slice(1).forEach((n, i) => link(armendarizPts[i], n));
+link(armendarizPts[armendarizPts.length - 1], coast[4]);
 
 // Carreteras de los cerros
 const loop = HILL_LOOP.map(([x, z]) => addNode(x, z));
@@ -53,8 +105,14 @@ HILL_VILLAGE_LINKS.forEach((villageLink) => {
   });
 });
 
-// Corredor del Metropolitano: ida y vuelta por x = 0
-const brt = [-250, -65, 65, 255].map((z) => addNode(0, z));
+// Corredor del Metropolitano. En Javier Prado se desvía por el anillo
+// de la rotonda; el tramo recto x=0 atravesaba la isleta y provocaba choques.
+const brtPoints: Array<[number, number]> = [
+  [0, -250], [0, -243.5], [20, -240], [34, -224],
+  [40, -195], [34, -166], [20, -150], [0, -146.5],
+  [0, -65], [0, 65], [0, 255],
+];
+const brt = brtPoints.map(([x, z]) => addNode(x, z));
 brt.slice(1).forEach((n, i) => link(brt[i], n));
 const brtSet = new Set(brt);
 

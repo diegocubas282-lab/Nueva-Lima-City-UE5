@@ -80,11 +80,11 @@ export function buildUrbanPresentation(scene: THREE.Scene): void {
   };
 
   const addBin = (x: number, z: number) => {
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.29, 0.86, 10), binMat);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.29, 0.86, 20), binMat);
     body.position.set(x, 0.43, z);
     body.castShadow = true;
     scene.add(body);
-    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.37, 0.09, 10), darkMetal);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.37, 0.09, 20), darkMetal);
     lid.position.set(x, 0.9, z);
     scene.add(lid);
   };
@@ -108,7 +108,7 @@ export function buildUrbanPresentation(scene: THREE.Scene): void {
   addBin(103, -510);
 
   // Aros de básquet de escala urbana para que la losa tenga una función legible.
-  const poleGeo = new THREE.CylinderGeometry(0.12, 0.16, 3.35, 8);
+  const poleGeo = new THREE.CylinderGeometry(0.12, 0.16, 3.35, 20);
   const boardGeo = new THREE.BoxGeometry(1.7, 1.05, 0.12);
   const rimGeo = new THREE.TorusGeometry(0.34, 0.045, 8, 18);
   const boardMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.54 });
@@ -129,7 +129,7 @@ export function buildUrbanPresentation(scene: THREE.Scene): void {
   }
 
   // Bolardos de protección en los accesos peatonales de ambos parques.
-  const bollardGeo = new THREE.CylinderGeometry(0.12, 0.16, 0.82, 8);
+  const bollardGeo = new THREE.CylinderGeometry(0.12, 0.16, 0.82, 20);
   const bollardMat = new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.28, roughness: 0.55 });
   const bollards: THREE.Vector3[] = [];
   for (const [cx, cz] of [[65, 0], [65, -530]] as Array<[number, number]>) {
