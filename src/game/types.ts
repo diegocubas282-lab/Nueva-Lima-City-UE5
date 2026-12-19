@@ -82,6 +82,7 @@ export type VehicleType =
   | 'sports'
   | 'taxi'
   | 'combi'
+  | 'ambulance'
   | 'metropolitano'
   | 'police'
   | 'moto'

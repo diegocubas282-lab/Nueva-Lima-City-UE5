@@ -182,6 +182,8 @@ function buildCostaVerde(scene: THREE.Scene, addCollider: AddCollider, gy: Groun
 }
 
 /** Punto donde despierta el jugador al morir: frente a la entrada de Emergencia. */
+/** Plazas de ambulancia junto a la marquesina: [x, z, ángulo]. */
+export const HOSPITAL_AMBULANCES: Array<[number, number, number]> = [[176, -498, 0], [180.5, -498, 0]];
 export const HOSPITAL_SPAWN = { x: 195, z: -496 } as const;
 
 function buildHospital(scene: THREE.Scene, addCollider: AddCollider, gy: Ground) {
@@ -229,24 +231,7 @@ function buildHospital(scene: THREE.Scene, addCollider: AddCollider, gy: Ground)
   }
   panel(scene, 195, base + 6.4, -503.1, 14, 2.2, signTexture(['EMERGENCIA'], '#b91c1c', '#ffffff'));
   panel(scene, 195, base + 6.4, -503.1 - 0.02, 14, 2.2, signTexture(['EMERGENCIA'], '#b91c1c', '#ffffff'), Math.PI);
-  // Ambulancias estacionadas (utilería, no conducibles).
-  const ambulance = (ax: number, az: number) => {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.9, 4.2), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 })); body.position.y = 1.35; g.add(body);
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.3, 1.5), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 })); cab.position.set(0, 1.0, 2.8); g.add(cab);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.6, 0.1), new THREE.MeshStandardMaterial({ color: 0x1f3a52, roughness: 0.2, metalness: 0.5 })); glass.position.set(0, 1.4, 3.56); g.add(glass);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.35, 4.24), redM); stripe.position.y = 1.0; g.add(stripe);
-    const lightR = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.2, 0.3), new THREE.MeshBasicMaterial({ color: 0xef4444 })); lightR.position.set(-0.5, 2.4, 1.2); g.add(lightR);
-    const lightB = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.2, 0.3), new THREE.MeshBasicMaterial({ color: 0x3b82f6 })); lightB.position.set(0.5, 2.4, 1.2); g.add(lightB);
-    for (const [wx, wz] of [[-1.05, -1.3], [1.05, -1.3], [-1.05, 2.5], [1.05, 2.5]]) {
-      const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 12), new THREE.MeshStandardMaterial({ color: 0x111827 })); wh.rotation.z = Math.PI / 2; wh.position.set(wx, 0.42, wz); g.add(wh);
-    }
-    const cr = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 0.9), redM); cr.position.set(1.07, 1.7, -0.4); g.add(cr);
-    const cr2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 0.9), redM); cr2.position.set(-1.07, 1.7, -0.4); g.add(cr2);
-    g.position.set(ax, base, az); g.rotation.y = Math.PI; scene.add(g);
-    addCollider(ax, base + 1.6, az + 0.5, 2.2, 3.2, 6, 'ambulance_prop');
-  };
-  ambulance(176, -497); ambulance(180.5, -497);
+  // Las ambulancias conducibles se crean desde engine.ts (HOSPITAL_AMBULANCES).
   // Acceso vehicular desde la avenida hasta la marquesina.
   const drive = new THREE.Mesh(new THREE.BoxGeometry(14, 0.1, 36), asphalt); drive.position.set(195, base + 0.05, -489); drive.receiveShadow = true; scene.add(drive);
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.02, 34), new THREE.MeshBasicMaterial({ color: 0xf8fafc })); stripe.position.set(195, base + 0.12, -489); scene.add(stripe);

@@ -623,6 +623,16 @@ export function createVehicleModel(
     accel = 13;
     handling = 2.1;
     maxHp = 280; mass = 2.1; centerOfGravity = 0.58; suspensionStiffness = 6.2; lateralGrip = 6.2;
+  } else if (type === 'ambulance') {
+    bodyColor = 0xf8fafc;
+    width = 2.1;
+    height = 1.9;
+    length = 5.6;
+    name = 'Ambulancia · Hospital Metropolitano';
+    maxSpeed = 32;
+    accel = 16;
+    handling = 2.3;
+    maxHp = 260; mass = 1.9; centerOfGravity = 0.56; suspensionStiffness = 6.6; lateralGrip = 6.6;
   } else if (type === 'metropolitano') {
     bodyColor = 0xb91c1c;
     width = 2.55;
@@ -872,10 +882,10 @@ export function createVehicleModel(
             metalness: 0.45,
           });
 
-    const wheelRadius = type === 'metropolitano' ? 0.48 : type === 'combi' ? 0.39 : 0.35;
+    const wheelRadius = type === 'metropolitano' ? 0.48 : (type === 'combi' || type === 'ambulance') ? 0.39 : 0.35;
     const groundClear = wheelRadius * 0.92;
 
-    if (type !== 'combi' && type !== 'metropolitano') {
+    if (type !== 'combi' && type !== 'metropolitano' && type !== 'ambulance') {
       // Sculpted aerodynamic car body + beveled sloped cabin
       const lowerBody = new THREE.Mesh(
         createSculptedCarBody(width, height, length, 0.1),
@@ -1052,6 +1062,36 @@ export function createVehicleModel(
       );
       routeBoard.position.set(0, groundClear + height + 0.12, length / 2 - 0.08);
       chassisGroup.add(routeBoard);
+    } else if (type === 'ambulance') {
+      // Furgón blanco: cabina con parabrisas, franja roja, cruces laterales y sirenas.
+      const windshield = new THREE.Mesh(createBeveledBoxGeometry(width * 0.86, 0.7, 0.09, 0.03, 2), glassMat);
+      windshield.name = 'vehicle-glass-windshield';
+      windshield.position.set(0, groundClear + height * 0.72, length / 2 + 0.02);
+      chassisGroup.add(windshield);
+      for (const side of [-1, 1]) {
+        const cabGlass = new THREE.Mesh(createBeveledBoxGeometry(0.06, 0.55, 1.0, 0.02, 2), glassMat);
+        cabGlass.name = 'vehicle-glass-side';
+        cabGlass.position.set(side * (width / 2 + 0.01), groundClear + height * 0.72, length * 0.34);
+        chassisGroup.add(cabGlass);
+      }
+      const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
+      const band = new THREE.Mesh(createBeveledBoxGeometry(width + 0.05, 0.2, length + 0.04, 0.03, 2), redMat);
+      band.position.y = groundClear + 0.7;
+      chassisGroup.add(band);
+      for (const side of [-1, 1]) {
+        const v1 = new THREE.Mesh(createBeveledBoxGeometry(0.05, 0.78, 0.26, 0.02, 1), redMat);
+        const h1 = new THREE.Mesh(createBeveledBoxGeometry(0.05, 0.26, 0.78, 0.02, 1), redMat);
+        for (const m of [v1, h1]) { m.position.set(side * (width / 2 + 0.03), groundClear + height * 0.62, -length * 0.12); chassisGroup.add(m); }
+      }
+      sirenRed = new THREE.Mesh(createBeveledBoxGeometry(0.5, 0.16, 0.26, 0.04, 2), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      sirenRed.position.set(-0.4, groundClear + height + 0.1, length * 0.2);
+      chassisGroup.add(sirenRed);
+      sirenBlue = new THREE.Mesh(createBeveledBoxGeometry(0.5, 0.16, 0.26, 0.04, 2), new THREE.MeshBasicMaterial({ color: 0x3b82f6 }));
+      sirenBlue.position.set(0.4, groundClear + height + 0.1, length * 0.2);
+      chassisGroup.add(sirenBlue);
+      sirenLight = new THREE.PointLight(0x3b82f6, 0, 28);
+      sirenLight.position.set(0, groundClear + height + 0.8, length * 0.2);
+      chassisGroup.add(sirenLight);
     }
 
     if (type === 'sports') {

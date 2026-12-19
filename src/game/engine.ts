@@ -7,7 +7,7 @@ import { SIERRA_METRO_STATIONS, LINEAR_METRO_STATIONS, linearMetroState, sierraM
 import { ISLAND_CRATES, ISLAND_PEOPLE } from './island';
 import { AIRPORT } from './airportLayout';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { HOSPITAL_SPAWN } from './missionLandmarks';
+import { HOSPITAL_AMBULANCES, HOSPITAL_SPAWN } from './missionLandmarks';
 import { soundEngine } from './audio';
 import {
   createEnemyModel,
@@ -967,6 +967,18 @@ export class NuevaLimaEngine {
     for (const spot of yardCars) {
       const y = groundHeightAt(spot.x, spot.z) + 0.12;
       const car = createVehicleModel(this.nextEntityId++, spot.type, spot.x, y, spot.z, spot.angle, this.textures.contactShadow);
+      car.aiMode = 'grid';
+      car.speed = car.vx = car.vy = car.vz = 0;
+      car.mesh.position.set(car.x, car.y, car.z);
+      car.mesh.rotation.y = car.angle;
+      this.emptied.add(car.id);
+      this.scene.add(car.mesh);
+      this.vehicles.push(car);
+    }
+
+    // Ambulancias del hospital: vehículos reales, vacíos, con llave puesta.
+    for (const [ax, az, aa] of HOSPITAL_AMBULANCES) {
+      const car = createVehicleModel(this.nextEntityId++, 'ambulance', ax, groundHeightAt(ax, az) + 0.12, az, aa, this.textures.contactShadow);
       car.aiMode = 'grid';
       car.speed = car.vx = car.vy = car.vz = 0;
       car.mesh.position.set(car.x, car.y, car.z);
@@ -5046,6 +5058,15 @@ export class NuevaLimaEngine {
   }
 
   private updateWorldAnimations(dt: number, elapsed: number) {
+    // Sirenas de ambulancia: destellan solo mientras el jugador la conduce.
+    for (const v of this.vehicles) {
+      if (v.type !== 'ambulance' || !v.sirenRed || !v.sirenBlue || !v.sirenLight) continue;
+      if (v === this.activeVehicle && !v.isDestroyed) {
+        const flash = Math.sin(elapsed * 12) > 0;
+        v.sirenRed.visible = flash; v.sirenBlue.visible = !flash;
+        v.sirenLight.color.setHex(flash ? 0xef4444 : 0x3b82f6); v.sirenLight.intensity = 2.2;
+      } else { v.sirenRed.visible = true; v.sirenBlue.visible = true; v.sirenLight.intensity = 0; }
+    }
     this.world.oceanUniforms.uTime.value = elapsed;
     this.textures.ocean.offset.x = Math.sin(elapsed * 0.7) * 0.04;
     this.textures.ocean.offset.y = elapsed * 0.03;
@@ -6853,8 +6874,8 @@ export class NuevaLimaEngine {
 
     if (bestOverlap <= 0) return;
 
-    const massA = a.type === 'combi' ? 2.1 : a.type === 'moto' || a.type === 'mototaxi' ? 0.65 : 1.15;
-    const massB = b.type === 'combi' ? 2.1 : b.type === 'moto' || b.type === 'mototaxi' ? 0.65 : 1.15;
+    const massA = (a.type === 'combi' || a.type === 'ambulance') ? 2.1 : a.type === 'moto' || a.type === 'mototaxi' ? 0.65 : 1.15;
+    const massB = (b.type === 'combi' || b.type === 'ambulance') ? 2.1 : b.type === 'moto' || b.type === 'mototaxi' ? 0.65 : 1.15;
     const invMassA = 1 / massA;
     const invMassB = 1 / massB;
     const invMassSum = invMassA + invMassB;
@@ -7887,7 +7908,7 @@ export class NuevaLimaEngine {
     }
 
     // Metric focus height: 1.48m standing eye/shoulder, 0.96m crouch cover, 1.15m driving, 1.02m swimming
-    const tall = this.activeVehicle?.type === 'metropolitano' || this.activeVehicle?.type === 'combi';
+    const tall = this.activeVehicle?.type === 'metropolitano' || this.activeVehicle?.type === 'combi' || this.activeVehicle?.type === 'ambulance';
     // La mira debe pasar por encima del propio vehículo
     const driveFocus = tall ? 4.2 : 2.5;
     const focusY = this.py + (this.activeVehicle ? driveFocus : this.isSwimming ? 1.02 : this.inCover ? 0.96 : 1.48);
