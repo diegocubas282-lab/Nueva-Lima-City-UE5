@@ -42,6 +42,7 @@ import { TOWER_STAIR, TOWER_CORE_DEPTH, buildTowerStairs } from './towerStairs';
 import { addSeat } from './seats';
 import { buildIsland } from './island';
 import { buildScrapyard } from './scrapyard';
+import { buildMissionLandmarks } from './missionLandmarks';
 import { buildMall, MALL, MALL_SHOP_POINTS } from './mall';
 import { AIRPORT } from './airportLayout';
 
@@ -1545,6 +1546,7 @@ export function buildNuevaLimaWorld(
   // Terminal aéreo y zona portuaria reconstruidos en el nuevo trazado.
   const updateAirport = buildAirport(scene, addCollider, { ground: groundMat, road: roadMat, sidewalk: sidewalkMat });
   buildScrapyard(scene, addCollider, groundHeightAt);
+  buildMissionLandmarks(scene, addCollider, groundHeightAt);
   buildMall(scene, addCollider);
   // buildMall limpia el catálogo al construirlo; añadimos después los vestidores de Gamarra.
   GAMARRA_SHOP_INTERIORS.forEach((shop) => MALL_SHOP_POINTS.push({ x: shop.x, z: shop.frontZ + shop.depth - 3.8, shop: shop.shop, name: shop.name }));

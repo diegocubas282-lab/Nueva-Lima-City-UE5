@@ -1,0 +1,196 @@
+import * as THREE from 'three';
+
+type AddCollider = (x: number, y: number, z: number, w: number, h: number, d: number, tag: string) => void;
+type Ground = (x: number, z: number) => number;
+
+/**
+ * Lugares con nombre que las misiones mencionan (Óvalo Habich, Av. Perú, Evitamiento,
+ * José Granda, Larco, Gamarra, Costa Verde, patio de contenedores del Callao...).
+ * Cada uno tiene un letrero legible y estructura propia para que el jugador reconozca
+ * el sitio al llegar. Las coordenadas coinciden con los objetivos de missions.ts.
+ */
+
+const signTexture = (lines: string[], bg: string, fg: string, border = '#ffffff') => {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
+  g.strokeStyle = border; g.lineWidth = 10; g.strokeRect(12, 12, c.width - 24, c.height - 24);
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const big = lines.length === 1;
+  lines.forEach((t, i) => {
+    const size = big ? 118 : i === 0 ? 100 : 56;
+    g.font = `bold ${size}px Arial, Helvetica, sans-serif`;
+    let s = size; while (g.measureText(t).width > c.width - 90 && s > 20) { s -= 4; g.font = `bold ${s}px Arial, Helvetica, sans-serif`; }
+    g.fillText(t, c.width / 2, big ? c.height / 2 : (i === 0 ? 96 : 188));
+  });
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+};
+
+const steel = new THREE.MeshStandardMaterial({ color: 0x8b9096, metalness: 0.6, roughness: 0.5 });
+
+function panel(scene: THREE.Scene, x: number, y: number, z: number, w: number, h: number, tex: THREE.Texture, rotY = 0) {
+  const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  m.position.set(x, y, z); m.rotation.y = rotY; scene.add(m);
+  return m;
+}
+
+/** Pórtico sobre la calzada: dos postes laterales, viga y cartel verde de carretera. */
+function gantry(scene: THREE.Scene, addCollider: AddCollider, gy: Ground, cx: number, cz: number, span: number, lines: string[], tag: string, bg = '#0b6b3a') {
+  const base = gy(cx, cz);
+  const half = span / 2;
+  for (const s of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.55, 8, 0.55), steel);
+    post.position.set(cx + s * half, base + 4, cz); post.castShadow = true; scene.add(post);
+    addCollider(cx + s * half, base + 4, cz, 0.55, 8, 0.55, tag);
+  }
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(span + 0.55, 0.5, 0.5), steel);
+  beam.position.set(cx, base + 7.8, cz); scene.add(beam);
+  const w = Math.min(span - 3, 15);
+  panel(scene, cx, base + 6.4, cz, w, w / 4, signTexture(lines, bg, '#ffffff'));
+}
+
+/** Letrero con dos postes a nivel de peatón (parques, plazas). */
+function postSign(scene: THREE.Scene, addCollider: AddCollider, gy: Ground, x: number, z: number, w: number, lines: string[], tag: string, bg: string, fg = '#ffffff', rotY = 0) {
+  const base = gy(x, z);
+  const cos = Math.cos(rotY), sin = Math.sin(rotY);
+  for (const s of [-1, 1]) {
+    const px = x + cos * s * (w / 2 - 0.3), pz = z - sin * s * (w / 2 - 0.3);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.4, 0.22), steel);
+    post.position.set(px, base + 1.7, pz); scene.add(post);
+    addCollider(px, base + 1.7, pz, 0.3, 3.4, 0.3, tag);
+  }
+  panel(scene, x, base + 2.6, z, w, w / 4, signTexture(lines, bg, fg), rotY);
+}
+
+function buildHabich(scene: THREE.Scene, addCollider: AddCollider, gy: Ground) {
+  // Plaza circular en la esquina suroeste del cruce Av. Evitamiento / Av. Habich.
+  const cx = -28, cz = -616, base = gy(cx, cz);
+  const walk = new THREE.MeshStandardMaterial({ color: 0xb8b2a4, roughness: 0.95 });
+  const stone = new THREE.MeshStandardMaterial({ color: 0x9a9488, roughness: 0.9 });
+  const grass = new THREE.MeshStandardMaterial({ color: 0x2f6b3a, roughness: 1 });
+  const blue = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.3, roughness: 0.4 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xf5c518, metalness: 0.7, roughness: 0.3, emissive: 0x4a3b00, emissiveIntensity: 0.3 });
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 0.14, 48), walk); disc.position.set(cx, base + 0.07, cz); disc.receiveShadow = true; scene.add(disc);
+  const lawn = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.2, 0.2, 48), grass); lawn.position.set(cx, base + 0.12, cz); scene.add(lawn);
+  const curb = new THREE.Mesh(new THREE.TorusGeometry(6.2, 0.22, 8, 48), stone); curb.rotation.x = Math.PI / 2; curb.position.set(cx, base + 0.2, cz); scene.add(curb);
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 4.0, 1.3, 32), stone); plinth.position.set(cx, base + 0.8, cz); plinth.castShadow = true; scene.add(plinth);
+  const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 10, 1.5), blue); pillar.position.set(cx, base + 6.4, cz); pillar.castShadow = true; scene.add(pillar);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.28, 12, 36), gold); ring.position.set(cx, base + 9.2, cz); ring.rotation.x = Math.PI / 2 - 0.35; scene.add(ring);
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.2, 12, 36), gold); ring2.position.set(cx, base + 6.6, cz); ring2.rotation.x = Math.PI / 2 + 0.3; scene.add(ring2);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.6, 4), gold); tip.position.set(cx, base + 12.2, cz); scene.add(tip);
+  addCollider(cx, base + 0.8, cz, 7.6, 1.6, 7.6, 'ovalo_habich');
+  addCollider(cx, base + 6, cz, 1.7, 11, 1.7, 'ovalo_habich');
+  // Plaquita y letrero del óvalo, hacia la calle.
+  postSign(scene, addCollider, gy, cx + 9, cz - 4.5, 8, ['ÓVALO HABICH', 'Av. Evitamiento · Av. Habich'], 'ovalo_sign', '#1e3a8a');
+  // Bancas alrededor de la plaza.
+  const wood = new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 0.85 });
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI / 4 + i * Math.PI / 2;
+    const b = new THREE.Mesh(new THREE.BoxGeometry(2, 0.45, 0.6), wood);
+    b.position.set(cx + Math.cos(a) * 7.7, base + 0.4, cz + Math.sin(a) * 7.7); b.rotation.y = -a + Math.PI / 2; scene.add(b);
+  }
+}
+
+function buildContainerYard(scene: THREE.Scene, addCollider: AddCollider, gy: Ground) {
+  const cx = -198, zN = -610, zS = -631, w = 104;
+  const base = gy(cx, (zN + zS) / 2);
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, zN - zS), new THREE.MeshStandardMaterial({ color: 0x6b6f72, roughness: 0.95 }));
+  slab.position.set(cx, base + 0.06, (zN + zS) / 2); slab.receiveShadow = true; scene.add(slab);
+  const fence = new THREE.MeshStandardMaterial({ color: 0x4b5563, metalness: 0.5, roughness: 0.7 });
+  // Reja norte con portón central de 16 m.
+  for (const s of [-1, 1]) {
+    const len = (w - 16) / 2;
+    const fx = cx + s * (8 + len / 2);
+    const f = new THREE.Mesh(new THREE.BoxGeometry(len, 2.6, 0.25), fence); f.position.set(fx, base + 1.3, zN); scene.add(f);
+    addCollider(fx, base + 1.3, zN, len, 2.6, 0.25, 'port_fence');
+  }
+  // Rejas laterales y fondo.
+  for (const s of [-1, 1]) {
+    const f = new THREE.Mesh(new THREE.BoxGeometry(0.25, 2.6, zN - zS), fence); f.position.set(cx + s * w / 2, base + 1.3, (zN + zS) / 2); scene.add(f);
+    addCollider(cx + s * w / 2, base + 1.3, (zN + zS) / 2, 0.25, 2.6, zN - zS, 'port_fence');
+  }
+  // Contenedores: hileras a lo largo del fondo (z -631..-622), vacío el centro para el combate.
+  const colors = [0xb91c1c, 0x1d4ed8, 0x15803d, 0xc2410c, 0x0f766e, 0x6d28d9, 0xca8a04, 0x374151];
+  const L = 12, H = 2.6, D = 2.45;
+  const geo = new THREE.BoxGeometry(L, H, D);
+  let n = 0;
+  const stack = (x: number, z: number, levels: number) => {
+    for (let k = 0; k < levels; k++) {
+      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: colors[(n++ * 5 + 3) % colors.length], roughness: 0.75, metalness: 0.25 }));
+      m.position.set(x, base + 0.12 + H / 2 + k * H, z); m.castShadow = true; scene.add(m);
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(L + 0.05, 0.12, D + 0.05), fence);
+      rib.position.set(x, base + 0.12 + k * H + H - 0.05, z); scene.add(rib);
+    }
+    addCollider(x, base + 0.12 + (levels * H) / 2, z, L, levels * H, D, 'container');
+  };
+  const xsBack = [-240, -227, -214, -201, -188, -175, -162, -149];
+  xsBack.forEach((x, i) => { stack(x, zS + 1.4, 1 + ((i * 7) % 3)); stack(x, zS + 4.1, 1 + ((i * 5 + 1) % 3)); });
+  // Algunos bloques sueltos hacia los extremos del patio.
+  stack(-244, zN - 8.5, 2); stack(-244, zN - 11.2, 1); stack(-152, zN - 8.5, 1); stack(-152, zN - 11.2, 2);
+  // Dos grúas pórtico sobre las hileras del fondo.
+  const craneMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.6, metalness: 0.3 });
+  for (const gx of [-232, -166]) {
+    for (const gz of [zS + 0.4, zN - 1.2]) {
+      for (const s of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.7, 15, 0.7), craneMat); leg.position.set(gx + s * 5.5, base + 7.5, gz); scene.add(leg);
+        addCollider(gx + s * 5.5, base + 7.5, gz, 0.8, 15, 0.8, 'port_crane');
+      }
+      const top = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.8, 0.8), craneMat); top.position.set(gx, base + 15, gz); scene.add(top);
+    }
+    for (const s of [-1, 1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, zN - zS + 0.4), craneMat); rail.position.set(gx + s * 5.5, base + 15, (zN + zS) / 2 - 0.4); scene.add(rail);
+    }
+    const trolley = new THREE.Mesh(new THREE.BoxGeometry(3, 1.2, 3), steel); trolley.position.set(gx, base + 14.2, (zN + zS) / 2 - 0.4); scene.add(trolley);
+  }
+  // Portón y cartel de entrada.
+  for (const s of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.7, 7, 0.7), steel); post.position.set(cx + s * 8.6, base + 3.5, zN); scene.add(post);
+    addCollider(cx + s * 8.6, base + 3.5, zN, 0.7, 7, 0.7, 'port_gate');
+  }
+  panel(scene, cx, base + 6.6, zN, 16, 4, signTexture(['TERMINAL PORTUARIO DEL CALLAO', 'Patio de contenedores · Acceso autorizado'], '#0f2a4a', '#ffffff', '#facc15'));
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(17.5, 0.5, 0.5), steel); bar.position.set(cx, base + 8.8, zN); scene.add(bar);
+}
+
+function buildCostaVerde(scene: THREE.Scene, addCollider: AddCollider, gy: Ground) {
+  // Pórtico sobre el circuito de playas en el punto de las misiones (-335,-150).
+  gantry(scene, addCollider, gy, -335, -150, 26, ['CIRCUITO DE PLAYAS', 'Costa Verde · Magdalena – San Miguel'], 'costa_gantry', '#0b5d8a');
+  const sandY = gy(-360, -150);
+  const wood = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+  const red = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6 });
+  // Torre de salvavidas (puesto costero) sobre la arena.
+  const tx = -358, tz = -142;
+  for (const dx of [-1.3, 1.3]) for (const dz of [-1.3, 1.3]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3, 0.2), wood); leg.position.set(tx + dx, sandY + 1.5, tz + dz); scene.add(leg);
+  }
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.2, 3.4), wood); cab.position.set(tx, sandY + 4.1, tz); scene.add(cab);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.25, 4.2), red); roof.position.set(tx, sandY + 5.3, tz); scene.add(roof);
+  addCollider(tx, sandY + 1.6, tz, 3, 3.2, 3, 'lifeguard_tower');
+  panel(scene, tx, sandY + 4.2, tz + 1.72, 2.8, 0.7, signTexture(['SALVAVIDAS'], '#dc2626', '#ffffff'));
+  // Sombrillas y sillas de playa.
+  const colors = [0xef4444, 0xfacc15, 0x38bdf8, 0xf97316];
+  [[-366, -158], [-372, -150], [-366, -132], [-374, -166], [-380, -140]].forEach(([x, z], i) => {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 6), wood); pole.position.set(x, sandY + 1.2, z); scene.add(pole);
+    const top = new THREE.Mesh(new THREE.ConeGeometry(1.6, 0.55, 10), new THREE.MeshStandardMaterial({ color: colors[i % 4], roughness: 0.8 })); top.position.set(x, sandY + 2.5, z); scene.add(top);
+  });
+  // Letrero peatonal del puesto costero.
+  postSign(scene, addCollider, gy, -352, -150.5, 7, ['PUESTO COSTERO', 'Circuito de Playas'], 'costa_sign', '#0b5d8a', '#ffffff', Math.PI / 2);
+}
+
+export function buildMissionLandmarks(scene: THREE.Scene, addCollider: AddCollider, gy: Ground) {
+  // Avenidas con pórtico: coinciden con los puntos de las misiones.
+  gantry(scene, addCollider, gy, -130, -672, 26, ['AV. PERÚ', 'Sector industrial · Callao'], 'sign_peru');
+  gantry(scene, addCollider, gy, 0, -562, 34, ['AV. EVITAMIENTO', 'Hacia Óvalo Habich'], 'sign_evitamiento');
+  gantry(scene, addCollider, gy, 130, -548, 22, ['AV. JOSÉ GRANDA', 'San Martín de Porres'], 'sign_granda');
+  gantry(scene, addCollider, gy, -130, 210, 26, ['AV. LARCO', 'Miraflores'], 'sign_larco');
+  gantry(scene, addCollider, gy, 260, -84, 26, ['GAMARRA', 'Emporio comercial · La Victoria'], 'sign_gamarra', '#9a1b1b');
+  postSign(scene, addCollider, gy, 62, -498, 9, ['PARQUE MAYTA CÁPAC', 'Sector Habich'], 'sign_mayta', '#14532d');
+  postSign(scene, addCollider, gy, 65, -38, 9, ['PARQUE KENNEDY', 'Miraflores'], 'sign_kennedy', '#14532d');
+  buildHabich(scene, addCollider, gy);
+  buildContainerYard(scene, addCollider, gy);
+  buildCostaVerde(scene, addCollider, gy);
+}
