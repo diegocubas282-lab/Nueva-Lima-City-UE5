@@ -7,6 +7,7 @@ import { SIERRA_METRO_STATIONS, LINEAR_METRO_STATIONS, linearMetroState, sierraM
 import { ISLAND_CRATES, ISLAND_PEOPLE } from './island';
 import { AIRPORT } from './airportLayout';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { DistanceCuller, LightPool, applyDetailLod } from './renderBudget';
 import { pickAmbientType, trafficPhase, trafficTimeFactor, trafficZoneFactor } from './trafficDensity';
 import { HOSPITAL_AMBULANCES, HOSPITAL_SPAWN, POLICE_STATION } from './missionLandmarks';
 import { soundEngine } from './audio';
@@ -543,6 +544,8 @@ export class NuevaLimaEngine {
 
     this.world = buildNuevaLimaWorld(this.scene, this.textures, this.isSoftwareGl);
     this.buildProjectileBuildingIndex();
+    this.lightPool = new LightPool(this.scene, this.isSoftwareGl ? 5 : 8);
+    this.distanceCuller = new DistanceCuller(this.scene, this.camera);
     // Menos "plástico": superficies más mates y con poco brillo especular de entorno.
     this.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
@@ -4957,6 +4960,8 @@ export class NuevaLimaEngine {
 
     this.followSun();
     this.cullDistant();
+    this.lightPool?.update(Math.min(0.1, dt), this.px, this.py, this.pz);
+    this.distanceCuller?.update(dt, this.cullFocusX(), this.cullFocusZ(), this.isSoftwareGl ? 520 : 760);
     this.adaptQuality(dt);
     // La sombra se redibuja un fotograma de cada dos: la mitad de coste en la pasada de sombras.
     this.renderer.shadowMap.autoUpdate = false;
@@ -4976,8 +4981,19 @@ export class NuevaLimaEngine {
   private cullDistant() {
     const x = this.px;
     const z = this.pz;
-    for (const o of this.vehicles) o.mesh.visible = Math.abs(o.x - x) < 185 && Math.abs(o.z - z) < 185;
-    for (const o of this.enemies) o.mesh.visible = !o.isRidingWithPlayer && Math.abs(o.x - x) < 135 && Math.abs(o.z - z) < 135;
+    const vehLod = this.isSoftwareGl ? 45 : 70;
+    const npcLod = this.isSoftwareGl ? 24 : 38;
+    const npcRange = this.isSoftwareGl ? 100 : 125;
+    for (const o of this.vehicles) {
+      const dx = Math.abs(o.x - x), dz = Math.abs(o.z - z);
+      o.mesh.visible = dx < 185 && dz < 185;
+      if (o.mesh.visible) applyDetailLod(o.mesh, Math.max(dx, dz) > vehLod && o !== this.activeVehicle, 0.16, [o.sirenRed, o.sirenBlue, ...o.wheels, ...o.frontWheelPivots]);
+    }
+    for (const o of this.enemies) {
+      const dx = Math.abs(o.x - x), dz = Math.abs(o.z - z);
+      o.mesh.visible = !o.isRidingWithPlayer && dx < npcRange && dz < npcRange;
+      if (o.mesh.visible) applyDetailLod(o.mesh, Math.max(dx, dz) > npcLod && !o.isMissionCompanion, 0.075);
+    }
     // Decoración por celdas: fuera del radio activo no participa en el render.
     for (const c of STREETSCAPE_CELLS) c.mesh.visible = Math.abs(c.cx - x) < 165 && Math.abs(c.cz - z) < 165;
     // Streaming real: crea/retira geometría y sincroniza las colisiones del sector.
@@ -4994,6 +5010,10 @@ export class NuevaLimaEngine {
       }
     }
   }
+
+  /** Centro del dibujado: el jugador, o la cámara cuando está en cinemática/cámara libre. */
+  private cullFocusX() { return this.started && !this.cinematicActive && !this.freeCamera ? this.px : this.camera.position.x; }
+  private cullFocusZ() { return this.started && !this.cinematicActive && !this.freeCamera ? this.pz : this.camera.position.z; }
 
   private followSun() {
     // Redondeado para que las sombras no tiemblen al moverse
@@ -6623,6 +6643,8 @@ export class NuevaLimaEngine {
   }
 
   private ambientTrafficTimer = 0;
+  private lightPool: LightPool | null = null;
+  private distanceCuller: DistanceCuller | null = null;
 
   /** Crea y retira vehículos alrededor del jugador según la zona y la hora; nunca a la vista cercana. */
   private maintainAmbientTraffic(dt: number) {
