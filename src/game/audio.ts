@@ -403,6 +403,12 @@ class SoundEngine {
     });
   }
 
+  /** Quejido de dolor de un NPC (tono según su voz). */
+  public playNpcPain(pitch = 1) {
+    this.playTone(300 * pitch, 190 * pitch, 'sawtooth', 0.1, 0.22);
+    this.playTone(450 * pitch, 260 * pitch, 'triangle', 0.05, 0.16, 0.03);
+  }
+
   public playPlayerHurt() {
     this.playTone(180, 85, 'sawtooth', 0.14, 0.14);
   }

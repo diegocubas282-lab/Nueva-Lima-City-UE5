@@ -276,6 +276,8 @@ export interface EnemyEntity {
   /** Amplitud de marcha suavizada (0 = quieto). */
   gaitAmp?: number;
   hitFlash: number;
+  /** Reacción de dolor expresiva (Euphoria): zona herida, duración y lado. */
+  hitReact?: { t: number; dur: number; zone: 'head' | 'chest' | 'belly' | 'armL' | 'armR' | 'legL' | 'legR'; front: number; sev: number; seed: number };
 }
 
 export interface DestructibleProp {

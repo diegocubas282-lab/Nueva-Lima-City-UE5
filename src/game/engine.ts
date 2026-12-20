@@ -435,6 +435,7 @@ export class NuevaLimaEngine {
   private ragdolls: Array<{ rd: Ragdoll; mesh: THREE.Object3D; life: number }> = [];
   private playerRagdoll: Ragdoll | null = null;
   private runOverCooldown = 0;
+  private lastHitXZ: { x: number; z: number } | null = null;
   private bikeSlip = 0;
   private knockdownRest = 0;
   private knockdownClock = 0;
@@ -4604,6 +4605,97 @@ export class NuevaLimaEngine {
     }
   }
 
+  /** Decide la zona herida (cabeza, pecho, vientre, brazo, pierna) y arranca la reacción de dolor. */
+  private startHitReaction(e: EnemyEntity, dmg: number, knockX: number, knockZ: number, h: number) {
+    const sn = Math.sin(e.angle), cs = Math.cos(e.angle);
+    const kl = Math.hypot(knockX, knockZ) || 1;
+    const front = -((knockX / kl) * sn + (knockZ / kl) * cs);   // >0: el disparo llega de frente
+    let lateral = 0;
+    if (this.lastHitXZ) lateral = (this.lastHitXZ.x - e.x) * cs - (this.lastHitXZ.z - e.z) * sn;
+    const leftSign = Math.sign(e.leftArm.position.x) || 1;
+    let zone: NonNullable<EnemyEntity['hitReact']>['zone'];
+    if (h >= 1.42) zone = 'head';
+    else if (h < 0.78) zone = (lateral * leftSign >= 0 ? 'legL' : 'legR');
+    else if (Math.abs(lateral) > 0.2 && h > 0.85) zone = lateral * leftSign >= 0 ? 'armL' : 'armR';
+    else zone = h > 1.12 ? 'chest' : 'belly';
+    const sev = Math.min(1, dmg / Math.max(10, e.hp + dmg));
+    e.hitReact = { t: 0, dur: THREE.MathUtils.clamp(0.9 + sev * 1.6, 0.9, 2.2), zone, front, sev: Math.max(0.35, sev), seed: Math.random() * 6.28 };
+    if (zone === 'legL' || zone === 'legR') { e.vx *= 0.35; e.vz *= 0.35; }
+    soundEngine.playNpcPain(0.8 + (e.expressionSeed % 1) * 0.5);
+  }
+
+  /** Animación de dolor: gesto facial, manos a la herida, columna doblada, pierna que cede. */
+  private applyHitReaction(e: EnemyEntity, dt: number) {
+    const hr = e.hitReact;
+    if (!hr) return;
+    hr.t += dt;
+    if (hr.t >= hr.dur) { e.hitReact = undefined; e.mouth.scale.x = 1; return; }
+    const sm = (a: number, b: number, x: number) => { const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    const w = sm(0, 0.07, hr.t) * (1 - sm(hr.dur * 0.55, hr.dur, hr.t));
+    if (w <= 0.001) return;
+    const armed = (e.kind === 'gang' || e.kind === 'police' || e.kind === 'suat') && e.behaviorState !== 'peaceful';
+    const aw = armed ? w * 0.6 : w;
+    const mix = (o: THREE.Object3D, axis: 'x' | 'y' | 'z', target: number, k = w) => { o.rotation[axis] = THREE.MathUtils.lerp(o.rotation[axis], target, k); };
+    const sev = hr.sev;
+    const tremble = Math.sin(hr.t * 38 + hr.seed) * 0.03 * w;
+    const leftSign = Math.sign(e.leftArm.position.x) || 1;
+    const clutchArm = (arm: THREE.Object3D, elbow: THREE.Object3D, wrist: THREE.Object3D | undefined, fingers: THREE.Object3D | undefined, pitch: number, bend: number, inward: number, k: number) => {
+      const sx = Math.sign(arm.position.x) || 1;
+      mix(arm, 'x', pitch, k); mix(elbow, 'x', bend, k); mix(arm, 'z', -sx * inward, k);
+      if (wrist) mix(wrist, 'x', 0.25, k);
+      if (fingers) mix(fingers, 'x', -0.9, k);
+    };
+    const lw = e.leftWrist, rw = e.rightWrist, lf = e.leftFingers, rf = e.rightFingers;
+    const fwdBend = hr.front >= 0 ? 1 : -0.6;     // de frente te doblas; de espalda te arqueas
+    const spine = e.spine, neck = e.neck;
+    switch (hr.zone) {
+      case 'head':
+        clutchArm(e.leftArm, e.leftElbow, lw, lf, -2.35, -1.55, 0.28, aw);
+        clutchArm(e.rightArm, e.rightElbow, rw, rf, -2.35, -1.55, 0.28, aw);
+        if (spine) mix(spine, 'x', 0.25 * fwdBend);
+        mix(e.headGroup, 'x', -0.45 * Math.max(0, hr.front) + 0.35 * Math.max(0, -hr.front) + tremble * 3);
+        mix(e.headGroup, 'z', Math.sin(hr.seed) * 0.25);
+        break;
+      case 'chest':
+      case 'belly':
+        clutchArm(e.leftArm, e.leftElbow, lw, lf, -0.85, -2.0, 0.42, aw);
+        clutchArm(e.rightArm, e.rightElbow, rw, rf, -0.85, -2.0, 0.42, aw);
+        if (spine) { mix(spine, 'x', (hr.zone === 'belly' ? 0.75 : 0.5) * sev * 1.2 * fwdBend + tremble); mix(spine, 'y', Math.sin(hr.seed) * 0.15); }
+        mix(e.headGroup, 'x', 0.35 * fwdBend);
+        mix(e.leftKnee, 'x', 0.35 * sev, w * 0.8); mix(e.rightKnee, 'x', 0.35 * sev, w * 0.8);
+        break;
+      case 'armL':
+      case 'armR': {
+        const hurtLeft = hr.zone === 'armL';
+        const hurt = hurtLeft ? e.leftArm : e.rightArm, hurtEl = hurtLeft ? e.leftElbow : e.rightElbow;
+        const other = hurtLeft ? e.rightArm : e.leftArm, otherEl = hurtLeft ? e.rightElbow : e.leftElbow;
+        mix(hurt, 'x', 0.35, aw); mix(hurtEl, 'x', -0.25, aw);
+        clutchArm(other, otherEl, hurtLeft ? rw : lw, hurtLeft ? rf : lf, -0.95, -1.75, 0.75, aw);
+        if (spine) { mix(spine, 'x', 0.32 * sev + 0.12); mix(spine, 'z', (hurtLeft ? 1 : -1) * leftSign * 0.18); }
+        mix(e.headGroup, 'z', (hurtLeft ? 1 : -1) * leftSign * 0.22);
+        break;
+      }
+      case 'legL':
+      case 'legR': {
+        const hurtLeft = hr.zone === 'legL';
+        const hip = hurtLeft ? e.leftLeg : e.rightLeg, knee = hurtLeft ? e.leftKnee : e.rightKnee, ankle = hurtLeft ? e.leftAnkle : e.rightAnkle;
+        mix(hip, 'x', -0.5); mix(knee, 'x', 1.1 * (0.6 + sev)); mix(ankle, 'x', -0.4);
+        e.mesh.position.y -= 0.14 * w * (0.6 + sev);
+        if (spine) mix(spine, 'x', 0.45 * sev + 0.25);
+        clutchArm(e.leftArm, e.leftElbow, lw, lf, -0.55, -0.7, 0.05, aw);
+        clutchArm(e.rightArm, e.rightElbow, rw, rf, -0.55, -0.7, 0.05, aw);
+        mix(e.headGroup, 'x', 0.25);
+        break;
+      }
+    }
+    if (neck && spine) mix(neck, 'x', -spine.rotation.x * 0.6, w * 0.7);
+    // Gesto de dolor: ojos entrecerrados, cejas fruncidas hacia el centro, boca abierta gritando
+    e.eyes.forEach((eye) => { eye.scale.y = THREE.MathUtils.lerp(eye.scale.y, 0.16, w); });
+    e.brows.forEach((brow, index) => { brow.rotation.z = THREE.MathUtils.lerp(brow.rotation.z, (index === 0 ? 1 : -1) * 0.55, w) });
+    e.mouth.scale.y = THREE.MathUtils.lerp(e.mouth.scale.y, 2.4 + Math.sin(hr.t * 22) * 0.3, w);
+    e.mouth.scale.x = THREE.MathUtils.lerp(e.mouth.scale.x, 1.25, w);
+  }
+
   /** Atropellos: el jugador y el tráfico arrollan peatones (caja del vehículo, no un radio). */
   private resolveRoadkill() {
     const cars: VehicleEntity[] = [];
@@ -4690,6 +4782,8 @@ export class NuevaLimaEngine {
       }
     }
 
+    if (e.hp > 0 && dmg > 0) this.startHitReaction(e, dmg, knockX, knockZ, hitHeight ?? (headshot ? 1.6 : 1.2));
+    this.lastHitXZ = null;
     if (e.hp <= 0) {
       this.spawnParticles(e.x, e.y + 1.0, e.z, 0xf43f5e, 10);
       if (!this.startNpcRagdoll(e, knockX, knockZ, headshot, hitHeight)) this.scene.remove(e.mesh);
@@ -8158,6 +8252,8 @@ export class NuevaLimaEngine {
         }
       }
 
+      this.applyHitReaction(e, dt);
+
       if (e.hitFlash > 0) {
         e.hitFlash -= dt;
         e.mesh.position.y += Math.sin(elapsed * 60) * 0.04;
@@ -8364,7 +8460,8 @@ export class NuevaLimaEngine {
             if (!p.isRocket && !p.isThrowable) {
               const isHeadshot = p.y >= e.y + 1.42;
               const finalDmg = isHeadshot ? Math.round(p.damage * 1.8) : p.damage;
-              this.damageEnemy(ei, finalDmg, p.vx * 0.04, p.vz * 0.04, isHeadshot);
+              this.lastHitXZ = { x: p.x, z: p.z };
+              this.damageEnemy(ei, finalDmg, p.vx * 0.04, p.vz * 0.04, isHeadshot, p.y - e.y);
             }
             break;
           }
