@@ -3464,6 +3464,7 @@ export class NuevaLimaEngine {
       this.pvy = 0;
       this.activeVehicle = null;
       this.releaseMissionCompanions(v);
+      this.endRiderPose();
       this.playerRig.group.visible = true;
       this.camDist = 5.0;
       soundEngine.playEnterVehicle();
@@ -3617,7 +3618,8 @@ export class NuevaLimaEngine {
     this.activeVehicle = v;
     v.chassisGroup.rotation.z = 0; v.rollVisual = 0;
     const boarded = this.boardMissionCompanions();
-    this.playerRig.group.visible = false;
+    this.playerRig.group.visible = v.type === 'moto' || v.type === 'delivery';
+    this.setRiderHelmet(v.type === 'moto' || v.type === 'delivery');
     this.camDist = 7.8;
     soundEngine.playEnterVehicle();
     this.showBanner(boarded > 0 ? `Conduciendo: ${v.name} · ${boarded} acompañante(s) a bordo` : `Conduciendo: ${v.name}`, 2.4);
@@ -4803,6 +4805,58 @@ export class NuevaLimaEngine {
     this.playerRagdoll?.update(dt);
   }
 
+  private endRiderPose() {
+    this.setRiderHelmet(false);
+    const r = this.playerRig;
+    r.weaponMount.visible = true;
+    r.group.quaternion.identity();
+    r.bodyPivot.rotation.set(0, 0, 0);
+    r.bodyPivot.position.y = 0;
+    r.leftArmPivot.rotation.z = 0; r.rightArmPivot.rotation.z = 0;
+    r.headGroup.rotation.set(0, 0, 0);
+    for (const f of [r.leftFingers, r.rightFingers]) if (f) f.rotation.x = -0.32;
+  }
+
+  private setRiderHelmet(on: boolean) {
+    const h = this.playerRig.headGroup.getObjectByName('riderHelmet');
+    if (h) h.visible = on;
+  }
+
+  /** Piloto sentado en la moto: torso inclinado, manos en el manubrio, pies en los estribos. */
+  private poseRiderOnBike(v: VehicleEntity, dt: number, steer: number, throttle: number) {
+    const r = this.playerRig;
+    r.group.visible = true;
+    const spd = Math.abs(v.speed) / Math.max(1, v.maxSpeed);
+    const lean = 0.30 + spd * 0.32;           // se tumba sobre el tanque al ir rápido
+    const sway = steer * 0.12;                // el cuerpo acompaña la curva
+    const bp = r.bodyPivot;
+    bp.position.y = THREE.MathUtils.damp(bp.position.y, -0.2, 12, dt);
+    bp.rotation.x = THREE.MathUtils.damp(bp.rotation.x, lean, 8, dt);
+    bp.rotation.z = THREE.MathUtils.damp(bp.rotation.z, -sway, 6, dt);
+    bp.rotation.y = THREE.MathUtils.damp(bp.rotation.y, steer * 0.1, 8, dt);
+    const j = (o: THREE.Object3D, val: number, k = 14) => { o.rotation.x = THREE.MathUtils.damp(o.rotation.x, val, k, dt); };
+    j(r.leftLegPivot, -1.05); j(r.rightLegPivot, -1.05);
+    j(r.leftKnee, 1.35); j(r.rightKnee, 1.35);
+    j(r.leftAnkle, -0.25); j(r.rightAnkle, -0.25);
+    r.weaponMount.visible = false;
+    const reach = -0.98 - lean * 0.42;
+    j(r.leftArmPivot, reach); j(r.rightArmPivot, reach);
+    j(r.leftElbow, -0.45 - spd * 0.2); j(r.rightElbow, -0.45 - spd * 0.2);
+    r.leftArmPivot.rotation.z = THREE.MathUtils.damp(r.leftArmPivot.rotation.z, -0.12, 10, dt);
+    r.rightArmPivot.rotation.z = THREE.MathUtils.damp(r.rightArmPivot.rotation.z, 0.12, 10, dt);
+    // Muñecas/dedos agarrando el puño
+    for (const f of [r.leftFingers, r.rightFingers]) if (f) f.rotation.x = THREE.MathUtils.damp(f.rotation.x, -1.2, 10, dt);
+    r.headGroup.rotation.x = THREE.MathUtils.damp(r.headGroup.rotation.x, -lean * 0.75, 8, dt);
+    r.headGroup.rotation.y = THREE.MathUtils.damp(r.headGroup.rotation.y, steer * 0.25, 6, dt);
+    void throttle;
+    // Se coloca sobre el asiento y gira con el chasis (alabeo/cabeceo incluidos)
+    v.chassisGroup.updateMatrixWorld(true);
+    const feet = new THREE.Vector3(0, 0.80 - 0.84 - bp.position.y, -0.14);
+    v.chassisGroup.localToWorld(feet);
+    r.group.position.copy(feet);
+    r.group.quaternion.copy(v.chassisGroup.getWorldQuaternion(new THREE.Quaternion()));
+  }
+
   /** El motociclista sale despedido; la moto cae de lado. Se levanta solo tras unos segundos. */
   private crashFromBike(v: VehicleEntity, severity: number, _why: string) {
     if (this.activeVehicle !== v || this.playerRagdoll) return;
@@ -4812,11 +4866,8 @@ export class NuevaLimaEngine {
     this.releaseMissionCompanions(v);
     soundEngine.setTireSqueal(0);
     soundEngine.playCollision(Math.min(1, severity / 30));
-    const g = this.playerRig.group;
-    g.visible = true;
-    g.position.set(v.x, v.y + 0.45, v.z);
-    g.rotation.y = v.angle;
-    g.updateMatrixWorld(true);
+    this.playerRig.group.visible = true;
+    this.playerRig.group.updateMatrixWorld(true);
     this.px = v.x; this.py = v.y; this.pz = v.z;
     this.pvx = this.pvy = this.pvz = 0;
     this.lastHitKick = { vx: bvx * 0.55, vz: bvz * 0.55 };
@@ -4848,6 +4899,7 @@ export class NuevaLimaEngine {
     if (this.knockdownRest > 0.9) {
       const yaw = this.playerRig.group.rotation.y;
       this.clearPlayerRagdoll();
+      this.endRiderPose();
       this.playerRig.group.rotation.y = yaw;
       this.playerRig.group.position.set(this.px, this.py, this.pz);
       this.pvx = this.pvy = this.pvz = 0;
@@ -6923,6 +6975,7 @@ export class NuevaLimaEngine {
     v.frontWheelPivots.forEach((p) => (p.rotation.y = v.steerVisual));
     v.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.6));
 
+    if (v.type === 'moto' || v.type === 'delivery') this.poseRiderOnBike(v, dt, steer, throttle);
     this.px = v.x;
     this.py = v.y;
     this.pz = v.z;

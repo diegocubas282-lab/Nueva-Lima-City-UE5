@@ -401,6 +401,19 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   head.castShadow = true;
   headGroup.add(head);
 
+  // Casco de motociclista (solo visible al conducir moto)
+  const helmet = new THREE.Group();
+  helmet.name = 'riderHelmet';
+  helmet.visible = false;
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 14), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.28, metalness: 0.15 }));
+  shell.scale.set(0.98, 1.04, 1.12);
+  shell.position.set(0, 0.175, -0.015);
+  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), new THREE.MeshStandardMaterial({ color: 0x0b1220, roughness: 0.08, metalness: 0.5 }));
+  visor.scale.set(1.6, 0.6, 0.55);
+  visor.position.set(0, 0.185, 0.125);
+  helmet.add(shell, visor);
+  headGroup.add(helmet);
+
   const hair = new THREE.Mesh(
     new THREE.SphereGeometry(0.144, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.54),
     hairMat
