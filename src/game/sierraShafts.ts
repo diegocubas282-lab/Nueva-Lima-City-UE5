@@ -119,9 +119,25 @@ export function buildDeepStation({ scene, addCollider, index, st, surfaceY, mate
     return m;
   };
 
-  // Plaza de acceso a ras de la terraza (cubre el hueco recortado en la malla del cerro).
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(30.2, 6, 30.2), stone);
-  slab.position.set(cx, gy - 3 + 0.03, cz); slab.receiveShadow = true; scene.add(slab);
+  // Zócalo/plaza alrededor del pozo. Se construye como un marco de cuatro piezas:
+  // una losa maciza aquí taparía la escalera helicoidal y bloquearía el descenso.
+  const plazaY = gy - 3 + 0.03;
+  const plazaOuter = 30.2;
+  const plazaInner = SHAFT_HALF * 2 + 0.8;
+  const plazaBorder = (plazaOuter - plazaInner) / 2;
+  const plazaSide = (plazaOuter + plazaInner) / 2;
+  const plazaParts = [
+    [plazaOuter, 6, plazaBorder, cx, plazaY, cz - plazaSide / 2],
+    [plazaOuter, 6, plazaBorder, cx, plazaY, cz + plazaSide / 2],
+    [plazaBorder, 6, plazaInner, cx - plazaSide / 2, plazaY, cz],
+    [plazaBorder, 6, plazaInner, cx + plazaSide / 2, plazaY, cz],
+  ] as const;
+  for (const [w, h, d, x, y, z] of plazaParts) {
+    const piece = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stone);
+    piece.position.set(x, y, z);
+    piece.receiveShadow = true;
+    scene.add(piece);
+  }
 
   // Muros del pabellón. Puerta al +z (a nivel de calle) y boca del pasillo en la cara de salida, al pie.
   const exitSide = a.thetaB === 0 ? 0 : a.thetaB === Math.PI ? 2 : a.thetaB > 0 ? 1 : 3; // 0:+x 1:+z 2:-x 3:-z
