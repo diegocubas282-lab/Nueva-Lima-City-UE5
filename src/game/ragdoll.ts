@@ -229,6 +229,17 @@ export class Ragdoll {
           prev[i].z += (pos[i].z - prev[i].z) * 0.7 * act;
         }
       }
+      // Apoyo secundario: cuando el torso ya pierde verticalidad, las rodillas buscan el suelo
+      // para repartir el impacto junto con las manos (sin forzar esta pose durante una caída leve).
+      const brace = THREE.MathUtils.smoothstep(tilt, 0.18, 0.62);
+      if (brace > 0.001) {
+        for (const i of [KL, KR]) {
+          const tx = pos[i].x + this.fallDir.x * 0.16;
+          const tz = pos[i].z + this.fallDir.z * 0.16;
+          const ty = this.groundAt(tx, tz) + RADIUS[i] + 0.025;
+          pull(i, tx, ty, tz, 8 * act * brace);
+        }
+      }
       // Brazos
       const lat = v3.copy(pos[SR]).sub(pos[SL]).normalize();
       const fl = Math.sin(t * 14 + this.flailPhase);
@@ -238,10 +249,11 @@ export class Ragdoll {
         let tx: number, ty: number, tz: number;
         const clutch = t < 0.55 && s === side;
         if (falling && t > 0.12) {
-          // Amortiguar la caída: manos hacia el suelo en la dirección de caída
-          tx = pos[ha].x + this.fallDir.x * 0.35;
-          tz = pos[ha].z + this.fallDir.z * 0.35;
-          ty = this.groundAt(tx, tz) + 0.06;
+          // Amortiguar la caída: plantar cada mano delante del hombro y separada hacia su lado.
+          // Así los brazos forman una base más ancha y no persiguen su propia posición anterior.
+          tx = pos[sh].x + this.fallDir.x * 0.42 + lat.x * s * 0.18;
+          tz = pos[sh].z + this.fallDir.z * 0.42 + lat.z * s * 0.18;
+          ty = this.groundAt(tx, tz) + RADIUS[ha] + 0.015;
         } else if (clutch) {
           // Llevarse la mano a la herida (cabeza o torso)
           const target = this.hitHigh ? pos[HD] : shMid.clone().lerp(hipMid, 0.3);

@@ -278,6 +278,9 @@ export class NuevaLimaEngine {
   private walkCycle = 0;
   private playerGaitAmp = 0;
   private playerRollVelocity = 0;
+  private playerYawRate = 0;
+  private playerStumbleTimer = 0;
+  private playerStumbleStrength = 0;
   private npcLeanVelocities = new Map<number, number>();
   private dashTimer = 0;
   private dashCooldown = 0;
@@ -433,6 +436,7 @@ export class NuevaLimaEngine {
   private playerRagdoll: Ragdoll | null = null;
   private lastHitKick = { vx: 0, vz: 0 };
   private detachedVehicleParts: Array<{ mesh: THREE.Object3D; vx: number; vy: number; vz: number; spin: number; life: number }> = [];
+  private detachedNpcToyParts: Array<{ mesh: THREE.Object3D; vx: number; vy: number; vz: number; spin: number; life: number }> = [];
   private explosionVisuals: ExplosionVisual[] = [];
 
   // Input & Notifications
@@ -1008,9 +1012,16 @@ export class NuevaLimaEngine {
       this.vehicles.push(car);
     }
     for (const [ox, oz] of POLICE_STATION.officers) this.spawnEnemy('police', ox, oz);
+    // Serenazgo municipal: presencia en SMP y Miraflores, separado visualmente de la PNP.
+    for (const [sx, sz] of [[-145, 30], [-118, -42], [55, -545]] as Array<[number, number]>) {
+      this.spawnEnemy('serenazgo', sx, sz);
+    }
 
-    // Personal del Hospital Metropolitano: paramédicos SUAT en recepción y la entrada, y pacientes en espera.
-    for (const [kind, x, z] of [['suat', 195, -521.6], ['suat', 186.5, -514.2], ['suat', 195, -500.5], ['citizen', 191, -516.6], ['citizen', 199, -516.4]] as Array<[NpcRole, number, number]>) {
+    // Personal del Hospital Metropolitano: médicos, enfermería, paramédicos y pacientes.
+    for (const [kind, x, z] of [
+      ['doctor', 195, -521.6], ['nurse', 186.5, -514.2], ['nurse', 195, -500.5],
+      ['suat', 190.5, -514.5], ['citizen', 191, -516.6], ['citizen', 199, -516.4],
+    ] as Array<[NpcRole, number, number]>) {
       this.spawnEnemy(kind, x, z);
     }
   }
@@ -4692,6 +4703,61 @@ export class NuevaLimaEngine {
     return true;
   }
 
+  /** Desprendimiento arcade de piezas de muñeco: sin sangre ni daño adicional al NPC. */
+  private detachNpcToyPart(e: EnemyEntity, speed: number, fwdX: number, fwdZ: number) {
+    const candidates: THREE.Object3D[] = [e.leftArm, e.rightArm, e.leftLeg, e.rightLeg, e.headGroup];
+    const available = candidates.filter((part) => part.visible && !part.userData.toyPartDetached);
+    if (!available.length || this.detachedNpcToyParts.length >= 24) return;
+    const source = available[Math.floor(Math.random() * available.length)];
+    source.updateWorldMatrix(true, true);
+    const position = source.getWorldPosition(new THREE.Vector3());
+    const quaternion = source.getWorldQuaternion(new THREE.Quaternion());
+    const scale = source.getWorldScale(new THREE.Vector3());
+    const piece = source.clone(true);
+    source.visible = false;
+    source.userData.toyPartDetached = true;
+    this.scene.add(piece);
+    piece.position.copy(position);
+    piece.quaternion.copy(quaternion);
+    piece.scale.copy(scale);
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const kick = THREE.MathUtils.clamp((speed - 10) * 0.22, 1.2, 4.2);
+    this.detachedNpcToyParts.push({
+      mesh: piece,
+      vx: e.vx + fwdX * kick + side * fwdZ * kick * 0.42,
+      vy: 2.2 + Math.random() * 2.1,
+      vz: e.vz + fwdZ * kick - side * fwdX * kick * 0.42,
+      spin: side * (3 + Math.random() * 5),
+      life: 5.5,
+    });
+  }
+
+  /** Rebote ligero de las piezas de muñeco; reutiliza geometrías/materiales del NPC. */
+  private updateDetachedNpcToyParts(dt: number) {
+    for (let i = this.detachedNpcToyParts.length - 1; i >= 0; i--) {
+      const part = this.detachedNpcToyParts[i];
+      part.life -= dt;
+      part.vy -= 15 * dt;
+      part.mesh.position.x += part.vx * dt;
+      part.mesh.position.y += part.vy * dt;
+      part.mesh.position.z += part.vz * dt;
+      part.mesh.rotation.x += part.spin * dt * 0.55;
+      part.mesh.rotation.z += part.spin * dt * 0.38;
+      const floor = groundHeightAt(part.mesh.position.x, part.mesh.position.z) + 0.07;
+      if (part.mesh.position.y < floor) {
+        part.mesh.position.y = floor;
+        part.vy = Math.abs(part.vy) * 0.2;
+        part.vx *= 0.68;
+        part.vz *= 0.68;
+        part.spin *= 0.56;
+      }
+      if (part.life <= 0) {
+        this.scene.remove(part.mesh);
+        this.detachedNpcToyParts.splice(i, 1);
+      }
+    }
+  }
+
   private updateRagdolls(dt: number) {
     for (let i = this.ragdolls.length - 1; i >= 0; i--) {
       const r = this.ragdolls[i];
@@ -5078,6 +5144,7 @@ export class NuevaLimaEngine {
     }
     this.updateRagdolls(dt);
     this.updateDetachedVehicleParts(dt);
+    this.updateDetachedNpcToyParts(dt);
     this.updateCriticalVehicleDamage(dt);
     this.updateExplosionVisuals(dt);
     this.updateParticles(dt);
@@ -6247,7 +6314,23 @@ export class NuevaLimaEngine {
 
       this.px += this.pvx * dt;
       this.pz += this.pvz * dt;
+      const intendedX = this.px;
+      const intendedZ = this.pz;
       [this.px, this.pz] = this.resolveBuildingCollision(this.px, this.py, this.pz, 0.42, true);
+
+      // Si el cuerpo choca con una pared/objeto sólido, convertir la corrección
+      // espacial del colisionador en un tropiezo breve y graduado por velocidad.
+      const blockedX = intendedX - this.px;
+      const blockedZ = intendedZ - this.pz;
+      const blockedDistance = Math.hypot(blockedX, blockedZ);
+      const collisionImpulse = blockedDistance / Math.max(dt, 1e-4);
+      if (blockedDistance > 0.025 && collisionImpulse > 1.15 && this.playerStumbleTimer <= 0.08) {
+        const sideImpulse = blockedX * Math.cos(this.pAngle) - blockedZ * Math.sin(this.pAngle);
+        const direction = Math.sign(sideImpulse || (blockedX * Math.sin(this.pAngle) + blockedZ * Math.cos(this.pAngle)) || 1);
+        this.playerStumbleTimer = THREE.MathUtils.clamp(0.16 + collisionImpulse * 0.018, 0.16, 0.48);
+        this.playerStumbleStrength = direction * THREE.MathUtils.clamp(collisionImpulse * 0.012, 0.025, 0.19);
+        this.playerRollVelocity += this.playerStumbleStrength * 2.2;
+      }
 
       const towerStoryHeight = 4.2;
       const towerBaseY = groundHeightAt(0, -195);
@@ -6308,6 +6391,8 @@ export class NuevaLimaEngine {
             this.pvx = (dx / kDist) * carSpd * 0.7;
             this.pvz = (dz / kDist) * carSpd * 0.7;
             this.pvy = 4.5;
+            this.playerStumbleTimer = 0.42;
+            this.playerStumbleStrength = Math.min(0.22, carSpd * 0.009) * (dx * Math.cos(this.pAngle) - dz * Math.sin(this.pAngle) >= 0 ? 1 : -1);
             this.grounded = false;
             if (this.collisionCooldown <= 0) {
               this.collisionCooldown = 0.35;
@@ -6319,6 +6404,7 @@ export class NuevaLimaEngine {
       }
 
       const horizSpeed = Math.hypot(this.pvx, this.pvz);
+      const angleBeforeTurn = this.pAngle;
       if ((this.currentWeaponId !== 'bat' && this.currentWeaponId !== 'fists') || this.isAiming || this.isMouseFiring) {
         const targetAng = this.camYaw + Math.PI;
         let diff = targetAng - this.pAngle;
@@ -6333,6 +6419,12 @@ export class NuevaLimaEngine {
         this.pAngle += diff * Math.min(1, dt * 12);
       }
 
+      let turnDelta = this.pAngle - angleBeforeTurn;
+      while (turnDelta > Math.PI) turnDelta -= Math.PI * 2;
+      while (turnDelta < -Math.PI) turnDelta += Math.PI * 2;
+      this.playerYawRate = THREE.MathUtils.damp(this.playerYawRate, turnDelta / Math.max(dt, 1e-4), 10, dt);
+      this.playerStumbleTimer = Math.max(0, this.playerStumbleTimer - dt);
+      this.playerStumbleStrength = THREE.MathUtils.damp(this.playerStumbleStrength, 0, 5, dt);
       this.playerRig.group.position.set(this.px, this.py, this.pz);
       this.playerRig.group.rotation.y = this.pAngle;
 
@@ -6358,7 +6450,10 @@ export class NuevaLimaEngine {
       const rig = this.playerRig;
       // Flexión de rodilla: máxima al despegar el pie (primera mitad de la fase de balanceo)
       const swingBump = (ph: number) => Math.pow(Math.max(0, -Math.cos(ph + 0.45)), 1.25);
-      const kneeK = (0.5 + run * 0.65) * ampN;
+      // En escaleras el pie necesita despejar cada peldaño: aumenta la flexión
+      // durante la fase de balanceo, sin alterar la zancada en terreno llano.
+      const stairKneeLift = onMetroStairs ? 0.24 : 0;
+      const kneeK = (0.5 + run * 0.65 + stairKneeLift) * ampN;
       const lKnee = 0.07 * Math.min(1, ampN) + kneeK * swingBump(phase);
       const rKnee = 0.07 * Math.min(1, ampN) + kneeK * swingBump(phase + Math.PI);
       const hipL = legSwing, hipR = -legSwing;
@@ -6367,8 +6462,9 @@ export class NuevaLimaEngine {
       rig.leftKnee.rotation.x = THREE.MathUtils.damp(rig.leftKnee.rotation.x, lKnee, 20, dt);
       rig.rightKnee.rotation.x = THREE.MathUtils.damp(rig.rightKnee.rotation.x, rKnee, 20, dt);
       // El pie intenta quedar plano: compensa cadera + rodilla (y levanta la punta al despegar)
-      rig.leftAnkle.rotation.x = THREE.MathUtils.damp(rig.leftAnkle.rotation.x, -(hipL + lKnee) * 0.8 + Math.max(0, hipL) * 0.25, 20, dt);
-      rig.rightAnkle.rotation.x = THREE.MathUtils.damp(rig.rightAnkle.rotation.x, -(hipR + rKnee) * 0.8 + Math.max(0, hipR) * 0.25, 20, dt);
+      const stairToeClearance = onMetroStairs ? 0.12 : 0;
+      rig.leftAnkle.rotation.x = THREE.MathUtils.damp(rig.leftAnkle.rotation.x, -(hipL + lKnee) * 0.8 + Math.max(0, hipL) * 0.25 - stairToeClearance * swingBump(phase), 20, dt);
+      rig.rightAnkle.rotation.x = THREE.MathUtils.damp(rig.rightAnkle.rotation.x, -(hipR + rKnee) * 0.8 + Math.max(0, hipR) * 0.25 - stairToeClearance * swingBump(phase + Math.PI), 20, dt);
       // Codos: ligera flexión al caminar, brazos doblados al correr (más al adelantar el brazo)
       const elbowBase = 0.12 * Math.min(1, ampN) + run * 0.75 * Math.min(1, ampN);
       const lForward = Math.max(0, Math.sin(phase - 0.35));
@@ -6432,7 +6528,9 @@ export class NuevaLimaEngine {
       // Inercia corporal: el torso y la cabeza compensan los cambios laterales de velocidad.
       // El resorte amortiguado evita giros rígidos y no depende de clips prefabricados.
       const lateralSpeed = this.pvx * Math.cos(this.pAngle) - this.pvz * Math.sin(this.pAngle);
-      const targetRoll = THREE.MathUtils.clamp(-lateralSpeed * 0.032, -0.17, 0.17) + Math.cos(this.walkCycle) * Math.min(1.25, this.playerGaitAmp) * 0.03 + Math.sin(this.timer.getElapsed() * 0.45) * 0.01 * (1 - Math.min(1, this.playerGaitAmp * 2.5));
+      const turnLean = THREE.MathUtils.clamp(-this.playerYawRate * Math.min(0.055, horizSpeed * 0.006), -0.16, 0.16);
+      const stumbleLean = this.playerStumbleStrength * (this.playerStumbleTimer > 0 ? 1 : 0);
+      const targetRoll = THREE.MathUtils.clamp(-lateralSpeed * 0.032 + turnLean, -0.22, 0.22) + Math.cos(this.walkCycle) * Math.min(1.25, this.playerGaitAmp) * 0.03 + Math.sin(this.timer.getElapsed() * 0.45) * 0.01 * (1 - Math.min(1, this.playerGaitAmp * 2.5)) + stumbleLean;
       const [roll, rollVelocity] = stepPoseSpring(
         this.playerRig.bodyPivot.rotation.z, this.playerRollVelocity, targetRoll, 46, 12, dt
       );
@@ -7460,9 +7558,12 @@ export class NuevaLimaEngine {
       // Physical hit stagger recovery (brief knockback tilt before regaining posture)
       if (e.staggerTimer > 0) {
         e.staggerTimer = Math.max(0, e.staggerTimer - dt);
-        e.mesh.rotation.x = -Math.sin((e.staggerTimer / 0.44) * Math.PI) * 0.32;
+        const tumble = THREE.MathUtils.smoothstep(e.staggerTimer, 0, 0.95);
+        e.mesh.rotation.x = -Math.sin((e.staggerTimer / 0.95) * Math.PI) * THREE.MathUtils.lerp(0.32, 0.82, tumble);
+        e.mesh.rotation.z = THREE.MathUtils.damp(e.mesh.rotation.z, Math.sin((e.staggerTimer / 0.95) * Math.PI) * 0.58, 9, dt);
       } else {
         e.mesh.rotation.x = THREE.MathUtils.damp(e.mesh.rotation.x, 0, 12, dt);
+        e.mesh.rotation.z = THREE.MathUtils.damp(e.mesh.rotation.z, 0, 12, dt);
       }
 
       // Los acompañantes de historia no reaccionan como civiles ni se vuelven hostiles.
@@ -7494,7 +7595,26 @@ export class NuevaLimaEngine {
             const rx = e.x - car.x, rz = e.z - car.z;
             const ahead = rx * fwdX + rz * fwdZ;
             const lateral = rx * fwdZ - rz * fwdX;
-            if (ahead > 1 && ahead < 5 + Math.abs(car.speed) * 0.7 && Math.abs(lateral) < 2.6) {
+            const speed = Math.abs(car.speed);
+            const inBumperZone =
+              ahead > car.halfLength * 0.45 &&
+              ahead < car.halfLength + 0.7 &&
+              Math.abs(lateral) < car.halfWidth + 0.38;
+            if (inBumperZone && speed > 9) {
+              // Impacto arcade no gráfico: impulso frontal + desplazamiento lateral y tropiezo amplio.
+              const side = lateral >= 0 ? 1 : -1;
+              const impact = THREE.MathUtils.clamp((speed - 8) * 0.34, 1.8, 7.5);
+              e.vx = fwdX * impact + fwdZ * side * impact * 0.42;
+              e.vz = fwdZ * impact - fwdX * side * impact * 0.42;
+              e.staggerTimer = 0.95;
+              e.dodgeTimer = 1.2;
+              e.alertScore = 100;
+              e.behaviorState = 'fleeing';
+              e.panicTimer = 4;
+              this.camShake = Math.max(this.camShake, Math.min(0.16, speed * 0.006));
+              soundEngine.playCollision(Math.min(0.8, speed / 28));
+              if (speed > 13) this.detachNpcToyPart(e, speed, fwdX, fwdZ);
+            } else if (ahead > 1 && ahead < 5 + speed * 0.7 && Math.abs(lateral) < 2.6) {
               const side = lateral >= 0 ? 1 : -1;
               e.vx = fwdZ * side * 6.2; e.vz = -fwdX * side * 6.2;
               e.dodgeTimer = 0.6;
@@ -7825,6 +7945,35 @@ export class NuevaLimaEngine {
         } else {
           e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, -0.55 + bob * 0.08, 6, dt);
           e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, -0.75 + Math.sin(elapsed * 2.3 + e.expressionSeed) * 0.18, 6, dt);
+        }
+      }
+
+      // Respuesta corporal activa inspirada en Euphoria: el torso absorbe el impacto,
+      // los brazos se abren para recuperar equilibrio y la cabeza/piernas compensan.
+      // Es una capa procedural ligera sobre la marcha existente, no un ragdoll completo.
+      if (e.staggerTimer > 0) {
+        // La reacción usa la misma ventana temporal del impacto del vehículo:
+        // primero pierde el equilibrio, abre los brazos y después recupera la postura.
+        const recover = THREE.MathUtils.clamp(e.staggerTimer / 0.95, 0, 1);
+        const pulse = Math.sin((1 - recover) * Math.PI) * (0.55 + 0.45 * recover);
+        const lateral = e.vx * Math.cos(e.angle) - e.vz * Math.sin(e.angle);
+        const side = Math.sign(lateral || 1);
+        e.mesh.rotation.x = THREE.MathUtils.damp(e.mesh.rotation.x, -0.34 * pulse, 11, dt);
+        e.mesh.rotation.z = THREE.MathUtils.damp(e.mesh.rotation.z, -side * 0.3 * pulse, 10, dt);
+        e.leftArm.rotation.z = THREE.MathUtils.damp(e.leftArm.rotation.z, 0.62 * pulse, 10, dt);
+        e.rightArm.rotation.z = THREE.MathUtils.damp(e.rightArm.rotation.z, -0.62 * pulse, 10, dt);
+        e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, -0.38 * pulse, 10, dt);
+        e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, -0.38 * pulse, 10, dt);
+        e.leftElbow.rotation.x = THREE.MathUtils.damp(e.leftElbow.rotation.x, -0.72 * pulse, 10, dt);
+        e.rightElbow.rotation.x = THREE.MathUtils.damp(e.rightElbow.rotation.x, -0.72 * pulse, 10, dt);
+        e.leftKnee.rotation.x = THREE.MathUtils.damp(e.leftKnee.rotation.x, 0.42 * pulse, 10, dt);
+        e.rightKnee.rotation.x = THREE.MathUtils.damp(e.rightKnee.rotation.x, 0.42 * pulse, 10, dt);
+        e.leftAnkle.rotation.x = THREE.MathUtils.damp(e.leftAnkle.rotation.x, -0.2 * pulse, 10, dt);
+        e.rightAnkle.rotation.x = THREE.MathUtils.damp(e.rightAnkle.rotation.x, -0.2 * pulse, 10, dt);
+        e.headGroup.rotation.z = THREE.MathUtils.damp(e.headGroup.rotation.z, side * 0.16 * pulse, 11, dt);
+        if (e.spine) {
+          e.spine.rotation.x = THREE.MathUtils.damp(e.spine.rotation.x, -0.24 * pulse, 10, dt);
+          e.spine.rotation.z = THREE.MathUtils.damp(e.spine.rotation.z, -side * 0.22 * pulse, 10, dt);
         }
       }
 

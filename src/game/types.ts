@@ -24,7 +24,7 @@ export type WeaponId =
   | 'molotov';
 
 export type WeatherMode = 'panza_de_burro' | 'garua_nocturna' | 'verano_costa_verde';
-export type NpcRole = 'citizen' | 'merchant' | 'gang' | 'police' | 'suat';
+export type NpcRole = 'citizen' | 'merchant' | 'gang' | 'police' | 'suat' | 'nurse' | 'doctor' | 'serenazgo';
 export type NpcBehaviorState = 'peaceful' | 'curious' | 'fleeing' | 'defensive' | 'hostile';
 export type RadioStationId = 'costa_verde_fm' | 'onda_centro' | 'norte_urbano' | 'off';
 export type PauseMenuTab = 'map' | 'stats' | 'inventory' | 'radio' | 'settings';
