@@ -8,6 +8,7 @@ import { ISLAND_CRATES, ISLAND_PEOPLE } from './island';
 import { AIRPORT } from './airportLayout';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { DistanceCuller, LightPool, applyDetailLod } from './renderBudget';
+import { Ragdoll, resetRigPose, type RagdollHit, type RagdollRig } from './ragdoll';
 import { pickAmbientType, trafficPhase, trafficTimeFactor, trafficZoneFactor } from './trafficDensity';
 import { HOSPITAL_AMBULANCES, HOSPITAL_SPAWN, POLICE_STATION } from './missionLandmarks';
 import { soundEngine } from './audio';
@@ -428,6 +429,9 @@ export class NuevaLimaEngine {
   private collisionCooldown = 0;
   private lastTireMarkPositions = new Map<number, { left: THREE.Vector3; right: THREE.Vector3 }>();
   private tireMarkLines: THREE.Line[] = [];
+  private ragdolls: Array<{ rd: Ragdoll; mesh: THREE.Object3D; life: number }> = [];
+  private playerRagdoll: Ragdoll | null = null;
+  private lastHitKick = { vx: 0, vz: 0 };
   private detachedVehicleParts: Array<{ mesh: THREE.Object3D; vx: number; vy: number; vz: number; spin: number; life: number }> = [];
   private explosionVisuals: ExplosionVisual[] = [];
 
@@ -1710,6 +1714,7 @@ export class NuevaLimaEngine {
     soundEngine.unlock();
     this.started = true;
     this.gameOver = false;
+    this.clearPlayerRagdoll();
     this.pauseMenuOpen = false;
     this.cinematicActive = true;
     this.cinematicElapsed = 0;
@@ -2045,6 +2050,7 @@ export class NuevaLimaEngine {
     this.weapons = createInitialWeapons();
     this.selectWeapon('pistol');
     this.gameOver = false;
+    this.clearPlayerRagdoll();
     this.started = true;
     this.showBanner('Te atendieron en el Hospital Metropolitano · Lima Norte', 2.8);
     this.pushHUD(true);
@@ -2661,6 +2667,7 @@ export class NuevaLimaEngine {
       case 'SALUD':
         this.health = this.maxHealth;
         this.gameOver = false;
+    this.clearPlayerRagdoll();
         this.showBanner('Comando SALUD: vida restaurada al 100%', 2.5);
         break;
       case 'ARMADURA':
@@ -4606,7 +4613,7 @@ export class NuevaLimaEngine {
 
     if (e.hp <= 0) {
       this.spawnParticles(e.x, e.y + 1.0, e.z, 0xf43f5e, 10);
-      this.scene.remove(e.mesh);
+      if (!this.startNpcRagdoll(e, knockX, knockZ, headshot)) this.scene.remove(e.mesh);
       this.enemies.splice(index, 1);
       this.kills++;
       this.score += e.kind === 'suat' ? 300 : e.kind === 'gang' || e.kind === 'police' ? 150 : 25;
@@ -4621,6 +4628,73 @@ export class NuevaLimaEngine {
         }
       }
     }
+  }
+
+  /** El NPC abatido se convierte en ragdoll (fase activa estilo Euphoria + muñeco de trapo). */
+  private startNpcRagdoll(e: EnemyEntity, knockX: number, knockZ: number, headshot: boolean): boolean {
+    if (!e.mesh.visible || e.isRidingWithPlayer || Math.hypot(e.x - this.px, e.z - this.pz) > 120) return false;
+    const knock = Math.hypot(knockX, knockZ);
+    const hit: RagdollHit = {
+      vx: knockX * 0.9, vz: knockZ * 0.9,
+      height: headshot ? 1.62 : 1.2,
+      lift: knock > 9 ? 2.5 + knock * 0.22 : 0,
+      bodyVx: e.vx * 0.6, bodyVz: e.vz * 0.6,
+    };
+    const rig: RagdollRig = {
+      root: e.mesh, leftArm: e.leftArm, rightArm: e.rightArm, leftElbow: e.leftElbow, rightElbow: e.rightElbow,
+      leftWrist: e.leftWrist, rightWrist: e.rightWrist, leftLeg: e.leftLeg, rightLeg: e.rightLeg,
+      leftKnee: e.leftKnee, rightKnee: e.rightKnee, leftAnkle: e.leftAnkle, rightAnkle: e.rightAnkle, head: e.headGroup,
+    };
+    e.mesh.visible = true;
+    e.mesh.rotation.x = 0;
+    const rd = new Ragdoll(rig, hit, groundHeightAt);
+    this.ragdolls.push({ rd, mesh: e.mesh, life: 16 });
+    while (this.ragdolls.length > (this.isSoftwareGl ? 6 : 12)) {
+      const old = this.ragdolls.shift();
+      if (old) this.scene.remove(old.mesh);
+    }
+    return true;
+  }
+
+  private updateRagdolls(dt: number) {
+    for (let i = this.ragdolls.length - 1; i >= 0; i--) {
+      const r = this.ragdolls[i];
+      const dx = r.mesh.position.x - this.px, dz = r.mesh.position.z - this.pz;
+      if (dx * dx + dz * dz < 150 * 150) r.rd.update(dt);
+      r.mesh.visible = dx * dx + dz * dz < 125 * 125;
+      r.life -= dt * (r.rd.settled ? 1 : 0.25);
+      if (r.life <= 0) {
+        this.scene.remove(r.mesh);
+        this.ragdolls.splice(i, 1);
+      }
+    }
+    this.playerRagdoll?.update(dt);
+  }
+
+  private startPlayerRagdoll() {
+    if (this.playerRagdoll || this.activeVehicle) return;
+    const r = this.playerRig;
+    const rig: RagdollRig = {
+      root: r.group, leftArm: r.leftArmPivot, rightArm: r.rightArmPivot, leftElbow: r.leftElbow, rightElbow: r.rightElbow,
+      leftWrist: r.leftWrist, rightWrist: r.rightWrist, leftLeg: r.leftLegPivot, rightLeg: r.rightLegPivot,
+      leftKnee: r.leftKnee, rightKnee: r.rightKnee, leftAnkle: r.leftAnkle, rightAnkle: r.rightAnkle, head: r.headGroup,
+    };
+    const k = this.lastHitKick;
+    this.playerRagdoll = new Ragdoll(rig, {
+      vx: k.vx, vz: k.vz, height: 1.25, bodyVx: this.pvx * 0.6, bodyVz: this.pvz * 0.6,
+    }, groundHeightAt);
+  }
+
+  private clearPlayerRagdoll() {
+    if (!this.playerRagdoll) return;
+    this.playerRagdoll = null;
+    const r = this.playerRig;
+    resetRigPose({
+      root: r.group, leftArm: r.leftArmPivot, rightArm: r.rightArmPivot, leftElbow: r.leftElbow, rightElbow: r.rightElbow,
+      leftLeg: r.leftLegPivot, rightLeg: r.rightLegPivot, leftKnee: r.leftKnee, rightKnee: r.rightKnee,
+      leftAnkle: r.leftAnkle, rightAnkle: r.rightAnkle, head: r.headGroup,
+    });
+    r.group.scale.set(1, 1, 1);
   }
 
   private damageVehicle(v: VehicleEntity, dmg: number, hitX = v.x, hitZ = v.z) {
@@ -4885,6 +4959,7 @@ export class NuevaLimaEngine {
       this.health = 0;
       this.gameOver = true;
       this.isMouseFiring = false;
+      this.startPlayerRagdoll();
       this.pushHUD(true);
     }
   }
@@ -4965,6 +5040,7 @@ export class NuevaLimaEngine {
     } else {
       this.updatePreviewCamera(dt);
     }
+    this.updateRagdolls(dt);
     this.updateDetachedVehicleParts(dt);
     this.updateCriticalVehicleDamage(dt);
     this.updateExplosionVisuals(dt);
