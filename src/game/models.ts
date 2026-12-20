@@ -31,6 +31,10 @@ export interface PlayerRig {
   /** Rasgos faciales (cinemáticas). */
   mouth?: THREE.Mesh;
   brows?: THREE.Mesh[];
+  /** Manos y pies articulados: muñeca, dedos y punta del pie. */
+  leftWrist?: THREE.Group; rightWrist?: THREE.Group;
+  leftFingers?: THREE.Group; rightFingers?: THREE.Group;
+  leftToe?: THREE.Group; rightToe?: THREE.Group;
 }
 
 /**
@@ -465,6 +469,31 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   leftForearm.castShadow = true;
   leftElbow.add(leftForearm);
 
+
+  const makeHand = (elbow: THREE.Group, side: -1 | 1) => {
+    const wrist = new THREE.Group();
+    wrist.position.y = -0.285;
+    elbow.add(wrist);
+    const palm = new THREE.Mesh(createBeveledBoxGeometry(0.07, 0.082, 0.036, 0.013, 2), skinMat);
+    palm.position.y = -0.042; palm.castShadow = true;
+    wrist.add(palm);
+    const fingers = new THREE.Group();
+    fingers.position.set(0, -0.084, 0);
+    fingers.rotation.x = -0.32;
+    wrist.add(fingers);
+    for (let f = 0; f < 4; f++) {
+      const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, f === 1 || f === 2 ? 0.054 : 0.045, 2, 5), skinMat);
+      finger.position.set((f - 1.5) * 0.0175, -0.032, 0);
+      fingers.add(finger);
+    }
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.042, 2, 5), skinMat);
+    thumb.position.set(side * -0.045, -0.042, 0.013);
+    thumb.rotation.z = side * -0.35;
+    wrist.add(thumb);
+    return { wrist, fingers };
+  };
+  const leftHand = makeHand(leftElbow, -1);
+
   const rightArmPivot = new THREE.Group();
   rightArmPivot.position.set(0.31, 1.4, 0);
   bodyPivot.add(rightArmPivot);
@@ -484,6 +513,8 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   rightForearm.position.y = -0.14;
   rightForearm.castShadow = true;
   rightElbow.add(rightForearm);
+
+  const rightHand = makeHand(rightElbow, 1);
 
   // Weapon mount at right hand (just below the forearm end)
   const weaponMount = new THREE.Group();
@@ -519,10 +550,16 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
     const ankle = new THREE.Group();
     ankle.position.y = -0.36;
     knee.add(ankle);
-    const shoe = new THREE.Mesh(createBeveledBoxGeometry(0.18, 0.105, 0.27, 0.032, 2), shoeMat);
-    shoe.position.set(0, -0.045, 0.03);
+    const shoe = new THREE.Mesh(createBeveledBoxGeometry(0.18, 0.105, 0.16, 0.03, 2), shoeMat);
+    shoe.position.set(0, -0.045, -0.025);
     ankle.add(shoe);
-    return { knee, ankle };
+    const toe = new THREE.Group();
+    toe.position.set(0, -0.05, 0.055);
+    ankle.add(toe);
+    const forefoot = new THREE.Mesh(createBeveledBoxGeometry(0.18, 0.085, 0.13, 0.028, 2), shoeMat);
+    forefoot.position.set(0, 0.002, 0.065);
+    toe.add(forefoot);
+    return { knee, ankle, toe };
   };
   const leftLeg = makeLeg(leftLegPivot);
 
@@ -546,6 +583,9 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
     leftLegPivot,
     rightLegPivot,
     leftElbow,
+    leftWrist: leftHand.wrist, rightWrist: rightHand.wrist,
+    leftFingers: leftHand.fingers, rightFingers: rightHand.fingers,
+    leftToe: leftLeg.toe, rightToe: rightLeg.toe,
     rightElbow,
     leftKnee: leftLeg.knee,
     rightKnee: rightLeg.knee,
@@ -1294,9 +1334,16 @@ export function createEnemyModel(
   eyes: THREE.Mesh[];
   brows: THREE.Mesh[];
   mouth: THREE.Mesh;
+  /** Articulaciones extra: columna, cuello, clavículas, muñecas, dedos y puntas de pie. */
+  spine: THREE.Group; neck: THREE.Group;
+  leftShoulder: THREE.Group; rightShoulder: THREE.Group;
+  leftWrist: THREE.Group; rightWrist: THREE.Group;
+  leftFingers: THREE.Group; rightFingers: THREE.Group;
+  leftToe: THREE.Group; rightToe: THREE.Group;
 } {
   const mesh = new THREE.Group();
-  mesh.add(createContactShadow(contactShadowTex, 0.88, 0.88, 0.48));
+  const shadowDisc = createContactShadow(contactShadowTex, 0.88, 0.88, 0.48);
+  mesh.add(shadowDisc);
 
   // Variación de complexión por peatón: mantiene la altura para no alterar
   // navegación ni animaciones, y distribuye siluetas delgadas, medias,
@@ -1666,11 +1713,30 @@ export function createEnemyModel(
     const fore = new THREE.Mesh(armLowerGeo(npcMus), foreArmMat);
     fore.position.y = -0.14; fore.castShadow = true;
     elbow.add(fore);
+    // Muñeca → mano (palma) → dedos con curvatura propia y pulgar.
+    const wrist = new THREE.Group();
+    wrist.position.y = -0.285;
+    elbow.add(wrist);
+    const palm = new THREE.Mesh(createBeveledBoxGeometry(0.066, 0.078, 0.034, 0.012, 2), skinMat);
+    palm.position.y = -0.04; palm.castShadow = true;
+    wrist.add(palm);
+    const fingers = new THREE.Group();
+    fingers.position.set(0, -0.08, 0);
+    wrist.add(fingers);
+    for (let f = 0; f < 4; f++) {
+      const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.0085, f === 1 || f === 2 ? 0.05 : 0.042, 2, 5), skinMat);
+      finger.position.set((f - 1.5) * 0.0165, -0.03, 0);
+      fingers.add(finger);
+    }
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.04, 2, 5), skinMat);
+    thumb.position.set(side * -0.042, -0.04, 0.012);
+    thumb.rotation.z = side * -0.35;
+    wrist.add(thumb);
     mesh.add(arm);
-    return { arm, elbow };
+    return { arm, elbow, wrist, fingers };
   };
-  const { arm: leftArm, elbow: leftElbow } = makeArm(-1);
-  const { arm: rightArm, elbow: rightElbow } = makeArm(1);
+  const { arm: leftArm, elbow: leftElbow, wrist: leftWrist, fingers: leftFingers } = makeArm(-1);
+  const { arm: rightArm, elbow: rightElbow, wrist: rightWrist, fingers: rightFingers } = makeArm(1);
   if (npcWatch) {
     const w = new THREE.Mesh(new THREE.CylinderGeometry(0.067, 0.067, 0.035, 12), new THREE.MeshStandardMaterial({ color: npcWatch.color ?? 0x9ca3af, metalness: 0.85, roughness: 0.3 }));
     w.position.y = -0.24; leftElbow.add(w);
@@ -1717,9 +1783,18 @@ export function createEnemyModel(
     const ankle = new THREE.Group();
     ankle.position.y = -0.37;
     knee.add(ankle);
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.11, 0.28), shoeMat);
-    shoe.position.set(0, -0.045, 0.06);
+    // Pie en dos piezas: talón y antepié, articulados en la punta para despegar al caminar.
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.11, 0.17), shoeMat);
+    shoe.position.set(0, -0.045, -0.02);
     ankle.add(shoe);
+    const toe = new THREE.Group();
+    toe.position.set(0, -0.05, 0.065);
+    ankle.add(toe);
+    const forefoot = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.085, 0.13), shoeMat);
+    forefoot.position.set(0, 0.0, 0.065);
+    if (shoeStyle === 'dress') forefoot.scale.set(0.88, 0.9, 1.1);
+    else if (shoeStyle === 'sandal') forefoot.scale.set(1, 0.55, 1);
+    toe.add(forefoot);
     if (shoeStyle === 'boot' || shoeStyle === 'high') {
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.1, shoeStyle === 'boot' ? 0.3 : 0.17, 12), shoeMat);
       shaft.position.set(0, shoeStyle === 'boot' ? 0.1 : 0.02, 0);
@@ -1728,10 +1803,10 @@ export function createEnemyModel(
     } else if (shoeStyle === 'dress') shoe.scale.set(0.88, 0.9, 1.1);
     else if (shoeStyle === 'sandal') shoe.scale.set(1, 0.5, 1);
     mesh.add(leg);
-    return { leg, knee, ankle };
+    return { leg, knee, ankle, toe };
   };
-  const { leg: leftLeg, knee: leftKnee, ankle: leftAnkle } = makeLeg(-1);
-  const { leg: rightLeg, knee: rightKnee, ankle: rightAnkle } = makeLeg(1);
+  const { leg: leftLeg, knee: leftKnee, ankle: leftAnkle, toe: leftToe } = makeLeg(-1);
+  const { leg: rightLeg, knee: rightKnee, ankle: rightAnkle, toe: rightToe } = makeLeg(1);
 
   // Prendas regionales por capas: siluetas reconocibles sin cambiar el esqueleto.
   if (kind !== 'police' && kind !== 'suat') {
@@ -1927,6 +2002,28 @@ export function createEnemyModel(
 
   // Aplicar la anchura/profundidad al conjunto completo mantiene alineadas
   // prendas, accesorios y extremidades; la altura y los pivotes siguen iguales.
+  // Columna, cuello y clavículas: todo lo que está sobre la cadera cuelga de la columna.
+  const spine = new THREE.Group();
+  spine.position.set(0, 0.95, 0);
+  mesh.add(spine);
+  for (const child of [...mesh.children]) {
+    if (child === spine || child === leftLeg || child === rightLeg || child === shadowDisc) continue;
+    spine.attach(child);
+  }
+  const neck = new THREE.Group();
+  neck.position.set(0, 0.55, 0);
+  spine.add(neck);
+  neck.attach(headGroup);
+  const makeShoulder = (arm: THREE.Object3D) => {
+    const sh = new THREE.Group();
+    spine.add(sh);
+    sh.position.copy(arm.position);
+    arm.position.set(0, 0, 0);
+    sh.add(arm);
+    return sh;
+  };
+  const leftShoulder = makeShoulder(leftArm);
+  const rightShoulder = makeShoulder(rightArm);
   mesh.scale.set(physiqueScale[0], 1, physiqueScale[1]);
   if (physique === 'muscular') {
     leftArm.scale.set(1.12, 1, 1.08);
@@ -1936,7 +2033,7 @@ export function createEnemyModel(
     rightArm.scale.set(1.06, 1, 1.04);
   }
 
-  return { mesh, leftArm, rightArm, leftLeg, rightLeg, leftElbow, rightElbow, leftKnee, rightKnee, leftAnkle, rightAnkle, headGroup, eyes, brows, mouth };
+  return { mesh, leftArm, rightArm, leftLeg, rightLeg, leftElbow, rightElbow, leftKnee, rightKnee, leftAnkle, rightAnkle, headGroup, eyes, brows, mouth, spine, neck, leftShoulder, rightShoulder, leftWrist, rightWrist, leftFingers, rightFingers, leftToe, rightToe };
 }
 
 export function createPickupModel(kind: PickupKind): THREE.Group {

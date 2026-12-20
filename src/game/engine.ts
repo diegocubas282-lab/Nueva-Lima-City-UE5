@@ -1304,6 +1304,11 @@ export class NuevaLimaEngine {
       eyes: rig.eyes,
       brows: rig.brows,
       mouth: rig.mouth,
+      spine: rig.spine, neck: rig.neck,
+      leftShoulder: rig.leftShoulder, rightShoulder: rig.rightShoulder,
+      leftWrist: rig.leftWrist, rightWrist: rig.rightWrist,
+      leftFingers: rig.leftFingers, rightFingers: rig.rightFingers,
+      leftToe: rig.leftToe, rightToe: rig.rightToe,
       expressionSeed: Math.random() * Math.PI * 2,
       homeX: sx,
       homeZ: sz,
@@ -6273,6 +6278,21 @@ export class NuevaLimaEngine {
       const headLook = Math.sin(t * 0.37) * 0.07 * idle;
       rig.headGroup.rotation.x = THREE.MathUtils.damp(rig.headGroup.rotation.x, Math.sin(phase * 2) * 0.014 * ampN + Math.sin(t * 0.9) * 0.012 * idle, 5, dt);
       rig.headGroup.rotation.y = THREE.MathUtils.damp(rig.headGroup.rotation.y, -rig.bodyPivot.rotation.y * 0.9 + headLook, 6, dt);
+      // La cadera contragira respecto al torso (el cuerpo gira entero, las piernas no).
+      rig.leftLegPivot.rotation.y = THREE.MathUtils.damp(rig.leftLegPivot.rotation.y, -rig.bodyPivot.rotation.y * 0.75, 14, dt);
+      rig.rightLegPivot.rotation.y = THREE.MathUtils.damp(rig.rightLegPivot.rotation.y, -rig.bodyPivot.rotation.y * 0.75, 14, dt);
+      // Manos y pies: dedos semiflexionados, puño cerrado con puños o arma, punta del pie al despegar.
+      if (rig.leftWrist && rig.rightWrist && rig.leftFingers && rig.rightFingers && rig.leftToe && rig.rightToe) {
+        const fistMode = this.currentWeaponId === 'fists';
+        const hasGrip = fistMode || this.currentWeaponId === 'bat' || this.currentWeaponId === 'crowbar' || true;
+        const relaxed = -0.32 - Math.sin(t * 0.9) * 0.04 - ampN * 0.1;
+        rig.leftFingers.rotation.x = THREE.MathUtils.damp(rig.leftFingers.rotation.x, fistMode ? -1.45 : relaxed, 16, dt);
+        rig.rightFingers.rotation.x = THREE.MathUtils.damp(rig.rightFingers.rotation.x, hasGrip ? (fistMode ? -1.45 : -1.15) : relaxed, 16, dt);
+        rig.leftWrist.rotation.x = THREE.MathUtils.damp(rig.leftWrist.rotation.x, -rig.leftElbow.rotation.x * 0.3 + 0.08, 10, dt);
+        rig.rightWrist.rotation.x = THREE.MathUtils.damp(rig.rightWrist.rotation.x, fistMode ? 0 : -rig.rightElbow.rotation.x * 0.3 + 0.08, 10, dt);
+        rig.leftToe.rotation.x = THREE.MathUtils.damp(rig.leftToe.rotation.x, -Math.max(0, -hipL) * 1.1, 16, dt);
+        rig.rightToe.rotation.x = THREE.MathUtils.damp(rig.rightToe.rotation.x, -Math.max(0, -hipR) * 1.1, 16, dt);
+      }
       if (!gaitOn) {
         rig.leftArmPivot.rotation.x = THREE.MathUtils.damp(rig.leftArmPivot.rotation.x, Math.sin(t * 1.3) * 0.025, 6, dt);
       }
@@ -7645,6 +7665,36 @@ export class NuevaLimaEngine {
         e.mesh.position.y += (0.5 + 0.5 * Math.cos(2 * ph)) * a * (run ? 0.04 : 0.024) + Math.sin(elapsed * 1.6 + seed) * 0.004 * idle;
         e.mesh.rotation.x = THREE.MathUtils.damp(e.mesh.rotation.x, -Math.min(0.12, a * 0.05 * (1 + run * 0.8)), 6, dt);
         e.headGroup.rotation.y = THREE.MathUtils.damp(e.headGroup.rotation.y, Math.sin(elapsed * 0.4 + seed * 3) * 0.12 * idle, 4, dt);
+        // Articulaciones secundarias: columna, cuello, clavículas, muñecas, dedos y puntas de pie.
+        if (e.spine && e.neck && e.leftShoulder && e.rightShoulder && e.leftWrist && e.rightWrist && e.leftFingers && e.rightFingers && e.leftToe && e.rightToe) {
+          const armed = (e.kind === 'gang' || e.kind === 'police' || e.kind === 'suat') && e.behaviorState !== 'peaceful';
+          const breath = Math.sin(elapsed * 1.5 + seed * 2) * 0.012;
+          // La columna gira contra la cadera y se inclina al correr; la cadera contragira.
+          const twist = -Math.sin(ph) * a * (0.09 + run * 0.07);
+          e.spine.rotation.y = THREE.MathUtils.damp(e.spine.rotation.y, twist, 12, dt);
+          e.spine.rotation.z = THREE.MathUtils.damp(e.spine.rotation.z, Math.sin(ph) * a * 0.03, 10, dt);
+          e.spine.rotation.x = THREE.MathUtils.damp(e.spine.rotation.x, breath + run * a * 0.1 + (armed ? 0.05 : 0), 8, dt);
+          e.leftLeg.rotation.y = THREE.MathUtils.damp(e.leftLeg.rotation.y, -twist * 0.7, 12, dt);
+          e.rightLeg.rotation.y = THREE.MathUtils.damp(e.rightLeg.rotation.y, -twist * 0.7, 12, dt);
+          // El cuello mantiene la mirada nivelada y sigue a la cabeza con retraso.
+          e.neck.rotation.x = THREE.MathUtils.damp(e.neck.rotation.x, -e.spine.rotation.x * 0.7 + e.headGroup.rotation.x * 0.4, 9, dt);
+          e.neck.rotation.y = THREE.MathUtils.damp(e.neck.rotation.y, -e.spine.rotation.y * 0.6 + e.headGroup.rotation.y * 0.4, 9, dt);
+          // Clavículas: acompañan el vaivén del brazo, se encogen al huir o con las manos arriba.
+          const raised = THREE.MathUtils.clamp(-(e.leftArm.rotation.x + e.rightArm.rotation.x) * 0.5 - 0.6, 0, 1);
+          e.leftShoulder.rotation.y = THREE.MathUtils.damp(e.leftShoulder.rotation.y, -e.leftArm.rotation.x * 0.18, 12, dt);
+          e.rightShoulder.rotation.y = THREE.MathUtils.damp(e.rightShoulder.rotation.y, e.rightArm.rotation.x * 0.18, 12, dt);
+          e.leftShoulder.rotation.z = THREE.MathUtils.damp(e.leftShoulder.rotation.z, -0.03 - raised * 0.12 + breath, 8, dt);
+          e.rightShoulder.rotation.z = THREE.MathUtils.damp(e.rightShoulder.rotation.z, 0.03 + raised * 0.12 - breath, 8, dt);
+          // Muñecas con retardo y dedos semiflexionados; el brazo armado cierra la mano.
+          e.leftWrist.rotation.x = THREE.MathUtils.damp(e.leftWrist.rotation.x, e.leftElbow.rotation.x * -0.35 + 0.1, 10, dt);
+          e.rightWrist.rotation.x = THREE.MathUtils.damp(e.rightWrist.rotation.x, armed ? 0.0 : e.rightElbow.rotation.x * -0.35 + 0.1, 10, dt);
+          const relaxed = -0.32 - Math.sin(elapsed * 0.9 + seed) * 0.04;
+          e.leftFingers.rotation.x = THREE.MathUtils.damp(e.leftFingers.rotation.x, relaxed - a * 0.12, 10, dt);
+          e.rightFingers.rotation.x = THREE.MathUtils.damp(e.rightFingers.rotation.x, armed ? -1.25 : relaxed - a * 0.12, 14, dt);
+          // Despegue del pie: la punta se dobla cuando el talón se levanta.
+          e.leftToe.rotation.x = THREE.MathUtils.damp(e.leftToe.rotation.x, -Math.max(0, -swing) * 1.1, 16, dt);
+          e.rightToe.rotation.x = THREE.MathUtils.damp(e.rightToe.rotation.x, -Math.max(0, swing) * 1.1, 16, dt);
+        }
       }
 
       if (e.post) {

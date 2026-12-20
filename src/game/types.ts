@@ -235,6 +235,11 @@ export interface EnemyEntity {
   eyes: THREE.Mesh[];
   brows: THREE.Mesh[];
   mouth: THREE.Mesh;
+  spine?: THREE.Group; neck?: THREE.Group;
+  leftShoulder?: THREE.Group; rightShoulder?: THREE.Group;
+  leftWrist?: THREE.Group; rightWrist?: THREE.Group;
+  leftFingers?: THREE.Group; rightFingers?: THREE.Group;
+  leftToe?: THREE.Group; rightToe?: THREE.Group;
   expressionSeed: number;
   isMissionCompanion?: boolean;
   companionName?: string;
