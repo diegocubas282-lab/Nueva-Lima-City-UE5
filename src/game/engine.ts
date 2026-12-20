@@ -4822,39 +4822,67 @@ export class NuevaLimaEngine {
     if (h) h.visible = on;
   }
 
-  /** Piloto sentado en la moto: torso inclinado, manos en el manubrio, pies en los estribos. */
+  /** Brazo/pierna de dos huesos hacia un punto del mundo (IK plana); pole = dirección del codo/rodilla. */
+  private solveLimb(pivot: THREE.Object3D, mid: THREE.Object3D, endLen: number, target: THREE.Vector3, pole: THREE.Vector3, leg: boolean, dt: number) {
+    const parent = pivot.parent!;
+    const d = parent.worldToLocal(target.clone()).sub(pivot.position);
+    const Lu = mid.position.length(), Lf = endLen;
+    const r = THREE.MathUtils.clamp(d.length(), Math.abs(Lu - Lf) + 0.03, Lu + Lf - 0.004);
+    const dh = d.normalize();
+    const A = Math.acos(THREE.MathUtils.clamp((Lu * Lu + r * r - Lf * Lf) / (2 * Lu * r), -1, 1));
+    const flex = Math.PI - Math.acos(THREE.MathUtils.clamp((Lu * Lu + Lf * Lf - r * r) / (2 * Lu * Lf), -1, 1));
+    const n = pole.clone().addScaledVector(dh, -pole.dot(dh)).normalize();
+    const u = dh.clone().multiplyScalar(Math.cos(A)).addScaledVector(n, Math.sin(A));
+    const thz = Math.asin(THREE.MathUtils.clamp(u.x, -1, 1));
+    const thx = Math.atan2(-u.z, -u.y);
+    pivot.rotation.x = THREE.MathUtils.damp(pivot.rotation.x, thx, 22, dt);
+    pivot.rotation.z = THREE.MathUtils.damp(pivot.rotation.z, thz, 22, dt);
+    mid.rotation.x = THREE.MathUtils.damp(mid.rotation.x, leg ? flex : -flex, 22, dt);
+  }
+
+  /** Piloto sentado en la moto: torso inclinado, manos en los puños y pies en los estribos (IK). */
   private poseRiderOnBike(v: VehicleEntity, dt: number, steer: number, throttle: number) {
     const r = this.playerRig;
+    const rider = v.chassisGroup.userData.rider as { gripA: THREE.Object3D; gripB: THREE.Object3D; pegA: THREE.Object3D; pegB: THREE.Object3D; seat: THREE.Object3D } | undefined;
+    if (!rider) return;
     r.group.visible = true;
-    const spd = Math.abs(v.speed) / Math.max(1, v.maxSpeed);
-    const lean = 0.30 + spd * 0.32;           // se tumba sobre el tanque al ir rápido
-    const sway = steer * 0.12;                // el cuerpo acompaña la curva
-    const bp = r.bodyPivot;
-    bp.position.y = THREE.MathUtils.damp(bp.position.y, -0.2, 12, dt);
-    bp.rotation.x = THREE.MathUtils.damp(bp.rotation.x, lean, 8, dt);
-    bp.rotation.z = THREE.MathUtils.damp(bp.rotation.z, -sway, 6, dt);
-    bp.rotation.y = THREE.MathUtils.damp(bp.rotation.y, steer * 0.1, 8, dt);
-    const j = (o: THREE.Object3D, val: number, k = 14) => { o.rotation.x = THREE.MathUtils.damp(o.rotation.x, val, k, dt); };
-    j(r.leftLegPivot, -1.05); j(r.rightLegPivot, -1.05);
-    j(r.leftKnee, 1.35); j(r.rightKnee, 1.35);
-    j(r.leftAnkle, -0.25); j(r.rightAnkle, -0.25);
     r.weaponMount.visible = false;
-    const reach = -0.98 - lean * 0.42;
-    j(r.leftArmPivot, reach); j(r.rightArmPivot, reach);
-    j(r.leftElbow, -0.45 - spd * 0.2); j(r.rightElbow, -0.45 - spd * 0.2);
-    r.leftArmPivot.rotation.z = THREE.MathUtils.damp(r.leftArmPivot.rotation.z, -0.12, 10, dt);
-    r.rightArmPivot.rotation.z = THREE.MathUtils.damp(r.rightArmPivot.rotation.z, 0.12, 10, dt);
-    // Muñecas/dedos agarrando el puño
-    for (const f of [r.leftFingers, r.rightFingers]) if (f) f.rotation.x = THREE.MathUtils.damp(f.rotation.x, -1.2, 10, dt);
-    r.headGroup.rotation.x = THREE.MathUtils.damp(r.headGroup.rotation.x, -lean * 0.75, 8, dt);
+    const spd = Math.abs(v.speed) / Math.max(1, v.maxSpeed);
+    const lean = 0.34 + spd * 0.3;
+    const bp = r.bodyPivot;
+    bp.position.y = THREE.MathUtils.damp(bp.position.y, -0.12, 12, dt);
+    bp.rotation.x = THREE.MathUtils.damp(bp.rotation.x, lean, 8, dt);
+    bp.rotation.z = THREE.MathUtils.damp(bp.rotation.z, -steer * 0.1, 6, dt);
+    bp.rotation.y = THREE.MathUtils.damp(bp.rotation.y, steer * 0.08, 8, dt);
+    r.headGroup.rotation.x = THREE.MathUtils.damp(r.headGroup.rotation.x, -lean * 0.8, 8, dt);
     r.headGroup.rotation.y = THREE.MathUtils.damp(r.headGroup.rotation.y, steer * 0.25, 6, dt);
-    void throttle;
-    // Se coloca sobre el asiento y gira con el chasis (alabeo/cabeceo incluidos)
+    // El rig gira con el chasis; la cadera se ancla al asiento
     v.chassisGroup.updateMatrixWorld(true);
-    const feet = new THREE.Vector3(0, 0.80 - 0.84 - bp.position.y, -0.14);
-    v.chassisGroup.localToWorld(feet);
-    r.group.position.copy(feet);
     r.group.quaternion.copy(v.chassisGroup.getWorldQuaternion(new THREE.Quaternion()));
+    r.group.updateMatrixWorld(true);
+    const seatW = rider.seat.getWorldPosition(new THREE.Vector3());
+    const hipW = r.leftLegPivot.getWorldPosition(new THREE.Vector3()).add(r.rightLegPivot.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
+    r.group.position.add(seatW.sub(hipW));
+    r.group.updateMatrixWorld(true);
+    // Manos y pies sobre sus puntos (el lado se decide por la posición x del pivote)
+    const pick = (a: THREE.Object3D, b: THREE.Object3D, pivot: THREE.Object3D) => (pivot.position.x >= 0 ? a : b).getWorldPosition(new THREE.Vector3());
+    const sides: Array<[THREE.Object3D, THREE.Object3D, THREE.Object3D, THREE.Object3D | undefined]> = [
+      [r.leftArmPivot, r.leftElbow, r.leftLegPivot, r.leftKnee], [r.rightArmPivot, r.rightElbow, r.rightLegPivot, r.rightKnee],
+    ];
+    for (const [arm, elbow, leg, knee] of sides) {
+      const sx = Math.sign(arm.position.x) || 1;
+      const wrist = arm === r.leftArmPivot ? r.leftWrist : r.rightWrist;
+      const forearm = (wrist ? wrist.position.length() : 0.29) + 0.045;
+      this.solveLimb(arm, elbow, forearm, pick(rider.gripA, rider.gripB, arm), new THREE.Vector3(sx * 0.55, -0.85, -0.25), false, dt);
+      const ankle = leg === r.leftLegPivot ? r.leftAnkle : r.rightAnkle;
+      const ankleTarget = pick(rider.pegA, rider.pegB, leg).add(new THREE.Vector3(0, 0, 0).applyQuaternion(r.group.quaternion));
+      const up = new THREE.Vector3(0, 0.1, -0.02).applyQuaternion(v.chassisGroup.getWorldQuaternion(new THREE.Quaternion()));
+      this.solveLimb(leg, knee!, ankle.position.length(), ankleTarget.add(up), new THREE.Vector3(sx * 0.18, 0.05, 1), true, dt);
+      ankle.rotation.x = THREE.MathUtils.damp(ankle.rotation.x, -(leg.rotation.x + knee!.rotation.x) + 0.08, 14, dt);
+    }
+    for (const f of [r.leftFingers, r.rightFingers]) if (f) f.rotation.x = THREE.MathUtils.damp(f.rotation.x, -1.25, 10, dt);
+    void throttle;
+    r.group.updateMatrixWorld(true);
   }
 
   /** El motociclista sale despedido; la moto cae de lado. Se levanta solo tras unos segundos. */

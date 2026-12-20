@@ -704,7 +704,7 @@ export function createVehicleModel(
     handling = 2.75;
     maxHp = 230;
   } else if (type === 'moto') {
-    bodyColor = 0x1e293b;
+    bodyColor = 0x1d4ed8;
     width = 0.84;
     height = 0.75;
     length = 2.15;
@@ -759,77 +759,149 @@ export function createVehicleModel(
 
   if (type === 'moto' || type === 'delivery') {
     const paintMat = new THREE.MeshPhysicalMaterial({
-      color: bodyColor,
-      metalness: 0.55,
-      roughness: 0.25,
-      clearcoat: 0.3,
-      clearcoatRoughness: 0.35,
+      color: bodyColor, metalness: 0.6, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.18,
     });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x14161b, roughness: 0.55, metalness: 0.45 });
+    const engineMat = new THREE.MeshStandardMaterial({ color: 0x3b4250, roughness: 0.4, metalness: 0.8 });
+    const seatMat = new THREE.MeshStandardMaterial({ color: 0x1b1714, roughness: 0.85 });
+    const add = (m: THREE.Mesh, x: number, y: number, z: number, parent: THREE.Object3D = chassisGroup) => {
+      m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
+    };
 
-    const frame = new THREE.Mesh(createBeveledBoxGeometry(0.36, 0.42, 1.45, 0.08, 3), paintMat);
-    frame.position.set(0, 0.62, 0);
-    frame.castShadow = true;
-    chassisGroup.add(frame);
-
-    const tank = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.32, 6, 12), paintMat);
+    // Chasis, motor V-twin con aletas, escapes dobles cromados
+    add(new THREE.Mesh(createBeveledBoxGeometry(0.14, 0.12, 0.95, 0.03, 2), darkMat), 0, 0.7, -0.02);
+    add(new THREE.Mesh(createBeveledBoxGeometry(0.27, 0.3, 0.44, 0.05, 2), engineMat), 0, 0.46, 0.04);
+    for (const [cz, tilt] of [[0.27, 0.62], [-0.2, -0.62]] as const) {
+      const cyl = new THREE.Group();
+      cyl.position.set(0, 0.62, cz);
+      cyl.rotation.x = tilt;
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.075, 0.26, 14), engineMat);
+      barrel.position.y = 0.12;
+      cyl.add(barrel);
+      for (let i = 0; i < 4; i++) {
+        const fin = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.098, 0.014, 14), engineMat);
+        fin.position.y = 0.05 + i * 0.05;
+        cyl.add(fin);
+      }
+      const head = new THREE.Mesh(createBeveledBoxGeometry(0.2, 0.08, 0.17, 0.02, 2), darkMat);
+      head.position.y = 0.27;
+      cyl.add(head);
+      chassisGroup.add(cyl);
+    }
+    for (const [py, pz0] of [[0.46, 0.0], [0.34, 0.0]] as const) {
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.04, 0.95, 12), chromeMat);
+      pipe.rotation.x = Math.PI / 2;
+      add(pipe, 0.19, py - 0.04, -0.2 + pz0);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.03, 12), darkMat);
+      cap.rotation.x = Math.PI / 2;
+      add(cap, 0.19, py - 0.04, -0.68 + pz0);
+    }
+    // Brazo oscilante + amortiguador
+    for (const sx of [-1, 1]) {
+      add(new THREE.Mesh(createBeveledBoxGeometry(0.04, 0.06, 0.7, 0.01, 2), darkMat), sx * 0.11, 0.4, -0.4);
+      const shock = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.34, 8), chromeMat);
+      shock.rotation.x = 0.35;
+      add(shock, sx * 0.13, 0.55, -0.68);
+    }
+    // Tanque, asiento largo y guardabarros trasero
+    const tank = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.34, 8, 16), paintMat);
     tank.rotation.x = Math.PI / 2;
-    tank.position.set(0, 0.86, 0.24);
-    chassisGroup.add(tank);
+    tank.scale.set(1.12, 1, 0.92);
+    add(tank, 0, 0.92, 0.28);
+    const seat = new THREE.Mesh(createBeveledBoxGeometry(0.32, 0.09, 0.66, 0.035, 3), seatMat);
+    add(seat, 0, 0.7, -0.26);
+    const lip = new THREE.Mesh(createBeveledBoxGeometry(0.3, 0.07, 0.1, 0.03, 2), seatMat);
+    add(lip, 0, 0.75, -0.6);
+    const rearFender = new THREE.Mesh(createBeveledBoxGeometry(0.2, 0.03, 0.46, 0.012, 2), paintMat);
+    rearFender.rotation.x = -0.12;
+    add(rearFender, 0, 0.77, -0.86);
+    const taillight = new THREE.Mesh(createBeveledBoxGeometry(0.16, 0.06, 0.05, 0.015, 2), new THREE.MeshBasicMaterial({ color: 0xdc2626 }));
+    add(taillight, 0, 0.7, -1.09);
+    // Estribos
+    for (const sx of [-1, 1]) {
+      const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.16, 10), chromeMat);
+      peg.rotation.z = Math.PI / 2;
+      add(peg, sx * 0.27, 0.27, 0.05);
+    }
 
-    const windshield = new THREE.Mesh(createBeveledBoxGeometry(0.36, 0.32, 0.05, 0.02, 2), glassMat);
-    windshield.position.set(0, 0.98, 0.62);
-    windshield.rotation.x = -0.45;
-    chassisGroup.add(windshield);
+    // Tren delantero: horquilla, manubrio con puños, espejos, faro y guardabarros
+    const frontPivot = new THREE.Group();
+    frontPivot.position.set(0, 0.37, 0.74);
+    chassisGroup.add(frontPivot);
+    for (const sx of [-1, 1]) {
+      const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.03, 0.66, 10), chromeMat);
+      fork.rotation.x = -0.32;
+      add(fork, sx * 0.085, 0.3, -0.1, frontPivot);
+    }
+    add(new THREE.Mesh(createBeveledBoxGeometry(0.26, 0.05, 0.08, 0.015, 2), darkMat), 0, 0.58, -0.2, frontPivot);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.8, 12), chromeMat);
+    bar.rotation.z = Math.PI / 2;
+    add(bar, 0, 0.66, -0.25, frontPivot);
+    for (const sx of [-1, 1]) {
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.029, 0.13, 12), darkMat);
+      grip.rotation.z = Math.PI / 2;
+      add(grip, sx * 0.34, 0.66, -0.25, frontPivot);
+      const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 6), chromeMat);
+      stalk.rotation.x = -0.3;
+      add(stalk, sx * 0.33, 0.74, -0.3, frontPivot);
+      const mirror = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), chromeMat);
+      mirror.scale.set(1.2, 0.8, 0.35);
+      add(mirror, sx * 0.34, 0.83, -0.33, frontPivot);
+    }
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
+    lamp.scale.set(1, 1, 0.65);
+    add(lamp, 0, 0.58, 0.05, frontPivot);
+    const lampRing = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.013, 8, 20), chromeMat);
+    add(lampRing, 0, 0.58, 0.085, frontPivot);
+    const frontFender = new THREE.Mesh(createBeveledBoxGeometry(0.16, 0.025, 0.46, 0.01, 2), paintMat);
+    add(frontFender, 0, 0.47, 0.08, frontPivot);
 
-    const handlebar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.78, 20), chromeMat);
-    handlebar.rotation.z = Math.PI / 2;
-    handlebar.position.set(0, 0.96, 0.56);
-    chassisGroup.add(handlebar);
+    // Puntos de agarre y apoyo para el piloto (invisibles)
+    const marker = (parent: THREE.Object3D, x: number, y: number, z: number) => {
+      const o = new THREE.Object3D();
+      o.position.set(x, y, z);
+      parent.add(o);
+      return o;
+    };
+    chassisGroup.userData.rider = {
+      gripA: marker(frontPivot, 0.34, 0.66, -0.25), gripB: marker(frontPivot, -0.34, 0.66, -0.25),
+      pegA: marker(chassisGroup, 0.27, 0.36, 0.0), pegB: marker(chassisGroup, -0.27, 0.36, 0.0),
+      seat: marker(chassisGroup, 0, 0.82, -0.14),
+    };
 
     if (type === 'delivery') {
       const thermalBox = new THREE.Mesh(
         createBeveledBoxGeometry(0.52, 0.48, 0.52, 0.05, 2),
         new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.48 })
       );
-      thermalBox.position.set(0, 1.08, -0.48);
-      thermalBox.castShadow = true;
-      chassisGroup.add(thermalBox);
-
+      add(thermalBox, 0, 1.0, -0.86);
       const strip = new THREE.Mesh(
         createBeveledBoxGeometry(0.54, 0.07, 0.54, 0.015, 2),
         new THREE.MeshBasicMaterial({ color: 0xfef08a })
       );
-      strip.position.set(0, 1.1, -0.48);
-      chassisGroup.add(strip);
+      add(strip, 0, 1.02, -0.86);
     }
 
-    const headlight = new THREE.Mesh(
-      new THREE.SphereGeometry(0.1, 24, 16),
-      new THREE.MeshBasicMaterial({ color: 0xfef9c3 })
-    );
-    headlight.scale.set(1.2, 0.8, 0.5);
-    headlight.position.set(0, 0.78, 0.78);
-    chassisGroup.add(headlight);
-
-    const taillight = new THREE.Mesh(
-      createBeveledBoxGeometry(0.22, 0.09, 0.07, 0.02, 2),
-      new THREE.MeshBasicMaterial({ color: 0xdc2626 })
-    );
-    taillight.position.set(0, 0.74, -0.78);
-    chassisGroup.add(taillight);
-
+    // Ruedas: neumático grueso, llanta cromada con radios; la delantera gira con el manubrio
     [0.74, -0.72].forEach((wz, idx) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(0, 0.34, wz);
+      const pivot = idx === 0 ? frontPivot : new THREE.Group();
+      if (idx !== 0) { pivot.position.set(0, 0.37, wz); chassisGroup.add(pivot); }
       const wheelGroup = new THREE.Group();
-      const tire = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.09, 10, 20), tireMat);
+      const tire = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.1, 12, 24), tireMat);
       tire.rotation.y = Math.PI / 2;
       wheelGroup.add(tire);
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 20), chromeMat);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 24), chromeMat);
       rim.rotation.z = Math.PI / 2;
       wheelGroup.add(rim);
+      for (let i = 0; i < 5; i++) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.38, 0.03), darkMat);
+        spoke.rotation.x = (i / 5) * Math.PI;
+        wheelGroup.add(spoke);
+      }
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 12), darkMat);
+      hub.rotation.z = Math.PI / 2;
+      wheelGroup.add(hub);
       pivot.add(wheelGroup);
-      group.add(pivot);
       wheels.push(wheelGroup);
       if (idx === 0) frontWheelPivots.push(pivot);
     });
