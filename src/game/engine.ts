@@ -278,6 +278,9 @@ export class NuevaLimaEngine {
   private walkCycle = 0;
   private playerGaitAmp = 0;
   private playerRollVelocity = 0;
+  private playerYawRate = 0;
+  private playerStumbleTimer = 0;
+  private playerStumbleStrength = 0;
   private npcLeanVelocities = new Map<number, number>();
   private dashTimer = 0;
   private dashCooldown = 0;
@@ -6272,6 +6275,8 @@ export class NuevaLimaEngine {
             this.pvx = (dx / kDist) * carSpd * 0.7;
             this.pvz = (dz / kDist) * carSpd * 0.7;
             this.pvy = 4.5;
+            this.playerStumbleTimer = 0.42;
+            this.playerStumbleStrength = Math.min(0.22, carSpd * 0.009) * (dx * Math.cos(this.pAngle) - dz * Math.sin(this.pAngle) >= 0 ? 1 : -1);
             this.grounded = false;
             if (this.collisionCooldown <= 0) {
               this.collisionCooldown = 0.35;
@@ -6283,6 +6288,7 @@ export class NuevaLimaEngine {
       }
 
       const horizSpeed = Math.hypot(this.pvx, this.pvz);
+      const angleBeforeTurn = this.pAngle;
       if ((this.currentWeaponId !== 'bat' && this.currentWeaponId !== 'fists') || this.isAiming || this.isMouseFiring) {
         const targetAng = this.camYaw + Math.PI;
         let diff = targetAng - this.pAngle;
@@ -6297,6 +6303,12 @@ export class NuevaLimaEngine {
         this.pAngle += diff * Math.min(1, dt * 12);
       }
 
+      let turnDelta = this.pAngle - angleBeforeTurn;
+      while (turnDelta > Math.PI) turnDelta -= Math.PI * 2;
+      while (turnDelta < -Math.PI) turnDelta += Math.PI * 2;
+      this.playerYawRate = THREE.MathUtils.damp(this.playerYawRate, turnDelta / Math.max(dt, 1e-4), 10, dt);
+      this.playerStumbleTimer = Math.max(0, this.playerStumbleTimer - dt);
+      this.playerStumbleStrength = THREE.MathUtils.damp(this.playerStumbleStrength, 0, 5, dt);
       this.playerRig.group.position.set(this.px, this.py, this.pz);
       this.playerRig.group.rotation.y = this.pAngle;
 
@@ -6396,7 +6408,9 @@ export class NuevaLimaEngine {
       // Inercia corporal: el torso y la cabeza compensan los cambios laterales de velocidad.
       // El resorte amortiguado evita giros rígidos y no depende de clips prefabricados.
       const lateralSpeed = this.pvx * Math.cos(this.pAngle) - this.pvz * Math.sin(this.pAngle);
-      const targetRoll = THREE.MathUtils.clamp(-lateralSpeed * 0.032, -0.17, 0.17) + Math.cos(this.walkCycle) * Math.min(1.25, this.playerGaitAmp) * 0.03 + Math.sin(this.timer.getElapsed() * 0.45) * 0.01 * (1 - Math.min(1, this.playerGaitAmp * 2.5));
+      const turnLean = THREE.MathUtils.clamp(-this.playerYawRate * Math.min(0.055, horizSpeed * 0.006), -0.16, 0.16);
+      const stumbleLean = this.playerStumbleStrength * (this.playerStumbleTimer > 0 ? 1 : 0);
+      const targetRoll = THREE.MathUtils.clamp(-lateralSpeed * 0.032 + turnLean, -0.22, 0.22) + Math.cos(this.walkCycle) * Math.min(1.25, this.playerGaitAmp) * 0.03 + Math.sin(this.timer.getElapsed() * 0.45) * 0.01 * (1 - Math.min(1, this.playerGaitAmp * 2.5)) + stumbleLean;
       const [roll, rollVelocity] = stepPoseSpring(
         this.playerRig.bodyPivot.rotation.z, this.playerRollVelocity, targetRoll, 46, 12, dt
       );
