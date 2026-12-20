@@ -4585,7 +4585,43 @@ export class NuevaLimaEngine {
     }
   }
 
-  private damageEnemy(index: number, dmg: number, knockX = 0, knockZ = 0, headshot = false) {
+  /** Atropellos: el jugador y el tráfico arrollan peatones (caja del vehículo, no un radio). */
+  private resolveRoadkill() {
+    const cars: VehicleEntity[] = [];
+    for (const v of this.vehicles) {
+      if (v.isDestroyed || !v.mesh.visible) continue;
+      if (Math.abs(v.speed) < 4.5) continue;
+      if (Math.abs(v.x - this.px) > 95 || Math.abs(v.z - this.pz) > 95) continue;
+      cars.push(v);
+    }
+    if (!cars.length) return;
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (e.isRidingWithPlayer) continue;
+      for (const v of cars) {
+        const dx = e.x - v.x, dz = e.z - v.z;
+        if (Math.abs(dx) > v.halfLength + 2 || Math.abs(dz) > v.halfLength + 2) continue;
+        const sn = Math.sin(v.angle), cs = Math.cos(v.angle);
+        const lz = dx * sn + dz * cs;       // a lo largo del coche
+        const lx = dx * cs - dz * sn;       // lateral
+        if (Math.abs(lz) > v.halfLength + 0.3 || Math.abs(lx) > v.halfWidth + 0.35) continue;
+        // Solo atropella si el peatón está delante en el sentido de la marcha (o el coche lo barre de lado)
+        const dirSign = v.speed >= 0 ? 1 : -1;
+        if (lz * dirSign < -v.halfLength * 0.4) continue;
+        const spd = Math.abs(v.speed);
+        const mass = e.kind === 'gang' || e.kind === 'police' || e.kind === 'suat' ? 1.0 : 1.7;
+        const fx = sn * dirSign, fz = cs * dirSign;
+        const side = Math.sign(lx) || 1;
+        const kx = fx * spd * 0.95 + cs * side * spd * 0.25;
+        const kz = fz * spd * 0.95 - sn * side * spd * 0.25;
+        this.damageEnemy(i, Math.min(160, spd * 6.5 * mass * (v === this.activeVehicle ? 1.1 : 0.9)), kx, kz, false, 0.75);
+        if (v === this.activeVehicle) { this.camShake = Math.max(this.camShake, Math.min(0.5, spd * 0.02)); v.speed *= 0.93; }
+        break;
+      }
+    }
+  }
+
+  private damageEnemy(index: number, dmg: number, knockX = 0, knockZ = 0, headshot = false, hitHeight?: number) {
     const e = this.enemies[index];
     if (!e) return;
     e.hp -= dmg;
@@ -4613,7 +4649,7 @@ export class NuevaLimaEngine {
 
     if (e.hp <= 0) {
       this.spawnParticles(e.x, e.y + 1.0, e.z, 0xf43f5e, 10);
-      if (!this.startNpcRagdoll(e, knockX, knockZ, headshot)) this.scene.remove(e.mesh);
+      if (!this.startNpcRagdoll(e, knockX, knockZ, headshot, hitHeight)) this.scene.remove(e.mesh);
       this.enemies.splice(index, 1);
       this.kills++;
       this.score += e.kind === 'suat' ? 300 : e.kind === 'gang' || e.kind === 'police' ? 150 : 25;
@@ -4631,12 +4667,12 @@ export class NuevaLimaEngine {
   }
 
   /** El NPC abatido se convierte en ragdoll (fase activa estilo Euphoria + muñeco de trapo). */
-  private startNpcRagdoll(e: EnemyEntity, knockX: number, knockZ: number, headshot: boolean): boolean {
+  private startNpcRagdoll(e: EnemyEntity, knockX: number, knockZ: number, headshot: boolean, hitHeight?: number): boolean {
     if (!e.mesh.visible || e.isRidingWithPlayer || Math.hypot(e.x - this.px, e.z - this.pz) > 120) return false;
     const knock = Math.hypot(knockX, knockZ);
     const hit: RagdollHit = {
       vx: knockX * 0.9, vz: knockZ * 0.9,
-      height: headshot ? 1.62 : 1.2,
+      height: hitHeight ?? (headshot ? 1.62 : 1.2),
       lift: knock > 9 ? 2.5 + knock * 0.22 : 0,
       bodyVx: e.vx * 0.6, bodyVz: e.vz * 0.6,
     };
@@ -7797,12 +7833,8 @@ export class NuevaLimaEngine {
         e.mesh.position.y += Math.sin(elapsed * 60) * 0.04;
       }
 
-      // Roadkill check
-      if (this.activeVehicle && Math.abs(this.activeVehicle.speed) > 10 && dist < 1.95) {
-        this.damageEnemy(i, 120, this.activeVehicle.vx * 0.4, this.activeVehicle.vz * 0.4);
-        break;
-      }
     }
+    this.resolveRoadkill();
 
     if (this.wanted >= 5 && this.helicopterGroup.visible) {
       const hDist = Math.hypot(this.helicopterGroup.position.x - this.px, this.helicopterGroup.position.z - this.pz);
