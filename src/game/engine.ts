@@ -434,6 +434,7 @@ export class NuevaLimaEngine {
   private tireMarkLines: THREE.Line[] = [];
   private ragdolls: Array<{ rd: Ragdoll; mesh: THREE.Object3D; life: number }> = [];
   private playerRagdoll: Ragdoll | null = null;
+  private runOverCooldown = 0;
   private lastHitKick = { vx: 0, vz: 0 };
   private detachedVehicleParts: Array<{ mesh: THREE.Object3D; vx: number; vy: number; vz: number; spin: number; life: number }> = [];
   private detachedNpcToyParts: Array<{ mesh: THREE.Object3D; vx: number; vy: number; vz: number; spin: number; life: number }> = [];
@@ -4606,6 +4607,30 @@ export class NuevaLimaEngine {
       cars.push(v);
     }
     if (!cars.length) return;
+    // El jugador a pie también puede ser atropellado.
+    if (!this.activeVehicle && !this.gameOver && this.runOverCooldown <= 0 && this.dashTimer <= 0) {
+      for (const v of cars) {
+        const dx = this.px - v.x, dz = this.pz - v.z;
+        const sn = Math.sin(v.angle), cs = Math.cos(v.angle);
+        const lz = dx * sn + dz * cs, lx = dx * cs - dz * sn;
+        if (Math.abs(lz) > v.halfLength + 0.3 || Math.abs(lx) > v.halfWidth + 0.4) continue;
+        if (this.py > v.y + 2.2) continue;
+        const dirSign = v.speed >= 0 ? 1 : -1;
+        if (lz * dirSign < -v.halfLength * 0.4) continue;
+        const spd = Math.abs(v.speed);
+        const side = Math.sign(lx) || 1;
+        const kx = sn * dirSign * spd * 0.9 + cs * side * spd * 0.25;
+        const kz = cs * dirSign * spd * 0.9 - sn * side * spd * 0.25;
+        this.lastHitKick = { vx: kx, vz: kz };
+        this.runOverCooldown = 1.2;
+        this.pvx = kx * 0.8; this.pvz = kz * 0.8; this.pvy = 3 + spd * 0.18;
+        this.camShake = Math.max(this.camShake, 0.6);
+        this.damagePlayer(Math.min(120, spd * 4.2));
+        if (!this.gameOver) this.showBanner('¡Te atropellaron!', 1.5);
+        break;
+      }
+    }
+    if (this.runOverCooldown > 0) this.runOverCooldown -= 1 / 60;
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (e.isRidingWithPlayer) continue;
@@ -4788,6 +4813,7 @@ export class NuevaLimaEngine {
   }
 
   private clearPlayerRagdoll() {
+    this.runOverCooldown = 0;
     if (!this.playerRagdoll) return;
     this.playerRagdoll = null;
     const r = this.playerRig;
