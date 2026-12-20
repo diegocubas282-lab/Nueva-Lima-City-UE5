@@ -7792,6 +7792,29 @@ export class NuevaLimaEngine {
         }
       }
 
+      // Respuesta corporal activa inspirada en Euphoria: el torso absorbe el impacto,
+      // los brazos se abren para recuperar equilibrio y la cabeza/piernas compensan.
+      // Es una capa procedural ligera sobre la marcha existente, no un ragdoll completo.
+      if (e.staggerTimer > 0) {
+        const recover = THREE.MathUtils.clamp(e.staggerTimer / 0.55, 0, 1);
+        const pulse = Math.sin((1 - recover) * Math.PI) * recover;
+        const lateral = e.vx * Math.cos(e.angle) - e.vz * Math.sin(e.angle);
+        const side = Math.sign(lateral || 1);
+        e.mesh.rotation.x = THREE.MathUtils.damp(e.mesh.rotation.x, -0.18 * pulse, 16, dt);
+        e.mesh.rotation.z = THREE.MathUtils.damp(e.mesh.rotation.z, -side * 0.12 * pulse, 13, dt);
+        e.leftArm.rotation.z = THREE.MathUtils.damp(e.leftArm.rotation.z, 0.28 * pulse, 12, dt);
+        e.rightArm.rotation.z = THREE.MathUtils.damp(e.rightArm.rotation.z, -0.28 * pulse, 12, dt);
+        e.leftElbow.rotation.x = THREE.MathUtils.damp(e.leftElbow.rotation.x, -0.42 * pulse, 12, dt);
+        e.rightElbow.rotation.x = THREE.MathUtils.damp(e.rightElbow.rotation.x, -0.42 * pulse, 12, dt);
+        e.leftKnee.rotation.x = THREE.MathUtils.damp(e.leftKnee.rotation.x, 0.24 * pulse, 12, dt);
+        e.rightKnee.rotation.x = THREE.MathUtils.damp(e.rightKnee.rotation.x, 0.24 * pulse, 12, dt);
+        e.headGroup.rotation.z = THREE.MathUtils.damp(e.headGroup.rotation.z, side * 0.09 * pulse, 14, dt);
+        if (e.spine) {
+          e.spine.rotation.x = THREE.MathUtils.damp(e.spine.rotation.x, -0.12 * pulse, 12, dt);
+          e.spine.rotation.z = THREE.MathUtils.damp(e.spine.rotation.z, -side * 0.1 * pulse, 12, dt);
+        }
+      }
+
       if (e.hitFlash > 0) {
         e.hitFlash -= dt;
         e.mesh.position.y += Math.sin(elapsed * 60) * 0.04;
