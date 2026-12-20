@@ -7458,9 +7458,12 @@ export class NuevaLimaEngine {
       // Physical hit stagger recovery (brief knockback tilt before regaining posture)
       if (e.staggerTimer > 0) {
         e.staggerTimer = Math.max(0, e.staggerTimer - dt);
-        e.mesh.rotation.x = -Math.sin((e.staggerTimer / 0.44) * Math.PI) * 0.32;
+        const tumble = THREE.MathUtils.smoothstep(e.staggerTimer, 0, 0.95);
+        e.mesh.rotation.x = -Math.sin((e.staggerTimer / 0.95) * Math.PI) * THREE.MathUtils.lerp(0.32, 0.82, tumble);
+        e.mesh.rotation.z = THREE.MathUtils.damp(e.mesh.rotation.z, Math.sin((e.staggerTimer / 0.95) * Math.PI) * 0.58, 9, dt);
       } else {
         e.mesh.rotation.x = THREE.MathUtils.damp(e.mesh.rotation.x, 0, 12, dt);
+        e.mesh.rotation.z = THREE.MathUtils.damp(e.mesh.rotation.z, 0, 12, dt);
       }
 
       // Los acompañantes de historia no reaccionan como civiles ni se vuelven hostiles.
@@ -7492,7 +7495,25 @@ export class NuevaLimaEngine {
             const rx = e.x - car.x, rz = e.z - car.z;
             const ahead = rx * fwdX + rz * fwdZ;
             const lateral = rx * fwdZ - rz * fwdX;
-            if (ahead > 1 && ahead < 5 + Math.abs(car.speed) * 0.7 && Math.abs(lateral) < 2.6) {
+            const speed = Math.abs(car.speed);
+            const inBumperZone =
+              ahead > car.halfLength * 0.45 &&
+              ahead < car.halfLength + 0.7 &&
+              Math.abs(lateral) < car.halfWidth + 0.38;
+            if (inBumperZone && speed > 9) {
+              // Impacto arcade no gráfico: impulso frontal + desplazamiento lateral y tropiezo amplio.
+              const side = lateral >= 0 ? 1 : -1;
+              const impact = THREE.MathUtils.clamp((speed - 8) * 0.34, 1.8, 7.5);
+              e.vx = fwdX * impact + fwdZ * side * impact * 0.42;
+              e.vz = fwdZ * impact - fwdX * side * impact * 0.42;
+              e.staggerTimer = 0.95;
+              e.dodgeTimer = 1.2;
+              e.alertScore = 100;
+              e.behaviorState = 'fleeing';
+              e.panicTimer = 4;
+              this.camShake = Math.max(this.camShake, Math.min(0.16, speed * 0.006));
+              soundEngine.playCollision(Math.min(0.8, speed / 28));
+            } else if (ahead > 1 && ahead < 5 + speed * 0.7 && Math.abs(lateral) < 2.6) {
               const side = lateral >= 0 ? 1 : -1;
               e.vx = fwdZ * side * 6.2; e.vz = -fwdX * side * 6.2;
               e.dodgeTimer = 0.6;
