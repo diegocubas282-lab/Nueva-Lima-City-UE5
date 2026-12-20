@@ -4466,6 +4466,13 @@ export class NuevaLimaEngine {
     this.spawnParticles(x, y + 1.2, z, 0xff9f1c, 26);
     this.spawnParticles(x, y + 1.8, z, 0xffef9a, 18);
     this.spawnParticles(x, y + 1.4, z, 0x4b5563, 20);
+    // Los civiles cercanos se asustan y huyen del estallido (no del jugador).
+    for (const npc of this.enemies) {
+      if (npc.kind !== 'citizen' && npc.kind !== 'merchant') continue;
+      if (Math.hypot(npc.x - x, npc.z - z) > 70 + radius * 2) continue;
+      npc.alertScore = 100; npc.behaviorState = 'fleeing';
+      npc.fearX = x; npc.fearZ = z; npc.fearTimer = 7;
+    }
 
     for (const v of this.vehicles) {
       if (v.isDestroyed) continue;
@@ -7132,6 +7139,59 @@ export class NuevaLimaEngine {
     }
   }
 
+  // ---- IA de NPC: sondeo de obstáculos con rejilla espacial (no recorre todos los colliders) ----
+  private npcGrid = new Map<number, typeof WORLD_COLLIDERS>();
+  private npcGridCount = -1;
+  private npcGridCell(cx: number, cz: number) { return cx * 4096 + cz; }
+  private ensureNpcGrid() {
+    if (this.npcGridCount === WORLD_COLLIDERS.length) return;
+    this.npcGridCount = WORLD_COLLIDERS.length;
+    this.npcGrid.clear();
+    for (const c of WORLD_COLLIDERS) {
+      if (c.tag.startsWith('torre_escalera_') || c.h < 0.5) continue;
+      const x0 = Math.floor((c.x - c.w / 2 - 1) / 16), x1 = Math.floor((c.x + c.w / 2 + 1) / 16);
+      const z0 = Math.floor((c.z - c.d / 2 - 1) / 16), z1 = Math.floor((c.z + c.d / 2 + 1) / 16);
+      for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
+        const k = this.npcGridCell(gx, gz);
+        const list = this.npcGrid.get(k);
+        if (list) list.push(c); else this.npcGrid.set(k, [c]);
+      }
+    }
+  }
+  private npcBlockedAt(x: number, y: number, z: number, r = 0.55): boolean {
+    const list = this.npcGrid.get(this.npcGridCell(Math.floor(x / 16), Math.floor(z / 16)));
+    if (list) {
+      for (const c of list) {
+        if (y >= c.y + c.h - 0.2 || y + 1.7 <= c.y) continue;
+        if (Math.abs(x - c.x) < c.w / 2 + r && Math.abs(z - c.z) < c.d / 2 + r) return true;
+      }
+    }
+    const water = waterSurfaceAt(x, z);
+    return water !== null && groundHeightAt(x, z) < water - 0.8;
+  }
+  /** Rumbo deseado → rumbo libre de obstáculos (esquiva paredes, postes, mostradores y agua). */
+  private npcSteer(e: EnemyEntity, desired: number, dt: number, look = 1.8): number {
+    this.ensureNpcGrid();
+    e.steerTimer = (e.steerTimer ?? 0) - dt;
+    if (e.steerTimer <= 0 || e.steerAngle === undefined) {
+      e.steerTimer = 0.14 + Math.random() * 0.06;
+      const clear = (a: number) =>
+        !this.npcBlockedAt(e.x + Math.sin(a) * look, e.y, e.z + Math.cos(a) * look) &&
+        !this.npcBlockedAt(e.x + Math.sin(a) * look * 0.5, e.y, e.z + Math.cos(a) * look * 0.5);
+      let best = desired;
+      if (!clear(desired)) {
+        const pref = e.steerSide ?? (e.id % 2 ? 1 : -1);
+        best = desired + pref * 3; // ninguna salida: media vuelta
+        for (const off of [0.55, 1.1, 1.65, 2.2]) {
+          if (clear(desired + pref * off)) { best = desired + pref * off; break; }
+          if (clear(desired - pref * off)) { best = desired - pref * off; e.steerSide = -pref; break; }
+        }
+      }
+      e.steerAngle = best;
+    }
+    return e.steerAngle ?? desired;
+  }
+
   private updateEnemiesAndPolice(dt: number, elapsed: number) {
     this.updatePursuitSupport(dt, elapsed);
     this.ambientPopulationTimer -= dt;
@@ -7192,6 +7252,9 @@ export class NuevaLimaEngine {
     }
 
     let anyPoliceLoS = false;
+    // Civiles que ya huyen: contagian el pánico a quienes los ven cerca.
+    const panicked: Array<[number, number]> = [];
+    for (const o of this.enemies) if ((o.kind === 'citizen' || o.kind === 'merchant') && o.behaviorState === 'fleeing' && !o.metroPassenger) panicked.push([o.x, o.z]);
 
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
@@ -7286,8 +7349,33 @@ export class NuevaLimaEngine {
           e.alertScore = Math.max(0, e.alertScore - 15 * dt);
         }
       } else if (e.kind === 'citizen' || e.kind === 'merchant') {
+        let scared = false;
+        if (e.behaviorState !== 'fleeing') for (const [fx, fz] of panicked) {
+          if (Math.abs(fx - e.x) < 12 && Math.abs(fz - e.z) < 12) { scared = true; break; }
+        }
+        // Si un auto a gran velocidad viene hacia ellos, se lanzan a un costado.
+        const car = this.activeVehicle;
+        if ((e.dodgeTimer ?? 0) <= 0) {
+          e.dodgeTimer = undefined;
+          if (car && Math.abs(car.speed) > 7) {
+            const fwdX = Math.sin(car.angle) * Math.sign(car.speed), fwdZ = Math.cos(car.angle) * Math.sign(car.speed);
+            const rx = e.x - car.x, rz = e.z - car.z;
+            const ahead = rx * fwdX + rz * fwdZ;
+            const lateral = rx * fwdZ - rz * fwdX;
+            if (ahead > 1 && ahead < 5 + Math.abs(car.speed) * 0.7 && Math.abs(lateral) < 2.6) {
+              const side = lateral >= 0 ? 1 : -1;
+              e.vx = fwdZ * side * 6.2; e.vz = -fwdX * side * 6.2;
+              e.dodgeTimer = 0.6;
+              e.alertScore = Math.min(100, e.alertScore + 30);
+              e.panicTimer = 3;
+            }
+          }
+        }
+        if (e.dodgeTimer !== undefined) e.dodgeTimer -= dt;
         if (isAimedAt || (this.wanted >= 2 && dist < 24)) {
           e.alertScore = Math.min(100, e.alertScore + 75 * dt);
+        } else if (scared) {
+          e.alertScore = Math.min(100, e.alertScore + 48 * dt);
         } else if (dist > 34) {
           e.alertScore = Math.max(0, e.alertScore - 14 * dt);
         } else {
@@ -7331,9 +7419,10 @@ export class NuevaLimaEngine {
         const followDist = Math.hypot(followX, followZ);
         if (followDist > 1.8) {
           const followSpeed = Math.min(8.5, 3.8 + followDist * 0.42);
-          e.angle = Math.atan2(followX, followZ);
-          e.vx = THREE.MathUtils.damp(e.vx, (followX / followDist) * followSpeed, 5.5, dt);
-          e.vz = THREE.MathUtils.damp(e.vz, (followZ / followDist) * followSpeed, 5.5, dt);
+          const followAng = this.npcSteer(e, Math.atan2(followX, followZ), dt, 2.2);
+          e.angle = followAng;
+          e.vx = THREE.MathUtils.damp(e.vx, Math.sin(followAng) * followSpeed, 5.5, dt);
+          e.vz = THREE.MathUtils.damp(e.vz, Math.cos(followAng) * followSpeed, 5.5, dt);
         } else {
           e.vx = THREE.MathUtils.damp(e.vx, 0, 7, dt);
           e.vz = THREE.MathUtils.damp(e.vz, 0, 7, dt);
@@ -7343,11 +7432,29 @@ export class NuevaLimaEngine {
         e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, 0, 7, dt);
       } else if (e.behaviorState === 'hostile' && dist > 1.2 && e.staggerTimer <= 0) {
         e.angle = Math.atan2(dx, dz);
-        const desiredRange = e.kind === 'suat' ? 16 : 20;
-        if (dist > desiredRange) {
-          const moveSpd = e.kind === 'suat' ? 5.8 : 4.6;
-          e.vx = THREE.MathUtils.damp(e.vx, (dx / dist) * moveSpd, 8, dt);
-          e.vz = THREE.MathUtils.damp(e.vz, (dz / dist) * moveSpd, 8, dt);
+        const lowHp = e.kind === 'gang' && e.hp < e.maxHp * 0.3;
+        // Cada atacante prefiere una distancia distinta, para que no formen una fila.
+        const desiredRange = (e.kind === 'suat' ? 16 : 20) * (0.7 + (e.id % 5) * 0.12);
+        const moveSpd = e.kind === 'suat' ? 5.8 : 4.6;
+        e.strafeTimer = (e.strafeTimer ?? 0) - dt;
+        if (e.strafeTimer <= 0 || e.strafeDir === undefined) { e.strafeTimer = 1.2 + Math.random() * 2.2; e.strafeDir = Math.random() < 0.5 ? -1 : 1; }
+        const toward = Math.atan2(dx, dz);
+        let moveAng = toward;
+        let speed = 0;
+        if (lowHp) {                 // herido: se repliega mientras sigue disparando
+          moveAng = toward + Math.PI; speed = moveSpd * 0.9;
+        } else if (dist > desiredRange * 1.25) {   // lejos: avanza
+          speed = moveSpd;
+        } else if (dist < desiredRange * 0.45) {   // demasiado cerca: retrocede
+          moveAng = toward + Math.PI; speed = moveSpd * 0.7;
+        } else {                     // a distancia de tiro: se mueve de lado
+          moveAng = toward + (e.strafeDir ?? 1) * Math.PI / 2; speed = moveSpd * 0.45;
+        }
+        if (speed > 0) {
+          const steered = this.npcSteer(e, moveAng, dt, 2.0);
+          if (Math.abs(Math.atan2(Math.sin(steered - moveAng), Math.cos(steered - moveAng))) > 0.5 && e.strafeTimer < 1.0) { e.strafeDir = -(e.strafeDir ?? 1); e.strafeTimer = 1.6; }
+          e.vx = THREE.MathUtils.damp(e.vx, Math.sin(steered) * speed, 7, dt);
+          e.vz = THREE.MathUtils.damp(e.vz, Math.cos(steered) * speed, 7, dt);
         } else {
           e.vx = THREE.MathUtils.damp(e.vx, 0, 10, dt);
           e.vz = THREE.MathUtils.damp(e.vz, 0, 10, dt);
@@ -7356,14 +7463,19 @@ export class NuevaLimaEngine {
 
         e.fireCooldown -= dt;
         if (e.fireCooldown <= 0 && dist < 64 && this.hasLineOfSight(e.x, e.z, this.px, this.pz)) {
-          e.fireCooldown = e.kind === 'suat' ? 0.45 : 1.15;
+          e.fireCooldown = (e.kind === 'suat' ? 0.45 : 1.15) * (0.85 + Math.random() * 0.4);
           this.fireEnemyProjectile(e);
         }
       } else if (e.behaviorState === 'fleeing' && e.staggerTimer <= 0) {
         // Run away from player along opposite vector
-        const awayAng = Math.atan2(-dx, -dz);
+        // Huye en dirección contraria, con algo de zigzag, esquivando paredes y agua.
+        e.panicTimer = (e.panicTimer ?? 0) + dt;
+        e.fearTimer = (e.fearTimer ?? 0) - dt;
+        const fromX = e.fearTimer > 0 && e.fearX !== undefined ? e.fearX - e.x : dx;
+        const fromZ = e.fearTimer > 0 && e.fearZ !== undefined ? e.fearZ - e.z : dz;
+        const awayAng = this.npcSteer(e, Math.atan2(-fromX, -fromZ) + Math.sin(elapsed * 1.7 + e.expressionSeed) * 0.35, dt, 2.4);
         e.angle = awayAng;
-        const fleeSpeed = 5.4;
+        const fleeSpeed = 4.8 + (e.id % 4) * 0.3;
         e.vx = THREE.MathUtils.damp(e.vx, Math.sin(awayAng) * fleeSpeed, 8, dt);
         e.vz = THREE.MathUtils.damp(e.vz, Math.cos(awayAng) * fleeSpeed, 8, dt);
         e.leftArm.rotation.x = -0.9;
@@ -7426,25 +7538,35 @@ export class NuevaLimaEngine {
                 e.wanderTimer=3+Math.random()*4;
               }
             } else {
-              e.angle=Math.atan2(dxShop,dzShop);
-              e.vx=THREE.MathUtils.damp(e.vx,dxShop/distance*1.25,4.5,dt);
-              e.vz=THREE.MathUtils.damp(e.vz,dzShop/distance*1.25,4.5,dt);
+              const shopAng=distance>6?this.npcSteer(e,Math.atan2(dxShop,dzShop),dt,1.6):Math.atan2(dxShop,dzShop);
+              e.angle=shopAng;
+              e.vx=THREE.MathUtils.damp(e.vx,Math.sin(shopAng)*1.25,4.5,dt);
+              e.vz=THREE.MathUtils.damp(e.vz,Math.cos(shopAng)*1.25,4.5,dt);
             }
           }
         } else {
           // Paseo ligero alrededor de su punto de barrio.
           e.wanderTimer -= dt;
+          if (e.idleTimer !== undefined && e.idleTimer > 0) e.idleTimer -= dt;
           if (e.wanderTimer <= 0) {
             e.wanderTimer = 2.5 + Math.random() * 4.5;
             const distHome = Math.hypot(e.x - e.homeX, e.z - e.homeZ);
             if (distHome > 14) e.wanderAngle = Math.atan2(e.homeX - e.x, e.homeZ - e.z);
             else e.wanderAngle += (Math.random() - 0.5) * 2.2;
+            // A veces se detienen unos segundos a mirar alrededor o esperar.
+            if (e.kind !== 'merchant' && Math.random() < 0.26) e.idleTimer = 2 + Math.random() * 5;
           }
-          const walkSpd = e.kind === 'merchant' ? 0.4 : 1.45;
-          if (e.kind !== 'merchant' || Math.hypot(e.x - e.homeX, e.z - e.homeZ) > 2) {
-            e.angle = e.wanderAngle;
-            e.vx = THREE.MathUtils.damp(e.vx, Math.sin(e.wanderAngle) * walkSpd, 5, dt);
-            e.vz = THREE.MathUtils.damp(e.vz, Math.cos(e.wanderAngle) * walkSpd, 5, dt);
+          const walkSpd = e.kind === 'merchant' ? 0.4 : 1.35 + (e.id % 5) * 0.08;
+          if (e.idleTimer !== undefined && e.idleTimer > 0) {
+            e.vx = THREE.MathUtils.damp(e.vx, 0, 6, dt);
+            e.vz = THREE.MathUtils.damp(e.vz, 0, 6, dt);
+            e.angle += Math.sin(elapsed * 0.6 + e.expressionSeed * 3) * 0.6 * dt;
+          } else if (e.kind !== 'merchant' || Math.hypot(e.x - e.homeX, e.z - e.homeZ) > 2) {
+            const walkAng = this.npcSteer(e, e.wanderAngle, dt, 1.6);
+            if (walkAng !== e.wanderAngle && Math.abs(walkAng - e.wanderAngle) > 0.5) e.wanderAngle = walkAng; // elige otro camino
+            e.angle = walkAng;
+            e.vx = THREE.MathUtils.damp(e.vx, Math.sin(walkAng) * walkSpd, 5, dt);
+            e.vz = THREE.MathUtils.damp(e.vz, Math.cos(walkAng) * walkSpd, 5, dt);
           } else {
             e.vx = THREE.MathUtils.damp(e.vx, 0, 6, dt);
             e.vz = THREE.MathUtils.damp(e.vz, 0, 6, dt);

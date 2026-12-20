@@ -250,6 +250,10 @@ export interface EnemyEntity {
   isAmbient?: boolean;
   /** Rutina ligera de compra en un comercio cercano. */
   ambientShopping?: { phase: 'toShop' | 'browsing' | 'returning'; x: number; z: number; timer: number; purchaseRecorded?: boolean };
+  /** IA: rumbo esquivando obstáculos, pausas, estrategia de combate. */
+  steerAngle?: number; steerTimer?: number; steerSide?: number;
+  fearX?: number; fearZ?: number; fearTimer?: number;
+  idleTimer?: number; strafeDir?: number; strafeTimer?: number; dodgeTimer?: number; panicTimer?: number;
   homeX: number;
   homeZ: number;
   wanderAngle: number;
