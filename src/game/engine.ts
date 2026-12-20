@@ -1012,9 +1012,16 @@ export class NuevaLimaEngine {
       this.vehicles.push(car);
     }
     for (const [ox, oz] of POLICE_STATION.officers) this.spawnEnemy('police', ox, oz);
+    // Serenazgo municipal: presencia en SMP y Miraflores, separado visualmente de la PNP.
+    for (const [sx, sz] of [[-145, 30], [-118, -42], [55, -545]] as Array<[number, number]>) {
+      this.spawnEnemy('serenazgo', sx, sz);
+    }
 
-    // Personal del Hospital Metropolitano: paramédicos SUAT en recepción y la entrada, y pacientes en espera.
-    for (const [kind, x, z] of [['suat', 195, -521.6], ['suat', 186.5, -514.2], ['suat', 195, -500.5], ['citizen', 191, -516.6], ['citizen', 199, -516.4]] as Array<[NpcRole, number, number]>) {
+    // Personal del Hospital Metropolitano: médicos, enfermería, paramédicos y pacientes.
+    for (const [kind, x, z] of [
+      ['doctor', 195, -521.6], ['nurse', 186.5, -514.2], ['nurse', 195, -500.5],
+      ['suat', 190.5, -514.5], ['citizen', 191, -516.6], ['citizen', 199, -516.4],
+    ] as Array<[NpcRole, number, number]>) {
       this.spawnEnemy(kind, x, z);
     }
   }
