@@ -375,6 +375,11 @@ export class Ragdoll {
     head.updateMatrixWorld(true);
   }
 
+  /** Posición de la cadera (para que la cámara y el jugador sigan al cuerpo). */
+  hip(out: THREE.Vector3): THREE.Vector3 {
+    return out.copy(this.pos[HL]).add(this.pos[HR]).multiplyScalar(0.5);
+  }
+
   /** Cuerpo en reposo: velocidad aproximada. */
   speed(): number {
     let s = 0;

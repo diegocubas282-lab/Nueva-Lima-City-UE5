@@ -435,6 +435,9 @@ export class NuevaLimaEngine {
   private ragdolls: Array<{ rd: Ragdoll; mesh: THREE.Object3D; life: number }> = [];
   private playerRagdoll: Ragdoll | null = null;
   private runOverCooldown = 0;
+  private bikeSlip = 0;
+  private knockdownRest = 0;
+  private knockdownClock = 0;
   private lastHitKick = { vx: 0, vz: 0 };
   private detachedVehicleParts: Array<{ mesh: THREE.Object3D; vx: number; vy: number; vz: number; spin: number; life: number }> = [];
   private detachedNpcToyParts: Array<{ mesh: THREE.Object3D; vx: number; vy: number; vz: number; spin: number; life: number }> = [];
@@ -3447,6 +3450,7 @@ export class NuevaLimaEngine {
   }
 
   private toggleVehicle() {
+    if (this.playerRagdoll) return;
     if (this.activeVehicle) {
       const v = this.activeVehicle;
       const exitX = v.x + Math.cos(v.angle) * (v.halfWidth + 1.15);
@@ -3611,6 +3615,7 @@ export class NuevaLimaEngine {
     this.cancelCarjack();
     this.emptied.add(v.id);
     this.activeVehicle = v;
+    v.chassisGroup.rotation.z = 0; v.rollVisual = 0;
     const boarded = this.boardMissionCompanions();
     this.playerRig.group.visible = false;
     this.camDist = 7.8;
@@ -4798,7 +4803,60 @@ export class NuevaLimaEngine {
     this.playerRagdoll?.update(dt);
   }
 
-  private startPlayerRagdoll() {
+  /** El motociclista sale despedido; la moto cae de lado. Se levanta solo tras unos segundos. */
+  private crashFromBike(v: VehicleEntity, severity: number, _why: string) {
+    if (this.activeVehicle !== v || this.playerRagdoll) return;
+    const spd = Math.abs(v.speed);
+    const bvx = v.vx, bvz = v.vz;
+    this.activeVehicle = null;
+    this.releaseMissionCompanions(v);
+    soundEngine.setTireSqueal(0);
+    soundEngine.playCollision(Math.min(1, severity / 30));
+    const g = this.playerRig.group;
+    g.visible = true;
+    g.position.set(v.x, v.y + 0.45, v.z);
+    g.rotation.y = v.angle;
+    g.updateMatrixWorld(true);
+    this.px = v.x; this.py = v.y; this.pz = v.z;
+    this.pvx = this.pvy = this.pvz = 0;
+    this.lastHitKick = { vx: bvx * 0.55, vz: bvz * 0.55 };
+    this.startPlayerRagdoll(2.5 + spd * 0.14);
+    this.camDist = 5.0;
+    this.camShake = Math.max(this.camShake, 0.7);
+    // Moto tumbada
+    const side = Math.random() < 0.5 ? -1 : 1;
+    v.speed *= 0.3; v.vx *= 0.3; v.vz *= 0.3;
+    v.rollVisual = side * 1.35;
+    v.chassisGroup.rotation.z = side * 1.35;
+    v.mesh.position.set(v.x, v.y, v.z);
+    this.spawnParticles(v.x, v.y + 0.4, v.z, 0xfacc15, 8);
+    this.knockdownRest = 0;
+    this.knockdownClock = 0;
+    this.damagePlayer(Math.min(70, 8 + severity * 1.5));
+    if (!this.gameOver) this.showBanner('¡Te caíste de la moto!', 1.8);
+  }
+
+  /** Mientras el jugador está en el suelo: sigue al cuerpo y se levanta cuando se detiene. */
+  private updateKnockdown(dt: number) {
+    const rd = this.playerRagdoll!;
+    const hip = rd.hip(new THREE.Vector3());
+    this.px = hip.x; this.pz = hip.z;
+    this.py = groundHeightAt(hip.x, hip.z);
+    this.pvx = this.pvy = this.pvz = 0;
+    this.knockdownClock += dt;
+    if (this.knockdownClock > 1.8 && (rd.settled || this.knockdownClock > 5)) this.knockdownRest += dt;
+    if (this.knockdownRest > 0.9) {
+      const yaw = this.playerRig.group.rotation.y;
+      this.clearPlayerRagdoll();
+      this.playerRig.group.rotation.y = yaw;
+      this.playerRig.group.position.set(this.px, this.py, this.pz);
+      this.pvx = this.pvy = this.pvz = 0;
+      this.knockdownRest = 0;
+      this.knockdownClock = 0;
+    }
+  }
+
+  private startPlayerRagdoll(lift = 0) {
     if (this.playerRagdoll || this.activeVehicle) return;
     const r = this.playerRig;
     const rig: RagdollRig = {
@@ -4808,7 +4866,7 @@ export class NuevaLimaEngine {
     };
     const k = this.lastHitKick;
     this.playerRagdoll = new Ragdoll(rig, {
-      vx: k.vx, vz: k.vz, height: 1.25, bodyVx: this.pvx * 0.6, bodyVz: this.pvz * 0.6,
+      vx: k.vx, vz: k.vz, height: 1.25, lift, bodyVx: this.pvx * 0.6, bodyVz: this.pvz * 0.6,
     }, groundHeightAt);
   }
 
@@ -5924,6 +5982,8 @@ export class NuevaLimaEngine {
       }
       if (this.carjack) {
         this.updateCarjack(simDt);
+      } else if (this.playerRagdoll) {
+        this.updateKnockdown(simDt);
       } else if (!this.activeVehicle) {
         this.updatePlayerOnFoot(simDt, elapsed);
       } else {
@@ -6775,6 +6835,10 @@ export class NuevaLimaEngine {
         v.vz = forwardZ * v.speed - Math.sin(v.angle) * postImpactSide * 0.58;
       }
       v.driftFactor = Math.min(1, v.driftFactor + impact * 0.018);
+      if (v === this.activeVehicle && v.type === 'moto' && impact > 7.5) {
+        this.crashFromBike(v, impact * 1.6, 'choque');
+        return;
+      }
       if (impact > 9 && this.collisionCooldown <= 0) {
         this.collisionCooldown = 0.25;
         this.camShake = Math.max(this.camShake, Math.min(0.6, impact / 40));
@@ -6837,6 +6901,12 @@ export class NuevaLimaEngine {
     v.pitchVisual = THREE.MathUtils.damp(v.pitchVisual, -accelNorm * T.pitchGain - (burnout ? 0.07 : 0) - (handbrake ? 0.03 : 0), v.suspensionStiffness, dt);
     const targetRoll = (steer * Math.abs(v.speed) / v.maxSpeed) * (v.type === 'moto' || v.type === 'mototaxi' ? 0.38 : 0.23) * (1.18 - v.centerOfGravity * 0.35) * T.rollGain;
     v.rollVisual = THREE.MathUtils.damp(v.rollVisual, targetRoll, 10, dt);
+    if (v.type === 'moto' && v === this.activeVehicle) {
+      const spd = Math.abs(v.speed);
+      const risky = spd > 24 && Math.abs(steer) > 0.75 ? 1 : handbrake && spd > 20 && Math.abs(steer) > 0.5 ? 1.6 : 0;
+      this.bikeSlip = risky > 0 ? this.bikeSlip + dt * risky : Math.max(0, this.bikeSlip - dt * 1.5);
+      if (this.bikeSlip > 0.8) { this.bikeSlip = 0; this.crashFromBike(v, spd * 0.9, 'derrape'); return; }
+    }
 
     if (v.y - floorY > 0.8) {
       // En el aire: control ligero de cabeceo y alabeo para caer sobre las cuatro ruedas.
@@ -7269,6 +7339,10 @@ export class NuevaLimaEngine {
           this.collisionCooldown = 0.22;
           soundEngine.playCollision(Math.min(1, impact / 60));
           this.camShake = Math.max(this.camShake, Math.min(0.65, impact / 75));
+        }
+        if (involvesPlayer && impact > 9) {
+          const bike = a === this.activeVehicle ? a : b;
+          if (bike.type === 'moto') this.crashFromBike(bike, impact * 1.3, 'choque');
         }
         if (impact > 22) {
           const dmg = impact * 0.48;
