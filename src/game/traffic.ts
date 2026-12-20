@@ -172,6 +172,26 @@ function lanePoint(route: Route, ahead: number) {
   return { x: A.x + fx * t - fz * off, z: A.z + fz * t + fx * off, fx, fz, len, off };
 }
 
+/** Punto aleatorio sobre una calle (no del corredor del Metropolitano) a minR..maxR del centro dado. */
+export function randomRoadSpot(cx: number, cz: number, minR: number, maxR: number, accept?: (x: number, z: number) => boolean): { route: Route; x: number; z: number } | null {
+  for (let tries = 0; tries < 60; tries++) {
+    const a = Math.floor(Math.random() * nodes.length);
+    if (brtSet.has(a) || !nodes[a].next.length) continue;
+    const b = nodes[a].next[Math.floor(Math.random() * nodes[a].next.length)];
+    if (brtSet.has(b)) continue;
+    const t = 0.2 + Math.random() * 0.6;
+    const x = nodes[a].x + (nodes[b].x - nodes[a].x) * t;
+    const z = nodes[a].z + (nodes[b].z - nodes[a].z) * t;
+    const d = Math.hypot(x - cx, z - cz);
+    if (d < minR || d > maxR) continue;
+    if (accept && !accept(x, z)) continue;
+    const route: Route = { from: a, to: b, stuck: 0, waiting: 0 };
+    const lane = laneStart(route, x, z);
+    return { route, x: lane.x, z: lane.z };
+  }
+  return null;
+}
+
 export function laneStart(route: Route, x: number, z: number) {
   const A = nodes[route.from];
   const p = lanePoint(route, 0);

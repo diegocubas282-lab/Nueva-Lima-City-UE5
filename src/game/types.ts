@@ -91,6 +91,8 @@ export type VehicleType =
 
 export interface VehicleEntity {
   id: number;
+  /** Tráfico ambiental dinámico: aparece y desaparece según zona y hora. */
+  isAmbientTraffic?: boolean;
   type: VehicleType;
   name: string;
   mesh: THREE.Group;

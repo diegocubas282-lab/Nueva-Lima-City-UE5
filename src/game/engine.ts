@@ -7,6 +7,7 @@ import { SIERRA_METRO_STATIONS, LINEAR_METRO_STATIONS, linearMetroState, sierraM
 import { ISLAND_CRATES, ISLAND_PEOPLE } from './island';
 import { AIRPORT } from './airportLayout';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { pickAmbientType, trafficPhase, trafficTimeFactor, trafficZoneFactor } from './trafficDensity';
 import { HOSPITAL_AMBULANCES, HOSPITAL_SPAWN, POLICE_STATION } from './missionLandmarks';
 import { soundEngine } from './audio';
 import {
@@ -74,7 +75,7 @@ import { MALL_SHOP_POINTS } from './mall';
 import { createAirliner, PROLOGUE_DURATION } from './cinematic';
 import { createControllableAircraft, stepAircraft, type AircraftState } from './aircraft';
 import { CARJACK_DURATION, createDoor, disposeDoor, type Carjack } from './carjack';
-import { laneStart, nearestRoute, reverseRoute, steer, type Route } from './traffic';
+import { laneStart, nearestRoute, randomRoadSpot, reverseRoute, steer, type Route } from './traffic';
 import { getMissionDefinition, MISSION_CATALOG, type MissionDefinition } from './missions';
 
 interface SpikeStripState {
@@ -6621,20 +6622,73 @@ export class NuevaLimaEngine {
     return -THREE.MathUtils.clamp(Math.atan2(rise, v.halfLength * 2), -0.35, 0.35);
   }
 
+  private ambientTrafficTimer = 0;
+
+  /** Crea y retira vehículos alrededor del jugador según la zona y la hora; nunca a la vista cercana. */
+  private maintainAmbientTraffic(dt: number) {
+    this.ambientTrafficTimer -= dt;
+    if (this.ambientTrafficTimer > 0) return;
+    this.ambientTrafficTimer = 0.45;
+    const hour = this.timeOfDayHours;
+    const base = this.isSoftwareGl ? 20 : 40;
+    const zone = trafficZoneFactor(this.px, this.pz);
+    const target = Math.min(this.isSoftwareGl ? 34 : 72, Math.round(base * trafficTimeFactor(hour) * zone * 0.62));
+    let count = 0;
+    for (const v of this.vehicles) if (v.isAmbientTraffic && !v.isDestroyed) count++;
+
+    // Retira los que están lejos (o sobran al bajar la densidad) y no se ven.
+    for (let i = this.vehicles.length - 1; i >= 0; i--) {
+      const v = this.vehicles[i];
+      if (!v.isAmbientTraffic || v === this.activeVehicle || this.emptied.has(v.id) || v.isPoliceChaser) continue;
+      const d = Math.hypot(v.x - this.px, v.z - this.pz);
+      const excess = count > target * 1.15 + 2 && d > 95;
+      if (d > 215 || excess) {
+        this.scene.remove(v.mesh);
+        v.mesh.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry?.dispose(); });
+        this.routes.delete(v.id);
+        this.vehicles.splice(i, 1);
+        count--;
+      }
+    }
+
+    // Añade como máximo 2 por pasada, lejos de la cámara y con probabilidad según la zona.
+    for (let n = 0; n < 2 && count < target; n++) {
+      const spot = randomRoadSpot(this.px, this.pz, 85, 190, (x, z) => Math.random() < trafficZoneFactor(x, z) / 2);
+      if (!spot) break;
+      if (this.vehicles.some((o) => Math.hypot(o.x - spot.x, o.z - spot.z) < 9)) continue;
+      const type = pickAmbientType(spot.x, spot.z, hour);
+      const lane = laneStart(spot.route, spot.x, spot.z);
+      const car = createVehicleModel(this.nextEntityId++, type, lane.x, groundHeightAt(lane.x, lane.z), lane.z, Math.atan2(lane.fx, lane.fz), this.textures.contactShadow);
+      car.aiMode = type === 'combi' || type === 'mototaxi' || type === 'delivery' ? 'weave' : 'grid';
+      car.isAmbientTraffic = true;
+      car.mesh.position.set(car.x, car.y, car.z);
+      car.mesh.visible = false; // cullDistant lo muestra cuando entra en rango
+      this.routes.set(car.id, spot.route);
+      this.scene.add(car.mesh);
+      this.vehicles.push(car);
+      count++;
+    }
+  }
+
   private updateTrafficAI(dt: number, elapsed: number) {
-    // Dynamic Lima 2026 Traffic Rush-Hour Cycle
-    const cycle = elapsed % 90;
+    // Tránsito según la hora del juego: hora punta lenta y densa, noche fluida y escasa.
+    const hourFactor = trafficTimeFactor(this.timeOfDayHours);
+    const phase = trafficPhase(this.timeOfDayHours);
     let congestionMult = 1.0;
-    if (cycle < 35) {
+    if (phase === 'peak') {
       this.trafficPhase = 'Hora Punta · Congestión Javier Prado / Evitamiento';
-      congestionMult = 0.68;
-    } else if (cycle < 68) {
+      congestionMult = 0.66;
+    } else if (phase === 'normal') {
       this.trafficPhase = 'Flujo Moderado · Corredores Activos';
       congestionMult = 1.0;
     } else {
       this.trafficPhase = 'Tránsito Ligero · Reparto Nocturno';
-      congestionMult = 1.18;
+      congestionMult = 1.2;
     }
+    // La densidad local también frena: en Gamarra o la Vía Expresa se circula más despacio.
+    congestionMult *= THREE.MathUtils.clamp(1.25 - trafficZoneFactor(this.px, this.pz) * 0.2, 0.8, 1.1);
+    void hourFactor;
+    this.maintainAmbientTraffic(dt);
 
     // Índice espacial por celdas: evita comparar cada vehículo con toda la flota.
     const trafficCells = new Map<string, VehicleEntity[]>();
