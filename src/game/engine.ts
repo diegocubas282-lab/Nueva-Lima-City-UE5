@@ -6214,7 +6214,23 @@ export class NuevaLimaEngine {
 
       this.px += this.pvx * dt;
       this.pz += this.pvz * dt;
+      const intendedX = this.px;
+      const intendedZ = this.pz;
       [this.px, this.pz] = this.resolveBuildingCollision(this.px, this.py, this.pz, 0.42, true);
+
+      // Si el cuerpo choca con una pared/objeto sólido, convertir la corrección
+      // espacial del colisionador en un tropiezo breve y graduado por velocidad.
+      const blockedX = intendedX - this.px;
+      const blockedZ = intendedZ - this.pz;
+      const blockedDistance = Math.hypot(blockedX, blockedZ);
+      const collisionImpulse = blockedDistance / Math.max(dt, 1e-4);
+      if (blockedDistance > 0.025 && collisionImpulse > 1.15 && this.playerStumbleTimer <= 0.08) {
+        const sideImpulse = blockedX * Math.cos(this.pAngle) - blockedZ * Math.sin(this.pAngle);
+        const direction = Math.sign(sideImpulse || (blockedX * Math.sin(this.pAngle) + blockedZ * Math.cos(this.pAngle)) || 1);
+        this.playerStumbleTimer = THREE.MathUtils.clamp(0.16 + collisionImpulse * 0.018, 0.16, 0.48);
+        this.playerStumbleStrength = direction * THREE.MathUtils.clamp(collisionImpulse * 0.012, 0.025, 0.19);
+        this.playerRollVelocity += this.playerStumbleStrength * 2.2;
+      }
 
       const towerStoryHeight = 4.2;
       const towerBaseY = groundHeightAt(0, -195);
