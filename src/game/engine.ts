@@ -6350,7 +6350,10 @@ export class NuevaLimaEngine {
       const rig = this.playerRig;
       // Flexión de rodilla: máxima al despegar el pie (primera mitad de la fase de balanceo)
       const swingBump = (ph: number) => Math.pow(Math.max(0, -Math.cos(ph + 0.45)), 1.25);
-      const kneeK = (0.5 + run * 0.65) * ampN;
+      // En escaleras el pie necesita despejar cada peldaño: aumenta la flexión
+      // durante la fase de balanceo, sin alterar la zancada en terreno llano.
+      const stairKneeLift = onMetroStairs ? 0.24 : 0;
+      const kneeK = (0.5 + run * 0.65 + stairKneeLift) * ampN;
       const lKnee = 0.07 * Math.min(1, ampN) + kneeK * swingBump(phase);
       const rKnee = 0.07 * Math.min(1, ampN) + kneeK * swingBump(phase + Math.PI);
       const hipL = legSwing, hipR = -legSwing;
@@ -6359,8 +6362,9 @@ export class NuevaLimaEngine {
       rig.leftKnee.rotation.x = THREE.MathUtils.damp(rig.leftKnee.rotation.x, lKnee, 20, dt);
       rig.rightKnee.rotation.x = THREE.MathUtils.damp(rig.rightKnee.rotation.x, rKnee, 20, dt);
       // El pie intenta quedar plano: compensa cadera + rodilla (y levanta la punta al despegar)
-      rig.leftAnkle.rotation.x = THREE.MathUtils.damp(rig.leftAnkle.rotation.x, -(hipL + lKnee) * 0.8 + Math.max(0, hipL) * 0.25, 20, dt);
-      rig.rightAnkle.rotation.x = THREE.MathUtils.damp(rig.rightAnkle.rotation.x, -(hipR + rKnee) * 0.8 + Math.max(0, hipR) * 0.25, 20, dt);
+      const stairToeClearance = onMetroStairs ? 0.12 : 0;
+      rig.leftAnkle.rotation.x = THREE.MathUtils.damp(rig.leftAnkle.rotation.x, -(hipL + lKnee) * 0.8 + Math.max(0, hipL) * 0.25 - stairToeClearance * swingBump(phase), 20, dt);
+      rig.rightAnkle.rotation.x = THREE.MathUtils.damp(rig.rightAnkle.rotation.x, -(hipR + rKnee) * 0.8 + Math.max(0, hipR) * 0.25 - stairToeClearance * swingBump(phase + Math.PI), 20, dt);
       // Codos: ligera flexión al caminar, brazos doblados al correr (más al adelantar el brazo)
       const elbowBase = 0.12 * Math.min(1, ampN) + run * 0.75 * Math.min(1, ampN);
       const lForward = Math.max(0, Math.sin(phase - 0.35));
