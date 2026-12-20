@@ -1393,12 +1393,16 @@ export function createEnemyModel(
       ? 0x090d16
       : kind === 'police'
       ? 0x1e3a8a
+      : kind === 'nurse' || kind === 'doctor'
+      ? 0xf1f5f9
+      : kind === 'serenazgo'
+      ? 0x166534
       : kind === 'gang'
       ? 0x9f1239
       : kind === 'merchant'
       ? (npcTop?.color ?? (region === 'island' ? 0x168aad : region === 'sierra' ? 0x9a633b : 0xd97706))
       : (npcTop?.color ?? palettes.tops[Math.floor(Math.random() * palettes.tops.length)]);
-  const pantsColor = kind === 'suat' ? 0x111827 : kind === 'police' ? 0x0f172a : (npcLegs?.color ?? palettes.pants[Math.floor(Math.random() * palettes.pants.length)]);
+  const pantsColor = kind === 'suat' ? 0x111827 : kind === 'police' ? 0x0f172a : kind === 'nurse' ? 0x1e3a8a : kind === 'doctor' ? 0x334155 : kind === 'serenazgo' ? 0x14532d : (npcLegs?.color ?? palettes.pants[Math.floor(Math.random() * palettes.pants.length)]);
   const shoeColor = kind === 'suat' ? 0x111827 : kind === 'police' ? 0x111827 : (npcShoes?.color ?? palettes.shoes[Math.floor(Math.random() * palettes.shoes.length)]);
   const skinPalette = [0xf0c49d, 0xdca47d, 0xc98d68, 0xa96f50, 0x87583f, 0x704832];
   const hairRoll = Math.random();
@@ -1438,6 +1442,42 @@ export function createEnemyModel(
   torso.position.y = 1.15;
   torso.castShadow = true;
   mesh.add(torso);
+
+  // Uniformes de servicios públicos: siluetas y colores legibles a distancia.
+  if (kind === 'nurse' || kind === 'doctor') {
+    const coatTrim = new THREE.MeshStandardMaterial({ color: kind === 'nurse' ? 0x2563eb : 0x94a3b8, roughness: 0.82 });
+    for (const side of [-1, 1]) {
+      const lapel = new THREE.Mesh(createBeveledBoxGeometry(0.105, 0.38, 0.025, 0.012, 2), coatTrim);
+      lapel.position.set(side * 0.105, 1.22, 0.145);
+      lapel.rotation.z = side * -0.12;
+      mesh.add(lapel);
+    }
+    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.085, 0.012), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65 }));
+    badge.position.set(0.145, 1.31, 0.146);
+    mesh.add(badge);
+    const crossMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.052, 0.008), crossMat);
+    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.018, 0.008), crossMat);
+    crossV.position.set(0.145, 1.31, 0.155);
+    crossH.position.copy(crossV.position);
+    mesh.add(crossV, crossH);
+    // Estetoscopio sencillo, sin sobrecargar el modelo.
+    const tube = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.009, 6, 18, Math.PI), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.25 }));
+    tube.rotation.z = Math.PI;
+    tube.position.set(0, 1.28, 0.15);
+    mesh.add(tube);
+  } else if (kind === 'serenazgo') {
+    const reflective = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.48, metalness: 0.12 });
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.465, 0.045, 0.275), reflective);
+    band.position.set(0, 1.02, 0.012);
+    mesh.add(band);
+    const chestPatch = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.065, 0.014), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.75 }));
+    chestPatch.position.set(-0.13, 1.32, 0.145);
+    mesh.add(chestPatch);
+    const lettering = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.018, 0.008), new THREE.MeshBasicMaterial({ color: 0x14532d }));
+    lettering.position.set(-0.13, 1.32, 0.155);
+    mesh.add(lettering);
+  }
 
   if (useWardrobe && npcTop) {
     const detailMat = new THREE.MeshStandardMaterial({
@@ -1611,6 +1651,29 @@ export function createEnemyModel(
     );
     cap.position.set(0, 0.13, 0.01);
     headGroup.add(cap);
+  } else if (kind === 'nurse') {
+    const capMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.82 });
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.055, 18), capMat);
+    cap.position.set(0, 0.125, 0);
+    headGroup.add(cap);
+    const crossMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.05, 0.008), crossMat);
+    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.018, 0.008), crossMat);
+    crossV.position.set(0, 0.156, 0.145);
+    crossH.position.copy(crossV.position);
+    headGroup.add(crossV, crossH);
+  } else if (kind === 'doctor') {
+    const hairCover = new THREE.Mesh(new THREE.SphereGeometry(0.146, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.25), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85 }));
+    hairCover.position.set(0, 0.055, -0.005);
+    headGroup.add(hairCover);
+  } else if (kind === 'serenazgo') {
+    const capMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.7 });
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.155, 0.075, 20), capMat);
+    cap.position.set(0, 0.13, 0.01);
+    headGroup.add(cap);
+    const badge = new THREE.Mesh(new THREE.CircleGeometry(0.027, 12), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.45, roughness: 0.45 }));
+    badge.position.set(0, 0.13, 0.15);
+    headGroup.add(badge);
   } else if (kind === 'gang') {
     const bandana = new THREE.Mesh(
       new THREE.CylinderGeometry(0.138, 0.142, 0.08, 20),
@@ -1809,7 +1872,7 @@ export function createEnemyModel(
   const { leg: rightLeg, knee: rightKnee, ankle: rightAnkle, toe: rightToe } = makeLeg(1);
 
   // Prendas regionales por capas: siluetas reconocibles sin cambiar el esqueleto.
-  if (kind !== 'police' && kind !== 'suat') {
+  if (kind !== 'police' && kind !== 'suat' && kind !== 'nurse' && kind !== 'doctor' && kind !== 'serenazgo') {
     if (region === 'sierra') {
       const ponchoMat = new THREE.MeshStandardMaterial({ color: [0x9a3f35, 0x365d4a, 0x8a6535, 0x694b78][Math.floor(Math.random() * 4)], roughness: 0.94 });
       const poncho = new THREE.Mesh(createBeveledBoxGeometry(0.58, 0.5, 0.31, 0.045, 2), ponchoMat);
