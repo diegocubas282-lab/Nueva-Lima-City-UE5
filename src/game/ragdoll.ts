@@ -229,6 +229,17 @@ export class Ragdoll {
           prev[i].z += (pos[i].z - prev[i].z) * 0.7 * act;
         }
       }
+      // Apoyo secundario: cuando el torso ya pierde verticalidad, las rodillas buscan el suelo
+      // para repartir el impacto junto con las manos (sin forzar esta pose durante una caída leve).
+      const brace = THREE.MathUtils.smoothstep(tilt, 0.18, 0.62);
+      if (brace > 0.001) {
+        for (const i of [KL, KR]) {
+          const tx = pos[i].x + this.fallDir.x * 0.16;
+          const tz = pos[i].z + this.fallDir.z * 0.16;
+          const ty = this.groundAt(tx, tz) + RADIUS[i] + 0.025;
+          pull(i, tx, ty, tz, 8 * act * brace);
+        }
+      }
       // Brazos
       const lat = v3.copy(pos[SR]).sub(pos[SL]).normalize();
       const fl = Math.sin(t * 14 + this.flailPhase);
