@@ -436,6 +436,7 @@ export class NuevaLimaEngine {
   private playerRagdoll: Ragdoll | null = null;
   private lastHitKick = { vx: 0, vz: 0 };
   private detachedVehicleParts: Array<{ mesh: THREE.Object3D; vx: number; vy: number; vz: number; spin: number; life: number }> = [];
+  private detachedNpcToyParts: Array<{ mesh: THREE.Object3D; vx: number; vy: number; vz: number; spin: number; life: number }> = [];
   private explosionVisuals: ExplosionVisual[] = [];
 
   // Input & Notifications
@@ -4659,6 +4660,61 @@ export class NuevaLimaEngine {
     return true;
   }
 
+  /** Desprendimiento arcade de piezas de muñeco: sin sangre ni daño adicional al NPC. */
+  private detachNpcToyPart(e: EnemyEntity, speed: number, fwdX: number, fwdZ: number) {
+    const candidates: THREE.Object3D[] = [e.leftArm, e.rightArm, e.leftLeg, e.rightLeg, e.headGroup];
+    const available = candidates.filter((part) => part.visible && !part.userData.toyPartDetached);
+    if (!available.length || this.detachedNpcToyParts.length >= 24) return;
+    const source = available[Math.floor(Math.random() * available.length)];
+    source.updateWorldMatrix(true, true);
+    const position = source.getWorldPosition(new THREE.Vector3());
+    const quaternion = source.getWorldQuaternion(new THREE.Quaternion());
+    const scale = source.getWorldScale(new THREE.Vector3());
+    const piece = source.clone(true);
+    source.visible = false;
+    source.userData.toyPartDetached = true;
+    this.scene.add(piece);
+    piece.position.copy(position);
+    piece.quaternion.copy(quaternion);
+    piece.scale.copy(scale);
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const kick = THREE.MathUtils.clamp((speed - 10) * 0.22, 1.2, 4.2);
+    this.detachedNpcToyParts.push({
+      mesh: piece,
+      vx: e.vx + fwdX * kick + side * fwdZ * kick * 0.42,
+      vy: 2.2 + Math.random() * 2.1,
+      vz: e.vz + fwdZ * kick - side * fwdX * kick * 0.42,
+      spin: side * (3 + Math.random() * 5),
+      life: 5.5,
+    });
+  }
+
+  /** Rebote ligero de las piezas de muñeco; reutiliza geometrías/materiales del NPC. */
+  private updateDetachedNpcToyParts(dt: number) {
+    for (let i = this.detachedNpcToyParts.length - 1; i >= 0; i--) {
+      const part = this.detachedNpcToyParts[i];
+      part.life -= dt;
+      part.vy -= 15 * dt;
+      part.mesh.position.x += part.vx * dt;
+      part.mesh.position.y += part.vy * dt;
+      part.mesh.position.z += part.vz * dt;
+      part.mesh.rotation.x += part.spin * dt * 0.55;
+      part.mesh.rotation.z += part.spin * dt * 0.38;
+      const floor = groundHeightAt(part.mesh.position.x, part.mesh.position.z) + 0.07;
+      if (part.mesh.position.y < floor) {
+        part.mesh.position.y = floor;
+        part.vy = Math.abs(part.vy) * 0.2;
+        part.vx *= 0.68;
+        part.vz *= 0.68;
+        part.spin *= 0.56;
+      }
+      if (part.life <= 0) {
+        this.scene.remove(part.mesh);
+        this.detachedNpcToyParts.splice(i, 1);
+      }
+    }
+  }
+
   private updateRagdolls(dt: number) {
     for (let i = this.ragdolls.length - 1; i >= 0; i--) {
       const r = this.ragdolls[i];
@@ -5045,6 +5101,7 @@ export class NuevaLimaEngine {
     }
     this.updateRagdolls(dt);
     this.updateDetachedVehicleParts(dt);
+    this.updateDetachedNpcToyParts(dt);
     this.updateCriticalVehicleDamage(dt);
     this.updateExplosionVisuals(dt);
     this.updateParticles(dt);
@@ -7513,6 +7570,7 @@ export class NuevaLimaEngine {
               e.panicTimer = 4;
               this.camShake = Math.max(this.camShake, Math.min(0.16, speed * 0.006));
               soundEngine.playCollision(Math.min(0.8, speed / 28));
+              if (speed > 13) this.detachNpcToyPart(e, speed, fwdX, fwdZ);
             } else if (ahead > 1 && ahead < 5 + speed * 0.7 && Math.abs(lateral) < 2.6) {
               const side = lateral >= 0 ? 1 : -1;
               e.vx = fwdZ * side * 6.2; e.vz = -fwdX * side * 6.2;
