@@ -71,6 +71,9 @@ export class Ragdoll {
   private fallDir = new THREE.Vector3();
   private stepFoot: number;
   private flailPhase = Math.random() * 6.28;
+  /** Se llama al golpear el suelo con fuerza (0..1). */
+  onImpact?: (intensity: number) => void;
+  private impactCooldown = 0;
 
   constructor(rig: RagdollRig, hit: RagdollHit, groundAt: (x: number, z: number) => number) {
     this.rig = rig;
@@ -192,6 +195,7 @@ export class Ragdoll {
 
   private step(h: number) {
     const t = this.time;
+    if (this.impactCooldown > 0) this.impactCooldown -= h;
     const active = Math.max(0, 1 - t / this.activeTime);
     const act = active * active * (3 - 2 * active); // fuerza que decae suave
     const pos = this.pos, prev = this.prev;
@@ -295,6 +299,11 @@ export class Ragdoll {
       for (let i = 0; i < N; i++) {
         const gy = this.groundAt(pos[i].x, pos[i].z) + RADIUS[i];
         if (pos[i].y < gy) {
+          const vyIn = (pos[i].y - prev[i].y) / h;
+          if (this.onImpact && vyIn < -3.5 && this.impactCooldown <= 0 && (i <= HD)) {
+            this.impactCooldown = 0.3;
+            this.onImpact(Math.min(1, -vyIn / 12));
+          }
           pos[i].y = gy;
           // fricción: frena la velocidad horizontal
           const f = 0.55;

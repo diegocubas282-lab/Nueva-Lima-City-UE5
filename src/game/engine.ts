@@ -8,6 +8,7 @@ import { ISLAND_CRATES, ISLAND_PEOPLE } from './island';
 import { AIRPORT } from './airportLayout';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { DistanceCuller, LightPool, applyDetailLod } from './renderBudget';
+import { Soundscape } from './soundscape';
 import { Ragdoll, resetRigPose, type RagdollHit, type RagdollRig } from './ragdoll';
 import { pickAmbientType, trafficPhase, trafficTimeFactor, trafficZoneFactor } from './trafficDensity';
 import { HOSPITAL_AMBULANCES, HOSPITAL_SPAWN, POLICE_STATION } from './missionLandmarks';
@@ -435,6 +436,12 @@ export class NuevaLimaEngine {
   private ragdolls: Array<{ rd: Ragdoll; mesh: THREE.Object3D; life: number }> = [];
   private playerRagdoll: Ragdoll | null = null;
   private runOverCooldown = 0;
+  private soundscape = new Soundscape();
+  private lastStepSign = 0;
+  private coastLevel = 0;
+  private coastTimer = 0;
+  private impactSoundCd = 0;
+  private listenerRight = { x: 1, z: 0 };
   private lastHitXZ: { x: number; z: number } | null = null;
   private bikeSlip = 0;
   private knockdownRest = 0;
@@ -2299,7 +2306,10 @@ export class NuevaLimaEngine {
     else if (rep.respect >= 65) line = pick(['«Buenas, jefe.»', '«Con respeto, patrón.»', '«Ese sí es de los que mandan...»']);
     else if (rep.respect <= 18 && Math.random() < 0.6) line = pick(['«Qué roche...»', '«Ese sí está de capa caída.»', '«Mejor no lo miro.»']);
     else if (rep.sexAppeal <= 14 && Math.random() < 0.4) line = pick(['«Uy... ni modo.»', '«Cámbiate esa ropa, hermano.»']);
-    if (line) this.showBanner(line, 2.2);
+    if (line) {
+      this.showBanner(line, 2.2);
+      soundEngine.bark(line.replace(/[«»]/g, ''), Math.hypot(near.x - this.px, near.z - this.pz), near.id, near.id % 3 !== 0);
+    }
   }
 
   public setMarketMenuOpen(open: boolean, restaurant = false) {
@@ -4622,6 +4632,7 @@ export class NuevaLimaEngine {
     e.hitReact = { t: 0, dur: THREE.MathUtils.clamp(0.9 + sev * 1.6, 0.9, 2.2), zone, front, sev: Math.max(0.35, sev), seed: Math.random() * 6.28 };
     if (zone === 'legL' || zone === 'legR') { e.vx *= 0.35; e.vz *= 0.35; }
     soundEngine.playNpcPain(0.8 + (e.expressionSeed % 1) * 0.5);
+    if (Math.random() < 0.65) this.say(e, ['¡Ay! ¡Me dieron!', '¡Ay, carajo!', '¡Me duele!', '¡No dispares!', '¡Auxilio, estoy herido!']);
   }
 
   /** Animación de dolor: gesto facial, manos a la herida, columna doblada, pierna que cede. */
@@ -4694,6 +4705,96 @@ export class NuevaLimaEngine {
     e.brows.forEach((brow, index) => { brow.rotation.z = THREE.MathUtils.lerp(brow.rotation.z, (index === 0 ? 1 : -1) * 0.55, w) });
     e.mouth.scale.y = THREE.MathUtils.lerp(e.mouth.scale.y, 2.4 + Math.sin(hr.t * 22) * 0.3, w);
     e.mouth.scale.x = THREE.MathUtils.lerp(e.mouth.scale.x, 1.25, w);
+  }
+
+  /** Frase de un NPC con voz del sistema (volumen por distancia; no pisa diálogos). */
+  private say(e: EnemyEntity, lines: string[]) {
+    const dist = Math.hypot(e.x - this.px, e.z - this.pz);
+    if (dist > 34 || this.cinematicActive) return;
+    const female = (e.id % 3) === 0 || e.kind === 'merchant' && e.id % 2 === 0;
+    soundEngine.bark(lines[Math.floor(Math.random() * lines.length)], dist, e.id * 7 + (e.expressionSeed * 10 | 0), !female);
+  }
+
+  /** Barks según el estado: pánico, amenazas, policía, vendedores y charla. */
+  private updateBarks(e: EnemyEntity, dt: number, dist: number) {
+    e.barkCd = (e.barkCd ?? (3 + Math.random() * 8)) - dt;
+    const prev = e.lastBehavior;
+    e.lastBehavior = e.behaviorState;
+    if (dist > 34 || e.isMissionCompanion) return;
+    if (prev !== undefined && prev !== e.behaviorState) {
+      if (e.behaviorState === 'fleeing' && (e.kind === 'citizen' || e.kind === 'merchant')) {
+        this.say(e, ['¡Auxilio!', '¡Ay Dios mío!', '¡Llamen a la policía!', '¡Corran, corran!', '¡Socorro!', '¡Un loco!']);
+        e.barkCd = 6 + Math.random() * 6;
+      } else if (e.behaviorState === 'hostile' && e.kind === 'gang') {
+        this.say(e, ['¡Te vas a morir, causa!', '¡Ya fuiste!', '¡Aquí no entras!', '¡Te voy a quebrar!']);
+        e.barkCd = 5 + Math.random() * 5;
+      } else if (e.behaviorState === 'hostile' && (e.kind === 'police' || e.kind === 'suat')) {
+        this.say(e, ['¡Alto, policía!', '¡Suelte el arma!', '¡Manos arriba!', '¡Deténgase ahora!']);
+        e.barkCd = 6 + Math.random() * 6;
+      }
+      return;
+    }
+    if (e.barkCd > 0) return;
+    e.barkCd = 8 + Math.random() * 14;
+    if (e.behaviorState === 'hostile' && e.kind === 'gang') this.say(e, ['¡Dispárale, dispárale!', '¡No se escapa!', '¡Ríndete, pues!']);
+    else if (e.behaviorState === 'hostile' && (e.kind === 'police')) this.say(e, ['¡Alto ahí!', '¡Quédese quieto!', '¡Refuerzos, refuerzos!']);
+    else if (e.kind === 'merchant' && e.behaviorState === 'peaceful' && dist < 20) this.say(e, ['¡Lleve, lleve, a un sol!', '¡Anticuchos calientitos!', '¡Pase, pase, joven!', '¡Barato, barato, caserito!', '¡Choclo con queso!']);
+    else if (e.kind === 'citizen' && e.behaviorState === 'peaceful' && dist < 11 && Math.random() < 0.35) this.say(e, ['¿Qué tal, causa?', 'Todo bien, hermano.', 'Oe, ya me voy pues.', '¡Chévere!', 'Qué día, ¿no?']);
+  }
+
+  private thudAt(x: number, z: number, k: number) {
+    const d = Math.hypot(x - this.px, z - this.pz);
+    const g = Math.pow(Math.max(0, 1 - d / 60), 1.2) * k;
+    if (g < 0.03) return;
+    const pan = d > 0.5 ? THREE.MathUtils.clamp(((x - this.px) * this.listenerRight.x + (z - this.pz) * this.listenerRight.z) / d, -1, 1) * 0.8 : 0;
+    this.soundscape.bodyThud(soundEngine.getBus(), g, pan);
+  }
+
+  /** Alimenta el paisaje sonoro: ambiente, motores, sirenas, helicóptero. */
+  private updateSoundscape(dt: number) {
+    if (!this.started) return;
+    this.impactSoundCd -= dt;
+    this.camera.updateMatrixWorld();
+    const me = this.camera.matrixWorld.elements;
+    const rl = Math.hypot(me[0], me[2]) || 1;
+    this.listenerRight = { x: me[0] / rl, z: me[2] / rl };
+    this.coastTimer -= dt;
+    if (this.coastTimer <= 0) {
+      this.coastTimer = 0.5;
+      let w = 0, n = 0;
+      for (const r of [18, 40, 75]) for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        n++;
+        if (waterSurfaceAt(this.px + Math.cos(a) * r, this.pz + Math.sin(a) * r) !== null) w += (r === 18 ? 1.4 : r === 40 ? 1 : 0.6);
+      }
+      this.coastLevel = THREE.MathUtils.clamp(w / (n * 0.55), 0, 1);
+    }
+    const mapVehicle = (v: VehicleEntity) => ({
+      x: v.x, z: v.z, vx: v.vx, vz: v.vz, speed: v.speed, maxSpeed: v.maxSpeed, type: v.type, id: v.id,
+      siren: !!v.sirenLight && v.sirenLight.intensity > 0.5 && !v.isDestroyed,
+    });
+    const near: ReturnType<typeof mapVehicle>[] = [];
+    for (const v of this.vehicles) {
+      if (v.isDestroyed || Math.abs(v.x - this.px) > 180 || Math.abs(v.z - this.pz) > 180) continue;
+      near.push(mapVehicle(v));
+    }
+    const av = this.activeVehicle && !this.activeVehicle.isDestroyed ? mapVehicle(this.activeVehicle) : null;
+    const heli = this.helicopterGroup.visible ? { x: this.helicopterGroup.position.x, z: this.helicopterGroup.position.z } : null;
+    this.soundscape.update(dt, {
+      hour: this.timeOfDayHours,
+      weather: this.weather,
+      indoors: !!this.insideInteriorId,
+      coast: this.coastLevel,
+      density: THREE.MathUtils.clamp(trafficZoneFactor(this.px, this.pz) / 1.5, 0.12, 1),
+      listener: { x: this.px, z: this.pz, rightX: this.listenerRight.x, rightZ: this.listenerRight.z },
+      player: {
+        vehicle: av,
+        throttle: (this.keys['KeyW'] || this.keys['ArrowUp']) ? 1 : (this.keys['KeyS'] || this.keys['ArrowDown']) ? 0.5 : 0,
+        boosting: !!(this.keys['ShiftLeft'] || this.keys['ShiftRight']) && this.nitro > 4,
+      },
+      vehicles: near,
+      helicopter: heli,
+    }, this.pauseMenuOpen ? null : soundEngine.getBus());
   }
 
   /** Atropellos: el jugador y el tráfico arrollan peatones (caja del vehículo, no un radio). */
@@ -4785,6 +4886,7 @@ export class NuevaLimaEngine {
     if (e.hp > 0 && dmg > 0) this.startHitReaction(e, dmg, knockX, knockZ, hitHeight ?? (headshot ? 1.6 : 1.2));
     this.lastHitXZ = null;
     if (e.hp <= 0) {
+      if (Math.random() < 0.7) this.say(e, ['¡Aaay!', '¡No...!', '¡Me mataron!']);
       this.spawnParticles(e.x, e.y + 1.0, e.z, 0xf43f5e, 10);
       if (!this.startNpcRagdoll(e, knockX, knockZ, headshot, hitHeight)) this.scene.remove(e.mesh);
       this.enemies.splice(index, 1);
@@ -4821,6 +4923,7 @@ export class NuevaLimaEngine {
     e.mesh.visible = true;
     e.mesh.rotation.x = 0;
     const rd = new Ragdoll(rig, hit, groundHeightAt);
+    rd.onImpact = (k) => this.thudAt(e.mesh.position.x, e.mesh.position.z, k);
     this.ragdolls.push({ rd, mesh: e.mesh, life: 16 });
     while (this.ragdolls.length > (this.isSoftwareGl ? 6 : 12)) {
       const old = this.ragdolls.shift();
@@ -5042,6 +5145,7 @@ export class NuevaLimaEngine {
     this.playerRagdoll = new Ragdoll(rig, {
       vx: k.vx, vz: k.vz, height: 1.25, lift, bodyVx: this.pvx * 0.6, bodyVz: this.pvz * 0.6,
     }, groundHeightAt);
+    this.playerRagdoll.onImpact = (k2) => this.thudAt(this.px, this.pz, k2);
   }
 
   private clearPlayerRagdoll() {
@@ -5401,6 +5505,7 @@ export class NuevaLimaEngine {
       this.updatePreviewCamera(dt);
     }
     this.updateRagdolls(dt);
+    this.updateSoundscape(dt);
     this.updateDetachedVehicleParts(dt);
     this.updateDetachedNpcToyParts(dt);
     this.updateCriticalVehicleDamage(dt);
@@ -6702,6 +6807,11 @@ export class NuevaLimaEngine {
       const gaitOn = amp > 0.03;
       if (gaitOn) this.walkCycle += dt * (onMetroStairs ? 9.6 : (6.2 + 2.4 * Math.min(1.7, horizSpeed / 6.2)) * (sprinting ? 1.15 : 1));
       const phase = this.walkCycle;
+      const stepSign = Math.sign(Math.sin(phase));
+      if (gaitOn && stepSign !== this.lastStepSign && this.grounded && !this.isSwimming && horizSpeed > 0.8) {
+        this.soundscape.footstep(soundEngine.getBus(), this.surfaceLabel, horizSpeed, !!this.insideInteriorId, stepSign > 0);
+      }
+      this.lastStepSign = stepSign;
       const run = sprinting ? 1 : 0;
       const stride = Math.sin(phase) + 0.12 * Math.sin(2 * phase + 0.6);       // el paso no es una senoide pura
       const ampN = Math.min(1.25, amp);
@@ -7342,6 +7452,13 @@ export class NuevaLimaEngine {
         // Tras esperar demasiado, avanza despacio para no formar un nudo
         route.waiting = blocked ? route.waiting + dt : 0;
         if (blocked) desiredSpeed = route.waiting > 4 ? 3 : 0;
+        if (blocked && route.waiting > 1.6 && Math.random() < dt * 0.35) {
+          const hd = Math.hypot(v.x - this.px, v.z - this.pz);
+          if (hd < 85) {
+            const pan = hd > 0.5 ? THREE.MathUtils.clamp(((v.x - this.px) * this.listenerRight.x + (v.z - this.pz) * this.listenerRight.z) / hd, -1, 1) * 0.9 : 0;
+            this.soundscape.honk(soundEngine.getBus(), hd, pan, v.type === 'moto' || v.type === 'mototaxi');
+          }
+        }
         v.speed = THREE.MathUtils.damp(v.speed, desiredSpeed, 3.5, dt);
 
         let diff = v.aiTargetAngle - v.angle;
@@ -8253,6 +8370,7 @@ export class NuevaLimaEngine {
       }
 
       this.applyHitReaction(e, dt);
+      this.updateBarks(e, dt, dist);
 
       if (e.hitFlash > 0) {
         e.hitFlash -= dt;
@@ -8508,6 +8626,12 @@ export class NuevaLimaEngine {
           this.triggerExplosion(p.x, p.y, p.z, p.explosiveRadius, p.damage);
         } else if (hit) {
           this.spawnParticles(p.x, p.y, p.z, 0xfef08a, 3);
+          if (this.impactSoundCd <= 0) {
+            this.impactSoundCd = 0.06;
+            const d = Math.hypot(p.x - this.px, p.z - this.pz);
+            const pan = d > 0.5 ? THREE.MathUtils.clamp(((p.x - this.px) * this.listenerRight.x + (p.z - this.pz) * this.listenerRight.z) / d, -1, 1) * 0.8 : 0;
+            this.soundscape.bulletImpact(soundEngine.getBus(), d, pan);
+          }
         }
         this.scene.remove(p.mesh);
         this.projectiles.splice(i, 1);

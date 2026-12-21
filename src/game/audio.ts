@@ -1,5 +1,6 @@
 import type { RadioStationId, WeaponId } from './types';
 import { voiceKey } from './voice';
+import type { SoundBus } from './soundscape';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -72,7 +73,7 @@ class SoundEngine {
     await this.loadVoiceManifest();
     if (this.muted) return;
     const asset = this.voiceManifest[voiceKey(speaker, text)];
-    if (!asset) return;
+    if (!asset) { this.speakLine(speaker, text); return; }
     this.stopVoice();
     const audio = new Audio(asset);
     audio.preload = 'auto';
@@ -83,7 +84,87 @@ class SoundEngine {
     try { await audio.play(); } catch { if (this.voiceAudio === audio) this.voiceAudio = null; }
   }
 
+  /** Bus de audio compartido (contexto, salida filtrada y ruido) para el paisaje sonoro. */
+  public getBus(): SoundBus | null {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.noiseBuffer || !this.masterFilter) return null;
+    return { ctx, out: this.masterFilter, noise: this.noiseBuffer };
+  }
+
+  // ---------- Voces (síntesis del sistema cuando no hay audio grabado) ----------
+  private ttsVoices: SpeechSynthesisVoice[] = [];
+  private lastBark = 0;
+
+  private tts(): SpeechSynthesis | null {
+    return typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null;
+  }
+
+  private spanishVoices(): SpeechSynthesisVoice[] {
+    const tts = this.tts();
+    if (!tts) return [];
+    if (!this.ttsVoices.length) this.ttsVoices = tts.getVoices().filter((v) => /^es/i.test(v.lang));
+    return this.ttsVoices;
+  }
+
+  private pickVoice(male: boolean, seed: number): SpeechSynthesisVoice | null {
+    const all = this.spanishVoices();
+    if (!all.length) return null;
+    const maleRe = /(pablo|raul|raúl|jorge|diego|carlos|juan|alvaro|álvaro|enrique|miguel|andres|andrés|male|hombre)/i;
+    const femRe = /(sabina|helena|laura|paulina|monica|mónica|elena|lucia|lucía|maria|maría|female|mujer|paloma|dalia|elvira|marisol)/i;
+    const pref = (v: SpeechSynthesisVoice) => (/es-(PE|MX|US|419|CO|AR|CL)/i.test(v.lang) ? 0 : 1);
+    const gendered = all.filter((v) => (male ? maleRe : femRe).test(v.name));
+    const pool = (gendered.length ? gendered : all).slice().sort((a, b) => pref(a) - pref(b));
+    const best = pool.filter((v) => pref(v) === pref(pool[0]));
+    return best[Math.abs(seed) % best.length];
+  }
+
+  private hash(text: string): number {
+    let h = 7;
+    for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
+    return Math.abs(h);
+  }
+
+  private speakRaw(text: string, male: boolean, seed: number, pitch: number, rate: number, volume: number) {
+    const tts = this.tts();
+    if (!tts || this.muted) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'es-PE';
+    const voice = this.pickVoice(male, seed);
+    if (voice) { u.voice = voice; u.lang = voice.lang; }
+    u.pitch = Math.min(2, Math.max(0.1, pitch));
+    u.rate = Math.min(1.6, Math.max(0.6, rate));
+    u.volume = Math.min(1, Math.max(0, volume));
+    tts.speak(u);
+  }
+
+  /** Línea de diálogo/cinemática: voz distinta según el personaje. */
+  private speakLine(speaker: string, text: string) {
+    const tts = this.tts();
+    if (!tts) return;
+    tts.cancel();
+    const h = this.hash(speaker);
+    const fem = /(rosa|mar[ií]a|carmen|luc[ií]a|sof[ií]a|ana|do[ñn]a|se[ñn]ora|madre|mam[áa]|abuela|enfermera|doctora|vendedora|locutora|cajera|recepcionista)/i.test(speaker);
+    const lucho = /lucho/i.test(speaker);
+    const pitch = lucho ? 0.62 : fem ? 1.15 + (h % 20) / 100 : 0.8 + (h % 35) / 100;
+    const rate = lucho ? 0.86 : 0.98 + (h % 14) / 100;
+    this.speakRaw(text, !fem, h, pitch, rate, 0.95);
+  }
+
+  /** Frase corta de un NPC (barks): volumen por distancia, sin pisar diálogos ni otros barks. */
+  public bark(text: string, dist: number, seed: number, male = true) {
+    const tts = this.tts();
+    if (!tts || this.muted || this.voiceAudio) return;
+    const now = performance.now();
+    if (now - this.lastBark < 1500 || tts.speaking) return;
+    const vol = Math.pow(Math.max(0, 1 - dist / 34), 1.2);
+    if (vol < 0.08) return;
+    this.lastBark = now;
+    const h = Math.abs(seed | 0);
+    this.speakRaw(text, male, h, (male ? 0.78 : 1.12) + (h % 30) / 100, 1.02 + (h % 18) / 100, vol * 0.9);
+  }
+
   public stopVoice() {
+    this.tts()?.cancel();
     if (!this.voiceAudio) return;
     this.voiceAudio.pause();
     this.voiceAudio.currentTime = 0;
