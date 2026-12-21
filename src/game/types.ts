@@ -91,6 +91,9 @@ export type VehicleType =
 
 export interface VehicleEntity {
   id: number;
+  /** Vuelco arcade: animación física visible y recuperación manual. */
+  flip?: { phase: 'air' | 'down' | 'righting'; elapsed: number; direction: 1 | -1; spin: number; startRoll: number };
+  flipCooldown?: number;
   /** Tráfico ambiental dinámico: aparece y desaparece según zona y hora. */
   isAmbientTraffic?: boolean;
   type: VehicleType;
