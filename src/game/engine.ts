@@ -5083,6 +5083,8 @@ export class NuevaLimaEngine {
   }
 
   /** El motociclista sale despedido; la moto cae de lado. Se levanta solo tras unos segundos. */
+  private isTwoWheeler(v: VehicleEntity) { return v.type === 'moto' || v.type === 'delivery' || v.type === 'mototaxi'; }
+
   private crashFromBike(v: VehicleEntity, severity: number, _why: string) {
     if (this.activeVehicle !== v || this.playerRagdoll) return;
     const spd = Math.abs(v.speed);
@@ -5092,6 +5094,12 @@ export class NuevaLimaEngine {
     soundEngine.setTireSqueal(0);
     soundEngine.playCollision(Math.min(1, severity / 30));
     this.playerRig.group.visible = true;
+    if (v.type === 'mototaxi') {
+      // El mototaxi no muestra piloto: sale despedido desde el asiento, de pie.
+      this.endRiderPose();
+      this.playerRig.group.position.set(v.x - Math.sin(v.angle) * 0.1, v.y + 0.35, v.z - Math.cos(v.angle) * 0.1);
+      this.playerRig.group.rotation.set(0, v.angle, 0);
+    }
     this.playerRig.group.updateMatrixWorld(true);
     this.px = v.x; this.py = v.y; this.pz = v.z;
     this.pvx = this.pvy = this.pvz = 0;
@@ -7119,7 +7127,7 @@ export class NuevaLimaEngine {
         v.vz = forwardZ * v.speed - Math.sin(v.angle) * postImpactSide * 0.58;
       }
       v.driftFactor = Math.min(1, v.driftFactor + impact * 0.018);
-      if (v === this.activeVehicle && v.type === 'moto' && impact > 7.5) {
+      if (v === this.activeVehicle && this.isTwoWheeler(v) && impact > (v.type === 'mototaxi' ? 9 : 7.5)) {
         this.crashFromBike(v, impact * 1.6, 'choque');
         return;
       }
@@ -7185,9 +7193,10 @@ export class NuevaLimaEngine {
     v.pitchVisual = THREE.MathUtils.damp(v.pitchVisual, -accelNorm * T.pitchGain - (burnout ? 0.07 : 0) - (handbrake ? 0.03 : 0), v.suspensionStiffness, dt);
     const targetRoll = (steer * Math.abs(v.speed) / v.maxSpeed) * (v.type === 'moto' || v.type === 'mototaxi' ? 0.38 : 0.23) * (1.18 - v.centerOfGravity * 0.35) * T.rollGain;
     v.rollVisual = THREE.MathUtils.damp(v.rollVisual, targetRoll, 10, dt);
-    if (v.type === 'moto' && v === this.activeVehicle) {
+    if (this.isTwoWheeler(v) && v === this.activeVehicle) {
       const spd = Math.abs(v.speed);
-      const risky = spd > 24 && Math.abs(steer) > 0.75 ? 1 : handbrake && spd > 20 && Math.abs(steer) > 0.5 ? 1.6 : 0;
+      const taxi = v.type === 'mototaxi';
+      const risky = spd > (taxi ? 15 : 24) && Math.abs(steer) > 0.75 ? 1 : handbrake && spd > (taxi ? 12 : 20) && Math.abs(steer) > 0.5 ? 1.6 : 0;
       this.bikeSlip = risky > 0 ? this.bikeSlip + dt * risky : Math.max(0, this.bikeSlip - dt * 1.5);
       if (this.bikeSlip > 0.8) { this.bikeSlip = 0; this.crashFromBike(v, spd * 0.9, 'derrape'); return; }
     }
@@ -7634,7 +7643,7 @@ export class NuevaLimaEngine {
         }
         if (involvesPlayer && impact > 9) {
           const bike = a === this.activeVehicle ? a : b;
-          if (bike.type === 'moto') this.crashFromBike(bike, impact * 1.3, 'choque');
+          if (this.isTwoWheeler(bike)) this.crashFromBike(bike, impact * 1.3, 'choque');
         }
         if (impact > 22) {
           const dmg = impact * 0.48;
