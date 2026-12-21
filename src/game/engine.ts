@@ -6929,6 +6929,14 @@ export class NuevaLimaEngine {
 
   private updatePlayerDriving(dt: number) {
     const v = this.activeVehicle!;
+    if (v.flip) {
+      this.updateVehicleFlip(v, dt);
+      soundEngine.setTireSqueal(0);
+      this.px = v.x; this.py = v.y; this.pz = v.z;
+      this.pvx = this.pvy = this.pvz = 0;
+      return;
+    }
+    v.flipCooldown = Math.max(0, (v.flipCooldown ?? 0) - dt);
     if (v.isOnFire || v.isDestroyed) {
       v.speed = 0;
       v.vx = 0;
@@ -7129,6 +7137,10 @@ export class NuevaLimaEngine {
       v.driftFactor = Math.min(1, v.driftFactor + impact * 0.018);
       if (v === this.activeVehicle && this.isTwoWheeler(v) && impact > (v.type === 'mototaxi' ? 9 : 7.5)) {
         this.crashFromBike(v, impact * 1.6, 'choque');
+        return;
+      }
+      if (impact > 24 && v === this.activeVehicle && !v.flip && (v.flipCooldown ?? 0) <= 0) {
+        this.startVehicleFlip(v, (nx * Math.cos(v.angle) - nz * Math.sin(v.angle)) >= 0 ? 1 : -1, impact);
         return;
       }
       if (impact > 9 && this.collisionCooldown <= 0) {
@@ -7694,6 +7706,79 @@ export class NuevaLimaEngine {
     mesh.rotation.y = angle;
     this.scene.add(mesh);
     this.armoredPursuers.push({ mesh, x, z, angle, speed: 0, route: nearestRoute(x, z, angle, false) });
+  }
+
+  /** Inicia un vuelco completo del vehículo, incluyendo carrocería y ruedas. */
+  private startVehicleFlip(v: VehicleEntity, direction: 1 | -1, impact: number) {
+    if (v.flip || (v.flipCooldown ?? 0) > 0 || v.type === 'moto' || v.type === 'mototaxi') return;
+    v.flip = { phase: 'air', elapsed: 0, direction, spin: THREE.MathUtils.clamp(4.2 + impact * 0.035, 4.2, 6.8), startRoll: 0 };
+    v.flipCooldown = 5;
+    v.speed *= 0.42;
+    v.vy = Math.max(v.vy, 3.8 + Math.min(3, impact * 0.035));
+    this.camShake = Math.max(this.camShake, 0.38);
+    this.spawnParticles(v.x, v.y + 0.5, v.z, 0xcbd5e1, 10);
+    soundEngine.playCollision(0.9);
+    this.showBanner('¡Vuelco! · ESPACIO para enderezar', 2.6);
+  }
+
+  /** Giro sobre el costado y aterrizaje; el mesh raíz mueve ruedas y chasis juntos. */
+  private updateVehicleFlip(v: VehicleEntity, dt: number) {
+    const f = v.flip!;
+    f.elapsed += dt;
+    const floor = groundHeightAt(v.x, v.z);
+    const rollEnd = f.direction * Math.PI;
+    if (f.phase === 'air') {
+      const progress = THREE.MathUtils.clamp(f.elapsed / 1.05, 0, 1);
+      const eased = progress * progress * (3 - 2 * progress);
+      const roll = rollEnd * eased;
+      const hop = Math.sin(progress * Math.PI) * 0.72 + Math.max(0, 1 - progress) * 0.28;
+      v.y = floor + hop;
+      v.mesh.rotation.order = 'YXZ';
+      v.mesh.rotation.set(0, v.angle, roll);
+      v.mesh.position.set(v.x, v.y, v.z);
+      v.chassisGroup.rotation.set(0, 0, 0);
+      v.vy = 0;
+      if (progress >= 1) {
+        f.phase = 'down';
+        f.elapsed = 0;
+        v.y = floor + 0.18;
+        v.speed = 0;
+        v.vx = 0; v.vz = 0;
+      }
+      return;
+    }
+    if (f.phase === 'down') {
+      v.y = floor + 0.18;
+      v.mesh.rotation.order = 'YXZ';
+      v.mesh.rotation.set(0, v.angle, rollEnd);
+      v.mesh.position.set(v.x, v.y, v.z);
+      v.speed = 0; v.vx = 0; v.vz = 0;
+      if (this.keys['Space']) {
+        f.phase = 'righting';
+        f.elapsed = 0;
+        f.startRoll = rollEnd;
+      }
+      return;
+    }
+    const p = THREE.MathUtils.clamp(f.elapsed / 0.72, 0, 1);
+    const smooth = p * p * (3 - 2 * p);
+    v.y = floor + 0.18 * (1 - smooth);
+    v.mesh.rotation.order = 'YXZ';
+    v.mesh.rotation.set(0, v.angle, f.startRoll * (1 - smooth));
+    v.mesh.position.set(v.x, v.y, v.z);
+    if (p >= 1) {
+      v.flip = undefined;
+      v.mesh.rotation.order = 'XYZ';
+      v.mesh.rotation.set(0, v.angle, 0);
+      v.mesh.position.set(v.x, floor, v.z);
+      v.chassisGroup.position.set(0, 0, 0);
+      v.chassisGroup.rotation.set(0, 0, 0);
+      v.rollVisual = 0;
+      v.pitchVisual = 0;
+      v.speed = 0;
+      v.vx = 0; v.vy = 0; v.vz = 0;
+      this.showBanner('Vehículo enderezado', 1.5);
+    }
   }
 
   private updatePursuitSupport(dt: number, elapsed: number) {
