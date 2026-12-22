@@ -82,10 +82,16 @@ import { laneStart, nearestRoute, randomRoadSpot, reverseRoute, steer, type Rout
 import { getMissionDefinition, MISSION_CATALOG, type MissionDefinition } from './missions';
 
 interface SpikeStripState {
-  mesh: THREE.Mesh;
+  mesh: THREE.Object3D;
   x: number;
   z: number;
   ttl: number;
+  /** wind: el policía se prepara · flight: la banda vuela · unroll: se despliega · armed: activa */
+  phase: 'wind' | 'flight' | 'unroll' | 'armed';
+  t: number;
+  officer: ReturnType<typeof createEnemyModel>;
+  from: THREE.Vector3;
+  angle: number;
 }
 
 interface ArmoredPursuerState {
@@ -4370,7 +4376,7 @@ export class NuevaLimaEngine {
   private clearPolicePursuit() {
     for (const unit of this.armoredPursuers) this.scene.remove(unit.mesh);
     this.armoredPursuers = [];
-    if (this.activeSpikeStrip) this.scene.remove(this.activeSpikeStrip.mesh);
+    if (this.activeSpikeStrip) { this.scene.remove(this.activeSpikeStrip.mesh); this.scene.remove(this.activeSpikeStrip.officer.mesh); }
     this.activeSpikeStrip = null;
     this.spikeStripTimer = 0;
     for (let i = this.enemies.length - 1; i >= 0; i--) {
@@ -5083,6 +5089,80 @@ export class NuevaLimaEngine {
   }
 
   /** El motociclista sale despedido; la moto cae de lado. Se levanta solo tras unos segundos. */
+  /** Inicia un vuelco: el vehículo gira sobre su eje largo y cae de costado o sobre el techo. */
+  private startFlip(v: VehicleEntity, dir: number, energy: number) {
+    if (v.flip || v.isDestroyed || this.isTwoWheeler(v) || v.type === 'metropolitano') return;
+    const e = THREE.MathUtils.clamp(energy, 0.35, 1.3);
+    const target = e < 0.55 ? Math.PI / 2 : e < 0.95 ? Math.PI : Math.PI * 3;
+    v.flip = { state: 'air', t: 0, dur: 0.7 + 0.32 * (target / Math.PI), from: 0, to: dir * target, hop: 0.8 + e * 1.5 };
+    v.flipTimer = 0;
+    this.camShake = Math.max(this.camShake, 0.8);
+    soundEngine.playCollision(1);
+    if (v === this.activeVehicle) {
+      this.damagePlayer(5 + e * 9);
+      this.showBanner('¡Volcaste!', 1.6);
+    }
+    this.spawnParticles(v.x, v.y + 0.5, v.z, 0xfacc15, 10);
+  }
+
+  private rightVehicle(v: VehicleEntity) {
+    if (!v.flip || v.flip.state !== 'down') return;
+    let cur = v.flip.to;
+    cur = Math.atan2(Math.sin(cur), Math.cos(cur));
+    v.flip = { state: 'righting', t: 0, dur: 0.9, from: cur, to: 0, hop: 0.9 };
+  }
+
+  private updateVehicleFlips(dt: number) {
+    for (const v of this.vehicles) {
+      const f = v.flip;
+      if (!f) continue;
+      f.t += dt;
+      const k = THREE.MathUtils.clamp(f.t / f.dur, 0, 1);
+      const ease = f.state === 'air' ? 1 - Math.pow(1 - k, 2.2) : f.state === 'righting' ? k * k * (3 - 2 * k) : 1;
+      const roll = f.state === 'down' ? f.to : f.from + (f.to - f.from) * ease;
+      const hop = f.state === 'down' ? 0 : f.hop * Math.sin(Math.PI * k) * (f.state === 'air' ? 1 : 0.45);
+      if (f.state !== 'righting') {
+        // Desliza mientras vuelca y se frena al quedar tumbado
+        const fr = Math.exp(-(f.state === 'air' ? 0.5 : 3.2) * dt);
+        v.vx *= fr; v.vz *= fr; v.speed *= fr;
+        const nx0 = v.x + v.vx * dt, nz0 = v.z + v.vz * dt;
+        const [rx, rz] = this.resolveBuildingCollision(nx0, v.y, nz0, v.halfWidth + 0.3);
+        v.x = rx; v.z = rz;
+      } else { v.vx = v.vz = v.speed = 0; }
+      v.y = groundHeightAt(v.x, v.z);
+      // Todo el vehículo (carrocería y ruedas) gira sobre su eje largo alrededor de su centro.
+      const cy = 0.72;
+      const s = Math.sin(roll), c = Math.cos(roll);
+      const sideLift = Math.max(0, v.halfWidth - cy) * s * s;
+      const lx = cy * s;
+      v.mesh.rotation.order = 'YXZ';
+      v.mesh.rotation.set(0, v.angle, roll);
+      v.mesh.position.set(v.x + lx * Math.cos(v.angle), v.y + cy * (1 - c) + sideLift + hop, v.z - lx * Math.sin(v.angle));
+      v.chassisGroup.rotation.z = 0;
+      v.chassisGroup.rotation.x = 0;
+      if (k >= 1) {
+        if (f.state === 'air') {
+          f.state = 'down'; f.t = 0; f.dur = 1;
+          f.to = Math.atan2(Math.sin(f.to), Math.cos(f.to));
+          const d = Math.hypot(v.x - this.px, v.z - this.pz);
+          this.thudAt(v.x, v.z, 1);
+          soundEngine.playCollision(Math.max(0.3, 1 - d / 60));
+          this.spawnParticles(v.x, v.y + 0.3, v.z, 0xfacc15, 12);
+          this.damageVehicle(v, v.maxHp * 0.15);
+          this.damageVehicleGlass(v, 0.6);
+          if (v === this.activeVehicle) this.camShake = Math.max(this.camShake, 0.6);
+        } else if (f.state === 'righting') {
+          v.flip = undefined;
+          v.mesh.rotation.order = 'XYZ';
+          v.mesh.rotation.set(0, v.angle, 0);
+          v.mesh.position.set(v.x, v.y, v.z);
+          v.chassisGroup.position.set(0, 0, 0);
+          v.speed = 0;
+        }
+      }
+    }
+  }
+
   private isTwoWheeler(v: VehicleEntity) { return v.type === 'moto' || v.type === 'delivery' || v.type === 'mototaxi'; }
 
   private crashFromBike(v: VehicleEntity, severity: number, _why: string) {
@@ -5512,6 +5592,7 @@ export class NuevaLimaEngine {
     } else {
       this.updatePreviewCamera(dt);
     }
+    this.updateVehicleFlips(dt);
     this.updateRagdolls(dt);
     this.updateSoundscape(dt);
     this.updateDetachedVehicleParts(dt);
@@ -6936,6 +7017,17 @@ export class NuevaLimaEngine {
       soundEngine.setTireSqueal(0);
       return;
     }
+    if (v.flip) {
+      // Volcado: sin control. Espacio endereza el vehículo cuando está tumbado.
+      soundEngine.setTireSqueal(0);
+      this.px = v.x; this.py = v.y; this.pz = v.z;
+      this.pvx = this.pvy = this.pvz = 0;
+      if (v.flip.state === 'down') {
+        if (!v.flip.hint) { v.flip.hint = true; this.showBanner('Vehículo volcado · ESPACIO para enderezarlo · F para bajar', 3.2); }
+        if (this.keys['Space']) this.rightVehicle(v);
+      }
+      return;
+    }
     const wDown = !!(this.keys['KeyW'] || this.keys['ArrowUp']);
     const sDown = !!(this.keys['KeyS'] || this.keys['ArrowDown']);
     // Quemar llanta: acelerador + freno a la vez desde casi parado.
@@ -7127,6 +7219,11 @@ export class NuevaLimaEngine {
         v.vz = forwardZ * v.speed - Math.sin(v.angle) * postImpactSide * 0.58;
       }
       v.driftFactor = Math.min(1, v.driftFactor + impact * 0.018);
+      if (v === this.activeVehicle && !this.isTwoWheeler(v) && impact > 17 && Math.abs(nx * Math.cos(v.angle) - nz * Math.sin(v.angle)) > 0.62 && Math.random() < 0.7) {
+        const side = Math.sign(v.vx * Math.cos(v.angle) - v.vz * Math.sin(v.angle)) || 1;
+        this.startFlip(v, side, Math.min(1.2, impact / 30));
+        return;
+      }
       if (v === this.activeVehicle && this.isTwoWheeler(v) && impact > (v.type === 'mototaxi' ? 9 : 7.5)) {
         this.crashFromBike(v, impact * 1.6, 'choque');
         return;
@@ -7193,6 +7290,17 @@ export class NuevaLimaEngine {
     v.pitchVisual = THREE.MathUtils.damp(v.pitchVisual, -accelNorm * T.pitchGain - (burnout ? 0.07 : 0) - (handbrake ? 0.03 : 0), v.suspensionStiffness, dt);
     const targetRoll = (steer * Math.abs(v.speed) / v.maxSpeed) * (v.type === 'moto' || v.type === 'mototaxi' ? 0.38 : 0.23) * (1.18 - v.centerOfGravity * 0.35) * T.rollGain;
     v.rollVisual = THREE.MathUtils.damp(v.rollVisual, targetRoll, 10, dt);
+    if (!this.isTwoWheeler(v) && v.type !== 'metropolitano' && v === this.activeVehicle) {
+      const spdF = Math.abs(v.speed) / Math.max(1, v.maxSpeed);
+      const tall = v.type === 'combi' || v.type === 'delivery' ? 0.12 : 0;
+      const risky = spdF > 0.66 - tall && Math.abs(steer) > 0.8 && v.driftFactor > 0.42;
+      v.flipTimer = risky ? (v.flipTimer ?? 0) + dt * (0.6 + v.centerOfGravity) : Math.max(0, (v.flipTimer ?? 0) - dt * 2);
+      if ((v.flipTimer ?? 0) > 0.9) {
+        v.flipTimer = 0;
+        this.startFlip(v, steer > 0 ? -1 : 1, spdF * 1.15);
+        return;
+      }
+    }
     if (this.isTwoWheeler(v) && v === this.activeVehicle) {
       const spd = Math.abs(v.speed);
       const taxi = v.type === 'mototaxi';
@@ -7351,7 +7459,7 @@ export class NuevaLimaEngine {
     }
 
     for (const v of this.vehicles) {
-      if (v === this.activeVehicle || v === this.carjack?.vehicle || v.isDestroyed) continue;
+      if (v === this.activeVehicle || v === this.carjack?.vehicle || v.isDestroyed || v.flip) continue;
 
       if (this.emptied.has(v.id) && !(v.isPoliceChaser && this.wanted > 0)) {
         v.speed = 0;
@@ -7645,6 +7753,14 @@ export class NuevaLimaEngine {
           const bike = a === this.activeVehicle ? a : b;
           if (this.isTwoWheeler(bike)) this.crashFromBike(bike, impact * 1.3, 'choque');
         }
+        if (impact > 30) {
+          for (const w of [a, b]) {
+            const heavy = w.type === 'combi' || w.type === 'metropolitano' || w.type === 'ambulance';
+            if (!heavy && !this.isTwoWheeler(w) && w.speed !== undefined && Math.random() < 0.55) {
+              this.startFlip(w, Math.random() < 0.5 ? -1 : 1, Math.min(1.2, impact / 45));
+            }
+          }
+        }
         if (impact > 22) {
           const dmg = impact * 0.48;
           this.damageVehicle(a, dmg * (invMassA / invMassSum), hitX, hitZ);
@@ -7697,39 +7813,123 @@ export class NuevaLimaEngine {
   }
 
   private updatePursuitSupport(dt: number, elapsed: number) {
-    // Banda de pinchos arcade: obstáculo temporal y daño de neumáticos simulado solo dentro del juego.
+    // Banda de pinchos: un policía aparece junto a la vía, se prepara y la lanza en arco; se despliega al caer.
     if (this.wanted >= 4 && this.activeVehicle && !this.activeSpikeStrip) {
       this.spikeStripTimer -= dt;
       if (this.spikeStripTimer <= 0) {
         this.spikeStripTimer = 18;
-        const x = this.px + Math.sin(this.pAngle) * 26;
-        const z = this.pz + Math.cos(this.pAngle) * 26;
-        const mesh = new THREE.Mesh(
-          new THREE.BoxGeometry(5.8, 0.12, 0.42),
-          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.72, metalness: 0.65 })
-        );
-        mesh.position.set(x, groundHeightAt(x, z) + 0.12, z);
-        mesh.rotation.y = this.pAngle;
-        mesh.castShadow = true;
-        this.scene.add(mesh);
-        this.activeSpikeStrip = { mesh, x, z, ttl: 12 };
-        this.pushNotification('La policía desplegó una banda de pinchos', 'warning');
+        const car = this.activeVehicle;
+        const ang = car.angle;
+        const dist = THREE.MathUtils.clamp(Math.abs(car.speed) * 3.8, 46, 95);
+        const x = car.x + Math.sin(ang) * dist;
+        const z = car.z + Math.cos(ang) * dist;
+        const strip = new THREE.Group();
+        const base = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.05, 0.46), new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.6, metalness: 0.6 }));
+        base.position.y = 0.03;
+        strip.add(base);
+        const spikeMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.25, metalness: 0.95 });
+        const spikes = new THREE.InstancedMesh(new THREE.ConeGeometry(0.035, 0.2, 6), spikeMat, 36);
+        const m4 = new THREE.Matrix4();
+        for (let i = 0; i < 36; i++) {
+          m4.makeTranslation(-2.65 + (i % 18) * 0.31, 0.15, (i < 18 ? -0.1 : 0.1));
+          spikes.setMatrixAt(i, m4);
+        }
+        strip.add(spikes);
+        for (const sx of [-1, 1]) {
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.5), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+          cap.position.set(sx * 2.95, 0.06, 0);
+          cap.name = 'stripBeacon';
+          strip.add(cap);
+        }
+        strip.visible = false;
+        strip.position.set(x, groundHeightAt(x, z) + 0.02, z);
+        strip.rotation.y = ang;
+        this.scene.add(strip);
+        const officer = createEnemyModel('police', this.textures.contactShadow, 'lima');
+        const ox = x + Math.cos(ang) * 5.4, oz = z - Math.sin(ang) * 5.4;
+        officer.mesh.position.set(ox, groundHeightAt(ox, oz), oz);
+        officer.mesh.rotation.y = Math.atan2(x - ox, z - oz);
+        this.scene.add(officer.mesh);
+        this.activeSpikeStrip = { mesh: strip, x, z, ttl: 14, phase: 'wind', t: 0, officer, from: new THREE.Vector3(), angle: ang };
+        this.pushNotification('¡Policía adelante! Preparan una banda de pinchos', 'warning');
+        soundEngine.bark('¡Alto! ¡Deténgase!', Math.hypot(ox - car.x, oz - car.z), 7, true);
       }
     }
     if (this.activeSpikeStrip) {
       const strip = this.activeSpikeStrip;
       strip.ttl -= dt;
-      if (this.activeVehicle && Math.hypot(this.activeVehicle.x - strip.x, this.activeVehicle.z - strip.z) < 3.1) {
+      strip.t += dt;
+      const o = strip.officer;
+      const smooth = (k: number) => k * k * (3 - 2 * k);
+      if (strip.phase === 'wind') {
+        // Brazo atrás, torso girado y el otro brazo señalando a la vía
+        const k = smooth(THREE.MathUtils.clamp(strip.t / 0.9, 0, 1));
+        o.rightArm.rotation.x = THREE.MathUtils.lerp(o.rightArm.rotation.x, 1.25 * k, 0.4);
+        o.rightElbow.rotation.x = THREE.MathUtils.lerp(o.rightElbow.rotation.x, -0.5 * k, 0.4);
+        o.leftArm.rotation.x = THREE.MathUtils.lerp(o.leftArm.rotation.x, -1.7 * k, 0.3);
+        if (o.spine) { o.spine.rotation.y = 0.5 * k; o.spine.rotation.x = -0.15 * k; }
+        if (strip.t >= 1.15) {
+          // Suelta la banda desde la mano
+          const hand = (o.rightWrist ?? o.rightElbow).getWorldPosition(new THREE.Vector3());
+          strip.from.copy(hand);
+          strip.mesh.visible = true;
+          strip.mesh.scale.set(0.12, 1, 1);
+          strip.phase = 'flight'; strip.t = 0;
+          const d = Math.hypot(hand.x - this.px, hand.z - this.pz);
+          this.soundscape.throwWhoosh(soundEngine.getBus(), d, 0);
+        }
+      } else if (strip.phase === 'flight') {
+        const k = THREE.MathUtils.clamp(strip.t / 0.55, 0, 1);
+        // Brazo que lanza hacia adelante
+        o.rightArm.rotation.x = THREE.MathUtils.lerp(1.25, -2.0, smooth(Math.min(1, k * 2.2)));
+        o.rightElbow.rotation.x = THREE.MathUtils.lerp(-0.5, -0.15, k);
+        if (o.spine) o.spine.rotation.y = THREE.MathUtils.lerp(0.5, -0.35, smooth(Math.min(1, k * 2.2)));
+        const gy = groundHeightAt(strip.x, strip.z) + 0.05;
+        const px = THREE.MathUtils.lerp(strip.from.x, strip.x, k);
+        const pz = THREE.MathUtils.lerp(strip.from.z, strip.z, k);
+        const py = THREE.MathUtils.lerp(strip.from.y, gy, k) + Math.sin(Math.PI * k) * 2.4;
+        strip.mesh.position.set(px, py, pz);
+        strip.mesh.rotation.set(0, strip.angle, k * 5.5 * (1 - k * 0.2));
+        if (k >= 1) {
+          strip.mesh.position.set(strip.x, gy, strip.z);
+          strip.mesh.rotation.set(0, strip.angle, 0);
+          strip.phase = 'unroll'; strip.t = 0;
+          this.spawnParticles(strip.x, gy + 0.2, strip.z, 0xd1d5db, 6);
+          const d = Math.hypot(strip.x - this.px, strip.z - this.pz);
+          const pan = d > 0.5 ? THREE.MathUtils.clamp(((strip.x - this.px) * this.listenerRight.x + (strip.z - this.pz) * this.listenerRight.z) / d, -1, 1) * 0.8 : 0;
+          this.soundscape.stripClatter(soundEngine.getBus(), d, pan);
+        }
+      } else if (strip.phase === 'unroll') {
+        const k = THREE.MathUtils.clamp(strip.t / 0.4, 0, 1);
+        const bounce = 1 + Math.sin(k * Math.PI) * 0.06;
+        strip.mesh.scale.set(THREE.MathUtils.lerp(0.12, 1, smooth(k)) * bounce, 1, 1);
+        o.rightArm.rotation.x = THREE.MathUtils.lerp(o.rightArm.rotation.x, 0.1, 0.15);
+        o.leftArm.rotation.x = THREE.MathUtils.lerp(o.leftArm.rotation.x, -0.2, 0.15);
+        if (o.spine) o.spine.rotation.y = THREE.MathUtils.lerp(o.spine.rotation.y, 0, 0.15);
+        if (k >= 1) { strip.phase = 'armed'; strip.t = 0; }
+      } else {
+        o.rightArm.rotation.x = THREE.MathUtils.lerp(o.rightArm.rotation.x, 0.05, 0.1);
+        o.leftArm.rotation.x = THREE.MathUtils.lerp(o.leftArm.rotation.x, 0.05, 0.1);
+      }
+      // Balizas rojas parpadeantes en los extremos
+      const blink = Math.sin(elapsed * 14) > 0;
+      strip.mesh.traverse((c) => { if (c.name === 'stripBeacon') (c as THREE.Mesh).visible = blink; });
+      const hit = strip.phase === 'armed' && this.activeVehicle && Math.hypot(this.activeVehicle.x - strip.x, this.activeVehicle.z - strip.z) < 3.1;
+      if (hit && this.activeVehicle) {
         const car = this.activeVehicle;
         if (car.spikeOriginalMaxSpeed === undefined) car.spikeOriginalMaxSpeed = car.maxSpeed;
         car.spikeSlowTimer = 9;
         car.maxSpeed = Math.min(car.maxSpeed, car.spikeOriginalMaxSpeed * 0.48);
         car.speed *= 0.42;
-        this.showBanner('¡Pinchos! Neumáticos dañados · velocidad reducida', 3);
-        this.scene.remove(strip.mesh);
+        this.camShake = Math.max(this.camShake, 0.7);
+        soundEngine.playCollision(0.7);
+        this.soundscape.tireBurst(soundEngine.getBus());
+        this.spawnParticles(car.x, car.y + 0.3, car.z, 0xfacc15, 10);
+        this.showBanner('¡Pinchos! Neumáticos reventados · velocidad reducida', 3);
+        this.scene.remove(strip.mesh); this.scene.remove(o.mesh);
         this.activeSpikeStrip = null;
       } else if (strip.ttl <= 0 || this.wanted < 4) {
-        this.scene.remove(strip.mesh);
+        this.scene.remove(strip.mesh); this.scene.remove(o.mesh);
         this.activeSpikeStrip = null;
       }
     }

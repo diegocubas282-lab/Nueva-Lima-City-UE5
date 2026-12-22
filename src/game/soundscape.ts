@@ -330,6 +330,29 @@ export class Soundscape {
     for (let i = 0; i < 6; i++) this.burst(3200 + Math.random() * 3000, 'highpass', 0.12, 0.09 * g, 0.8, pan, i * 0.03);
   }
 
+  /** Lanzamiento: silbido del objeto cortando el aire. */
+  throwWhoosh(bus: SoundBus | null, dist: number, pan = 0) {
+    if (!this.ensure(bus)) return;
+    const g = Math.pow(clamp(1 - dist / 90, 0, 1), 1.1);
+    this.burst(900, 'bandpass', 0.35, 0.1 * g, 1.2, pan);
+    this.tone(500, 1400, 'sine', this.bus!.ctx.currentTime, 0.3, 0.02 * g, pan);
+  }
+
+  /** Banda de pinchos que cae y se despliega: metal que repiquetea. */
+  stripClatter(bus: SoundBus | null, dist: number, pan = 0) {
+    if (!this.ensure(bus)) return;
+    const g = Math.pow(clamp(1 - dist / 110, 0, 1), 1.1);
+    for (let i = 0; i < 9; i++) this.burst(2800 + Math.random() * 3200, 'bandpass', 0.06, 0.1 * g, 2.2, pan, i * 0.045);
+    this.tone(210, 90, 'triangle', this.bus!.ctx.currentTime, 0.2, 0.08 * g, pan);
+  }
+
+  /** Neumático reventado por los pinchos. */
+  tireBurst(bus: SoundBus | null) {
+    if (!this.ensure(bus)) return;
+    this.burst(1400, 'highpass', 0.25, 0.28, 0.7);
+    this.tone(160, 50, 'sawtooth', this.bus!.ctx.currentTime, 0.3, 0.08);
+  }
+
   doorClose(bus: SoundBus | null) {
     if (!this.ensure(bus)) return;
     this.burst(240, 'lowpass', 0.14, 0.16, 0.8);

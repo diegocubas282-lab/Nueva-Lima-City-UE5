@@ -91,6 +91,9 @@ export type VehicleType =
 
 export interface VehicleEntity {
   id: number;
+  /** Vuelco estilo GTA: 'air' volteando, 'down' tumbado, 'righting' enderezándose. */
+  flip?: { state: 'air' | 'down' | 'righting'; t: number; dur: number; from: number; to: number; hop: number; hint?: boolean };
+  flipTimer?: number;
   /** Tráfico ambiental dinámico: aparece y desaparece según zona y hora. */
   isAmbientTraffic?: boolean;
   type: VehicleType;
