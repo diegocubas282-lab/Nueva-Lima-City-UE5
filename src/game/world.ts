@@ -1,3 +1,4 @@
+import { inStuntPark, stuntHeightAt } from './stuntPark';
 import * as THREE from 'three';
 import { ARM, armendarizNearest } from './armendariz';
 import { buildSierra, SIERRA_VILLAGES } from './sierra';
@@ -386,6 +387,7 @@ export function groundHeightAt(x: number, z: number): number {
 }
 
 function groundHeightBase(x: number, z: number): number {
+  if (inStuntPark(x, z)) return stuntHeightAt(x, z);
   // Muelles transitables e isla nueva: alturas coherentes con sus mallas visibles.
   if (x >= -428 && x <= -386 && z >= -225 && z <= -215) return -22.9;
   if (x >= -662 && x <= -638 && z >= -225 && z <= -215) return -22.9;
@@ -437,6 +439,7 @@ function groundHeightBase(x: number, z: number): number {
 }
 
 export function getDistrictName(x: number, z: number): string {
+  if (inStuntPark(x, z)) return 'Moto Park · Zona de Trucos';
   if (Math.hypot((x + 760) / 100, (z + 220) / 66) <= 1) return 'Isla Costa Verde';
   if (x < -386) return 'Océano Pacífico · Costa Verde';
   const village = SIERRA_VILLAGES.find((v) => Math.hypot(v.x - x, v.z - z) < 60);

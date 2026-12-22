@@ -72,6 +72,7 @@ import { buildRooftopDetail, buildCityDetail, buildStreetInfrastructure } from '
 import { buildUrbanPresentation } from './urbanPresentation';
 import { buildStreetscape, STREETSCAPE_CELLS } from './streetscape';
 import { buildNuevaLimaWorld } from './newWorld';
+import { buildStuntPark, inStuntPark } from './stuntPark';
 import { BodyStatsManager } from './bodyStats';
 import { CharacterCustomizer, CATALOG, ITEMS_BY_ID, STORES, HAIR_COLORS, computeReputation, type StoreId, type SlotId } from './wardrobe';
 import { MALL_SHOP_POINTS } from './mall';
@@ -373,6 +374,15 @@ export class NuevaLimaEngine {
   private driveAccel = 0;
   private airPitch = 0;
   private airRoll = 0;
+  // Parque de trucos
+  private trickPitch = 0;
+  private trickRoll = 0;
+  private airTime = 0;
+  private wasAir = false;
+  private groundSlope = 0;
+  private stuntTotal = 0;
+  private stuntBest = 0;
+  private trickHintShown = false;
   private camDrift = 0;
   private shoulderSide: 'right' | 'left' = 'right';
   private currentShoulderX = 0.56;
@@ -577,6 +587,7 @@ export class NuevaLimaEngine {
     this.scene.add(this.dirLight);
 
     this.world = buildNuevaLimaWorld(this.scene, this.textures, this.isSoftwareGl);
+    this.scene.add(buildStuntPark(this.isSoftwareGl));
     this.buildProjectileBuildingIndex();
     this.lightPool = new LightPool(this.scene, this.isSoftwareGl ? 5 : 8);
     this.distanceCuller = new DistanceCuller(this.scene, this.camera);
@@ -973,6 +984,16 @@ export class NuevaLimaEngine {
     this.emptied.add(jatoCar.id);
     this.scene.add(jatoCar.mesh);
     this.vehicles.push(jatoCar);
+
+    // Moto Park: motos listas para hacer trucos junto a la entrada del parque.
+    const parkBikes: Array<[VehicleType, number, number]> = [['moto', -44, 405], ['moto', -39, 405], ['delivery', -31, 405], ['moto', -26, 405], ['moto', -21, 405]];
+    for (const [type, bx, bz] of parkBikes) {
+      const bike = createVehicleModel(this.nextEntityId++, type, bx, groundHeightAt(bx, bz), bz, 0, this.textures.contactShadow);
+      bike.speed = 0;
+      this.emptied.add(bike.id);
+      this.scene.add(bike.mesh);
+      this.vehicles.push(bike);
+    }
 
     // Estacionamiento del aeropuerto: autos reales, estacionados y listos para manejar.
     const lotTypes: VehicleType[] = ['sports', 'taxi', 'sports', 'taxi', 'police', 'combi', 'sports', 'taxi', 'delivery'];
@@ -2835,7 +2856,7 @@ export class NuevaLimaEngine {
       const numberValue = (key: string, fallback: number) =>
         typeof save[key] === 'number' && Number.isFinite(save[key]) ? save[key] as number : fallback;
       this.px = THREE.MathUtils.clamp(numberValue('px', 65), -900, HILLS_MAX_X - 12);
-      this.pz = THREE.MathUtils.clamp(numberValue('pz', -595), -1078, 430);
+      this.pz = THREE.MathUtils.clamp(numberValue('pz', -595), -1078, 560);
       this.py = groundHeightAt(this.px, this.pz);
       this.pvx = this.pvy = this.pvz = 0;
       this.health = THREE.MathUtils.clamp(numberValue('health', this.maxHealth), 1, this.maxHealth);
@@ -2963,7 +2984,7 @@ export class NuevaLimaEngine {
           : fallback;
       if (personalCar) {
         personalCar.x = THREE.MathUtils.clamp(personalCarNumber('x', 86), -900, HILLS_MAX_X);
-        personalCar.z = THREE.MathUtils.clamp(personalCarNumber('z', -621), -890, 430);
+        personalCar.z = THREE.MathUtils.clamp(personalCarNumber('z', -621), -890, 560);
         personalCar.y = groundHeightAt(personalCar.x, personalCar.z);
         personalCar.angle = personalCarNumber('angle', Math.PI / 2);
         personalCar.hp = THREE.MathUtils.clamp(personalCarNumber('hp', personalCar.maxHp), 0, personalCar.maxHp);
@@ -4495,7 +4516,7 @@ export class NuevaLimaEngine {
         else nz += dz > 0 ? oz : -oz;
       }
     }
-    return [THREE.MathUtils.clamp(nx, -900, HILLS_MAX_X - 12), THREE.MathUtils.clamp(nz, -1078, 430)];
+    return [THREE.MathUtils.clamp(nx, -900, HILLS_MAX_X - 12), THREE.MathUtils.clamp(nz, -1078, 560)];
   }
 
   private hasLineOfSight(ax: number, az: number, bx: number, bz: number): boolean {
@@ -7528,11 +7549,15 @@ export class NuevaLimaEngine {
     const floorY = groundHeightAt(v.x, v.z);
     // Pegado al suelo al bajar pendientes
     const hugging = v.vy <= 0 && v.y - floorY < 0.5;
+    const prevFloor = v.lastFloorY ?? floorY;
+    v.lastFloorY = floorY;
     v.vy -= 24 * dt;
     v.y += v.vy * dt;
     if (v.y <= floorY || hugging) {
+      // En el parque de trucos la subida de la rampa se convierte en impulso vertical: se salta al llegar al borde.
+      const rise = inStuntPark(v.x, v.z) ? (floorY - prevFloor) / Math.max(dt, 1e-3) : 0;
       v.y = floorY;
-      v.vy = 0;
+      v.vy = rise > 2.5 ? Math.min(15, rise) : 0;
     }
 
     const waterY = waterSurfaceAt(v.x, v.z);
@@ -7591,7 +7616,13 @@ export class NuevaLimaEngine {
       if (this.bikeSlip > 0.8) { this.bikeSlip = 0; this.crashFromBike(v, spd * 0.9, 'derrape'); return; }
     }
 
-    if (v.y - floorY > 0.8) {
+    const airborne = v.y - floorY > 0.8;
+    const trickBike = v === this.activeVehicle && (v.type === 'moto' || v.type === 'delivery');
+    if (trickBike) {
+      this.updateTricks(v, airborne, steer, throttle, dt);
+      if (this.activeVehicle !== v) return;
+    }
+    if (airborne && !trickBike) {
       // En el aire: control ligero de cabeceo y alabeo para caer sobre las cuatro ruedas.
       this.airPitch = THREE.MathUtils.clamp(this.airPitch + throttle * T.airPitchRate * dt, -0.6, 0.6);
       this.airRoll = THREE.MathUtils.clamp(this.airRoll - steer * T.airRollRate * dt, -0.7, 0.7);
@@ -7601,8 +7632,16 @@ export class NuevaLimaEngine {
     }
     v.mesh.position.set(v.x, v.y, v.z);
     v.mesh.rotation.y = v.angle;
-    v.chassisGroup.rotation.x = v.pitchVisual + this.slopePitch(v) + this.airPitch;
-    v.chassisGroup.rotation.z = v.rollVisual + this.airRoll;
+    if (airborne) this.groundSlope = THREE.MathUtils.damp(this.groundSlope, 0, 1.3, dt);
+    else this.groundSlope = this.slopePitch(v);
+    v.chassisGroup.rotation.x = v.pitchVisual + this.groundSlope + this.airPitch + (trickBike ? this.trickPitch : 0);
+    v.chassisGroup.rotation.z = v.rollVisual + this.airRoll + (trickBike ? this.trickRoll : 0);
+    if (trickBike && (Math.abs(this.trickPitch) > 0.02 || Math.abs(this.trickRoll) > 0.02)) {
+      // Gira alrededor del centro de masa de la moto, no de la rueda.
+      const off = new THREE.Vector3(0, 0.62, 0);
+      off.applyEuler(v.chassisGroup.rotation);
+      v.chassisGroup.position.set(-off.x, 0.62 - off.y, -off.z);
+    } else if (trickBike) v.chassisGroup.position.set(0, 0, 0);
     v.frontWheelPivots.forEach((p) => (p.rotation.y = v.steerVisual));
     v.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.6));
 
@@ -7652,11 +7691,68 @@ export class NuevaLimaEngine {
     }
   }
 
+  /** Trucos en moto: flips con W/S, barrel roll con A/D; aterrizar mal es caída. */
+  private updateTricks(v: VehicleEntity, airborne: boolean, steer: number, throttle: number, dt: number) {
+    const TAU = Math.PI * 2;
+    if (airborne) {
+      this.wasAir = true;
+      this.airTime += dt;
+      if (this.airTime > 0.12 && this.keys['Space']) {
+        this.trickPitch += throttle * 8.6 * dt;
+        this.trickRoll -= steer * 7.2 * dt;
+      }
+      if (!this.trickHintShown && this.airTime > 0.25 && inStuntPark(v.x, v.z)) {
+        this.trickHintShown = true;
+        this.showBanner('En el aire: mantén ESPACIO + S backflip · W frontflip · A/D barrel roll', 4);
+      }
+      this.airPitch = 0; this.airRoll = 0;
+      return;
+    }
+    if (!this.wasAir) {
+      this.trickPitch = THREE.MathUtils.damp(this.trickPitch, 0, 14, dt);
+      this.trickRoll = THREE.MathUtils.damp(this.trickRoll, 0, 14, dt);
+      return;
+    }
+    // Aterrizaje
+    this.wasAir = false;
+    const air = this.airTime;
+    this.airTime = 0;
+    if (air < 0.3) return;
+    const wrap = (a: number) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
+    const pe = Math.abs(wrap(this.trickPitch)), re = Math.abs(wrap(this.trickRoll));
+    const flips = Math.round(Math.abs(this.trickPitch) / TAU);
+    const rolls = Math.round(Math.abs(this.trickRoll) / TAU);
+    const backward = this.trickPitch < 0;
+    if (pe > 1.05 || re > 1.05) {
+      this.trickPitch = 0; this.trickRoll = 0;
+      v.chassisGroup.position.set(0, 0, 0);
+      this.crashFromBike(v, 30 + air * 10, 'aterrizaje');
+      this.stuntTotal = 0;
+      return;
+    }
+    this.trickPitch = wrap(this.trickPitch) * 0.0 + 0;
+    this.trickRoll = 0;
+    const pts = Math.round(air * 140 + flips * 500 + rolls * 350 + (flips && rolls ? 300 : 0));
+    if (pts < 60) return;
+    this.stuntTotal += pts;
+    this.stuntBest = Math.max(this.stuntBest, this.stuntTotal);
+    this.score += pts;
+    this.money += Math.round(pts / 20);
+    const parts: string[] = [];
+    if (flips) parts.push(`${backward ? 'BACKFLIP' : 'FRONTFLIP'}${flips > 1 ? ' x' + flips : ''}`);
+    if (rolls) parts.push(`BARREL ROLL${rolls > 1 ? ' x' + rolls : ''}`);
+    if (!parts.length) parts.push(air > 1.1 ? 'SALTO LARGO' : 'SALTO');
+    this.showBanner(`¡${parts.join(' + ')}! +${pts} · Racha ${this.stuntTotal}`, 2.4);
+    this.camShake = Math.max(this.camShake, 0.18);
+    soundEngine.playCollision(0.25);
+  }
+
   private slopePitch(v: VehicleEntity): number {
     const dx = Math.sin(v.angle) * v.halfLength;
     const dz = Math.cos(v.angle) * v.halfLength;
     const rise = groundHeightAt(v.x + dx, v.z + dz) - groundHeightAt(v.x - dx, v.z - dz);
-    return -THREE.MathUtils.clamp(Math.atan2(rise, v.halfLength * 2), -0.35, 0.35);
+    const lim = inStuntPark(v.x, v.z) ? 0.8 : 0.35;
+    return -THREE.MathUtils.clamp(Math.atan2(rise, v.halfLength * 2), -lim, lim);
   }
 
   private ambientTrafficTimer = 0;

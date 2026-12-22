@@ -151,6 +151,7 @@ export interface VehicleEntity {
   spikeSlowTimer?: number;
   spikeOriginalMaxSpeed?: number;
   isPersonal?: boolean;
+  lastFloorY?: number;
   /** Conductor NPC sentado en la moto (tráfico). */
   rider?: EnemyEntity;
   riderChecked?: boolean;
