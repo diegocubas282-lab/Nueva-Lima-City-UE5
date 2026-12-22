@@ -208,6 +208,14 @@ function getWantedTierLabel(stars: number): string {
   }
 }
 
+interface RiderRig {
+  group: THREE.Object3D; body: THREE.Object3D; bodyY0: number; head: THREE.Object3D;
+  lArm: THREE.Object3D; rArm: THREE.Object3D; lArmPos: THREE.Object3D; rArmPos: THREE.Object3D;
+  lElbow: THREE.Object3D; rElbow: THREE.Object3D; lWrist?: THREE.Object3D; rWrist?: THREE.Object3D;
+  lLeg: THREE.Object3D; rLeg: THREE.Object3D; lKnee: THREE.Object3D; rKnee: THREE.Object3D;
+  lAnkle: THREE.Object3D; rAnkle: THREE.Object3D; lFingers?: THREE.Object3D; rFingers?: THREE.Object3D;
+}
+
 export class NuevaLimaEngine {
   private container: HTMLElement;
   private onHUDUpdate: (state: HUDState) => void;
@@ -3567,7 +3575,19 @@ export class NuevaLimaEngine {
     if (job.occupied && !job.ejected && t >= 0.65) {
       job.ejected = true;
       this.emptied.add(v.id);
-      const driver = this.spawnEnemy('citizen', v.x + sideX * (v.halfWidth + 1.8), v.z + sideZ * (v.halfWidth + 1.8));
+      let driver: EnemyEntity;
+      const pulled = v.rider;
+      if (pulled) {
+        this.releaseRider(pulled, false);
+        this.resetNpcRig(pulled);
+        pulled.x = v.x + sideX * (v.halfWidth + 1.2); pulled.z = v.z + sideZ * (v.halfWidth + 1.2);
+        pulled.y = groundHeightAt(pulled.x, pulled.z);
+        pulled.mesh.position.set(pulled.x, pulled.y, pulled.z);
+        pulled.mesh.rotation.set(0, pulled.angle, 0);
+        driver = pulled;
+      } else {
+        driver = this.spawnEnemy('citizen', v.x + sideX * (v.halfWidth + 1.8), v.z + sideZ * (v.halfWidth + 1.8));
+      }
       driver.vx = sideX * 9;
       driver.vz = sideZ * 9;
       driver.staggerTimer = 0.9;
@@ -4839,7 +4859,7 @@ export class NuevaLimaEngine {
     if (this.runOverCooldown > 0) this.runOverCooldown -= 1 / 60;
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
-      if (e.isRidingWithPlayer) continue;
+      if (e.isRidingWithPlayer || e.ridingBike || e.knock) continue;
       for (const v of cars) {
         const dx = e.x - v.x, dz = e.z - v.z;
         if (Math.abs(dx) > v.halfLength + 2 || Math.abs(dz) > v.halfLength + 2) continue;
@@ -4863,9 +4883,19 @@ export class NuevaLimaEngine {
     }
   }
 
-  private damageEnemy(index: number, dmg: number, knockX = 0, knockZ = 0, headshot = false, hitHeight?: number) {
+  private damageEnemy(index: number, dmg: number, knockX = 0, knockZ = 0, headshot = false, hitHeight?: number, fromBike = false) {
     const e = this.enemies[index];
     if (!e) return;
+    let dropBike: VehicleEntity | undefined = e.knock?.bike;
+    if (e.ridingBike) {
+      // Un golpe o un balazo lo tumba de la moto.
+      const bike = e.ridingBike;
+      dropBike = bike;
+      this.releaseRider(e, true, Math.abs(bike.speed));
+      fromBike = true;
+      knockX += bike.vx * 0.5; knockZ += bike.vz * 0.5;
+    }
+    e.remountBike = undefined;
     e.hp -= dmg;
     e.vx += knockX;
     e.vz += knockZ;
@@ -4889,11 +4919,15 @@ export class NuevaLimaEngine {
       }
     }
 
-    if (e.hp > 0 && dmg > 0) this.startHitReaction(e, dmg, knockX, knockZ, hitHeight ?? (headshot ? 1.6 : 1.2));
+    if (e.hp > 0 && dmg > 0) {
+      if (fromBike) this.startRiderKnock(e, knockX, knockZ, dropBike);
+      else if (!e.knock) this.startHitReaction(e, dmg, knockX, knockZ, hitHeight ?? (headshot ? 1.6 : 1.2));
+    }
     this.lastHitXZ = null;
     if (e.hp <= 0) {
       if (Math.random() < 0.7) this.say(e, ['¡Aaay!', '¡No...!', '¡Me mataron!']);
       this.spawnParticles(e.x, e.y + 1.0, e.z, 0xf43f5e, 10);
+      e.knock = undefined;
       if (!this.startNpcRagdoll(e, knockX, knockZ, headshot, hitHeight)) this.scene.remove(e.mesh);
       this.enemies.splice(index, 1);
       this.kills++;
@@ -4912,6 +4946,14 @@ export class NuevaLimaEngine {
   }
 
   /** El NPC abatido se convierte en ragdoll (fase activa estilo Euphoria + muñeco de trapo). */
+  private npcRagdollRig(e: EnemyEntity): RagdollRig {
+    return {
+      root: e.mesh, leftArm: e.leftArm, rightArm: e.rightArm, leftElbow: e.leftElbow, rightElbow: e.rightElbow,
+      leftWrist: e.leftWrist, rightWrist: e.rightWrist, leftLeg: e.leftLeg, rightLeg: e.rightLeg,
+      leftKnee: e.leftKnee, rightKnee: e.rightKnee, leftAnkle: e.leftAnkle, rightAnkle: e.rightAnkle, head: e.headGroup,
+    };
+  }
+
   private startNpcRagdoll(e: EnemyEntity, knockX: number, knockZ: number, headshot: boolean, hitHeight?: number): boolean {
     if (!e.mesh.visible || e.isRidingWithPlayer || Math.hypot(e.x - this.px, e.z - this.pz) > 120) return false;
     const knock = Math.hypot(knockX, knockZ);
@@ -4921,14 +4963,9 @@ export class NuevaLimaEngine {
       lift: knock > 9 ? 2.5 + knock * 0.22 : 0,
       bodyVx: e.vx * 0.6, bodyVz: e.vz * 0.6,
     };
-    const rig: RagdollRig = {
-      root: e.mesh, leftArm: e.leftArm, rightArm: e.rightArm, leftElbow: e.leftElbow, rightElbow: e.rightElbow,
-      leftWrist: e.leftWrist, rightWrist: e.rightWrist, leftLeg: e.leftLeg, rightLeg: e.rightLeg,
-      leftKnee: e.leftKnee, rightKnee: e.rightKnee, leftAnkle: e.leftAnkle, rightAnkle: e.rightAnkle, head: e.headGroup,
-    };
     e.mesh.visible = true;
     e.mesh.rotation.x = 0;
-    const rd = new Ragdoll(rig, hit, groundHeightAt);
+    const rd = new Ragdoll(this.npcRagdollRig(e), hit, groundHeightAt);
     rd.onImpact = (k) => this.thudAt(e.mesh.position.x, e.mesh.position.z, k);
     this.ragdolls.push({ rd, mesh: e.mesh, life: 16 });
     while (this.ragdolls.length > (this.isSoftwareGl ? 6 : 12)) {
@@ -5046,44 +5083,55 @@ export class NuevaLimaEngine {
   /** Piloto sentado en la moto: torso inclinado, manos en los puños y pies en los estribos (IK). */
   private poseRiderOnBike(v: VehicleEntity, dt: number, steer: number, throttle: number) {
     const r = this.playerRig;
+    this.playerRig.group.visible = true;
+    r.weaponMount.visible = false;
+    this.poseRiderRig(v, {
+      group: r.group, body: r.bodyPivot, bodyY0: 0, head: r.headGroup,
+      lArm: r.leftArmPivot, rArm: r.rightArmPivot, lArmPos: r.leftArmPivot, rArmPos: r.rightArmPivot,
+      lElbow: r.leftElbow, rElbow: r.rightElbow, lWrist: r.leftWrist, rWrist: r.rightWrist,
+      lLeg: r.leftLegPivot, rLeg: r.rightLegPivot, lKnee: r.leftKnee, rKnee: r.rightKnee,
+      lAnkle: r.leftAnkle, rAnkle: r.rightAnkle, lFingers: r.leftFingers, rFingers: r.rightFingers,
+    }, dt, steer, throttle);
+  }
+
+  /** Rig genérico (jugador o NPC) sentado en una moto con IK de brazos y piernas. */
+  private poseRiderRig(v: VehicleEntity, r: RiderRig, dt: number, steer: number, throttle: number) {
     const rider = v.chassisGroup.userData.rider as { gripA: THREE.Object3D; gripB: THREE.Object3D; pegA: THREE.Object3D; pegB: THREE.Object3D; seat: THREE.Object3D } | undefined;
     if (!rider) return;
-    r.group.visible = true;
-    r.weaponMount.visible = false;
     const spd = Math.abs(v.speed) / Math.max(1, v.maxSpeed);
     const lean = 0.34 + spd * 0.3;
-    const bp = r.bodyPivot;
-    bp.position.y = THREE.MathUtils.damp(bp.position.y, -0.12, 12, dt);
+    const bp = r.body;
+    bp.position.y = THREE.MathUtils.damp(bp.position.y, r.bodyY0 - 0.12, 12, dt);
     bp.rotation.x = THREE.MathUtils.damp(bp.rotation.x, lean, 8, dt);
     bp.rotation.z = THREE.MathUtils.damp(bp.rotation.z, -steer * 0.1, 6, dt);
     bp.rotation.y = THREE.MathUtils.damp(bp.rotation.y, steer * 0.08, 8, dt);
-    r.headGroup.rotation.x = THREE.MathUtils.damp(r.headGroup.rotation.x, -lean * 0.8, 8, dt);
-    r.headGroup.rotation.y = THREE.MathUtils.damp(r.headGroup.rotation.y, steer * 0.25, 6, dt);
+    r.head.rotation.x = THREE.MathUtils.damp(r.head.rotation.x, -lean * 0.8, 8, dt);
+    r.head.rotation.y = THREE.MathUtils.damp(r.head.rotation.y, steer * 0.25, 6, dt);
     // El rig gira con el chasis; la cadera se ancla al asiento
     v.chassisGroup.updateMatrixWorld(true);
-    r.group.quaternion.copy(v.chassisGroup.getWorldQuaternion(new THREE.Quaternion()));
+    const chassisQ = v.chassisGroup.getWorldQuaternion(new THREE.Quaternion());
+    r.group.quaternion.copy(chassisQ);
     r.group.updateMatrixWorld(true);
     const seatW = rider.seat.getWorldPosition(new THREE.Vector3());
-    const hipW = r.leftLegPivot.getWorldPosition(new THREE.Vector3()).add(r.rightLegPivot.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
+    const hipW = r.lLeg.getWorldPosition(new THREE.Vector3()).add(r.rLeg.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
     r.group.position.add(seatW.sub(hipW));
     r.group.updateMatrixWorld(true);
     // Manos y pies sobre sus puntos (el lado se decide por la posición x del pivote)
     const pick = (a: THREE.Object3D, b: THREE.Object3D, pivot: THREE.Object3D) => (pivot.position.x >= 0 ? a : b).getWorldPosition(new THREE.Vector3());
-    const sides: Array<[THREE.Object3D, THREE.Object3D, THREE.Object3D, THREE.Object3D | undefined]> = [
-      [r.leftArmPivot, r.leftElbow, r.leftLegPivot, r.leftKnee], [r.rightArmPivot, r.rightElbow, r.rightLegPivot, r.rightKnee],
+    const sides: Array<{ arm: THREE.Object3D; armPos: THREE.Object3D; elbow: THREE.Object3D; wrist?: THREE.Object3D; leg: THREE.Object3D; knee: THREE.Object3D; ankle: THREE.Object3D }> = [
+      { arm: r.lArm, armPos: r.lArmPos, elbow: r.lElbow, wrist: r.lWrist, leg: r.lLeg, knee: r.lKnee, ankle: r.lAnkle },
+      { arm: r.rArm, armPos: r.rArmPos, elbow: r.rElbow, wrist: r.rWrist, leg: r.rLeg, knee: r.rKnee, ankle: r.rAnkle },
     ];
-    for (const [arm, elbow, leg, knee] of sides) {
-      const sx = Math.sign(arm.position.x) || 1;
-      const wrist = arm === r.leftArmPivot ? r.leftWrist : r.rightWrist;
+    for (const { arm, armPos, elbow, wrist, leg, knee, ankle } of sides) {
+      const sx = Math.sign(armPos.position.x) || 1;
       const forearm = (wrist ? wrist.position.length() : 0.29) + 0.045;
-      this.solveLimb(arm, elbow, forearm, pick(rider.gripA, rider.gripB, arm), new THREE.Vector3(sx * 0.55, -0.85, -0.25), false, dt);
-      const ankle = leg === r.leftLegPivot ? r.leftAnkle : r.rightAnkle;
-      const ankleTarget = pick(rider.pegA, rider.pegB, leg).add(new THREE.Vector3(0, 0, 0).applyQuaternion(r.group.quaternion));
-      const up = new THREE.Vector3(0, 0.1, -0.02).applyQuaternion(v.chassisGroup.getWorldQuaternion(new THREE.Quaternion()));
-      this.solveLimb(leg, knee!, ankle.position.length(), ankleTarget.add(up), new THREE.Vector3(sx * 0.18, 0.05, 1), true, dt);
-      ankle.rotation.x = THREE.MathUtils.damp(ankle.rotation.x, -(leg.rotation.x + knee!.rotation.x) + 0.08, 14, dt);
+      this.solveLimb(arm, elbow, forearm, pick(rider.gripA, rider.gripB, armPos), new THREE.Vector3(sx * 0.55, -0.85, -0.25), false, dt);
+      const ankleTarget = pick(rider.pegA, rider.pegB, leg);
+      const up = new THREE.Vector3(0, 0.1, -0.02).applyQuaternion(chassisQ);
+      this.solveLimb(leg, knee, ankle.position.length(), ankleTarget.add(up), new THREE.Vector3(sx * 0.18, 0.05, 1), true, dt);
+      ankle.rotation.x = THREE.MathUtils.damp(ankle.rotation.x, -(leg.rotation.x + knee.rotation.x) + 0.08, 14, dt);
     }
-    for (const f of [r.leftFingers, r.rightFingers]) if (f) f.rotation.x = THREE.MathUtils.damp(f.rotation.x, -1.25, 10, dt);
+    for (const f of [r.lFingers, r.rFingers]) if (f) f.rotation.x = THREE.MathUtils.damp(f.rotation.x, -1.25, 10, dt);
     void throttle;
     r.group.updateMatrixWorld(true);
   }
@@ -5198,6 +5246,240 @@ export class NuevaLimaEngine {
     this.knockdownClock = 0;
     this.damagePlayer(Math.min(70, 8 + severity * 1.5));
     if (!this.gameOver) this.showBanner('¡Te caíste de la moto!', 1.8);
+  }
+
+  // =========================================================
+  // CONDUCTORES NPC EN MOTO
+  // =========================================================
+  private npcRiderRig(e: EnemyEntity): RiderRig {
+    return {
+      group: e.mesh, body: e.spine!, bodyY0: 0.95, head: e.headGroup,
+      lArm: e.leftArm, rArm: e.rightArm, lArmPos: e.leftShoulder ?? e.leftArm, rArmPos: e.rightShoulder ?? e.rightArm,
+      lElbow: e.leftElbow, rElbow: e.rightElbow, lWrist: e.leftWrist, rWrist: e.rightWrist,
+      lLeg: e.leftLeg, rLeg: e.rightLeg, lKnee: e.leftKnee, rKnee: e.rightKnee,
+      lAnkle: e.leftAnkle, rAnkle: e.rightAnkle, lFingers: e.leftFingers, rFingers: e.rightFingers,
+    };
+  }
+
+  private npcHelmet(e: EnemyEntity, on: boolean) {
+    let h = e.headGroup.getObjectByName('npcRiderHelmet');
+    if (!h && on) {
+      const g = new THREE.Group();
+      g.name = 'npcRiderHelmet';
+      const colors = [0xf1f5f9, 0x111827, 0xdc2626, 0xf59e0b, 0x2563eb];
+      const shell = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), new THREE.MeshStandardMaterial({ color: colors[Math.floor(Math.random() * colors.length)], roughness: 0.3, metalness: 0.15 }));
+      shell.scale.set(0.98, 1.04, 1.12);
+      shell.position.set(0, 0.175, -0.015);
+      const visor = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), new THREE.MeshStandardMaterial({ color: 0x0b1220, roughness: 0.08, metalness: 0.5 }));
+      visor.scale.set(1.6, 0.6, 0.55);
+      visor.position.set(0, 0.185, 0.125);
+      g.add(shell, visor);
+      e.headGroup.add(g);
+      h = g;
+    }
+    if (h) h.visible = on;
+  }
+
+  private mountRider(e: EnemyEntity, v: VehicleEntity) {
+    e.ridingBike = v;
+    e.remountBike = undefined;
+    e.knock = undefined;
+    v.rider = e;
+    v.riderChecked = true;
+    v.downTimer = 0;
+    v.righting = 1.2;
+    v.riderPrevAngle = v.angle;
+    e.behaviorState = 'peaceful';
+    e.vx = 0; e.vz = 0;
+    e.mesh.userData.fingerRest = [e.leftFingers?.rotation.x ?? 0, e.rightFingers?.rotation.x ?? 0];
+    const disc = e.mesh.children[0];
+    if (disc) disc.visible = false;
+    this.npcHelmet(e, true);
+  }
+
+  /** Deja la postura de piloto y vuelve a la de peatón. */
+  private resetNpcRig(e: EnemyEntity) {
+    resetRigPose(this.npcRagdollRig(e));
+    e.spine?.rotation.set(0, 0, 0);
+    if (e.spine) e.spine.position.y = 0.95;
+    e.neck?.rotation.set(0, 0, 0);
+    e.leftShoulder?.rotation.set(0, 0, 0); e.rightShoulder?.rotation.set(0, 0, 0);
+    e.leftWrist?.rotation.set(0, 0, 0); e.rightWrist?.rotation.set(0, 0, 0);
+    e.leftAnkle.rotation.set(0, 0, 0); e.rightAnkle.rotation.set(0, 0, 0);
+    const fr = e.mesh.userData.fingerRest as number[] | undefined;
+    if (e.leftFingers) e.leftFingers.rotation.x = fr?.[0] ?? 0;
+    if (e.rightFingers) e.rightFingers.rotation.x = fr?.[1] ?? 0;
+    this.npcHelmet(e, false);
+    const disc = e.mesh.children[0];
+    if (disc) disc.visible = true;
+  }
+
+  /** El conductor deja de ir en la moto. Si `tumble`, la moto cae de costado. Devuelve la moto. */
+  private releaseRider(e: EnemyEntity, tumble: boolean, spd = 0): VehicleEntity | undefined {
+    const v = e.ridingBike;
+    e.ridingBike = undefined;
+    if (!v) return undefined;
+    v.rider = undefined;
+    if (tumble) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      v.downTimer = 12 + Math.random() * 6;
+      v.rollVisual = side * 1.35;
+      v.chassisGroup.rotation.z = side * 1.35;
+      v.speed *= 0.3; v.vx *= 0.3; v.vz *= 0.3;
+      this.spawnParticles(v.x, v.y + 0.4, v.z, 0xfacc15, 6);
+    } else {
+      this.emptied.add(v.id);
+    }
+    void spd;
+    return v;
+  }
+
+  /** Cae al suelo con ragdoll propio; luego se levanta y, si puede, vuelve a su moto. */
+  private startRiderKnock(e: EnemyEntity, kx: number, kz: number, bike?: VehicleEntity) {
+    const dist = Math.hypot(e.x - this.px, e.z - this.pz);
+    if (!e.mesh.visible || dist > 120) {
+      this.resetNpcRig(e);
+      e.mesh.position.set(e.x, groundHeightAt(e.x, e.z), e.z);
+      e.mesh.rotation.set(0, e.angle, 0);
+      e.behaviorState = 'fleeing';
+      return;
+    }
+    const k = Math.hypot(kx, kz);
+    const hit: RagdollHit = {
+      vx: kx * 0.8, vz: kz * 0.8, height: 1.1,
+      lift: 2.2 + Math.min(4, k * 0.2),
+      bodyVx: kx * 0.5, bodyVz: kz * 0.5,
+    };
+    const rd = new Ragdoll(this.npcRagdollRig(e), hit, groundHeightAt);
+    rd.onImpact = (i) => this.thudAt(e.mesh.position.x, e.mesh.position.z, i);
+    e.knock = { rd, clock: 0, rest: 0, bike };
+    e.vx = 0; e.vz = 0;
+    e.staggerTimer = 0;
+    e.behaviorState = 'peaceful';
+    if (Math.random() < 0.85) this.say(e, ['¡Aaay!', '¡Mi moto!', '¡Fíjate, pues!', '¡Carajo!']);
+  }
+
+  private updateNpcKnock(e: EnemyEntity, dt: number) {
+    const k = e.knock!;
+    const dist = Math.hypot(e.x - this.px, e.z - this.pz);
+    e.mesh.visible = dist < 125;
+    if (dist < 150) k.rd.update(dt);
+    const hip = k.rd.hip(new THREE.Vector3());
+    e.x = hip.x; e.z = hip.z; e.y = groundHeightAt(hip.x, hip.z);
+    e.vx = 0; e.vz = 0;
+    k.clock += dt;
+    if (k.clock > 1.6 && (k.rd.settled || k.clock > 5)) k.rest += dt;
+    if (k.rest <= 0.8 && dist < 150) return;
+    // Se levanta
+    const bike = k.bike;
+    e.knock = undefined;
+    this.resetNpcRig(e);
+    e.mesh.position.set(e.x, e.y, e.z);
+    e.mesh.rotation.set(0, e.angle, 0);
+    e.staggerTimer = 0;
+    if (bike && !bike.isDestroyed && !bike.rider && Math.hypot(bike.x - e.x, bike.z - e.z) < 40 && e.hp > 0) {
+      e.remountBike = bike;
+      e.remountT = 0;
+      e.behaviorState = 'peaceful';
+      e.alertScore = 0;
+      this.say(e, ['¡Mi moto!', 'A ver, mi moto...']);
+    } else {
+      e.behaviorState = 'fleeing';
+      e.fearTimer = 5;
+    }
+  }
+
+  /** Camina hasta la moto caída y se sube de nuevo. */
+  private stepRemount(e: EnemyEntity, dt: number) {
+    const v = e.remountBike!;
+    e.remountT = (e.remountT ?? 0) + dt;
+    if (v.isDestroyed || v.rider || v === this.activeVehicle || e.remountT > 30 || this.emptied.has(v.id)) {
+      e.remountBike = undefined;
+      return;
+    }
+    const dx = v.x - e.x, dz = v.z - e.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1.2) {
+      this.mountRider(e, v);
+      return;
+    }
+    const ang = Math.atan2(dx, dz);
+    e.angle = ang;
+    e.vx = THREE.MathUtils.damp(e.vx, Math.sin(ang) * 2.3, 5, dt);
+    e.vz = THREE.MathUtils.damp(e.vz, Math.cos(ang) * 2.3, 5, dt);
+  }
+
+  /** Choque de una moto con conductor NPC: sale despedido (con crédito si lo provocó el jugador). */
+  private crashRider(v: VehicleEntity, severity: number, byPlayer: boolean, kx: number, kz: number) {
+    const e = v.rider;
+    if (!e) return;
+    const idx = this.enemies.indexOf(e);
+    if (idx < 0) { v.rider = undefined; return; }
+    const dmg = Math.min(80, 8 + severity * 1.3);
+    if (byPlayer) {
+      this.damageEnemy(idx, dmg, kx, kz, false, 1.0, true);
+      return;
+    }
+    const bike = this.releaseRider(e, true);
+    e.hp -= dmg;
+    e.hitFlash = 0.14;
+    if (e.hp <= 0) {
+      this.spawnParticles(e.x, e.y + 1.0, e.z, 0xf43f5e, 8);
+      if (!this.startNpcRagdoll(e, kx, kz, false, 1.0)) this.scene.remove(e.mesh);
+      this.enemies.splice(idx, 1);
+    } else {
+      this.startRiderKnock(e, kx, kz, bike);
+    }
+  }
+
+  private updateBikeRiders(dt: number) {
+    const cap = this.isSoftwareGl ? 4 : 8;
+    let n = 0;
+    for (const e of this.enemies) if (e.ridingBike) n++;
+    for (const v of this.vehicles) {
+      if (v.type !== 'moto' && v.type !== 'delivery') continue;
+      if (v === this.activeVehicle || v === this.carjack?.vehicle) continue;
+      if (v.rider && !this.enemies.includes(v.rider)) { v.rider = undefined; v.riderChecked = false; }
+      if (v.isDestroyed) {
+        if (v.rider) this.crashRider(v, 30, false, v.vx * 0.5, v.vz * 0.5);
+        continue;
+      }
+      const dist = Math.hypot(v.x - this.px, v.z - this.pz);
+      if ((v.downTimer ?? 0) > 0) {
+        v.downTimer! -= dt;
+        v.speed = 0; v.vx = 0; v.vz = 0;
+        v.chassisGroup.rotation.z = v.rollVisual;
+        v.mesh.position.set(v.x, groundHeightAt(v.x, v.z), v.z);
+        if (v.downTimer! <= 0) {
+          if (this.enemies.some((o) => o.remountBike === v || o.knock?.bike === v)) v.downTimer = 1; // espera a su dueño
+          else { this.emptied.add(v.id); v.rollVisual = 0; v.righting = 1.2; }
+        }
+        continue;
+      }
+      if ((v.righting ?? 0) > 0) {
+        v.righting! -= dt;
+        v.chassisGroup.rotation.z = THREE.MathUtils.damp(v.chassisGroup.rotation.z, 0, 6, dt);
+        v.rollVisual = v.chassisGroup.rotation.z;
+      }
+      if (!v.rider && !v.riderChecked && v.mesh.visible && dist < 100 && n < cap && !this.emptied.has(v.id) && !v.isPoliceChaser &&
+        (v.isAmbientTraffic || Math.abs(v.speed) > 2)) {
+        v.riderChecked = true;
+        const e = this.spawnEnemy('citizen', v.x, v.z);
+        e.isAmbient = false;
+        this.mountRider(e, v);
+        n++;
+      }
+      const e = v.rider;
+      if (!e) continue;
+      e.x = v.x; e.z = v.z; e.y = v.y; e.vx = v.vx; e.vz = v.vz; e.angle = v.angle;
+      const vis = v.mesh.visible && dist < 125;
+      e.mesh.visible = vis;
+      if (!vis) continue;
+      const dAng = v.angle - (v.riderPrevAngle ?? v.angle);
+      v.riderPrevAngle = v.angle;
+      const steer = THREE.MathUtils.clamp(-dAng / Math.max(dt, 1e-3) * 0.5, -1, 1);
+      this.poseRiderRig(v, this.npcRiderRig(e), dt, steer, 0);
+    }
   }
 
   /** Mientras el jugador está en el suelo: sigue al cuerpo y se levanta cuando se detiene. */
@@ -7400,6 +7682,12 @@ export class NuevaLimaEngine {
       const d = Math.hypot(v.x - this.px, v.z - this.pz);
       const excess = count > target * 1.15 + 2 && d > 95;
       if (d > 215 || excess) {
+        if (v.rider) {
+          const ri = this.enemies.indexOf(v.rider);
+          this.scene.remove(v.rider.mesh);
+          if (ri >= 0) this.enemies.splice(ri, 1);
+          v.rider = undefined;
+        }
         this.scene.remove(v.mesh);
         v.mesh.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry?.dispose(); });
         this.routes.delete(v.id);
@@ -7428,6 +7716,7 @@ export class NuevaLimaEngine {
   }
 
   private updateTrafficAI(dt: number, elapsed: number) {
+    this.updateBikeRiders(dt);
     // Tránsito según la hora del juego: hora punta lenta y densa, noche fluida y escasa.
     const hourFactor = trafficTimeFactor(this.timeOfDayHours);
     const phase = trafficPhase(this.timeOfDayHours);
@@ -7460,6 +7749,8 @@ export class NuevaLimaEngine {
 
     for (const v of this.vehicles) {
       if (v === this.activeVehicle || v === this.carjack?.vehicle || v.isDestroyed || v.flip) continue;
+
+      if ((v.downTimer ?? 0) > 0) { v.speed = 0; v.vx = 0; v.vz = 0; continue; }
 
       if (this.emptied.has(v.id) && !(v.isPoliceChaser && this.wanted > 0)) {
         v.speed = 0;
@@ -7752,6 +8043,12 @@ export class NuevaLimaEngine {
         if (involvesPlayer && impact > 9) {
           const bike = a === this.activeVehicle ? a : b;
           if (this.isTwoWheeler(bike)) this.crashFromBike(bike, impact * 1.3, 'choque');
+        }
+        for (const w of [a, b]) {
+          if (!w.rider || w === this.activeVehicle) continue;
+          const o = w === a ? b : a;
+          const ddx = w.x - o.x, ddz = w.z - o.z, dl = Math.hypot(ddx, ddz) || 1;
+          this.crashRider(w, impact * 1.2, o === this.activeVehicle, w.vx * 0.55 + ddx / dl * impact * 0.18, w.vz * 0.55 + ddz / dl * impact * 0.18);
         }
         if (impact > 30) {
           for (const w of [a, b]) {
@@ -8143,6 +8440,8 @@ export class NuevaLimaEngine {
         e.mesh.visible = false;
         continue;
       }
+      if (e.ridingBike) continue; // se anima en updateBikeRiders
+      if (e.knock) { this.updateNpcKnock(e, dt); continue; }
       const dx = this.px - e.x;
       const dz = this.pz - e.z;
       const dist = Math.hypot(dx, dz);
@@ -8346,7 +8645,7 @@ export class NuevaLimaEngine {
         );
       } else {
         // Los peatones ambientales visitan ocasionalmente comercios próximos.
-        if(e.isAmbient && !e.ambientShopping) {
+        if(e.isAmbient && !e.ambientShopping && !e.remountBike) {
           e.wanderTimer-=dt;
           if(e.wanderTimer<=0) {
             e.wanderTimer=4+Math.random()*6;
@@ -8359,7 +8658,9 @@ export class NuevaLimaEngine {
             }
           }
         }
-        if(e.isAmbient && e.ambientShopping) {
+        if(e.remountBike) {
+          this.stepRemount(e, dt);
+        } else if(e.isAmbient && e.ambientShopping) {
           const activity=e.ambientShopping;
           if(activity.phase==='browsing') {
             activity.timer-=dt;

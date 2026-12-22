@@ -1,3 +1,4 @@
+import type { Ragdoll } from './ragdoll';
 import type * as THREE from 'three';
 
 export type WeaponCategoryId =
@@ -150,6 +151,14 @@ export interface VehicleEntity {
   spikeSlowTimer?: number;
   spikeOriginalMaxSpeed?: number;
   isPersonal?: boolean;
+  /** Conductor NPC sentado en la moto (tráfico). */
+  rider?: EnemyEntity;
+  riderChecked?: boolean;
+  /** Moto tumbada sin conductor: segundos hasta que se endereza sola. */
+  downTimer?: number;
+  riderPrevAngle?: number;
+  /** Segundos restantes enderezándose tras volver a subirse el conductor. */
+  righting?: number;
 }
 
 export interface BuildingDef {
@@ -281,6 +290,13 @@ export interface EnemyEntity {
   hitFlash: number;
   barkCd?: number;
   lastBehavior?: string;
+  /** Conductor de una moto del tráfico. */
+  ridingBike?: VehicleEntity;
+  /** Tras caerse, vuelve caminando a su moto. */
+  remountBike?: VehicleEntity;
+  remountT?: number;
+  /** Cuerpo en el suelo tras salir despedido (ragdoll propio, luego se levanta). */
+  knock?: { rd: Ragdoll; clock: number; rest: number; bike?: VehicleEntity };
   /** Reacción de dolor expresiva (Euphoria): zona herida, duración y lado. */
   hitReact?: { t: number; dur: number; zone: 'head' | 'chest' | 'belly' | 'armL' | 'armR' | 'legL' | 'legR'; front: number; sev: number; seed: number };
 }
