@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { composeBuilding } from './buildingShapes';
 
 export const CITY_SECTOR_SIZE = 128;
 // Activar temporalmente para inspeccionar las huellas físicas de los edificios cargados.
@@ -124,22 +125,34 @@ export class CitySectorStreamer {
   private buildBuilding(recipe: CityBuildingRecipe): THREE.LOD {
     const lod = new THREE.LOD(); lod.name = `city-building:${recipe.id}`;
     lod.position.set(recipe.x, recipe.baseY, recipe.z);
-    const radius = THREE.MathUtils.clamp(Math.min(recipe.width, recipe.depth) * 0.05, 0.3, 1.1);
-    const bodyGeometry = recipe.kind === 'fixed'
-      ? new RoundedBoxGeometry(recipe.width, recipe.height, recipe.depth, 2, radius)
-      : new THREE.BoxGeometry(recipe.width, recipe.height, recipe.depth);
+    const comp = composeBuilding(recipe);
+    const merge = (list: THREE.BufferGeometry[]) => {
+      if (!list.length) return null;
+      const clean = list.map((g) => { const c = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(c.attributes)) if (!['position', 'normal', 'uv'].includes(k)) c.deleteAttribute(k); return c; });
+      return clean.length === 1 ? clean[0] : mergeGeometries(clean, false);
+    };
+    const wallGeo = merge(comp.walls)!;
+    const slabGeo = merge(comp.slabs);
+    const roofGeo = merge(comp.roofs);
     const high = new THREE.Group();
-    const body = new THREE.Mesh(bodyGeometry, this.materialFor(recipe, 'high'));
-    body.position.y = recipe.height * 0.5; body.castShadow = true; body.receiveShadow = true;
+    const body = new THREE.Mesh(wallGeo, this.materialFor(recipe, 'high'));
+    body.castShadow = true; body.receiveShadow = true;
     body.name = 'nuevo-edificio-sector'; high.add(body);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(recipe.width + 0.8, 0.45, recipe.depth + 0.8), this.roofMaterial);
-    roof.position.y = recipe.height + 0.18; roof.castShadow = true; high.add(roof);
+    if (slabGeo) {
+      const roof = new THREE.Mesh(slabGeo, this.roofMaterial);
+      roof.castShadow = true; high.add(roof);
+    }
+    if (roofGeo) {
+      const tile = this.sharedMaterial(`tile:${comp.roofTint}`, () => new THREE.MeshStandardMaterial({ color: comp.roofTint, roughness: 0.82, metalness: 0.05, side: THREE.DoubleSide }));
+      const pitched = new THREE.Mesh(roofGeo, tile);
+      pitched.castShadow = true; pitched.receiveShadow = true; high.add(pitched);
+    }
     // Detalles que pertenecen al mismo edificio y se liberan con su sector.
-    if (recipe.kind === 'fixed' && !['cerro', 'port', 'airport', 'gamarra'].includes(recipe.style) && recipe.height >= 12) {
+    const balconyFloors = Math.min(5, Math.floor(Math.min(comp.frontH, recipe.height) / 6.2));
+    if (recipe.kind === 'fixed' && !['cerro', 'port', 'airport', 'gamarra'].includes(recipe.style) && recipe.height >= 12 && comp.shape !== 'octagon' && comp.shape !== 'turret' && balconyFloors >= 1) {
       const slabMat = this.sharedMaterial('balcony-slab', () => new THREE.MeshStandardMaterial({ color: 0xb8b4aa, roughness: 0.88 }));
       const railMat = this.sharedMaterial('balcony-rail', () => new THREE.MeshStandardMaterial({ color: 0x565d60, metalness: 0.62, roughness: 0.48 }));
-      const floors = Math.min(5, Math.floor(recipe.height / 6.2));
-      for (let floor = 1; floor <= floors; floor += 2) {
+      for (let floor = 1; floor <= balconyFloors; floor += 2) {
         const y = floor * 3.1 + 0.25;
         const slab = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.18, 1.15), slabMat);
         slab.position.set(0, y, recipe.depth / 2 + 0.68); slab.castShadow = true; high.add(slab);
@@ -152,25 +165,25 @@ export class CitySectorStreamer {
       const shutter = new THREE.Mesh(new THREE.BoxGeometry(Math.min(12, recipe.width * 0.55), 3.2, 0.18), shutterMat);
       shutter.position.set(0, 2.1, recipe.depth / 2 + 0.12); high.add(shutter);
     }
-    if (recipe.height > 24) {
+    if (recipe.height > 24 && recipe.kind === 'fixed' && comp.tank) {
       const tankMat = this.sharedMaterial('roof-tank', () => new THREE.MeshStandardMaterial({ color: 0xd5d0c5, roughness: 0.9 }));
       const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 2.8, 20), tankMat);
-      tank.position.set(recipe.width * 0.23, recipe.height + 1.7, -recipe.depth * 0.18);
+      tank.position.set(comp.tank.x, comp.tank.y + 1.7, comp.tank.z);
       tank.castShadow = true; high.add(tank);
     }
-    if (recipe.kind === 'filler') {
+    if (recipe.kind === 'filler' && comp.tank) {
       const tankMat = this.sharedMaterial('filler-roof-tank', () => new THREE.MeshStandardMaterial({ color: 0xd5d0c5, roughness: 0.9 }));
       const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 1.8, 20), tankMat);
-      tank.position.set(recipe.width * 0.22, recipe.height + 1.1, -recipe.depth * 0.18);
+      tank.position.set(comp.tank.x, comp.tank.y + 1.1, comp.tank.z);
       high.add(tank);
     }
     lod.addLevel(high, 0);
+    // LOD medio y lejano: una sola malla con el mismo volumen y color plano.
+    const flat = merge([...comp.walls, ...comp.slabs, ...comp.roofs])!;
     const medium = new THREE.Group();
-    const mediumBody = new THREE.Mesh(bodyGeometry, this.materialFor(recipe, 'medium'));
-    mediumBody.position.y = recipe.height * 0.5; medium.add(mediumBody); lod.addLevel(medium, 80);
+    medium.add(new THREE.Mesh(flat, this.materialFor(recipe, 'medium'))); lod.addLevel(medium, 80);
     const far = new THREE.Group();
-    const farBody = new THREE.Mesh(bodyGeometry, this.materialFor(recipe, 'far'));
-    farBody.position.y = recipe.height * 0.5; far.add(farBody); lod.addLevel(far, 190);
+    far.add(new THREE.Mesh(flat, this.materialFor(recipe, 'far'))); lod.addLevel(far, 190);
     return lod;
   }
 
