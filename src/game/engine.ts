@@ -302,6 +302,8 @@ export class NuevaLimaEngine {
   private dashCooldown = 0;
   private meleeSwingTimer = 0;
   private punchHand = 0;
+  private meleeCombo = 0;
+  private meleeComboTimer = 0;
   private muzzleFlashTimer = 0;
   private recoilOffset = 0;
   private inCover = false;
@@ -4151,7 +4153,10 @@ export class NuevaLimaEngine {
       this.meleeSwingTimer = 0.25;
       if (spec.id === 'fists') this.punchHand = this.punchHand === 1 ? 0 : 1;
       soundEngine.playWeaponFire(spec.id);
-      this.performMeleeStrike(spec.damage * this.body.modifiers().meleeDamage, spec.range);
+      this.meleeComboTimer = 1.1;
+      this.meleeCombo = (this.meleeCombo % 3) + 1;
+      const meleeMul = Math.min(1.3, this.body.modifiers().meleeDamage);
+      this.performMeleeStrike(spec.damage * meleeMul * (this.meleeCombo === 3 ? 1.35 : 1), spec.range, this.meleeCombo === 3);
       return;
     }
 
@@ -4382,13 +4387,14 @@ export class NuevaLimaEngine {
     );
   }
 
-  private performMeleeStrike(damage: number, range: number) {
+  private performMeleeStrike(damage: number, range: number, heavy = false) {
     let hitAny = false;
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       const dist = Math.hypot(e.x - this.px, e.z - this.pz);
       if (dist <= range + 0.65) {
-        this.damageEnemy(i, damage, Math.sin(this.pAngle) * 10, Math.cos(this.pAngle) * 10);
+        const kb = heavy ? 15 : 6;
+        this.damageEnemy(i, damage, Math.sin(this.pAngle) * kb, Math.cos(this.pAngle) * kb);
         hitAny = true;
         this.body.onMeleeHit();
       }
@@ -6621,6 +6627,7 @@ export class NuevaLimaEngine {
     this.fireCooldown = Math.max(0, this.fireCooldown - simDt);
     this.dashCooldown = Math.max(0, this.dashCooldown - simDt);
     this.meleeSwingTimer = Math.max(0, this.meleeSwingTimer - simDt);
+    if (this.meleeComboTimer > 0 && (this.meleeComboTimer -= simDt) <= 0) this.meleeCombo = 0;
     this.muzzleFlashTimer = Math.max(0, this.muzzleFlashTimer - simDt);
     this.collisionCooldown = Math.max(0, this.collisionCooldown - simDt);
     this.swimSplashCooldown = Math.max(0, this.swimSplashCooldown - simDt);
