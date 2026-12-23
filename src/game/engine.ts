@@ -4209,7 +4209,11 @@ export class NuevaLimaEngine {
         range, heavy, kick, style,
       };
       this.meleeHitTimer = this.meleeSwingDur * (kick ? 0.62 : fistsNow ? 0.36 : 0.42);
-      const lunge = kick ? 2.8 : style === 'ninja' ? 2.15 : style === 'wingchun' ? 1.65 : heavy ? 2.3 : 1.8;
+      const lunge = !fistsNow ? (heavy ? 3.4 : 2.0)
+        : kick ? 2.8
+        : style === 'ninja' ? 2.15
+        : style === 'wingchun' ? 1.65
+        : heavy ? 2.3 : 1.8;
       this.pvx += Math.sin(this.pAngle) * lunge;
       this.pvz += Math.cos(this.pAngle) * lunge;
       return;
@@ -5886,12 +5890,14 @@ export class NuevaLimaEngine {
           effectiveDmg = 0;
           attacker.staggerTimer = Math.max(attacker.staggerTimer, 0.95);
           this.stamina = Math.max(0, this.stamina - 8);
+          if (this.stamina <= 0) this.meleeGuardHeld = false;
           this.showBanner('¡Bloqueo perfecto!', 1.0);
           soundEngine.playMeleeImpact();
         } else {
           effectiveDmg *= 0.42;
           attacker.staggerTimer = Math.max(attacker.staggerTimer, 0.18);
           this.stamina = Math.max(0, this.stamina - 3);
+          if (this.stamina <= 0) this.meleeGuardHeld = false;
         }
       }
     }
@@ -7078,6 +7084,7 @@ export class NuevaLimaEngine {
     const sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight']) && !this.inCover && !meleeGuarding && this.stamina > 5 && (moveFwd !== 0 || moveRight !== 0);
     if (meleeGuarding) {
       this.stamina = Math.max(0, this.stamina - 9 * dt);
+      if (this.stamina <= 0) this.meleeGuardHeld = false;
     } else if (sprinting) {
       const bm = this.body.modifiers();
       this.stamina = Math.max(0, this.stamina - (this.isSwimming ? 16 : 22) * bm.staminaDrain * dt);
