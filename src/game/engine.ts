@@ -303,6 +303,10 @@ export class NuevaLimaEngine {
   private meleeSwingTimer = 0;
   private punchHand = 0;
   private meleeCombo = 0;
+  private meleeSwingDur = 0.3;
+  private meleeKind = 1;
+  private meleeHitTimer = 0;
+  private meleePending: { damage: number; range: number; heavy: boolean } | null = null;
   private meleeComboTimer = 0;
   private muzzleFlashTimer = 0;
   private recoilOffset = 0;
@@ -4150,13 +4154,23 @@ export class NuevaLimaEngine {
 
     if (spec.fireMode === 'melee') {
       this.fireCooldown = 1 / spec.fireRate;
-      this.meleeSwingTimer = 0.25;
-      if (spec.id === 'fists') this.punchHand = this.punchHand === 1 ? 0 : 1;
+      const fistsNow = spec.id === 'fists';
+      this.meleeSwingDur = fistsNow ? 0.32 : 0.5;
+      this.meleeSwingTimer = this.meleeSwingDur;
+      if (fistsNow) this.punchHand = this.punchHand === 1 ? 0 : 1;
       soundEngine.playWeaponFire(spec.id);
       this.meleeComboTimer = 1.1;
       this.meleeCombo = (this.meleeCombo % 3) + 1;
+      this.meleeKind = this.meleeCombo;
+      if (fistsNow && this.meleeKind === 3) this.punchHand = 1;
       const meleeMul = Math.min(1.3, this.body.modifiers().meleeDamage);
-      this.performMeleeStrike(spec.damage * meleeMul * (this.meleeCombo === 3 ? 1.35 : 1), spec.range, this.meleeCombo === 3);
+      const heavy = this.meleeCombo === 3;
+      this.meleePending = { damage: spec.damage * meleeMul * (heavy ? 1.35 : 1), range: spec.range, heavy };
+      this.meleeHitTimer = this.meleeSwingDur * (fistsNow ? 0.36 : 0.42);
+      // Paso al frente al lanzar el golpe (más en el tercero del combo).
+      const lunge = heavy ? 3.4 : 2.0;
+      this.pvx += Math.sin(this.pAngle) * lunge;
+      this.pvz += Math.cos(this.pAngle) * lunge;
       return;
     }
 
@@ -4409,6 +4423,7 @@ export class NuevaLimaEngine {
     if (hitAny) {
       soundEngine.playMeleeImpact();
       this.hitMarkerAlpha = 1;
+      this.camShake = Math.max(this.camShake, heavy ? 0.5 : 0.22);
     }
   }
 
@@ -6627,6 +6642,13 @@ export class NuevaLimaEngine {
     this.fireCooldown = Math.max(0, this.fireCooldown - simDt);
     this.dashCooldown = Math.max(0, this.dashCooldown - simDt);
     this.meleeSwingTimer = Math.max(0, this.meleeSwingTimer - simDt);
+    if (this.meleePending) {
+      this.meleeHitTimer -= simDt;
+      if (this.meleeHitTimer <= 0) {
+        const m = this.meleePending; this.meleePending = null;
+        this.performMeleeStrike(m.damage, m.range, m.heavy);
+      }
+    }
     if (this.meleeComboTimer > 0 && (this.meleeComboTimer -= simDt) <= 0) this.meleeCombo = 0;
     this.muzzleFlashTimer = Math.max(0, this.muzzleFlashTimer - simDt);
     this.collisionCooldown = Math.max(0, this.collisionCooldown - simDt);
@@ -7274,21 +7296,51 @@ export class NuevaLimaEngine {
         rig.leftArmPivot.rotation.x = THREE.MathUtils.damp(rig.leftArmPivot.rotation.x, Math.sin(t * 1.3) * 0.025, 6, dt);
       }
 
-      if (this.currentWeaponId === 'fists') {
-        // Guardia de boxeo: puños arriba, codos flexionados; cada golpe lanza una mano y la otra cubre.
-        const sw = this.meleeSwingTimer > 0 ? Math.sin((1 - this.meleeSwingTimer / 0.25) * Math.PI) : 0;
-        const rp = this.punchHand === 1 ? sw : 0, lp = this.punchHand === 0 ? sw : 0;
+      if (this.currentWeaponId === 'fists' || this.currentWeaponId === 'bat' || this.currentWeaponId === 'crowbar') {
+        // Fases del golpe: preparación (0-30%), impacto rápido (30-55%), recuperación.
+        const dur = this.meleeSwingDur;
+        const u = this.meleeSwingTimer > 0 ? 1 - this.meleeSwingTimer / dur : 1;
+        const swinging = this.meleeSwingTimer > 0;
+        const ease = (x: number) => x * x * (3 - 2 * x);
+        const wind = !swinging ? 0 : u < 0.3 ? ease(u / 0.3) : Math.max(0, 1 - (u - 0.3) / 0.12);
+        const hit = !swinging ? 0 : u < 0.3 ? 0 : u < 0.55 ? ease((u - 0.3) / 0.25) : 1 - ease(Math.min(1, (u - 0.55) / 0.45));
         const rg = this.playerRig;
-        rg.rightArmPivot.rotation.x = THREE.MathUtils.damp(rg.rightArmPivot.rotation.x, -1.0 - rp * 0.6, 22, dt);
-        rg.rightElbow.rotation.x = THREE.MathUtils.damp(rg.rightElbow.rotation.x, -1.75 + rp * 1.6, 22, dt);
-        rg.rightArmPivot.rotation.z = THREE.MathUtils.damp(rg.rightArmPivot.rotation.z, -0.14 + rp * 0.1, 14, dt);
-        rg.leftArmPivot.rotation.x = THREE.MathUtils.damp(rg.leftArmPivot.rotation.x, -1.0 - lp * 0.6, 22, dt);
-        rg.leftElbow.rotation.x = THREE.MathUtils.damp(rg.leftElbow.rotation.x, -1.75 + lp * 1.6, 22, dt);
-        rg.leftArmPivot.rotation.z = THREE.MathUtils.damp(rg.leftArmPivot.rotation.z, 0.14 - lp * 0.1, 14, dt);
-        rg.bodyPivot.rotation.y += (rp - lp) * -0.25 * Math.min(1, dt * 20);
-      } else if (this.currentWeaponId === 'bat' || this.currentWeaponId === 'crowbar') {
-        const swingAng = this.meleeSwingTimer > 0 ? -Math.PI * 0.65 + Math.sin(this.meleeSwingTimer * 18) * 1.05 : -0.28;
-        this.playerRig.rightArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightArmPivot.rotation.x, swingAng, 9, dt);
+        const kind = this.meleeKind;
+        if (this.currentWeaponId === 'fists') {
+          const rp = this.punchHand === 1, lp = !rp;
+          const cross = kind === 2 ? 1.35 : 1;
+          const hook = kind === 3;
+          const R = (on: boolean, v: number) => on ? v : 0;
+          // Brazo que golpea: se echa atrás (preparación), dispara hacia delante (impacto).
+          const armRaise = (on: boolean) => -1.0 + R(on, wind * 0.55 - hit * (hook ? 0.2 : 0.85) * cross);
+          const elbow = (on: boolean) => -1.75 + R(on, -wind * 0.5 + hit * (hook ? 1.1 : 1.65));
+          const side = (on: boolean, sgn: number) => sgn * 0.14 + R(on, sgn * (hook ? -(wind * 0.3) + hit * 0.95 : hit * 0.12));
+          rg.rightArmPivot.rotation.x = THREE.MathUtils.damp(rg.rightArmPivot.rotation.x, armRaise(rp), 30, dt);
+          rg.rightElbow.rotation.x = THREE.MathUtils.damp(rg.rightElbow.rotation.x, elbow(rp), 30, dt);
+          rg.rightArmPivot.rotation.z = THREE.MathUtils.damp(rg.rightArmPivot.rotation.z, side(rp, -1), 20, dt);
+          rg.leftArmPivot.rotation.x = THREE.MathUtils.damp(rg.leftArmPivot.rotation.x, armRaise(lp), 30, dt);
+          rg.leftElbow.rotation.x = THREE.MathUtils.damp(rg.leftElbow.rotation.x, elbow(lp), 30, dt);
+          rg.leftArmPivot.rotation.z = THREE.MathUtils.damp(rg.leftArmPivot.rotation.z, side(lp, 1), 20, dt);
+          // Torso: gira hacia atrás al preparar y entra con el hombro al pegar; se inclina al frente.
+          const dir = rp ? -1 : 1;
+          const twist = (-wind * 0.22 + hit * 0.5 * cross) * dir;
+          rg.bodyPivot.rotation.y += (twist - rg.bodyPivot.rotation.y) * Math.min(1, dt * 26) * (swinging ? 1 : 0);
+          rg.bodyPivot.rotation.x += (hit * (hook ? 0.28 : 0.2) - wind * 0.06) * Math.min(1, dt * 22);
+          if (kind === 3 && swinging) rg.bodyPivot.rotation.z += (dir * hit * 0.18) * Math.min(1, dt * 18);
+        } else {
+          // Bate / pata de cabra: arma sobre el hombro, tajo diagonal con giro de cintura.
+          const overhead = kind === 3;
+          const ang = !swinging ? -0.28
+            : -0.28 - wind * (overhead ? 2.6 : 1.9) + hit * (overhead ? 3.7 : 3.0);
+          rg.rightArmPivot.rotation.x = THREE.MathUtils.damp(rg.rightArmPivot.rotation.x, ang, 34, dt);
+          rg.rightArmPivot.rotation.z = THREE.MathUtils.damp(rg.rightArmPivot.rotation.z, swinging ? (overhead ? -0.1 : -0.55 + hit * 0.9) : -0.06, 22, dt);
+          rg.rightElbow.rotation.x = THREE.MathUtils.damp(rg.rightElbow.rotation.x, swinging ? -0.6 - wind * 0.9 + hit * 0.8 : -0.15, 24, dt);
+          rg.leftArmPivot.rotation.x = THREE.MathUtils.damp(rg.leftArmPivot.rotation.x, swinging ? ang * 0.55 - 0.2 : -0.1, 26, dt);
+          if (swinging) {
+            rg.bodyPivot.rotation.y += (-wind * 0.5 + hit * 0.95 - rg.bodyPivot.rotation.y) * Math.min(1, dt * 22);
+            rg.bodyPivot.rotation.x += (hit * 0.3 - wind * 0.1) * Math.min(1, dt * 20);
+          }
+        }
       } else {
         const aimArmTarget = -Math.PI / 2 + this.camPitch * 0.72 - this.recoilOffset;
         this.playerRig.rightArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightArmPivot.rotation.x, aimArmTarget, 9, dt);
