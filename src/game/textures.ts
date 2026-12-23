@@ -409,14 +409,38 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
 
   // 4. Lima Parks Grass (Kennedy, El Olivar, Mayta Cápac)
   const grassCanvas = document.createElement('canvas');
-  grassCanvas.width = 256;
-  grassCanvas.height = 256;
+  grassCanvas.width = 1024;
+  grassCanvas.height = 1024;
   const gCtx = grassCanvas.getContext('2d')!;
-  gCtx.fillStyle = '#24663c';
-  gCtx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 8000; i++) {
-    gCtx.fillStyle = Math.random() > 0.45 ? '#2b7a48' : '#1b4f2e';
-    gCtx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+  let gs = 9917;
+  const gr = () => { gs = (gs * 1664525 + 1013904223) >>> 0; return gs / 4294967296; };
+  gCtx.fillStyle = '#2d6a3a';
+  gCtx.fillRect(0, 0, 1024, 1024);
+  // manchas grandes: pasto seco, zonas sombreadas y tierra suelta (envuelven en los bordes)
+  const blotch = (x: number, y: number, r: number, color: string) => {
+    for (const ox of [-1024, 0, 1024]) for (const oy of [-1024, 0, 1024]) {
+      const g = gCtx.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+      g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+      gCtx.fillStyle = g; gCtx.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+    }
+  };
+  for (let i = 0; i < 70; i++) {
+    const t = gr();
+    blotch(gr() * 1024, gr() * 1024, 50 + gr() * 120,
+      t < 0.35 ? 'rgba(150,150,70,0.30)' : t < 0.65 ? 'rgba(20,70,35,0.34)' : t < 0.9 ? 'rgba(70,150,70,0.22)' : 'rgba(120,96,64,0.30)');
+  }
+  // briznas de pasto individuales
+  for (let i = 0; i < 42000; i++) {
+    const x = gr() * 1024, y = gr() * 1024, len = 4 + gr() * 9, lean = (gr() - 0.5) * 5;
+    const t = gr();
+    gCtx.strokeStyle = t < 0.3 ? 'rgba(160,185,80,0.55)' : t < 0.65 ? 'rgba(55,140,70,0.55)' : 'rgba(18,60,32,0.6)';
+    gCtx.lineWidth = 1 + gr() * 0.8;
+    gCtx.beginPath(); gCtx.moveTo(x, y); gCtx.lineTo(x + lean, y - len); gCtx.stroke();
+  }
+  // hojitas de trébol / flores diminutas
+  for (let i = 0; i < 260; i++) {
+    gCtx.fillStyle = gr() < 0.5 ? 'rgba(245,240,200,0.85)' : 'rgba(250,215,90,0.8)';
+    gCtx.fillRect(gr() * 1024, gr() * 1024, 2, 2);
   }
   const grass = new THREE.CanvasTexture(grassCanvas);
   grass.colorSpace = THREE.SRGBColorSpace;

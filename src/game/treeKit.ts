@@ -265,7 +265,7 @@ export function getTreeKit(): TreeKit {
     cypress: canopyGeometry(54, 0.5, 0.5, 0.5, 0.3, 0).scale(1, 1, 1),
     shrub: canopyGeometry(26, 1, 0.8, 1, 0.55, 0, true),
     palmTrunk,
-    fronds: frondsGeometry(13, 2.4),
+    fronds: frondsGeometry(16, 3.2),
   };
   // el ciprés se estira en Y: elipsoide alto
   const cy = kit.cypress.attributes.position;

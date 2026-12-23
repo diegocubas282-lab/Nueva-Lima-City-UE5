@@ -130,7 +130,7 @@ export function buildNuevaLimaWorld(
     const base = gPos.length / 3;
     for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) {
       gPos.push(x, GROUND_Y, z);
-      gUv.push((x - 90 + 90) / 18, (z + 245) / 18);
+      gUv.push((x - 90 + 90) / 10, (z + 245) / 10);
     }
     gIdx.push(base, base + 3, base + 1, base + 1, base + 3, base + 2);
   };

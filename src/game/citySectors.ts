@@ -107,7 +107,7 @@ export class CitySectorStreamer {
   }
 
   private materialFor(recipe: CityBuildingRecipe, level: 'high' | 'medium' | 'far'): THREE.Material {
-    const key = `${recipe.style}:${recipe.color}:${level}`;
+    const key = `${recipe.style}:${level === 'medium' ? 'high' : level}`;
     const cached = this.materialCache.get(key); if (cached) return cached;
     const texture = recipe.style === 'modern' || recipe.style === 'miraflores' ? this.textures.modernBuilding
       : recipe.style === 'colonial' || recipe.style === 'centro' ? this.textures.colonialBuilding
@@ -115,10 +115,9 @@ export class CitySectorStreamer {
       : recipe.style === 'smp' ? this.textures.smpBuilding
       : recipe.style === 'cerro' ? this.textures.cerroBrick
       : recipe.style === 'port' || recipe.style === 'callao' ? this.textures.portContainer : this.textures.concrete;
-    const material = level === 'high'
+    const material = level === 'high' || level === 'medium'
       ? new THREE.MeshStandardMaterial({ color: 0xffffff, map: texture, roughness: 0.86, metalness: recipe.style === 'modern' ? 0.16 : 0.035 })
-      : level === 'medium' ? new THREE.MeshStandardMaterial({ color: recipe.color, roughness: 0.95 })
-      : new THREE.MeshBasicMaterial({ color: recipe.color });
+      : new THREE.MeshLambertMaterial({ color: 0xffffff, map: texture });
     this.materialCache.set(key, material); return material;
   }
 
@@ -178,12 +177,16 @@ export class CitySectorStreamer {
       high.add(tank);
     }
     lod.addLevel(high, 0);
-    // LOD medio y lejano: una sola malla con el mismo volumen y color plano.
-    const flat = merge([...comp.walls, ...comp.slabs, ...comp.roofs])!;
-    const medium = new THREE.Group();
-    medium.add(new THREE.Mesh(flat, this.materialFor(recipe, 'medium'))); lod.addLevel(medium, 80);
-    const far = new THREE.Group();
-    far.add(new THREE.Mesh(flat, this.materialFor(recipe, 'far'))); lod.addLevel(far, 190);
+    // LOD medio y lejano: mismas geometrías compartidas, con la misma textura de fachada (sin cajas lisas).
+    const lowLevel = (level: 'medium' | 'far') => {
+      const grp = new THREE.Group();
+      grp.add(new THREE.Mesh(wallGeo, this.materialFor(recipe, level)));
+      if (slabGeo) grp.add(new THREE.Mesh(slabGeo, this.roofMaterial));
+      if (roofGeo) grp.add(new THREE.Mesh(roofGeo, this.sharedMaterial(`tile:${comp.roofTint}`, () => new THREE.MeshStandardMaterial({ color: comp.roofTint, roughness: 0.82, metalness: 0.05, side: THREE.DoubleSide }))));
+      return grp;
+    };
+    lod.addLevel(lowLevel('medium'), 90);
+    lod.addLevel(lowLevel('far'), 230);
     return lod;
   }
 
