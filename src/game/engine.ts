@@ -597,6 +597,20 @@ export class NuevaLimaEngine {
     this.scene.add(this.dirLight);
 
     this.world = buildNuevaLimaWorld(this.scene, this.textures, this.isSoftwareGl);
+    // Cúpula de cielo única, pegada a la cámara y dentro del plano lejano (las anteriores quedaban recortadas
+    // y dejaban un disco gris con borde visible).
+    for (const nm of ['sky', 'nuevo-cielo-lima']) {
+      const o = this.scene.getObjectByName(nm);
+      if (o) { o.visible = false; o.name = `${nm}-legacy`; }
+    }
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 28), this.world.skyMat);
+    skyDome.name = 'sky';
+    skyDome.renderOrder = -10;
+    skyDome.frustumCulled = false;
+    this.world.skyMat.depthWrite = false;
+    this.world.skyMat.fog = false;
+    this.world.skyMat.toneMapped = false;
+    this.scene.add(skyDome);
     this.scene.add(buildStuntPark(this.isSoftwareGl));
     this.buildProjectileBuildingIndex();
     this.lightPool = new LightPool(this.scene, this.isSoftwareGl ? 5 : 8);

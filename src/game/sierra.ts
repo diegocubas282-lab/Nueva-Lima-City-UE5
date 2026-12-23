@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createTreeMesh } from './treeKit';
 import { hillHeightAt, roadDistanceAt, HILL_LOOP, HILL_VILLAGE_GATES, HILL_VILLAGE_LINKS, MOUNTAIN } from './terrain';
 
 type AddCollider = (x: number, y: number, z: number, w: number, h: number, d: number, tag: string) => void;
@@ -154,14 +155,9 @@ export function buildSierra(scene: THREE.Scene, addCollider: AddCollider) {
       garden.position.set(gardenX, gardenGround, gardenZ);
       garden.receiveShadow = true;
       scene.add(garden);
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 4.2, 20), trunkMat);
-      trunk.position.set(gardenX, gardenGround + 2.25, gardenZ);
-      trunk.castShadow = false;
-      scene.add(trunk);
-      const crown = new THREE.Mesh(new THREE.SphereGeometry(2.5, 24, 16), leafMat);
-      crown.position.set(gardenX, gardenGround + 4.7, gardenZ);
-      crown.castShadow = false;
-      scene.add(crown);
+      const tr = createTreeMesh({ scale: 1.05, tint: 0x4f8f4a });
+      tr.position.set(gardenX, gardenGround, gardenZ);
+      scene.add(tr);
     }
     // Fuente central de piedra, visible como hito de la plaza.
     const fountainMat = new THREE.MeshStandardMaterial({ color: 0xaaa69e, roughness: 0.58 });

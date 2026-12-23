@@ -457,34 +457,53 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
 
   // 6. Realistic Lima Coastal Sky Dome (muted overcast coastal haze / Pacific sunset)
   const skyCanvas = document.createElement('canvas');
-  skyCanvas.width = 512;
-  skyCanvas.height = 512;
+  skyCanvas.width = 2048;
+  skyCanvas.height = 1024;
   const sCtx = skyCanvas.getContext('2d')!;
-  const skyGrad = sCtx.createLinearGradient(0, 0, 0, 512);
-  // Lima "panza de burro": layered pale grey cloud cover with a warm low horizon.
-  skyGrad.addColorStop(0.0, '#66717d');
-  skyGrad.addColorStop(0.28, '#89939d');
-  skyGrad.addColorStop(0.52, '#b3b9bd');
-  skyGrad.addColorStop(0.72, '#c8c8c4');
-  skyGrad.addColorStop(0.86, '#d0c6b8');
-  skyGrad.addColorStop(1.0, '#777d82');
+  const SW = skyCanvas.width, SH = skyCanvas.height;
+  // Cielo costero: azul velado arriba, bruma casi blanca en el horizonte (v=0.5) y mismo tono bajo el horizonte.
+  const skyGrad = sCtx.createLinearGradient(0, 0, 0, SH);
+  skyGrad.addColorStop(0.0, '#86aedb');
+  skyGrad.addColorStop(0.22, '#a4c4e4');
+  skyGrad.addColorStop(0.40, '#cfdeea');
+  skyGrad.addColorStop(0.495, '#eef1f1');
+  skyGrad.addColorStop(0.5, '#eceeee');
+  skyGrad.addColorStop(1.0, '#e4e7e8');
   sCtx.fillStyle = skyGrad;
-  sCtx.fillRect(0, 0, 512, 512);
-  // Thin diffuse cloud bands for Lima's coastal overcast sky; static texture keeps GPU cost low.
-  for (let i = 0; i < 34; i++) {
-    const x = (i * 83) % 560 - 24;
-    const y = 48 + ((i * 47) % 300);
-    const rx = 46 + ((i * 19) % 92);
-    const ry = 8 + ((i * 11) % 22);
-    const cloud = sCtx.createRadialGradient(x, y, 2, x, y, rx);
-    cloud.addColorStop(0, 'rgba(244, 245, 244, 0.20)');
-    cloud.addColorStop(0.55, 'rgba(230, 233, 234, 0.10)');
-    cloud.addColorStop(1, 'rgba(230, 233, 234, 0)');
-    sCtx.fillStyle = cloud;
-    sCtx.beginPath();
-    sCtx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-    sCtx.fill();
+  sCtx.fillRect(0, 0, SW, SH);
+  // Nubes: bancos de cúmulos suaves hechos de muchas manchas difusas (luz arriba, vientre gris).
+  let cs = 4242;
+  const cr = () => { cs = (cs * 1664525 + 1013904223) >>> 0; return cs / 4294967296; };
+  const puff = (x: number, y: number, r: number, a: number, tone: number) => {
+    const g = sCtx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(${tone},${tone},${tone + 2},${a})`);
+    g.addColorStop(0.6, `rgba(${tone},${tone},${tone + 2},${a * 0.45})`);
+    g.addColorStop(1, `rgba(${tone},${tone},${tone + 2},0)`);
+    sCtx.fillStyle = g;
+    sCtx.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  for (let bank = 0; bank < 26; bank++) {
+    const bx = cr() * SW, by = SH * (0.12 + cr() * 0.34);
+    const size = 60 + cr() * 150;
+    const flat = 0.35 + cr() * 0.25; // achatadas
+    for (let i = 0; i < 26; i++) {
+      const dx = (cr() - 0.5) * size * 3.2, dy = (cr() - 0.5) * size * flat;
+      const rr = size * (0.35 + cr() * 0.55);
+      // vientre gris primero, luego copete blanco encima
+      puff(bx + dx, by + dy + rr * 0.18, rr, 0.20, 196);
+    }
+    for (let i = 0; i < 30; i++) {
+      const dx = (cr() - 0.5) * size * 3.0, dy = (cr() - 0.5) * size * flat;
+      const rr = size * (0.3 + cr() * 0.5);
+      puff(bx + dx, by + dy - rr * 0.18, rr, 0.34, 255);
+    }
   }
+  // Velo de bruma sobre el horizonte para fundir con la niebla de la ciudad.
+  const haze = sCtx.createLinearGradient(0, SH * 0.36, 0, SH * 0.52);
+  haze.addColorStop(0, 'rgba(236,240,241,0)');
+  haze.addColorStop(1, 'rgba(236,240,241,0.85)');
+  sCtx.fillStyle = haze;
+  sCtx.fillRect(0, SH * 0.36, SW, SH * 0.16);
 
   const sky = new THREE.CanvasTexture(skyCanvas);
   sky.colorSpace = THREE.SRGBColorSpace;

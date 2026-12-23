@@ -40,6 +40,7 @@ import { buildSierraMetro, sierraMetroFloorAt } from './metroSierra';
 import { sealUndergroundEdges } from './undergroundSeal';
 import { TOWER_STAIR, TOWER_CORE_DEPTH, buildTowerStairs } from './towerStairs';
 import { buildTowerInterior } from './towerInterior';
+import { createTreeMesh } from './treeKit';
 import { addSeat } from './seats';
 import { buildIsland } from './island';
 import { buildScrapyard } from './scrapyard';
@@ -1515,10 +1516,8 @@ export function buildNuevaLimaWorld(
     });
     for(let i=0;i<14;i++){
       const x=cx+(random()-0.5)*(w-12), z=cz+(random()-0.5)*(d-12);
-      const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.38,3.2, 20),new THREE.MeshStandardMaterial({color:0x694b32}));
-      trunk.position.set(x,1.6,z); scene.add(trunk);
-      const crown=new THREE.Mesh(new THREE.SphereGeometry(2.4, 24, 16),new THREE.MeshStandardMaterial({color:i%2?0x477c4e:0x5b8750,roughness:1}));
-      crown.position.set(x,4.0,z); crown.castShadow=true; scene.add(crown);
+      const tr=createTreeMesh({scale:0.95+random()*0.35,palm:i%5===0,tint:i%3===0?0x5aa04a:i%3===1?0x468f42:0x6aa84f});
+      tr.position.set(x,0,z); scene.add(tr);
     }
     for(const side of [-1,1]){
       const curb=new THREE.Mesh(new THREE.BoxGeometry(w,0.32,0.55),curbMat);

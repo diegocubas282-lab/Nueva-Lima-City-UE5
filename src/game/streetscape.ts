@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getTreeKit } from './treeKit';
 import { LIMA_BUILDINGS, WORLD_COLLIDERS, groundHeightAt } from './world';
 import { X_ROADS, Z_ROADS, roadSegments } from './mapRouting';
 
@@ -97,10 +98,13 @@ export function buildStreetscape(scene: THREE.Scene): void {
   const std = (color: number, rough = 0.85, metal = 0) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
   const white = std(0xffffff, 0.9);
 
-  const trunks = new Batch(new THREE.CylinderGeometry(0.13, 0.2, 1, 7), std(0x5b4331, 0.95), 'trunk', false, true);
-  const crowns = new Batch(new THREE.IcosahedronGeometry(1, 1), white, 'crown', true, true);
-  const cones = new Batch(new THREE.ConeGeometry(1, 1, 9), white, 'cypress', true, true);
-  const shrubs = new Batch(new THREE.IcosahedronGeometry(1, 1), white, 'shrub', true);
+  const kit = getTreeKit();
+  const trunks = new Batch(kit.trunk, kit.barkMat, 'trunk', false, true);
+  const crownBatches = kit.crowns.map((g, i) => new Batch(g, kit.leafMat, `crown${i}`, true, true));
+  const cones = new Batch(kit.cypress, kit.leafMat, 'cypress', true, true);
+  const shrubs = new Batch(kit.shrub, kit.leafMat, 'shrub', true);
+  const palmTrunks = new Batch(kit.palmTrunk, kit.palmBarkMat, 'palm-trunk', false, true);
+  const palmFronds = new Batch(kit.fronds, kit.frondMat, 'palm-fronds', true, true);
   const hedges = new Batch(new THREE.BoxGeometry(1, 1, 1), std(0x1c3f22, 0.95), 'hedge');
   const benchSeat = new Batch(new THREE.BoxGeometry(1.8, 0.1, 0.5), std(0x8b5a2b, 0.8), 'bench-seat');
   const benchBack = new Batch(new THREE.BoxGeometry(1.8, 0.45, 0.07), std(0x8b5a2b, 0.8), 'bench-back');
@@ -125,19 +129,25 @@ export function buildStreetscape(scene: THREE.Scene): void {
 
   const tree = (x: number, z: number, scale = 1) => {
     const kind = rnd();
-    if (kind < 0.2) {
+    if (kind < 0.13) {
+      // palmera
+      const h = range(6, 9.5) * scale;
+      palmTrunks.add(x, 0, z, scale, h, scale, rnd() * 6);
+      palmFronds.add(x, h, z, scale, scale, scale, rnd() * 6, pick([0x5c9b45, 0x4f8c3c, 0x6aa24a]));
+    } else if (kind < 0.28) {
       // ciprés esbelto
       const h = range(4.5, 6.5) * scale;
-      trunks.add(x, 0.3 * scale, z, 0.9, 0.6 * scale, 0.9);
-      cones.add(x, 0.5 + h / 2, z, 1.0 * scale, h, 1.0 * scale, 0, 0x1f5a34);
+      trunks.add(x, 0, z, 0.35, 0.6 * scale, 0.35);
+      cones.add(x, 0.4 + h / 2, z, 1.0 * scale, h / 2, 1.0 * scale, rnd() * 6, pick([0x2e6b3a, 0x275d34, 0x336f3c]));
     } else {
-      const jac = kind < 0.32; // jacarandá
-      const th = range(2.2, 3.0) * scale;
-      const r = range(1.9, 2.7) * scale;
-      trunks.add(x, th / 2, z, 1 * scale, th, 1 * scale);
-      const col = jac ? pick([0x8b5fbf, 0x9d72cc, 0x7e57b3]) : pick(GREENS);
-      crowns.add(x, th + r * 0.55, z, r, r * 0.82, r, rnd() * 3, col);
-      if (rnd() < 0.45) crowns.add(x + range(-0.8, 0.8) * scale, th + r * 0.2, z + range(-0.8, 0.8) * scale, r * 0.72, r * 0.6, r * 0.72, rnd() * 3, jac ? 0x7a52ad : pick(GREENS));
+      const jac = kind < 0.4; // jacarandá
+      const th = range(2.4, 3.2) * scale;
+      const r = range(2.1, 2.9) * scale;
+      trunks.add(x, 0, z, scale, th, scale, rnd() * 6);
+      const col = jac ? pick([0xa07ad4, 0xb48be0, 0x9468c8]) : pick(GREENS);
+      const cb = pick(crownBatches);
+      cb.add(x, th + r * 0.5, z, r, r, r, rnd() * 6, col);
+      if (rnd() < 0.5) pick(crownBatches).add(x + range(-0.9, 0.9) * scale, th + r * 0.05, z + range(-0.9, 0.9) * scale, r * 0.7, r * 0.7, r * 0.7, rnd() * 6, jac ? 0x9468c8 : pick(GREENS));
     }
   };
   const shrub = (x: number, z: number, s = 1) => {
@@ -275,7 +285,7 @@ export function buildStreetscape(scene: THREE.Scene): void {
     }
   });
 
-  for (const b of [trunks, crowns, cones, shrubs, hedges, benchSeat, benchBack, benchLeg, binBody, hydrant, hydrantCap, mailbox, poles, plateA, plateB, pot, paving, flowers, rim, water, pillar]) {
+  for (const b of [trunks, ...crownBatches, palmTrunks, palmFronds, cones, shrubs, hedges, benchSeat, benchBack, benchLeg, binBody, hydrant, hydrantCap, mailbox, poles, plateA, plateB, pot, paving, flowers, rim, water, pillar]) {
     b.flush(scene);
   }
 }

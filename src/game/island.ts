@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createTreeMesh } from './treeKit';
 
 type AddCollider = (x: number, y: number, z: number, w: number, h: number, d: number, tag: string) => void;
 type HeightAt = (x: number, z: number) => number;
@@ -172,12 +173,9 @@ export function buildIsland(scene: THREE.Scene, addCollider: AddCollider, height
     const z = -220 + Math.sin(a) * 55 * r;
     if (lots.some(([lx, lz]) => Math.hypot(x - lx, z - lz) < 9) || (x > -705 && Math.abs(z + 220) < 8)) continue;
     const y = heightAt(x, z);
-    const h = 4 + random() * 2.5;
-    mesh(new THREE.CylinderGeometry(0.16, 0.3, h, 20), trunk, x, y + h / 2, z);
-    for (let k = 0; k < 6; k++) {
-      const m = mesh(frond, leaf, x, y + h, z, (k / 6) * Math.PI * 2 + i);
-      m.rotation.z = -0.28;
-    }
+    const palm = createTreeMesh({ palm: true, scale: 0.85 + random() * 0.4 });
+    palm.position.set(x, y, z);
+    scene.add(palm);
   }
   const scatter = (geometry: THREE.BufferGeometry, material: THREE.Material, count: number, lift: number) => {
     const instances = new THREE.InstancedMesh(geometry, material, count);
