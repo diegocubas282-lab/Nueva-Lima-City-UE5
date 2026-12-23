@@ -306,8 +306,12 @@ export class NuevaLimaEngine {
   private meleeSwingDur = 0.3;
   private meleeKind = 1;
   private meleeHitTimer = 0;
-  private meleePending: { damage: number; range: number; heavy: boolean } | null = null;
+  private meleePending: { damage: number; range: number; heavy: boolean; kick: boolean; style: 'ninja' | 'wingchun' | 'kickboxing' } | null = null;
   private meleeComboTimer = 0;
+  private meleeStyle: 'ninja' | 'wingchun' | 'kickboxing' = 'wingchun';
+  private meleeKick = false;
+  private meleeGuardHeld = false;
+  private meleeGuardTimer = 0;
   private muzzleFlashTimer = 0;
   private recoilOffset = 0;
   private inCover = false;
@@ -3171,9 +3175,28 @@ export class NuevaLimaEngine {
       if (this.flyingAircraft) this.exitAircraft();
       else this.toggleVehicle();
     }
-    else if (e.code === 'KeyQ') this.toggleCover();
+    else if (e.code === 'KeyQ') {
+      if (this.currentWeaponId === 'fists' && !this.activeVehicle && !this.isSwimming) {
+        if (!e.repeat) {
+          this.meleeGuardHeld = true;
+          this.meleeGuardTimer = 0;
+          this.inCover = false;
+        }
+      } else this.toggleCover();
+    }
     else if (e.code === 'KeyX') this.toggleShoulderSide();
     else if (e.code === 'KeyG') this.toggleSoftLock();
+    else if (e.code === 'KeyZ' && !e.repeat && !this.activeVehicle) {
+      const styles = ['ninja', 'wingchun', 'kickboxing'] as const;
+      const labels = ['Ninja', 'Wing Chun', 'Kickboxing'] as const;
+      const next = (styles.indexOf(this.meleeStyle) + 1) % styles.length;
+      this.meleeStyle = styles[next];
+      this.selectWeapon('fists');
+      this.meleeCombo = 0;
+      this.meleeComboTimer = 0;
+      this.meleeKick = false;
+      this.showBanner(`Estilo de combate: ${labels[next]}`, 1.8);
+    }
     else if (e.code === 'KeyE') {
       if (this.flyingAircraft) return;
       if (this.activeVehicle && Math.hypot(this.activeVehicle.x - 130, this.activeVehicle.z + 300) > 24) this.triggerHorn();
@@ -3196,6 +3219,7 @@ export class NuevaLimaEngine {
 
   private onKeyUp = (e: KeyboardEvent) => {
     this.keys[e.code] = false;
+    if (e.code === 'KeyQ') this.meleeGuardHeld = false;
     if (e.code === 'Tab') {
       e.preventDefault();
       this.setWeaponWheelOpen(false);
@@ -3480,11 +3504,13 @@ export class NuevaLimaEngine {
   }
 
   private triggerDodgeRoll() {
-    if (this.activeVehicle || this.isSwimming || this.dashCooldown > 0 || this.stamina < 22) return;
+    const ninjaDodge = this.currentWeaponId === 'fists' && this.meleeStyle === 'ninja';
+    const staminaCost = ninjaDodge ? 16 : 22;
+    if (this.activeVehicle || this.isSwimming || this.dashCooldown > 0 || this.stamina < staminaCost) return;
     this.inCover = false;
-    this.stamina -= 22;
-    this.dashTimer = 0.28;
-    this.dashCooldown = 0.72;
+    this.stamina -= staminaCost;
+    this.dashTimer = ninjaDodge ? 0.32 : 0.28;
+    this.dashCooldown = ninjaDodge ? 0.48 : 0.72;
     soundEngine.playDash();
     this.spawnParticles(this.px, this.py + 0.3, this.pz, 0xcbd5e1, 6);
   }
@@ -4153,22 +4179,37 @@ export class NuevaLimaEngine {
     }
 
     if (spec.fireMode === 'melee') {
-      this.fireCooldown = 1 / spec.fireRate;
       const fistsNow = spec.id === 'fists';
-      this.meleeSwingDur = fistsNow ? 0.32 : 0.5;
+      const style = this.meleeStyle;
+      const comboMax = fistsNow && style !== 'kickboxing' ? 4 : 3;
+      this.meleeCombo = this.meleeCombo >= comboMax ? 1 : this.meleeCombo + 1;
+      const kick = fistsNow && style === 'kickboxing' && this.meleeCombo === 3;
+      const heavy = kick || this.meleeCombo === comboMax;
+      this.meleeKind = this.meleeCombo > 3 ? 2 : this.meleeCombo;
+      this.meleeKick = kick;
+      if (fistsNow) {
+        this.fireCooldown = style === 'ninja' ? 0.19 : style === 'wingchun' ? 0.22 : kick ? 0.42 : 0.3;
+        this.punchHand = this.punchHand === 1 ? 0 : 1;
+        if (kick) this.punchHand = 1;
+      } else {
+        this.fireCooldown = 1 / spec.fireRate;
+      }
+      this.meleeSwingDur = !fistsNow ? 0.5
+        : style === 'ninja' ? 0.25
+        : style === 'wingchun' ? 0.27
+        : kick ? 0.52 : 0.34;
       this.meleeSwingTimer = this.meleeSwingDur;
-      if (fistsNow) this.punchHand = this.punchHand === 1 ? 0 : 1;
       soundEngine.playWeaponFire(spec.id);
-      this.meleeComboTimer = 1.1;
-      this.meleeCombo = (this.meleeCombo % 3) + 1;
-      this.meleeKind = this.meleeCombo;
-      if (fistsNow && this.meleeKind === 3) this.punchHand = 1;
+      this.meleeComboTimer = fistsNow ? (style === 'kickboxing' ? 1.25 : 0.95) : 1.1;
       const meleeMul = Math.min(1.3, this.body.modifiers().meleeDamage);
-      const heavy = this.meleeCombo === 3;
-      this.meleePending = { damage: spec.damage * meleeMul * (heavy ? 1.35 : 1), range: spec.range, heavy };
-      this.meleeHitTimer = this.meleeSwingDur * (fistsNow ? 0.36 : 0.42);
-      // Paso al frente al lanzar el golpe (más en el tercero del combo).
-      const lunge = heavy ? 3.4 : 2.0;
+      const styleMul = !fistsNow ? 1 : style === 'ninja' ? 0.88 : style === 'wingchun' ? 0.96 : 1.08;
+      const range = spec.range + (kick ? 0.9 : fistsNow && style === 'ninja' ? 0.12 : 0);
+      this.meleePending = {
+        damage: spec.damage * meleeMul * styleMul * (heavy ? (kick ? 1.25 : 1.18) : 1),
+        range, heavy, kick, style,
+      };
+      this.meleeHitTimer = this.meleeSwingDur * (kick ? 0.62 : fistsNow ? 0.36 : 0.42);
+      const lunge = kick ? 2.8 : style === 'ninja' ? 2.15 : style === 'wingchun' ? 1.65 : heavy ? 2.3 : 1.8;
       this.pvx += Math.sin(this.pAngle) * lunge;
       this.pvz += Math.cos(this.pAngle) * lunge;
       return;
@@ -4401,21 +4442,34 @@ export class NuevaLimaEngine {
     );
   }
 
-  private performMeleeStrike(damage: number, range: number, heavy = false) {
+  private performMeleeStrike(
+    damage: number,
+    range: number,
+    heavy = false,
+    kick = false,
+    style: 'ninja' | 'wingchun' | 'kickboxing' = this.meleeStyle
+  ) {
     let hitAny = false;
+    const fwdX = Math.sin(this.pAngle), fwdZ = Math.cos(this.pAngle);
+    const hitReach = range + 0.65;
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
-      const dist = Math.hypot(e.x - this.px, e.z - this.pz);
-      if (dist <= range + 0.65) {
-        const kb = heavy ? 15 : 6;
-        this.damageEnemy(i, damage, Math.sin(this.pAngle) * kb, Math.cos(this.pAngle) * kb);
+      const dx = e.x - this.px, dz = e.z - this.pz;
+      const dist = Math.hypot(dx, dz);
+      const facing = dist > 0.001 ? (dx * fwdX + dz * fwdZ) / dist : 1;
+      if (dist <= hitReach && facing > -0.08) {
+        const kb = kick ? 13 : heavy ? (style === 'ninja' ? 9 : 11) : style === 'wingchun' ? 4.5 : 6;
+        this.damageEnemy(i, damage, fwdX * kb, fwdZ * kb);
         hitAny = true;
         this.body.onMeleeHit();
       }
     }
     for (const prop of this.world.props) {
       if (prop.hp <= 0) continue;
-      if (Math.hypot(prop.x - this.px, prop.z - this.pz) <= range + 0.65) {
+      const dx = prop.x - this.px, dz = prop.z - this.pz;
+      const dist = Math.hypot(dx, dz);
+      const facing = dist > 0.001 ? (dx * fwdX + dz * fwdZ) / dist : 1;
+      if (dist <= hitReach && facing > -0.08) {
         this.damageProp(prop, damage);
         hitAny = true;
       }
@@ -4423,7 +4477,7 @@ export class NuevaLimaEngine {
     if (hitAny) {
       soundEngine.playMeleeImpact();
       this.hitMarkerAlpha = 1;
-      this.camShake = Math.max(this.camShake, heavy ? 0.5 : 0.22);
+      this.camShake = Math.max(this.camShake, kick ? 0.44 : heavy ? 0.38 : 0.18);
     }
   }
 
@@ -5816,10 +5870,32 @@ export class NuevaLimaEngine {
     }
   }
 
-  private damagePlayer(dmg: number) {
+  private damagePlayer(dmg: number, source: 'melee' | 'projectile' | 'impact' | 'other' = 'other', attacker?: EnemyEntity) {
     if (this.gameOver || this.dashTimer > 0) return;
-    // Dynamic cover reduces incoming gunfire by 75%
-    const effectiveDmg = this.inCover ? dmg * 0.25 : dmg;
+    let effectiveDmg = this.inCover ? dmg * 0.25 : dmg;
+    if (
+      source === 'melee' && attacker && this.meleeGuardHeld &&
+      this.currentWeaponId === 'fists' && this.stamina > 0
+    ) {
+      const dx = attacker.x - this.px, dz = attacker.z - this.pz;
+      const dist = Math.hypot(dx, dz) || 1;
+      const facing = (dx * Math.sin(this.pAngle) + dz * Math.cos(this.pAngle)) / dist;
+      if (facing > 0.12) {
+        const perfectWindow = this.meleeStyle === 'wingchun' ? 0.3 : 0.2;
+        if (this.meleeGuardTimer <= perfectWindow) {
+          effectiveDmg = 0;
+          attacker.staggerTimer = Math.max(attacker.staggerTimer, 0.95);
+          this.stamina = Math.max(0, this.stamina - 8);
+          this.showBanner('¡Bloqueo perfecto!', 1.0);
+          soundEngine.playMeleeImpact();
+        } else {
+          effectiveDmg *= 0.42;
+          attacker.staggerTimer = Math.max(attacker.staggerTimer, 0.18);
+          this.stamina = Math.max(0, this.stamina - 3);
+        }
+      }
+    }
+    if (effectiveDmg <= 0) return;
     soundEngine.playPlayerHurt();
     this.camShake = Math.max(this.camShake, 0.22);
 
@@ -6641,12 +6717,13 @@ export class NuevaLimaEngine {
 
     this.fireCooldown = Math.max(0, this.fireCooldown - simDt);
     this.dashCooldown = Math.max(0, this.dashCooldown - simDt);
+    if (this.meleeGuardHeld) this.meleeGuardTimer += simDt;
     this.meleeSwingTimer = Math.max(0, this.meleeSwingTimer - simDt);
     if (this.meleePending) {
       this.meleeHitTimer -= simDt;
       if (this.meleeHitTimer <= 0) {
         const m = this.meleePending; this.meleePending = null;
-        this.performMeleeStrike(m.damage, m.range, m.heavy);
+        this.performMeleeStrike(m.damage, m.range, m.heavy, m.kick, m.style);
       }
     }
     if (this.meleeComboTimer > 0 && (this.meleeComboTimer -= simDt) <= 0) this.meleeCombo = 0;
@@ -6997,8 +7074,11 @@ export class NuevaLimaEngine {
       this.playerRig.leftArmPivot.rotation.set(0, 0, 0);
     }
 
-    const sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight']) && !this.inCover && this.stamina > 5 && (moveFwd !== 0 || moveRight !== 0);
-    if (sprinting) {
+    const meleeGuarding = this.meleeGuardHeld && this.currentWeaponId === 'fists' && !this.activeVehicle && !this.isSwimming && this.stamina > 0;
+    const sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight']) && !this.inCover && !meleeGuarding && this.stamina > 5 && (moveFwd !== 0 || moveRight !== 0);
+    if (meleeGuarding) {
+      this.stamina = Math.max(0, this.stamina - 9 * dt);
+    } else if (sprinting) {
       const bm = this.body.modifiers();
       this.stamina = Math.max(0, this.stamina - (this.isSwimming ? 16 : 22) * bm.staminaDrain * dt);
       if (!this.isSwimming) this.body.onSprint(dt);
@@ -7308,8 +7388,8 @@ export class NuevaLimaEngine {
         const kind = this.meleeKind;
         if (this.currentWeaponId === 'fists') {
           const rp = this.punchHand === 1, lp = !rp;
-          const cross = kind === 2 ? 1.35 : 1;
-          const hook = kind === 3;
+          const cross = this.meleeStyle === 'wingchun' ? 0.82 : kind === 2 ? 1.35 : 1;
+          const hook = kind === 3 && this.meleeStyle !== 'wingchun';
           const R = (on: boolean, v: number) => on ? v : 0;
           // Brazo que golpea: se echa atrás (preparación), dispara hacia delante (impacto).
           const armRaise = (on: boolean) => -1.0 + R(on, wind * 0.55 - hit * (hook ? 0.2 : 0.85) * cross);
@@ -7327,6 +7407,24 @@ export class NuevaLimaEngine {
           rg.bodyPivot.rotation.y += (twist - rg.bodyPivot.rotation.y) * Math.min(1, dt * 26) * (swinging ? 1 : 0);
           rg.bodyPivot.rotation.x += (hit * (hook ? 0.28 : 0.2) - wind * 0.06) * Math.min(1, dt * 22);
           if (kind === 3 && swinging) rg.bodyPivot.rotation.z += (dir * hit * 0.18) * Math.min(1, dt * 18);
+          if (this.meleeKick && swinging) {
+            const kickLeg = rp ? rg.rightLegPivot : rg.leftLegPivot;
+            const kickKnee = rp ? rg.rightKnee : rg.leftKnee;
+            const supportLeg = rp ? rg.leftLegPivot : rg.rightLegPivot;
+            kickLeg.rotation.x = THREE.MathUtils.damp(kickLeg.rotation.x, -1.18 * hit + 0.28 * wind, 26, dt);
+            kickKnee.rotation.x = THREE.MathUtils.damp(kickKnee.rotation.x, 0.62 - 0.42 * hit, 24, dt);
+            supportLeg.rotation.x = THREE.MathUtils.damp(supportLeg.rotation.x, 0.16 * hit, 18, dt);
+            rg.bodyPivot.rotation.y += (dir * hit * 0.28 - rg.bodyPivot.rotation.y) * Math.min(1, dt * 14);
+          } else if (!swinging) {
+            const stanceX = this.meleeStyle === 'ninja' ? -0.88 : this.meleeStyle === 'wingchun' ? -0.78 : -1.02;
+            const guard = this.meleeGuardHeld;
+            rg.leftArmPivot.rotation.x = THREE.MathUtils.damp(rg.leftArmPivot.rotation.x, guard ? -1.45 : stanceX, 18, dt);
+            rg.rightArmPivot.rotation.x = THREE.MathUtils.damp(rg.rightArmPivot.rotation.x, guard ? -1.45 : stanceX, 18, dt);
+            rg.leftArmPivot.rotation.z = THREE.MathUtils.damp(rg.leftArmPivot.rotation.z, guard ? 0.28 : 0.12, 16, dt);
+            rg.rightArmPivot.rotation.z = THREE.MathUtils.damp(rg.rightArmPivot.rotation.z, guard ? -0.28 : -0.12, 16, dt);
+            rg.leftElbow.rotation.x = THREE.MathUtils.damp(rg.leftElbow.rotation.x, guard ? -1.55 : -1.18, 18, dt);
+            rg.rightElbow.rotation.x = THREE.MathUtils.damp(rg.rightElbow.rotation.x, guard ? -1.55 : -1.18, 18, dt);
+          }
         } else {
           // Bate / pata de cabra: arma sobre el hombro, tajo diagonal con giro de cintura.
           const overhead = kind === 3;
@@ -8737,6 +8835,31 @@ export class NuevaLimaEngine {
         }
         e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, 0, 7, dt);
         e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, 0, 7, dt);
+      } else if (
+        e.behaviorState === 'hostile' && e.kind === 'gang' &&
+        this.currentWeaponId === 'fists' && !this.activeVehicle &&
+        dist < 18 && e.staggerTimer <= 0
+      ) {
+        const toward = Math.atan2(dx, dz);
+        e.angle = toward;
+        if (dist > 1.55) {
+          const moveAng = this.npcSteer(e, toward, dt, 2.2);
+          const speed = THREE.MathUtils.clamp((dist - 1.2) * 0.72, 1.3, 4.6);
+          e.vx = THREE.MathUtils.damp(e.vx, Math.sin(moveAng) * speed, 7, dt);
+          e.vz = THREE.MathUtils.damp(e.vz, Math.cos(moveAng) * speed, 7, dt);
+          e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, -0.8, 10, dt);
+          e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, -0.35, 10, dt);
+        } else {
+          e.vx = THREE.MathUtils.damp(e.vx, 0, 10, dt);
+          e.vz = THREE.MathUtils.damp(e.vz, 0, 10, dt);
+          e.fireCooldown -= dt;
+          e.rightArm.rotation.x = THREE.MathUtils.damp(e.rightArm.rotation.x, -1.25, 14, dt);
+          e.leftArm.rotation.x = THREE.MathUtils.damp(e.leftArm.rotation.x, -0.85, 14, dt);
+          if (e.fireCooldown <= 0 && this.grounded) {
+            e.fireCooldown = 1.0 + Math.random() * 0.28;
+            this.damagePlayer(8, 'melee', e);
+          }
+        }
       } else if (e.behaviorState === 'hostile' && dist > 1.2 && e.staggerTimer <= 0) {
         e.angle = Math.atan2(dx, dz);
         const lowHp = e.kind === 'gang' && e.hp < e.maxHp * 0.3;
