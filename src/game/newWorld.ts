@@ -39,6 +39,7 @@ import { buildAirport } from './airport';
 import { buildSierraMetro, sierraMetroFloorAt } from './metroSierra';
 import { sealUndergroundEdges } from './undergroundSeal';
 import { TOWER_STAIR, TOWER_CORE_DEPTH, buildTowerStairs } from './towerStairs';
+import { buildTowerInterior } from './towerInterior';
 import { addSeat } from './seats';
 import { buildIsland } from './island';
 import { buildScrapyard } from './scrapyard';
@@ -879,23 +880,11 @@ export function buildNuevaLimaWorld(
           column.castShadow=true; bundleRoot.add(column);
           addCollider(column.position.x,column.position.y,column.position.z,0.42,storyHeight-0.22,0.42,'torre_columna_'+level+'_'+dx+'_'+dz);
         }
-        for (let deskIndex=0; deskIndex<4; deskIndex++) {
-          const dx = deskIndex%2===0 ? -3.8 : 3.8;
-          const dz = deskIndex<2 ? -3.0 : 5.0;
-          const desk = new THREE.Mesh(new THREE.BoxGeometry(2.6,0.12,1.25),towerDeskMat);
-          desk.position.set(venue.x+dx,levelY-storyHeight+0.82,venue.z+dz);
-          bundleRoot.add(desk);
-          const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.72,0.48,0.08),towerScreenMat);
-          monitor.position.set(venue.x+dx,levelY-storyHeight+1.12,venue.z+dz-0.28);
-          bundleRoot.add(monitor);
-        }
-        // Mamparas de vidrio en las oficinas perimetrales, dejando libre el núcleo y la circulación.
-        if (level%3===0) {
-          const partition = new THREE.Mesh(new THREE.BoxGeometry(0.1,2.15,8.5),towerPartitionMat);
-          partition.position.set(venue.x+7.8,levelY-storyHeight+1.18,venue.z+2.5);
-          bundleRoot.add(partition);
-        }
       }
+      buildTowerInterior(bundleRoot, addCollider, {
+        vx: venue.x, vz: venue.z, baseY, storyHeight, storyCount,
+        hole: { x0: holeLeft - venue.x, x1: holeRight - venue.x, z0: stairZStart - venue.z, z1: holeBack - venue.z },
+      });
     }
 
     const roof = new THREE.Mesh(new THREE.BoxGeometry(venue.w+0.35,0.38,venue.d+0.35),venueRoofMat);
