@@ -147,3 +147,95 @@ export class DistanceCuller {
     }
   }
 }
+
+/**
+ * Congela la actualización de matrices de los objetos que llevan varios segundos quietos.
+ * three.js recompone la matriz de cada objeto en cada fotograma (~17 000 objetos ≈ 5-6 ms de CPU);
+ * el mundo estático no la necesita. Un barrido escalonado compara posición/rotación/escala:
+ * si algo congelado cambia, se descongela en pocos fotogramas, así que puertas, props o cualquier
+ * cosa que se mueva "de vez en cuando" sigue funcionando sin que la lógica del juego lo sepa.
+ */
+export class StaticFreezer {
+  private list: THREE.Object3D[] = [];
+  private state = new WeakMap<THREE.Object3D, { s: Float32Array; still: number; frozen: boolean }>();
+  private cursor = 0;
+  private frame = 0;
+  private readonly SLICES = 6;
+  private readonly FREEZE_AFTER = 18; // barridos consecutivos sin cambio (~108 fotogramas ≈ 2 s a 60 fps)
+  frozenCount = 0;
+  enabled = true;
+
+  /** Devuelve todo a actualización normal (reinicio de partida, teletransportes grandes). */
+  unfreezeAll() {
+    for (const o of this.list) {
+      const st = this.state.get(o);
+      if (st?.frozen) { o.matrixAutoUpdate = true; st.frozen = false; st.still = 0; }
+    }
+    this.frozenCount = 0;
+  }
+
+  private rebuild(scene: THREE.Scene) {
+    const list: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      if (o === scene) return;
+      const x = o as THREE.Object3D & { isLight?: boolean; isCamera?: boolean; isSkinnedMesh?: boolean; isBone?: boolean };
+      if (x.isLight || x.isCamera || x.isSkinnedMesh || x.isBone) return;
+      list.push(o);
+    });
+    this.list = list;
+    if (this.cursor >= list.length) this.cursor = 0;
+  }
+
+  update(scene: THREE.Scene) {
+    if (!this.enabled) return;
+    if (this.frame++ % 300 === 0) this.rebuild(scene);
+    const n = this.list.length;
+    if (!n) return;
+    const per = Math.ceil(n / this.SLICES);
+    const end = Math.min(n, this.cursor + per);
+    for (let i = this.cursor; i < end; i++) {
+      const o = this.list[i];
+      let st = this.state.get(o);
+      if (!st) {
+        // Si alguien ya controla la matriz a mano, no se toca.
+        if (!o.matrixAutoUpdate) continue;
+        st = { s: new Float32Array(10), still: 0, frozen: false };
+        this.state.set(o, st);
+        this.write(st.s, o);
+        continue;
+      }
+      const s = st.s, p = o.position, q = o.quaternion, sc = o.scale;
+      const same = s[0] === p.x && s[1] === p.y && s[2] === p.z &&
+        s[3] === q.x && s[4] === q.y && s[5] === q.z && s[6] === q.w &&
+        s[7] === sc.x && s[8] === sc.y && s[9] === sc.z;
+      if (st.frozen) {
+        if (!same) {
+          o.matrixAutoUpdate = true;
+          st.frozen = false; st.still = 0; this.frozenCount--;
+          this.write(s, o);
+        }
+      } else if (!o.matrixAutoUpdate) {
+        // otro sistema lo congeló/controla: olvidar
+        this.state.delete(o);
+      } else if (same) {
+        if (++st.still >= this.FREEZE_AFTER) {
+          o.updateMatrix();
+          o.matrixWorldNeedsUpdate = true;
+          o.matrixAutoUpdate = false;
+          st.frozen = true; this.frozenCount++;
+        }
+      } else {
+        st.still = 0;
+        this.write(s, o);
+      }
+    }
+    this.cursor = end >= n ? 0 : end;
+  }
+
+  private write(s: Float32Array, o: THREE.Object3D) {
+    const p = o.position, q = o.quaternion, sc = o.scale;
+    s[0] = p.x; s[1] = p.y; s[2] = p.z;
+    s[3] = q.x; s[4] = q.y; s[5] = q.z; s[6] = q.w;
+    s[7] = sc.x; s[8] = sc.y; s[9] = sc.z;
+  }
+}

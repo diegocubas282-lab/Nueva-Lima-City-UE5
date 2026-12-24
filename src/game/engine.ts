@@ -7,7 +7,7 @@ import { SIERRA_METRO_STATIONS, LINEAR_METRO_STATIONS, linearMetroState, sierraM
 import { ISLAND_CRATES, ISLAND_PEOPLE } from './island';
 import { AIRPORT } from './airportLayout';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { DistanceCuller, LightPool, applyDetailLod } from './renderBudget';
+import { DistanceCuller, LightPool, applyDetailLod, StaticFreezer } from './renderBudget';
 import { Soundscape } from './soundscape';
 import { Ragdoll, resetRigPose, type RagdollHit, type RagdollRig } from './ragdoll';
 import { pickAmbientType, trafficPhase, trafficTimeFactor, trafficZoneFactor } from './trafficDensity';
@@ -614,7 +614,6 @@ export class NuevaLimaEngine {
     this.scene.add(buildStuntPark(this.isSoftwareGl));
     this.buildProjectileBuildingIndex();
     this.lightPool = new LightPool(this.scene, this.isSoftwareGl ? 5 : 8);
-    this.distanceCuller = new DistanceCuller(this.scene, this.camera);
     // Menos "plástico": superficies más mates y con poco brillo especular de entorno.
     this.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
@@ -634,6 +633,8 @@ export class NuevaLimaEngine {
     buildUrbanPresentation(this.scene);
     buildStreetscape(this.scene);
     mergeStaticMeshes(this.scene, this.world);
+    // Después de fusionar: las mallas fusionadas también se descartan por distancia.
+    this.distanceCuller = new DistanceCuller(this.scene, this.camera);
 
     // Player Rig + Weapon Models
     this.playerRig = createPlayerModel(this.textures.contactShadow);
@@ -2075,6 +2076,7 @@ export class NuevaLimaEngine {
   }
 
   public restart() {
+    this.staticFreezer.unfreezeAll();
     soundEngine.unlock();
     // Reaparecer en el acceso del Hospital Metropolitano de Lima Norte.
     // El punto queda fuera de la huella del edificio y sobre terreno transitable.
@@ -6026,6 +6028,7 @@ export class NuevaLimaEngine {
     this.lightPool?.update(Math.min(0.1, dt), this.px, this.py, this.pz);
     this.distanceCuller?.update(dt, this.cullFocusX(), this.cullFocusZ(), this.isSoftwareGl ? 520 : 760);
     this.adaptQuality(dt);
+    this.staticFreezer.update(this.scene);
     // La sombra se redibuja un fotograma de cada dos: la mitad de coste en la pasada de sombras.
     this.renderer.shadowMap.autoUpdate = false;
     if ((this.shadowFrame++ & 1) === 0) this.renderer.shadowMap.needsUpdate = true;
@@ -6050,11 +6053,13 @@ export class NuevaLimaEngine {
     for (const o of this.vehicles) {
       const dx = Math.abs(o.x - x), dz = Math.abs(o.z - z);
       o.mesh.visible = dx < 185 && dz < 185;
+      o.mesh.matrixWorldAutoUpdate = o.mesh.visible; // oculto = sin recomponer sus ~60 matrices
       if (o.mesh.visible) applyDetailLod(o.mesh, Math.max(dx, dz) > vehLod && o !== this.activeVehicle, 0.16, [o.sirenRed, o.sirenBlue, ...o.wheels, ...o.frontWheelPivots]);
     }
     for (const o of this.enemies) {
       const dx = Math.abs(o.x - x), dz = Math.abs(o.z - z);
       o.mesh.visible = !o.isRidingWithPlayer && dx < npcRange && dz < npcRange;
+      o.mesh.matrixWorldAutoUpdate = o.mesh.visible;
       if (o.mesh.visible) applyDetailLod(o.mesh, Math.max(dx, dz) > npcLod && !o.isMissionCompanion, 0.075);
     }
     // Decoración por celdas: fuera del radio activo no participa en el render.
@@ -6070,6 +6075,7 @@ export class NuevaLimaEngine {
         const dx = Math.abs(lod.position.x - x);
         const dz = Math.abs(lod.position.z - z);
         lod.visible = dx < 450 && dz < 450;
+        lod.matrixWorldAutoUpdate = lod.visible;
       }
     }
   }
@@ -7936,6 +7942,7 @@ export class NuevaLimaEngine {
   private ambientTrafficTimer = 0;
   private lightPool: LightPool | null = null;
   private distanceCuller: DistanceCuller | null = null;
+  private staticFreezer = new StaticFreezer();
 
   /** Crea y retira vehículos alrededor del jugador según la zona y la hora; nunca a la vista cercana. */
   private maintainAmbientTraffic(dt: number) {
