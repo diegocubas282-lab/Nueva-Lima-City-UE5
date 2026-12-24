@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createHeadGeometry, createPalmGeometry, createFingerGeometry, createShoeHeelGeometry, createShoeToeGeometry } from './bodyParts';
 import { ensureUVs, texturizeSkin, texturizeFabric, texturizeHair, texturizeLeather } from './characterTextures';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { NpcRole, PickupKind, VehicleEntity, VehicleType } from './types';
@@ -398,8 +399,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   neck.position.y = 0.02;
   headGroup.add(neck);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.138, 24, 16), skinMat);
-  head.scale.set(0.92, 1.08, 0.98);
+  const head = new THREE.Mesh(createHeadGeometry({ rx: 0.127, ry: 0.149, rz: 0.135, eyeY: 0.011, eyeSpacing: 0.046, noseY: -0.025, mouthY: -0.075 }), skinMat);
   head.position.y = 0.165;
   head.castShadow = true;
   headGroup.add(head);
@@ -455,11 +455,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
     ear.position.set(side * 0.126, 0.165, 0);
     headGroup.add(ear);
   }
-  const playerNose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 24, 16), skinMat);
-  playerNose.scale.set(0.72, 1.2, 0.82);
-  playerNose.position.set(0, 0.14, 0.137);
-  headGroup.add(playerNose);
-  const playerMouthMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.035, 3, 7), playerMouth);
+  const playerMouthMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.035, 3, 7).rotateZ(Math.PI / 2), playerMouth);
   playerMouthMesh.scale.set(1.0, 0.65, 0.45);
   playerMouthMesh.position.set(0, 0.09, 0.123);
   headGroup.add(playerMouthMesh);
@@ -490,7 +486,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
     const wrist = new THREE.Group();
     wrist.position.y = -0.285;
     elbow.add(wrist);
-    const palm = new THREE.Mesh(createBeveledBoxGeometry(0.07, 0.082, 0.036, 0.013, 2), skinMat);
+    const palm = new THREE.Mesh(createPalmGeometry(0.07, 0.082, 0.036), skinMat);
     palm.position.y = -0.042; palm.castShadow = true;
     wrist.add(palm);
     const fingers = new THREE.Group();
@@ -498,11 +494,11 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
     fingers.rotation.x = -0.32;
     wrist.add(fingers);
     for (let f = 0; f < 4; f++) {
-      const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, f === 1 || f === 2 ? 0.054 : 0.045, 2, 5), skinMat);
+      const finger = new THREE.Mesh(createFingerGeometry(f === 1 || f === 2 ? 0.054 : 0.045, 0.009), skinMat);
       finger.position.set((f - 1.5) * 0.0175, -0.032, 0);
       fingers.add(finger);
     }
-    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.042, 2, 5), skinMat);
+    const thumb = new THREE.Mesh(createFingerGeometry(0.042, 0.011), skinMat);
     thumb.position.set(side * -0.045, -0.042, 0.013);
     thumb.rotation.z = side * -0.35;
     wrist.add(thumb);
@@ -566,13 +562,13 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
     const ankle = new THREE.Group();
     ankle.position.y = -0.36;
     knee.add(ankle);
-    const shoe = new THREE.Mesh(createBeveledBoxGeometry(0.18, 0.105, 0.16, 0.03, 2), shoeMat);
+    const shoe = new THREE.Mesh(createShoeHeelGeometry(0.18, 0.105, 0.16), shoeMat);
     shoe.position.set(0, -0.045, -0.025);
     ankle.add(shoe);
     const toe = new THREE.Group();
     toe.position.set(0, -0.05, 0.055);
     ankle.add(toe);
-    const forefoot = new THREE.Mesh(createBeveledBoxGeometry(0.18, 0.085, 0.13, 0.028, 2), shoeMat);
+    const forefoot = new THREE.Mesh(createShoeToeGeometry(0.18, 0.085, 0.13), shoeMat);
     forefoot.position.set(0, 0.002, 0.065);
     toe.add(forefoot);
     return { knee, ankle, toe };
@@ -1609,8 +1605,8 @@ export function createEnemyModel(
   mesh.add(headGroup);
   const eyes: THREE.Mesh[] = [];
   const brows: THREE.Mesh[] = [];
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.132, 24, 16), skinMat);
-  head.scale.set(0.92 + Math.random() * 0.12, 1.04 + Math.random() * 0.1, 0.96);
+  const head = new THREE.Mesh(createHeadGeometry({ rx: 0.128, ry: 0.144, rz: 0.128, eyeY: 0.028, eyeSpacing: 0.048, noseY: -0.008, mouthY: -0.045 }), skinMat);
+  head.scale.set(0.95 + Math.random() * 0.1, 0.97 + Math.random() * 0.08, 1);
   head.position.y = 0;
   head.castShadow = true;
   headGroup.add(head);
@@ -1642,11 +1638,7 @@ export function createEnemyModel(
     ear.position.set(side * 0.124, -0.005, 0);
     headGroup.add(ear);
   }
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 24, 16), skinMat);
-  nose.scale.set(0.72, 1.22, 0.82);
-  nose.position.set(0, -0.008, 0.137);
-  headGroup.add(nose);
-  const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.035, 3, 7), mouthMat);
+  const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.035, 3, 7).rotateZ(Math.PI / 2), mouthMat);
   mouth.scale.set(1.0, 0.65, 0.45);
   mouth.position.set(0, -0.045, 0.123);
   mouth.rotation.z = (Math.random() - 0.5) * 0.12;
@@ -1666,9 +1658,9 @@ export function createEnemyModel(
       const d = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), mat);
       d.scale.set(1.05, sy, 1.04); d.position.set(0, y, 0); headGroup.add(d); return d;
     };
-    const brimAt = (z: number) => {
+    const brimAt = (z: number, y = 0.12) => {
       const b = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.025, 16), capMat);
-      b.scale.set(1, 1, 0.7); b.position.set(0, 0.12, z); headGroup.add(b);
+      b.scale.set(1, 1, 0.7); b.position.set(0, y, z); headGroup.add(b);
     };
     if (cs === 'beanie' || cs === 'chullo') {
       dome(0.152, 0.95, 0.15, capMat);
@@ -1691,8 +1683,8 @@ export function createEnemyModel(
       const band = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.012, 6, 16), capMat);
       band.rotation.x = Math.PI / 2; band.position.y = 0.15; headGroup.add(band);
     } else {
-      dome(0.148, 0.72, 0.205, capMat);
-      brimAt(cs === 'capBack' ? -0.055 : 0.055);
+      dome(0.148, 0.8, 0.085, capMat);
+      brimAt(cs === 'capBack' ? -0.06 : 0.06, 0.075);
     }
   }
 
@@ -1747,25 +1739,26 @@ export function createEnemyModel(
   } else if (kind === 'nurse') {
     const capMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.82 });
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.055, 18), capMat);
-    cap.position.set(0, 0.125, 0);
+    cap.position.set(0, 0.1, 0);
     headGroup.add(cap);
     const crossMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
     const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.05, 0.008), crossMat);
     const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.018, 0.008), crossMat);
-    crossV.position.set(0, 0.156, 0.145);
+    crossV.position.set(0, 0.13, 0.146);
     crossH.position.copy(crossV.position);
     headGroup.add(crossV, crossH);
   } else if (kind === 'doctor') {
-    const hairCover = new THREE.Mesh(new THREE.SphereGeometry(0.146, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.25), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85 }));
-    hairCover.position.set(0, 0.055, -0.005);
+    const hairCover = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.36), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85 }));
+    hairCover.position.set(0, 0.012, -0.005);
+    hairCover.rotation.x = -0.3;
     headGroup.add(hairCover);
   } else if (kind === 'serenazgo') {
     const capMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.7 });
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.155, 0.075, 20), capMat);
-    cap.position.set(0, 0.13, 0.01);
+    cap.position.set(0, 0.105, 0.01);
     headGroup.add(cap);
     const badge = new THREE.Mesh(new THREE.CircleGeometry(0.027, 12), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.45, roughness: 0.45 }));
-    badge.position.set(0, 0.13, 0.15);
+    badge.position.set(0, 0.105, 0.152);
     headGroup.add(badge);
   } else if (kind === 'gang') {
     const bandana = new THREE.Mesh(
@@ -1790,8 +1783,10 @@ export function createEnemyModel(
         : new THREE.SphereGeometry(0.145, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.66),
       hairMat
     );
-    hair.scale.set(hairStyle === 2 ? 1.04 : 1, hairStyle === 3 ? 0.82 : 1, 1.02);
-    hair.position.set(0, 0.02, -0.01);
+    hair.scale.set((hairStyle === 2 ? 1.04 : 1) * 1.05, (hairStyle === 3 ? 0.82 : 1) * 1.03, 1.07);
+    hair.position.set(0, 0.02, -0.012);
+    // Inclinado hacia atrás: la línea del pelo queda en la frente y deja ver cejas y ojos.
+    hair.rotation.x = hairStyle === 1 ? -0.25 : hairStyle === 3 ? -0.95 : -0.6;
     hair.visible = hairStyle !== 4;
     headGroup.add(hair);
     if (styleName === 'mohawk' || styleName === 'pompadour') {
@@ -1873,18 +1868,18 @@ export function createEnemyModel(
     const wrist = new THREE.Group();
     wrist.position.y = -0.285;
     elbow.add(wrist);
-    const palm = new THREE.Mesh(createBeveledBoxGeometry(0.066, 0.078, 0.034, 0.012, 2), skinMat);
+    const palm = new THREE.Mesh(createPalmGeometry(0.066, 0.078, 0.034), skinMat);
     palm.position.y = -0.04; palm.castShadow = true;
     wrist.add(palm);
     const fingers = new THREE.Group();
     fingers.position.set(0, -0.08, 0);
     wrist.add(fingers);
     for (let f = 0; f < 4; f++) {
-      const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.0085, f === 1 || f === 2 ? 0.05 : 0.042, 2, 5), skinMat);
+      const finger = new THREE.Mesh(createFingerGeometry(f === 1 || f === 2 ? 0.05 : 0.042, 0.0085), skinMat);
       finger.position.set((f - 1.5) * 0.0165, -0.03, 0);
       fingers.add(finger);
     }
-    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.04, 2, 5), skinMat);
+    const thumb = new THREE.Mesh(createFingerGeometry(0.04, 0.0105), skinMat);
     thumb.position.set(side * -0.042, -0.04, 0.012);
     thumb.rotation.z = side * -0.35;
     wrist.add(thumb);
@@ -1941,13 +1936,13 @@ export function createEnemyModel(
     ankle.position.y = -0.37;
     knee.add(ankle);
     // Pie en dos piezas: talón y antepié, articulados en la punta para despegar al caminar.
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.11, 0.17), shoeMat);
+    const shoe = new THREE.Mesh(createShoeHeelGeometry(0.17, 0.11, 0.17), shoeMat);
     shoe.position.set(0, -0.045, -0.02);
     ankle.add(shoe);
     const toe = new THREE.Group();
     toe.position.set(0, -0.05, 0.065);
     ankle.add(toe);
-    const forefoot = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.085, 0.13), shoeMat);
+    const forefoot = new THREE.Mesh(createShoeToeGeometry(0.17, 0.085, 0.13, shoeStyle === 'dress' ? 'pointed' : 'sneaker'), shoeMat);
     forefoot.position.set(0, 0.0, 0.065);
     if (shoeStyle === 'dress') forefoot.scale.set(0.88, 0.9, 1.1);
     else if (shoeStyle === 'sandal') forefoot.scale.set(1, 0.55, 1);
@@ -2059,12 +2054,12 @@ export function createEnemyModel(
         roughness: 0.88,
       });
       const cap = new THREE.Mesh(new THREE.SphereGeometry(0.148, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), capMat);
-      cap.scale.set(1.05, 0.72, 1.04);
-      cap.position.set(0, 0.205, 0);
+      cap.scale.set(1.05, 0.8, 1.04);
+      cap.position.set(0, 0.075, 0);
       headGroup.add(cap);
       const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.025, 16), capMat);
       brim.scale.set(1, 1, 0.7);
-      brim.position.set(0, 0.12, 0.055);
+      brim.position.set(0, 0.07, 0.06);
       headGroup.add(brim);
     }
 

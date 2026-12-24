@@ -203,7 +203,7 @@ export function getCharacterTextures(): CharacterTextures {
   }
 
   cache = {
-    skinMap: toTex(skinC, 2.2, 2.2), skinNormal: toTex(heightToNormal(skinH, 2.2), 2.2, 2.2, false),
+    skinMap: toTex(skinC, 8, 8), skinNormal: toTex(heightToNormal(skinH, 2.2), 8, 8, false),
     fabricMap: toTex(fabC, 5, 5), fabricNormal: toTex(heightToNormal(fabH, 1.6), 5, 5, false),
     denimMap: toTex(denC, 6, 6), denimNormal: toTex(heightToNormal(denH, 1.4), 6, 6, false),
     hairMap: toTex(hairC, 2, 1),
@@ -216,7 +216,7 @@ type Std = THREE.MeshStandardMaterial;
 
 export function texturizeSkin(m: Std) {
   const t = getCharacterTextures();
-  m.map = t.skinMap; m.normalMap = t.skinNormal; m.normalScale.set(0.35, 0.35);
+  m.map = t.skinMap; m.normalMap = t.skinNormal; m.normalScale.set(0.16, 0.16);
   m.roughness = 0.6;
   m.needsUpdate = true;
 }
