@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ensureUVs, texturizeSkin, texturizeFabric, texturizeHair, texturizeLeather } from './characterTextures';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { NpcRole, PickupKind, VehicleEntity, VehicleType } from './types';
 import { CATALOG, patternTexture, type WardrobeItem } from './wardrobe';
@@ -352,6 +353,8 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   const shoeMat = new THREE.MeshStandardMaterial({ color: 0xd6d4cc, roughness: 0.82 });
   const hairMat = new THREE.MeshStandardMaterial({ color: 0x181512, roughness: 0.82 });
   const shadeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.16, metalness: 0.78 });
+  texturizeSkin(skinMat); texturizeFabric(jacketMat); texturizeFabric(innerTeeMat); texturizeFabric(pantsMat, true);
+  texturizeLeather(shoeMat); texturizeHair(hairMat);
 
   // Sculpted Torso & Collar (smooth beveled chest + capsule shoulders)
   const torso = new THREE.Mesh(createAthleticTorsoGeometry(0.46, 0.56, 0.26, { muscle: 0.17, lean: 0.8, belly: 0 }), jacketMat);
@@ -581,6 +584,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   bodyPivot.add(rightLegPivot);
   const rightLeg = makeLeg(rightLegPivot);
 
+  ensureUVs(group);
   return {
     group,
     bodyPivot,
@@ -1507,10 +1511,14 @@ export function createEnemyModel(
   };
   if (kind !== 'gang') applyFabric(torsoMat, npcTop);
   applyFabric(pantsMat, npcLegs);
+  texturizeSkin(skinMat);
+  texturizeFabric(torsoMat);
+  texturizeFabric(pantsMat, ((pantsColor & 0xff) > ((pantsColor >> 16) & 0xff)) && kind !== 'police' && kind !== 'suat');
   const hairMat = new THREE.MeshStandardMaterial({
     color: hairPalette[Math.floor(Math.random() * hairPalette.length)],
     roughness: 0.86,
   });
+  texturizeHair(hairMat);
   const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf4eee4, roughness: 0.42 });
   const irisMat = new THREE.MeshStandardMaterial({ color: [0x3b2418, 0x4b3424, 0x253b49, 0x171717][Math.floor(Math.random() * 4)], roughness: 0.35 });
   const pupilMat = new THREE.MeshBasicMaterial({ color: 0x08090b });
@@ -1904,6 +1912,7 @@ export function createEnemyModel(
 
   // Piernas articuladas: cadera → rodilla → tobillo. Shorts/bermudas dejan ver la piel en el tramo que no cubren.
   const shoeMat = new THREE.MeshStandardMaterial({ color: shoeColor, roughness: 0.86 });
+  texturizeLeather(shoeMat);
   const shoeStyle = useWardrobe ? npcShoes?.shoeStyle ?? 'sneaker' : 'sneaker';
   const shortFrac = useWardrobe && npcLegs?.shorts ? npcLegs.shortLen ?? 0.55 : 1;
   const makeLeg = (side: -1 | 1) => {
@@ -2181,6 +2190,7 @@ export function createEnemyModel(
     rightArm.scale.set(1.06, 1, 1.04);
   }
 
+  ensureUVs(mesh);
   return { mesh, leftArm, rightArm, leftLeg, rightLeg, leftElbow, rightElbow, leftKnee, rightKnee, leftAnkle, rightAnkle, headGroup, eyes, brows, mouth, spine, neck, leftShoulder, rightShoulder, leftWrist, rightWrist, leftFingers, rightFingers, leftToe, rightToe };
 }
 

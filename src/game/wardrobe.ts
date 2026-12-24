@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { plainFabricMap } from './characterTextures';
 import type { PlayerRig } from './models';
 import { drawTattooArt } from './tattooArt';
 import { torsoSurfaceZ, updateAthleticTorso, armUpperGeo, armLowerGeo, legUpperGeo, legLowerGeo } from './models';
@@ -1276,7 +1277,7 @@ export class CharacterCustomizer {
       mat.roughness = item.pattern === 'cuero' ? 0.4 : 0.88;
       mat.metalness = item.pattern === 'cuero' ? 0.12 : 0;
     } else {
-      mat.map = null;
+      mat.map = plainFabricMap();
       mat.color.setHex(item.color ?? fallback);
       mat.roughness = 0.88; mat.metalness = 0;
     }
