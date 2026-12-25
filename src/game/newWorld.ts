@@ -1518,6 +1518,7 @@ export function buildNuevaLimaWorld(
       const x=cx+(random()-0.5)*(w-12), z=cz+(random()-0.5)*(d-12);
       const tr=createTreeMesh({scale:0.95+random()*0.35,palm:i%5===0,tint:i%3===0?0x5aa04a:i%3===1?0x468f42:0x6aa84f});
       tr.position.set(x,0,z); scene.add(tr);
+      addCollider(x,1.5,z,0.55,3,0.55,'park_tree');
     }
     for(const side of [-1,1]){
       const curb=new THREE.Mesh(new THREE.BoxGeometry(w,0.32,0.55),curbMat);

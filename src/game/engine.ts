@@ -4581,6 +4581,27 @@ export class NuevaLimaEngine {
   // =========================================================
   // COLLISION & LINE OF SIGHT HELPERS
   // =========================================================
+  // Rejilla espacial de colisionadores sólidos: cada consulta mira solo los de su celda (celdas de 16 m, margen 4 m).
+  private solidGrid = new Map<number, typeof WORLD_COLLIDERS>();
+  private solidGridCount = -1;
+  private static readonly NO_COLLIDERS: typeof WORLD_COLLIDERS = [];
+  private solidCollidersAt(x: number, z: number): typeof WORLD_COLLIDERS {
+    if (this.solidGridCount !== WORLD_COLLIDERS.length) {
+      this.solidGridCount = WORLD_COLLIDERS.length;
+      this.solidGrid.clear();
+      for (const c of WORLD_COLLIDERS) {
+        const x0 = Math.floor((c.x - c.w / 2 - 4) / 16), x1 = Math.floor((c.x + c.w / 2 + 4) / 16);
+        const z0 = Math.floor((c.z - c.d / 2 - 4) / 16), z1 = Math.floor((c.z + c.d / 2 + 4) / 16);
+        for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
+          const k = gx * 4096 + gz;
+          const list = this.solidGrid.get(k);
+          if (list) list.push(c); else this.solidGrid.set(k, [c]);
+        }
+      }
+    }
+    return this.solidGrid.get(Math.floor(x / 16) * 4096 + Math.floor(z / 16)) ?? NuevaLimaEngine.NO_COLLIDERS;
+  }
+
   private resolveBuildingCollision(x: number, y: number, z: number, radius: number, isPlayerFoot = false): [number, number] {
     let nx = x;
     let nz = z;
@@ -4607,7 +4628,7 @@ export class NuevaLimaEngine {
     }
 
     // World static colliders (stations, BRT barriers, Metro piers/entrances, roadworks, monuments, cranes, counters)
-    for (const wc of WORLD_COLLIDERS) {
+    for (const wc of this.solidCollidersAt(nx, nz)) {
       // La escalera se resuelve como una rampa continua en floorY; sus cajas visuales no deben bloquear al jugador.
       if (wc.tag.startsWith('torre_escalera_')) continue;
       if (y >= wc.y + wc.h - 0.15 || y + entityHeight <= wc.y) continue;

@@ -6,7 +6,7 @@ import { X_ROADS, Z_ROADS, roadSegments } from './mapRouting';
 /**
  * Capa de decoración urbana: árboles de calle (ficus, molle, jacarandá), setos, arbustos, bancas,
  * basureros, hidrantes, postes de calle, buzones y plazas con fuente en las manzanas vacías.
- * Todo con InstancedMesh por celdas de 220 m (culling) y sin colisiones nuevas.
+ * Todo con InstancedMesh por celdas de 220 m (culling). El mobiliario tiene colisión (ver `solid`).
  */
 
 // ---------- utilidades ----------
@@ -124,6 +124,12 @@ export function buildStreetscape(scene: THREE.Scene): void {
   const water = new Batch(new THREE.CylinderGeometry(0.92, 0.92, 0.45, 28), new THREE.MeshStandardMaterial({ color: 0x3aa0c8, roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.85 }), 'fountain-water');
   const pillar = new Batch(new THREE.CylinderGeometry(0.2, 0.3, 1, 12), std(0xd6d0c2, 0.85), 'fountain-pillar');
 
+  // Colisiones del mobiliario urbano: se acumulan y se publican al final para no alterar la colocación.
+  const pending: Array<{ x: number; y: number; z: number; w: number; h: number; d: number; tag: string }> = [];
+  const solid = (x: number, z: number, w: number, d: number, h: number, tag: string) => {
+    pending.push({ x, y: groundHeightAt(x, z) - 0.05, z, w, h, d, tag });
+  };
+
   const GREENS = [0x2f7d3a, 0x3a8f43, 0x28683a, 0x4a9a3f, 0x35803c];
   const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
 
@@ -133,17 +139,20 @@ export function buildStreetscape(scene: THREE.Scene): void {
       // palmera
       const h = range(6, 9.5) * scale;
       palmTrunks.add(x, 0, z, scale, h, scale, rnd() * 6);
+      solid(x, z, 0.5, 0.5, 4, 'street_palm');
       palmFronds.add(x, h, z, scale, scale, scale, rnd() * 6, pick([0x5c9b45, 0x4f8c3c, 0x6aa24a]));
     } else if (kind < 0.28) {
       // ciprés esbelto
       const h = range(4.5, 6.5) * scale;
       trunks.add(x, 0, z, 0.35, 0.6 * scale, 0.35);
+      solid(x, z, 0.45, 0.45, 3, 'street_tree');
       cones.add(x, 0.4 + h / 2, z, 1.0 * scale, h / 2, 1.0 * scale, rnd() * 6, pick([0x2e6b3a, 0x275d34, 0x336f3c]));
     } else {
       const jac = kind < 0.4; // jacarandá
       const th = range(2.4, 3.2) * scale;
       const r = range(2.1, 2.9) * scale;
       trunks.add(x, 0, z, scale, th, scale, rnd() * 6);
+      solid(x, z, 0.6 * scale, 0.6 * scale, th, 'street_tree');
       const col = jac ? pick([0xa07ad4, 0xb48be0, 0x9468c8]) : pick(GREENS);
       const cb = pick(crownBatches);
       cb.add(x, th + r * 0.5, z, r, r, r, rnd() * 6, col);
@@ -158,6 +167,7 @@ export function buildStreetscape(scene: THREE.Scene): void {
     const ry = Math.atan2(faceX, faceZ);
     const side = new THREE.Vector3(Math.cos(ry), 0, -Math.sin(ry));
     benchSeat.add(x, 0.5, z, 1, 1, 1, ry);
+    solid(x, z, Math.abs(Math.cos(ry)) * 1.9 + Math.abs(Math.sin(ry)) * 0.6, Math.abs(Math.sin(ry)) * 1.9 + Math.abs(Math.cos(ry)) * 0.6, 0.9, 'street_bench');
     benchBack.add(x - faceX * 0.22, 0.78, z - faceZ * 0.22, 1, 1, 1, ry);
     for (const sgn of [-0.8, 0.8]) benchLeg.add(x + side.x * sgn, 0.25, z + side.z * sgn, 1, 1, 1, ry);
   };
@@ -175,8 +185,8 @@ export function buildStreetscape(scene: THREE.Scene): void {
         tree(x, z, range(0.9, 1.15));
         // bancos y basureros entre árboles
         if (rnd() < 0.18) bench(isX ? off + side * 0.6 : tt + 8.5, isX ? tt + 8.5 : off + side * 0.6, isX ? -side : 0, isX ? 0 : -side);
-        else if (rnd() < 0.22) binBody.add(isX ? off + side * 0.4 : tt + 8, 0.4, isX ? tt + 8 : off + side * 0.4, 1, 1, 1);
-        else if (rnd() < 0.12) mailbox.add(isX ? off + side * 0.5 : tt + 7, 0.45, isX ? tt + 7 : off + side * 0.5, 1, 1, 1);
+        else if (rnd() < 0.22) { binBody.add(isX ? off + side * 0.4 : tt + 8, 0.4, isX ? tt + 8 : off + side * 0.4, 1, 1, 1); solid(isX ? off + side * 0.4 : tt + 8, isX ? tt + 8 : off + side * 0.4, 0.55, 0.55, 0.8, 'street_bin'); }
+        else if (rnd() < 0.12) { mailbox.add(isX ? off + side * 0.5 : tt + 7, 0.45, isX ? tt + 7 : off + side * 0.5, 1, 1, 1); solid(isX ? off + side * 0.5 : tt + 7, isX ? tt + 7 : off + side * 0.5, 0.5, 0.5, 1.1, 'street_mailbox'); }
       }
     }
   };
@@ -192,13 +202,16 @@ export function buildStreetscape(scene: THREE.Scene): void {
         if (!sidewalkOk(cx, cz, 0.8)) return;
         if (i === 0) {
           poles.add(cx, 1.6, cz, 1, 1, 1);
+          solid(cx, cz, 0.3, 0.3, 3.2, 'street_pole');
           plateA.add(cx, 3.05, cz, 1, 1, 1, 0);
           plateB.add(cx, 2.65, cz, 1, 1, 1, Math.PI / 2);
         } else if (i === 1) {
           hydrant.add(cx, 0.35, cz, 1, 1, 1);
+          solid(cx, cz, 0.4, 0.4, 0.8, 'street_hydrant');
           hydrantCap.add(cx, 0.76, cz, 1, 1, 1);
         } else if (i === 2) {
           pot.add(cx, 0.28, cz, 1, 1, 1);
+          solid(cx, cz, 0.6, 0.6, 0.56, 'street_pot');
           shrub(cx, cz, 0.55);
           shrubs.add(cx, 0.78, cz, 0.45, 0.4, 0.45, 0, 0xe11d74);
         }
@@ -269,6 +282,8 @@ export function buildStreetscape(scene: THREE.Scene): void {
     rim.add(px, 0.25, pz, 3.4, 1, 3.4);
     water.add(px, 0.3, pz, 3.4, 1, 3.4);
     pillar.add(px, 1.1, pz, 1, 2.2, 1);
+    solid(px, pz, 3.4, 3.4, 0.5, 'street_fountain');
+    solid(px, pz, 1, 1, 2.3, 'street_fountain_pillar');
     rim.add(px, 2.3, pz, 0.7, 0.3, 0.7);
     // bancas orientadas a la fuente y macetas con flores
     for (let a = 0; a < 6; a++) {
@@ -285,6 +300,7 @@ export function buildStreetscape(scene: THREE.Scene): void {
     }
   });
 
+  for (const c of pending) WORLD_COLLIDERS.push(c);
   for (const b of [trunks, ...crownBatches, palmTrunks, palmFronds, cones, shrubs, hedges, benchSeat, benchBack, benchLeg, binBody, hydrant, hydrantCap, mailbox, poles, plateA, plateB, pot, paving, flowers, rim, water, pillar]) {
     b.flush(scene);
   }
