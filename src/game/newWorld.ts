@@ -1533,12 +1533,15 @@ export function buildNuevaLimaWorld(
   const lampMat = new THREE.MeshStandardMaterial({color:0xfff0c2,emissive:0xffd98a,emissiveIntensity:0.8});
   for(const x of [-265,-130,0,130,260,390]){
     for(const z of [-725,-595,-465,-325,-195,-65,65,195,325]){
+      // Sobre la vereda (borde de la calzada + 2.4 m), no sobre el asfalto: las avenidas anchas (x=0, ±130/260, z=-195/-595/-855) corren el poste.
+      const px=x+verticalWidth(x)/2+2.4, pz=z+horizontalWidth(z)/2+2.4;
       const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.17,7.8, 20),poleMat);
-      pole.position.set(x+12,3.9,z+12); scene.add(pole);
+      pole.position.set(px,3.9,pz); scene.add(pole);
       const arm=new THREE.Mesh(new THREE.BoxGeometry(2.8,0.13,0.13),poleMat);
-      arm.position.set(x+13.2,7.5,z+12); scene.add(arm);
+      arm.position.set(px+1.2,7.5,pz); scene.add(arm);
       const lamp=new THREE.Mesh(new THREE.BoxGeometry(0.8,0.22,0.55),lampMat);
-      lamp.position.set(x+14.3,7.35,z+12); scene.add(lamp);
+      lamp.position.set(px+2.3,7.35,pz); scene.add(lamp);
+      addCollider(px,3.9,pz,0.4,7.8,0.4,'farola_poste');
     }
   }
 

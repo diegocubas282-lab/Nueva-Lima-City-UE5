@@ -23,9 +23,16 @@ const EXCLUDE: Array<[number, number, number, number]> = [
   [395, 520, -845, -725],      // deshuesadero
   [-300, 200, -900, -850],     // aeropuerto
 ];
-const ROAD_HW_Z: Record<number, number> = { 195: 9.5, [-595]: 9.5, [-855]: 11 };
-const hwZ = (z: number) => ROAD_HW_Z[z] ?? 7;
-const hwX = () => 7;
+// Semiancho REAL de la calzada (mismos valores que verticalWidth/horizontalWidth de newWorld.ts, /2).
+const hwZ = (z: number) => (z === -855 ? 11 : z === -595 || z === -195 ? 9.5 : 7);
+const hwX = (x: number) => (x === 0 ? 13 : x === -130 || x === 260 ? 9.5 : 7);
+/** Distancia al borde de la calzada más cercana (negativa = sobre el asfalto). */
+function edgeDist(x: number, z: number): number {
+  let m = distToRoads(x, z) - 7;
+  for (const rx of X_ROADS) m = Math.min(m, Math.abs(x - rx) - hwX(rx));
+  for (const rz of Z_ROADS) m = Math.min(m, Math.abs(z - rz) - hwZ(rz));
+  return m;
+}
 
 const segs = roadSegments();
 function distToRoads(x: number, z: number): number {
@@ -183,20 +190,22 @@ export function buildStreetscape(scene: THREE.Scene): void {
         const x = isX ? off : tt, z = isX ? tt : off;
         if (!sidewalkOk(x, z, 1.8)) continue;
         tree(x, z, range(0.9, 1.15));
-        // bancos y basureros entre árboles
-        if (rnd() < 0.18) bench(isX ? off + side * 0.6 : tt + 8.5, isX ? tt + 8.5 : off + side * 0.6, isX ? -side : 0, isX ? 0 : -side);
-        else if (rnd() < 0.22) { binBody.add(isX ? off + side * 0.4 : tt + 8, 0.4, isX ? tt + 8 : off + side * 0.4, 1, 1, 1); solid(isX ? off + side * 0.4 : tt + 8, isX ? tt + 8 : off + side * 0.4, 0.55, 0.55, 0.8, 'street_bin'); }
-        else if (rnd() < 0.12) { mailbox.add(isX ? off + side * 0.5 : tt + 7, 0.45, isX ? tt + 7 : off + side * 0.5, 1, 1, 1); solid(isX ? off + side * 0.5 : tt + 7, isX ? tt + 7 : off + side * 0.5, 0.5, 0.5, 1.1, 'street_mailbox'); }
+        // bancos, basureros y buzones entre árboles (nunca sobre una calle transversal)
+        const ex = (d: number, o: number) => (isX ? off + side * o : tt + d);
+        const ez = (d: number, o: number) => (isX ? tt + d : off + side * o);
+        if (rnd() < 0.18) { if (edgeDist(ex(8.5, 0.6), ez(8.5, 0.6)) > 1.2) bench(ex(8.5, 0.6), ez(8.5, 0.6), isX ? -side : 0, isX ? 0 : -side); }
+        else if (rnd() < 0.22) { if (edgeDist(ex(8, 0.4), ez(8, 0.4)) > 1.2) { binBody.add(ex(8, 0.4), 0.4, ez(8, 0.4), 1, 1, 1); solid(ex(8, 0.4), ez(8, 0.4), 0.55, 0.55, 0.8, 'street_bin'); } }
+        else if (rnd() < 0.12) { if (edgeDist(ex(7, 0.5), ez(7, 0.5)) > 1.2) { mailbox.add(ex(7, 0.5), 0.45, ez(7, 0.5), 1, 1, 1); solid(ex(7, 0.5), ez(7, 0.5), 0.5, 0.5, 1.1, 'street_mailbox'); } }
       }
     }
   };
-  for (const x of X_ROADS) treeLine(true, x, hwX(), URBAN.z0 + 10, URBAN.z1 - 10, Z_ROADS, hwZ);
+  for (const x of X_ROADS) treeLine(true, x, hwX(x), URBAN.z0 + 10, URBAN.z1 - 10, Z_ROADS, hwZ);
   for (const z of Z_ROADS) treeLine(false, z, hwZ(z), URBAN.x0 + 10, URBAN.x1 - 10, X_ROADS, hwX);
 
   // --- 2) esquinas: poste con nombre de calle, hidrante y macetas ---
   for (const x of X_ROADS) {
     for (const z of Z_ROADS) {
-      const ox = hwX() + 2.6, oz = hwZ(z) + 2.6;
+      const ox = hwX(x) + 2.6, oz = hwZ(z) + 2.6;
       const corners: Array<[number, number]> = [[x + ox, z + oz], [x - ox, z + oz], [x + ox, z - oz], [x - ox, z - oz]];
       corners.forEach(([cx, cz], i) => {
         if (!sidewalkOk(cx, cz, 0.8)) return;
@@ -225,13 +234,13 @@ export function buildStreetscape(scene: THREE.Scene): void {
     for (let t = -b.w / 2 + 2; t <= b.w / 2 - 2; t += range(5, 7)) {
       for (const zs of [-1, 1]) {
         const x = b.x + t, z = b.z + zs * (b.d / 2 + 1.1);
-        if (rnd() < 0.55 && distToRoads(x, z) > 11 && flat(x, z) && !hitsSolid(x, z, -0.2 + 0.0)) shrub(x, z, range(0.7, 1.0));
+        if (rnd() < 0.55 && edgeDist(x, z) > 5 && flat(x, z) && !hitsSolid(x, z, -0.2 + 0.0)) shrub(x, z, range(0.7, 1.0));
       }
     }
     for (let t = -b.d / 2 + 2; t <= b.d / 2 - 2; t += range(5, 7)) {
       for (const xs of [-1, 1]) {
         const x = b.x + xs * (b.w / 2 + 1.1), z = b.z + t;
-        if (rnd() < 0.5 && distToRoads(x, z) > 11 && flat(x, z) && !hitsSolid(x, z, -0.2)) shrub(x, z, range(0.7, 1.0));
+        if (rnd() < 0.5 && edgeDist(x, z) > 5 && flat(x, z) && !hitsSolid(x, z, -0.2)) shrub(x, z, range(0.7, 1.0));
       }
     }
   }
@@ -240,14 +249,14 @@ export function buildStreetscape(scene: THREE.Scene): void {
   const plazas: Array<[number, number]> = [];
   for (let i = 0; i < X_ROADS.length - 1; i++) {
     for (let j = 0; j < Z_ROADS.length - 1; j++) {
-      const x0 = X_ROADS[i] + hwX() + 4.6, x1 = X_ROADS[i + 1] - hwX() - 4.6;
+      const x0 = X_ROADS[i] + hwX(X_ROADS[i]) + 4.6, x1 = X_ROADS[i + 1] - hwX(X_ROADS[i + 1]) - 4.6;
       const z0 = Z_ROADS[j] + hwZ(Z_ROADS[j]) + 4.6, z1 = Z_ROADS[j + 1] - hwZ(Z_ROADS[j + 1]) - 4.6;
       const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
       if (inExclude(cx, cz) || inExclude(x0, z0) || inExclude(x1, z1)) continue;
       const busy = hitsSolid(cx, cz, 14);
       // seto perimetral (tramos de 6 m con huecos en esquinas y donde haya edificios)
       const hedgeAt = (x: number, z: number, alongX: boolean) => {
-        if (!flat(x, z) || hitsSolid(x, z, 1.2) || distToRoads(x, z) < 11.5) return;
+        if (!flat(x, z) || hitsSolid(x, z, 1.2) || edgeDist(x, z) < 4.5) return;
         hedges.add(x, 0.35, z, alongX ? 8.6 : 0.8, 0.7, alongX ? 0.8 : 8.6, 0);
       };
       for (let x = x0 + 9; x < x1 - 9; x += 9) { hedgeAt(x, z0, true); hedgeAt(x, z1, true); }
@@ -256,7 +265,7 @@ export function buildStreetscape(scene: THREE.Scene): void {
       const n = busy ? 6 : 16;
       for (let k = 0; k < n; k++) {
         const x = range(x0 + 6, x1 - 6), z = range(z0 + 6, z1 - 6);
-        if (!flat(x, z) || hitsSolid(x, z, busy ? 4 : 3) || distToRoads(x, z) < 12) continue;
+        if (!flat(x, z) || hitsSolid(x, z, busy ? 4 : 3) || edgeDist(x, z) < 5) continue;
         tree(x, z, range(0.9, 1.25));
         if (rnd() < 0.5) shrub(x + range(-2, 2), z + range(-2, 2), range(0.8, 1.1));
       }
