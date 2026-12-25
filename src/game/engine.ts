@@ -514,6 +514,10 @@ export class NuevaLimaEngine {
   private bulletGeo = new THREE.SphereGeometry(0.08, 24, 16);
   private rocketGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.42, 20);
   private particleGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+  private tracerGeo = new THREE.BoxGeometry(0.035, 0.035, 1);
+  private tracerMats = new Map<number, THREE.MeshBasicMaterial>();
+  private casingGeo = new THREE.BoxGeometry(0.035, 0.035, 0.09);
+  private sprayHeat = 0;
 
   constructor(container: HTMLElement, onHUDUpdate: (state: HUDState) => void) {
     this.container = container;
@@ -4271,9 +4275,19 @@ export class NuevaLimaEngine {
 
     ws.ammoInMag--;
     this.fireCooldown = 1 / spec.fireRate;
+    this.sprayHeat = Math.min(10, this.sprayHeat + 1);
+    const heatMul = 1 + Math.min(this.sprayHeat, 8) * 0.11;
     this.recoilOffset = Math.min(0.42, this.recoilOffset + spec.recoilKick);
     if (!this.activeVehicle) {
-      this.camPitch = THREE.MathUtils.clamp(this.camPitch - spec.recoilKick * (this.isAiming ? 0.045 : 0.07), -1.3, 1.12);
+      this.camPitch = THREE.MathUtils.clamp(this.camPitch - spec.recoilKick * (this.isAiming ? 0.045 : 0.07) * heatMul, -1.3, 1.12);
+      // Desvío lateral aleatorio que crece al mantener el gatillo.
+      this.camYaw += (Math.random() - 0.5) * spec.recoilKick * (this.isAiming ? 0.03 : 0.06) * heatMul;
+    }
+    this.fovPunch = Math.min(this.fovPunch, -Math.min(3.2, spec.recoilKick * 14));
+    {
+      const mf = this.playerRig.muzzleFlash;
+      mf.scale.setScalar(0.75 + Math.random() * 0.8);
+      mf.rotation.z = Math.random() * Math.PI * 2;
     }
     this.crosshairSpread = Math.min(26, this.crosshairSpread + spec.recoilKick * 95);
     this.camShake = Math.max(
@@ -4303,7 +4317,7 @@ export class NuevaLimaEngine {
     const baseYaw = Math.atan2(baseDir.x, baseDir.z);
     const basePitch = Math.asin(THREE.MathUtils.clamp(baseDir.y, -0.98, 0.98));
     // La escopeta conserva su abanico; el resto es casi exacto al apuntar
-    const effectiveSpread = spec.spread * (spec.pellets > 1 ? (this.isAiming ? 0.36 : 1) : this.isAiming ? 0.075 : 0.38);
+    const effectiveSpread = spec.spread * (spec.pellets > 1 ? (this.isAiming ? 0.36 : 1) : this.isAiming ? 0.075 : 0.38) * (1 + Math.min(this.sprayHeat, 10) * 0.05);
 
     if (spec.fireMode === 'throw') {
       const dirX = Math.sin(baseYaw) * Math.cos(basePitch);
@@ -4342,13 +4356,16 @@ export class NuevaLimaEngine {
         const dirZ = Math.cos(yaw) * Math.cos(pitch);
 
         const isRocket = spec.id === 'rpg';
-        const mesh = new THREE.Mesh(
-          isRocket ? this.rocketGeo : this.bulletGeo,
-          new THREE.MeshBasicMaterial({ color: spec.tracerColor })
-        );
+        let tracerMat = this.tracerMats.get(spec.tracerColor);
+        if (!tracerMat) { tracerMat = new THREE.MeshBasicMaterial({ color: spec.tracerColor }); this.tracerMats.set(spec.tracerColor, tracerMat); }
+        const mesh = new THREE.Mesh(isRocket ? this.rocketGeo : this.tracerGeo, tracerMat);
         if (isRocket) {
           mesh.rotation.x = Math.PI / 2 - pitch;
           mesh.rotation.z = -yaw;
+        } else {
+          // Estela alargada en la dirección del disparo (más larga en armas rápidas).
+          mesh.scale.z = spec.id === 'sniper' ? 4 : spec.id === 'shotgun' ? 0.9 : 2.2;
+          mesh.lookAt(spawnX + dirX, spawnY + dirY, spawnZ + dirZ);
         }
         mesh.position.set(spawnX, spawnY, spawnZ);
         this.scene.add(mesh);
@@ -4372,6 +4389,7 @@ export class NuevaLimaEngine {
 
     if (spec.fireMode !== 'throw') {
       this.spawnParticles(spawnX, spawnY, spawnZ, spec.tracerColor, spec.id === 'shotgun' ? 6 : 3);
+      if (spec.id !== 'rpg') this.spawnCasing(spawnX - forwardX * 0.35, spawnY - 0.08, spawnZ - forwardZ * 0.35, rightX, rightZ, spec.id === 'shotgun' ? 0xdc2626 : 0xd4a017);
       // Contextual NPC panic/alert radius from gunfire sound
       for (const npc of this.enemies) {
         const dNpc = Math.hypot(npc.x - this.px, npc.z - this.pz);
@@ -6006,6 +6024,26 @@ export class NuevaLimaEngine {
     this.pushHUD(true);
   }
 
+  /** Casquillo expulsado hacia el lado del tirador. */
+  private spawnCasing(x: number, y: number, z: number, rightX: number, rightZ: number, colorHex: number) {
+    const maxParticles = this.isSoftwareGl ? 120 : 420;
+    let mat = this.particleMaterials.get(colorHex);
+    if (!mat) { mat = new THREE.MeshBasicMaterial({ color: colorHex }); this.particleMaterials.set(colorHex, mat); }
+    if (this.particles.length >= maxParticles) {
+      const oldest = this.particles.shift();
+      if (oldest) this.scene.remove(oldest.mesh);
+    }
+    const m = new THREE.Mesh(this.casingGeo, mat);
+    m.position.set(x, y, z);
+    m.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+    this.scene.add(m);
+    const side = 2.2 + Math.random() * 1.6;
+    this.particles.push({
+      mesh: m, vx: rightX * side + (Math.random() - 0.5), vy: 2.4 + Math.random() * 1.6, vz: rightZ * side + (Math.random() - 0.5),
+      life: 0.75, maxLife: 0.75,
+    });
+  }
+
   private spawnParticles(x: number, y: number, z: number, colorHex: number, count: number) {
     const maxParticles = this.isSoftwareGl ? 120 : 420;
     let mat = this.particleMaterials.get(colorHex);
@@ -6795,6 +6833,7 @@ export class NuevaLimaEngine {
     this.swimSplashCooldown = Math.max(0, this.swimSplashCooldown - simDt);
     this.hitMarkerAlpha = Math.max(0, this.hitMarkerAlpha - dt * 4.5);
     this.recoilOffset = THREE.MathUtils.damp(this.recoilOffset, 0, 14, dt);
+    this.sprayHeat = Math.max(0, this.sprayHeat - dt * 4.5);
     this.crosshairSpread = THREE.MathUtils.damp(this.crosshairSpread, 0, 10, dt);
     this.camShake = Math.max(0, this.camShake - dt * 1.8);
     this.cinematicBlend = Math.max(0, this.cinematicBlend - dt * 0.9);
@@ -9478,7 +9517,8 @@ export class NuevaLimaEngine {
         if ((hit && p.isRocket) || p.isThrowable) {
           this.triggerExplosion(p.x, p.y, p.z, p.explosiveRadius, p.damage);
         } else if (hit) {
-          this.spawnParticles(p.x, p.y, p.z, 0xfef08a, 3);
+          this.spawnParticles(p.x, p.y, p.z, 0xfef08a, 4);
+          this.spawnParticles(p.x, p.y, p.z, 0xb9b3a6, 3);
           if (this.impactSoundCd <= 0) {
             this.impactSoundCd = 0.06;
             const d = Math.hypot(p.x - this.px, p.z - this.pz);
