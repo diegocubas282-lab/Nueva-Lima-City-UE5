@@ -220,6 +220,12 @@ export interface LimbSegmentOpts {
   t0?: number; t1?: number;
   /** Extremo articulado: semiesfera del radio del perfil, centrada en la articulación (sin huecos al flexionar). */
   jointTop?: boolean; jointBottom?: boolean;
+  /** Modulación anatómica de la sección (bíceps, cuádriceps, pantorrilla...). */
+  anatomy?: LimbAnatomy;
+}
+export interface LimbAnatomy {
+  all: (t: number) => number; front: (t: number) => number; back: (t: number) => number; side?: (t: number) => number;
+  width?: number; depth?: number;
 }
 export function createMuscularLimbGeometry(length: number, profile: Array<[number, number]>, radial = 16, steps = 22, opts: LimbSegmentOpts = {}): THREE.BufferGeometry {
   const t0 = opts.t0 ?? 0, t1 = opts.t1 ?? 1;
@@ -244,14 +250,57 @@ export function createMuscularLimbGeometry(length: number, profile: Array<[numbe
   }
   pts.reverse(); // de abajo hacia arriba: las caras quedan hacia afuera
   const geo = new THREE.LatheGeometry(pts, radial);
+  if (opts.anatomy) {
+    // Sección no circular: bulto anterior/posterior según la anatomía del segmento (t global 0 arriba → 1 abajo).
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    const g = (x: number, sg: number) => Math.exp(-(x * x) / (sg * sg));
+    const m = opts.anatomy;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const rho = Math.hypot(x, z);
+      if (rho < 1e-5) continue;
+      const t = THREE.MathUtils.clamp(t0 + ((seg / 2 - y) / seg) * (t1 - t0), 0, 1);
+      const dz = z / rho, dx = x / rho;
+      const f = 1 + m.all(t) + m.front(t) * Math.max(0, dz) + m.back(t) * Math.max(0, -dz) + (m.side?.(t) ?? 0) * Math.abs(dx);
+      pos.setXYZ(i, x * f * (m.width ?? 1), y, z * f * (m.depth ?? 1));
+    }
+    void g;
+  }
   geo.computeVertexNormals();
   return geo;
 }
+const gA = (x: number, sg: number) => Math.exp(-(x * x) / (sg * sg));
+const ANAT_ARM: LimbAnatomy = {
+  all: (t) => 0.16 * gA(t, 0.17),
+  front: (t) => 0.2 * gA(t - 0.4, 0.17),
+  back: (t) => 0.16 * gA(t - 0.5, 0.2),
+  side: (t) => 0.05 * gA(t - 0.15, 0.15),
+  width: 0.96,
+};
+const ANAT_FOREARM: LimbAnatomy = {
+  all: (t) => 0.05 * gA(t - 0.12, 0.18),
+  front: (t) => 0.06 * gA(t - 0.2, 0.2),
+  back: (t) => 0.1 * gA(t - 0.2, 0.2),
+  width: 1.04, depth: 0.88,
+};
+const ANAT_THIGH: LimbAnatomy = {
+  all: (t) => 0.12 * gA(t, 0.09),
+  front: (t) => 0.2 * gA(t - 0.18, 0.15) + 0.05 * gA(t - 0.4, 0.1),
+  back: (t) => 0.12 * gA(t - 0.07, 0.1) + 0.08 * gA(t - 0.3, 0.14),
+  side: (t) => 0.05 * gA(t - 0.15, 0.18),
+};
+const ANAT_SHIN: LimbAnatomy = {
+  all: () => 0,
+  front: (t) => -0.12 * gA(t - 0.68, 0.14),
+  back: (t) => 0.34 * gA(t - 0.64, 0.1) + 0.05 * gA(t - 0.75, 0.12),
+  side: (t) => 0.06 * gA(t - 0.62, 0.1),
+  width: 0.94,
+};
 /** Geometrías articuladas de un brazo (hombro→codo, codo→muñeca) y una pierna (cadera→rodilla, rodilla→tobillo). */
-export const armUpperGeo = (mus: number) => createMuscularLimbGeometry(0.3, limbProfileFor(UPPER_ARM_PROFILE, mus), 16, 22, { jointBottom: true });
-export const armLowerGeo = (mus: number) => createMuscularLimbGeometry(0.28, limbProfileFor(FOREARM_PROFILE, mus), 16, 22, { jointTop: true });
-export const legUpperGeo = (mus: number) => createMuscularLimbGeometry(0.76, limbProfileFor(LEG_PROFILE, mus), 18, 14, { t0: 0, t1: 0.5, jointBottom: true });
-export const legLowerGeo = (mus: number) => createMuscularLimbGeometry(0.76, limbProfileFor(LEG_PROFILE, mus), 18, 14, { t0: 0.5, t1: 1, jointTop: true });
+export const armUpperGeo = (mus: number) => createMuscularLimbGeometry(0.3, limbProfileFor(UPPER_ARM_PROFILE, mus), 20, 22, { jointBottom: true, anatomy: ANAT_ARM });
+export const armLowerGeo = (mus: number) => createMuscularLimbGeometry(0.28, limbProfileFor(FOREARM_PROFILE, mus), 20, 22, { jointTop: true, anatomy: ANAT_FOREARM });
+export const legUpperGeo = (mus: number) => createMuscularLimbGeometry(0.76, limbProfileFor(LEG_PROFILE, mus), 20, 18, { t0: 0, t1: 0.5, jointBottom: true, anatomy: ANAT_THIGH });
+export const legLowerGeo = (mus: number) => createMuscularLimbGeometry(0.76, limbProfileFor(LEG_PROFILE, mus), 20, 18, { t0: 0.5, t1: 1, jointTop: true, anatomy: ANAT_SHIN });
 export const ARM_PROFILE: Array<[number, number]> = [[0, 0.062], [0.16, 0.074], [0.34, 0.07], [0.5, 0.05], [0.62, 0.058], [0.8, 0.046], [1, 0.034]];
 export const UPPER_ARM_PROFILE: Array<[number, number]> = [[0, 0.07], [0.3, 0.085], [0.65, 0.08], [1, 0.062]];
 export const FOREARM_PROFILE: Array<[number, number]> = [[0, 0.062], [0.25, 0.066], [0.7, 0.048], [1, 0.036]];
