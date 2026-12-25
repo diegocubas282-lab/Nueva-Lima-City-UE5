@@ -448,6 +448,9 @@ export class NuevaLimaEngine {
   private surfaceLabel = 'Asfalto Urbano';
   private waypoint: MapWaypoint | null = null;
   private timeDilation = 1.0;
+  private hitStopTimer = 0;
+  private finisherSlowTimer = 0;
+  private fovPunch = 0;
   private baseExposure = 1.0;
   private insideInteriorId: string | null = null;
   private insideInteriorName: string | null = null;
@@ -4225,11 +4228,37 @@ export class NuevaLimaEngine {
         range, heavy, kick, style,
       };
       this.meleeHitTimer = this.meleeSwingDur * (kick ? 0.62 : fistsNow ? 0.36 : 0.42);
-      const lunge = !fistsNow ? (heavy ? 3.4 : 2.0)
+      // Imán de combate: gira hacia el enemigo más cercano frente a ti y ajusta el avance para no pasarse.
+      let magnetDist = 99;
+      {
+        let best = -1, bestScore = 1e9;
+        for (let i = 0; i < this.enemies.length; i++) {
+          const en = this.enemies[i];
+          if (en.hp <= 0 || !en.mesh.visible) continue;
+          const dx = en.x - this.px, dz = en.z - this.pz;
+          const d = Math.hypot(dx, dz);
+          if (d > 3.8 || d < 0.01) continue;
+          let da = Math.atan2(dx, dz) - this.pAngle;
+          da = Math.atan2(Math.sin(da), Math.cos(da));
+          if (Math.abs(da) > 1.05) continue;
+          const score = d + Math.abs(da) * 1.4;
+          if (score < bestScore) { bestScore = score; best = i; }
+        }
+        if (best >= 0) {
+          const en = this.enemies[best];
+          const dx = en.x - this.px, dz = en.z - this.pz;
+          let da = Math.atan2(dx, dz) - this.pAngle;
+          da = Math.atan2(Math.sin(da), Math.cos(da));
+          this.pAngle += da * 0.85;
+          magnetDist = Math.hypot(dx, dz);
+        }
+      }
+      const lunge0 = !fistsNow ? (heavy ? 3.4 : 2.0)
         : kick ? 2.8
         : style === 'ninja' ? 2.15
         : style === 'wingchun' ? 1.65
         : heavy ? 2.3 : 1.8;
+      const lunge = magnetDist < 1.3 ? lunge0 * 0.25 : magnetDist < 2.2 ? lunge0 * 0.7 : lunge0 * (magnetDist < 3.8 ? 1.25 : 1);
       this.pvx += Math.sin(this.pAngle) * lunge;
       this.pvz += Math.cos(this.pAngle) * lunge;
       return;
@@ -4482,6 +4511,7 @@ export class NuevaLimaEngine {
         this.damageEnemy(i, damage, fwdX * kb, fwdZ * kb);
         hitAny = true;
         this.body.onMeleeHit();
+        this.spawnParticles(e.x - fwdX * 0.25, e.y + 1.25, e.z - fwdZ * 0.25, kick || heavy ? 0xfff1a8 : 0xffffff, kick || heavy ? 12 : 6);
       }
     }
     for (const prop of this.world.props) {
@@ -4497,7 +4527,11 @@ export class NuevaLimaEngine {
     if (hitAny) {
       soundEngine.playMeleeImpact();
       this.hitMarkerAlpha = 1;
-      this.camShake = Math.max(this.camShake, kick ? 0.44 : heavy ? 0.38 : 0.18);
+      this.camShake = Math.max(this.camShake, kick ? 0.5 : heavy ? 0.44 : 0.22);
+      // Pausa de impacto + golpe de FOV; el remate del combo entra en cámara lenta breve.
+      this.hitStopTimer = Math.max(this.hitStopTimer, kick ? 0.12 : heavy ? 0.1 : 0.055);
+      this.fovPunch = kick || heavy ? -5 : -2.5;
+      if (heavy) this.finisherSlowTimer = Math.max(this.finisherSlowTimer, 0.45);
     }
   }
 
@@ -6720,7 +6754,10 @@ export class NuevaLimaEngine {
     }
 
     // Bullet Time (0.25x dilation) while Weapon Wheel is held open
-    const targetDilation = this.weaponWheelOpen ? 0.25 : 1.0;
+    this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+    this.finisherSlowTimer = Math.max(0, this.finisherSlowTimer - dt);
+    this.fovPunch = THREE.MathUtils.damp(this.fovPunch, 0, 9, dt);
+    const targetDilation = this.weaponWheelOpen ? 0.25 : this.hitStopTimer > 0 ? 0.05 : this.finisherSlowTimer > 0 ? 0.3 : 1.0;
     this.timeDilation = THREE.MathUtils.damp(this.timeDilation, targetDilation, 14, dt);
     const simDt = dt * this.timeDilation;
 
@@ -9607,7 +9644,7 @@ export class NuevaLimaEngine {
       targetFov = 74;
     }
 
-    this.currentFov = THREE.MathUtils.damp(this.currentFov, targetFov, 9, dt);
+    this.currentFov = THREE.MathUtils.damp(this.currentFov, targetFov + this.fovPunch, 9, dt);
 
     if (this.metroRide) {
       const train = this.metroRideLine === 'sierra' ? this.world.sierraMetroTrain! : this.metroRideLine === 'elevated' ? this.world.metroTrain : this.world.metroUndergroundTrain;
