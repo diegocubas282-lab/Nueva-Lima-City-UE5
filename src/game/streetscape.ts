@@ -62,7 +62,7 @@ function hitsSolid(x: number, z: number, margin: number): boolean {
   return false;
 }
 
-const flat = (x: number, z: number) => Math.abs(groundHeightAt(x, z)) < 0.35;
+const flat = (x: number, z: number) => Math.abs(groundHeightAt(x, z)) < 0.06;
 
 // ---------- instanciado por celdas ----------
 const CELL = 110;

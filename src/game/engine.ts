@@ -71,7 +71,7 @@ import { mergeStaticMeshes } from './optimize';
 import { buildRooftopDetail, buildCityDetail, buildStreetInfrastructure } from './cityDetail';
 import { buildUrbanPresentation } from './urbanPresentation';
 import { buildStreetscape, STREETSCAPE_CELLS } from './streetscape';
-import { buildNuevaLimaWorld } from './newWorld';
+import { buildNuevaLimaWorld, settleOnParkRelief } from './newWorld';
 import { buildStuntPark, inStuntPark } from './stuntPark';
 import { BodyStatsManager } from './bodyStats';
 import { CharacterCustomizer, CATALOG, ITEMS_BY_ID, STORES, HAIR_COLORS, computeReputation, type StoreId, type SlotId } from './wardrobe';
@@ -639,6 +639,7 @@ export class NuevaLimaEngine {
     buildStreetInfrastructure(this.scene);
     buildUrbanPresentation(this.scene);
     buildStreetscape(this.scene);
+    settleOnParkRelief(this.scene);
     mergeStaticMeshes(this.scene, this.world);
     // Después de fusionar: las mallas fusionadas también se descartan por distancia.
     this.distanceCuller = new DistanceCuller(this.scene, this.camera);

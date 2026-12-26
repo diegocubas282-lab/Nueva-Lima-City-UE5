@@ -2,7 +2,7 @@ import { decorateMetroStation } from './metroStations';
 import * as THREE from 'three';
 import { ARM, armendarizNearest, armendarizSamples } from './armendariz';
 import { decorateGamarraShop, decorateBodega, decorateJato, decorateBanco, decorateCasa, decorateVenue } from './interiorScenes';
-import { applyWorldBoxUVs, buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, COVER_WALLS, WORLD_COLLIDERS, MISSION_INTERIOR_VENUES, GAMARRA_SHOP_INTERIORS, groundHeightAt, parkReliefAt, metroFloorAt, type WorldHandles, type WorldColliderDef } from './world';
+import { applyWorldBoxUVs, buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, COVER_WALLS, WORLD_COLLIDERS, MISSION_INTERIOR_VENUES, GAMARRA_SHOP_INTERIORS, groundHeightAt, parkReliefAt, RELIEF_PARKS, metroFloorAt, type WorldHandles, type WorldColliderDef } from './world';
 import { buildHills, HILL_LINKS, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
 import { buildSierra } from './sierra';
 import { buildRiverSource } from './river';
@@ -47,6 +47,18 @@ import { buildScrapyard } from './scrapyard';
 import { buildMissionLandmarks } from './missionLandmarks';
 import { buildMall, MALL, MALL_SHOP_POINTS } from './mall';
 import { AIRPORT } from './airportLayout';
+
+/** Apoya sobre la loma los objetos sueltos que quedaron dentro de un parque con relieve (idempotente). */
+export function settleOnParkRelief(scene: THREE.Scene): void {
+  for(const [pcx,pcz,pw,pd] of RELIEF_PARKS){
+    for(const o of scene.children){
+      if(o.userData.noRelief||(o as THREE.InstancedMesh).isInstancedMesh) continue;
+      if(Math.abs(o.position.x-pcx)>=pw/2||Math.abs(o.position.z-pcz)>=pd/2) continue;
+      const lift=parkReliefAt(o.position.x,o.position.z);
+      if(lift>0.02){ o.position.y+=lift; o.userData.noRelief=true; }
+    }
+  }
+}
 
 export function buildNuevaLimaWorld(
   scene: THREE.Scene,
@@ -1516,9 +1528,9 @@ export function buildNuevaLimaWorld(
     }
     lawnGeo.computeVertexNormals();
     const lawn = new THREE.Mesh(lawnGeo,parkGrass);
-    lawn.position.set(cx,0,cz); lawn.receiveShadow=true; scene.add(lawn);
+    lawn.position.set(cx,0,cz); lawn.receiveShadow=true; lawn.userData.noRelief=true; scene.add(lawn);
     const lawnBase = new THREE.Mesh(new THREE.BoxGeometry(w,0.22,d),parkGrass);
-    lawnBase.position.set(cx,0.0,cz); scene.add(lawnBase);
+    lawnBase.position.set(cx,0.0,cz); lawnBase.userData.noRelief=true; scene.add(lawnBase);
     const paths = [
       [cx,cz,w,2.8],[cx,cz,w*0.56,2.4],
     ];
@@ -1530,7 +1542,7 @@ export function buildNuevaLimaWorld(
       const x=cx+(random()-0.5)*(w-12), z=cz+(random()-0.5)*(d-12);
       const tr=createTreeMesh({scale:0.95+random()*0.35,palm:i%5===0,tint:i%3===0?0x5aa04a:i%3===1?0x468f42:0x6aa84f});
       const ty=parkReliefAt(x,z);
-      tr.position.set(x,ty,z); scene.add(tr);
+      tr.position.set(x,ty,z); tr.userData.noRelief=true; scene.add(tr);
       addCollider(x,ty+1.5,z,0.55,3,0.55,'park_tree');
     }
     for(const side of [-1,1]){
@@ -1926,6 +1938,8 @@ export function buildNuevaLimaWorld(
   // Transferidos y funcionales: props rompibles, pickups, puertas, botín, gatos y trenes.
   const lighthouseTop = legacy.lighthouseTop;
   const cats = legacy.cats;
+  settleOnParkRelief(scene);
+
   return {
     oceanMesh,
     cityLodObjects,
