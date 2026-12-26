@@ -60,6 +60,7 @@ import {
   getDistrictName,
   getFactionControl,
   groundHeightAt,
+  vehicleGroundAt,
   metroFloorAt,
   isOnBridge,
   waterSurfaceAt,
@@ -985,7 +986,7 @@ export class NuevaLimaEngine {
       v.x = lane.x;
       v.z = lane.z;
       v.angle = Math.atan2(lane.fx, lane.fz);
-      v.y = groundHeightAt(v.x, v.z);
+      v.y = vehicleGroundAt(v.x, v.z);
       v.mesh.position.set(v.x, v.y, v.z);
       v.mesh.rotation.y = v.angle;
       this.routes.set(v.id, route);
@@ -5367,7 +5368,7 @@ export class NuevaLimaEngine {
         const [rx, rz] = this.resolveBuildingCollision(nx0, v.y, nz0, v.halfWidth + 0.3);
         v.x = rx; v.z = rz;
       } else { v.vx = v.vz = v.speed = 0; }
-      v.y = groundHeightAt(v.x, v.z);
+      v.y = vehicleGroundAt(v.x, v.z);
       // Todo el vehículo (carrocería y ruedas) gira sobre su eje largo alrededor de su centro.
       const cy = 0.72;
       const s = Math.sin(roll), c = Math.cos(roll);
@@ -5639,7 +5640,7 @@ export class NuevaLimaEngine {
         v.downTimer! -= dt;
         v.speed = 0; v.vx = 0; v.vz = 0;
         v.chassisGroup.rotation.z = v.rollVisual;
-        v.mesh.position.set(v.x, groundHeightAt(v.x, v.z), v.z);
+        v.mesh.position.set(v.x, vehicleGroundAt(v.x, v.z), v.z);
         if (v.downTimer! <= 0) {
           if (this.enemies.some((o) => o.remountBike === v || o.knock?.bike === v)) v.downTimer = 1; // espera a su dueño
           else { this.emptied.add(v.id); v.rollVisual = 0; v.righting = 1.2; }
@@ -7828,7 +7829,7 @@ export class NuevaLimaEngine {
       v.z = rz;
     }
 
-    const floorY = groundHeightAt(v.x, v.z);
+    const floorY = vehicleGroundAt(v.x, v.z);
     // Pegado al suelo al bajar pendientes
     const hugging = v.vy <= 0 && v.y - floorY < 0.5;
     const prevFloor = v.lastFloorY ?? floorY;
@@ -8133,7 +8134,7 @@ export class NuevaLimaEngine {
 
       if (this.emptied.has(v.id) && !(v.isPoliceChaser && this.wanted > 0)) {
         v.speed = 0;
-        v.y = groundHeightAt(v.x, v.z);
+        v.y = vehicleGroundAt(v.x, v.z);
         v.mesh.position.set(v.x, v.y, v.z);
         continue;
       }
@@ -8159,7 +8160,7 @@ export class NuevaLimaEngine {
           const rx = THREE.MathUtils.clamp(this.px + Math.cos(a) * 95, -360, HILLS_MAX_X - 30);
           const rz = THREE.MathUtils.clamp(this.pz + Math.sin(a) * 95, -880, 380);
           const safe = this.resolveBuildingCollision(rx, groundHeightAt(rx, rz), rz, v.halfWidth + 1);
-          v.x = safe[0]; v.z = safe[1]; v.y = groundHeightAt(v.x, v.z);
+          v.x = safe[0]; v.z = safe[1]; v.y = vehicleGroundAt(v.x, v.z);
           v.angle = Math.atan2(this.px - v.x, this.pz - v.z);
           v.speed = Math.max(v.speed, 14);
           this.routes.set(v.id, nearestRoute(v.x, v.z, v.angle, false));
@@ -8274,7 +8275,7 @@ export class NuevaLimaEngine {
           route.stuck = 0;
         }
       }
-      v.y = groundHeightAt(v.x, v.z);
+      v.y = vehicleGroundAt(v.x, v.z);
       v.pitchVisual = THREE.MathUtils.damp(v.pitchVisual, 0, 8, dt);
       v.mesh.position.set(v.x, v.y, v.z);
       v.mesh.rotation.y = v.angle;

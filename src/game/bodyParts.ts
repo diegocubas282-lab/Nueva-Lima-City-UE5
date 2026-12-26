@@ -218,3 +218,85 @@ export function createFingerGeometry(len: number, r: number): THREE.BufferGeomet
   handCache.set(key, geo);
   return geo;
 }
+
+// ---------- Carrocería de autos ----------
+const carCache = new Map<string, THREE.BufferGeometry>();
+/**
+ * Casco de auto suavizado: cofre que cae hacia la trompa, guardabarros, pisos redondeados y cola corta.
+ * Centrado en el origen (y ±h/2, z ±l/2) para ser intercambiable con la extrusión anterior.
+ */
+export function createCarShellGeometry(w: number, h: number, l: number, sporty = false): THREE.BufferGeometry {
+  const key = `s${w},${h},${l},${sporty}`;
+  const hit = carCache.get(key);
+  if (hit) return hit;
+  // [t (-0.5 cola .. +0.5 trompa), ancho relativo, base, techo]  (base/techo en fracción de h)
+  const prof: Array<[number, number, number, number]> = sporty ? [
+    [-0.5, 0.70, -0.24, 0.12], [-0.485, 0.80, -0.30, 0.22], [-0.45, 0.93, -0.40, 0.34], [-0.38, 0.99, -0.47, 0.40],
+    [-0.25, 1.0, -0.5, 0.46], [-0.05, 1.0, -0.5, 0.5], [0.12, 1.0, -0.5, 0.48], [0.26, 1.0, -0.5, 0.36],
+    [0.38, 0.99, -0.5, 0.2], [0.46, 0.94, -0.46, 0.08], [0.5, 0.82, -0.36, -0.04],
+  ] : [
+    [-0.5, 0.74, -0.26, 0.16], [-0.485, 0.84, -0.32, 0.28], [-0.45, 0.95, -0.42, 0.4], [-0.38, 1.0, -0.48, 0.44],
+    [-0.25, 1.0, -0.5, 0.48], [-0.05, 1.0, -0.5, 0.5], [0.12, 1.0, -0.5, 0.48], [0.26, 1.0, -0.5, 0.42],
+    [0.37, 0.995, -0.5, 0.3], [0.45, 0.95, -0.46, 0.2], [0.5, 0.84, -0.34, 0.08],
+  ];
+  const sections: LoftSection[] = prof.map(([t, wf, b, tp]) => ({ z: t * l, w: w * wf, h: (tp - b) * h, yc: ((tp + b) / 2) * h }));
+  const geo = createLoftGeometry(sections, 36, 3.4);
+  carCache.set(key, geo);
+  return geo;
+}
+
+/** Cabina acristalada (parabrisas inclinado, luneta, techo suave). Origen: centro de la base de la cabina a media altura. */
+export function createCarGreenhouseGeometry(w: number, ch: number, l: number): THREE.BufferGeometry {
+  const key = `g${w},${ch},${l}`;
+  const hit = carCache.get(key);
+  if (hit) return hit;
+  const prof: Array<[number, number, number]> = [
+    // [t, ancho rel, techo (fracción de ch desde -0.5 base)]
+    [-0.5, 0.74, -0.40], [-0.46, 0.88, -0.2], [-0.38, 0.96, 0.18], [-0.26, 0.99, 0.46], [-0.1, 1.0, 0.5],
+    [0.1, 1.0, 0.5], [0.24, 0.99, 0.4], [0.36, 0.96, 0.12], [0.46, 0.9, -0.22], [0.5, 0.82, -0.4],
+  ];
+  const sections: LoftSection[] = prof.map(([t, wf, tp]) => ({ z: t * l, w: w * wf, h: (tp + 0.5) * ch, yc: ((tp - 0.5) / 2) * ch }));
+  const geo = createLoftGeometry(sections, 28, 2.9);
+  carCache.set(key, geo);
+  return geo;
+}
+
+/** Neumático con hombros redondeados, eje a lo largo de x. */
+export function createTireGeometry(radius: number, width: number): THREE.BufferGeometry {
+  const key = `t${radius},${width}`;
+  const hit = carCache.get(key);
+  if (hit) return hit;
+  const hw = width / 2, rin = radius * 0.6;
+  const pts = [
+    new THREE.Vector2(rin, -hw * 0.92), new THREE.Vector2(radius * 0.86, -hw), new THREE.Vector2(radius * 0.97, -hw * 0.82),
+    new THREE.Vector2(radius, -hw * 0.45), new THREE.Vector2(radius, hw * 0.45), new THREE.Vector2(radius * 0.97, hw * 0.82),
+    new THREE.Vector2(radius * 0.86, hw), new THREE.Vector2(rin, hw * 0.92),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 28);
+  geo.rotateZ(Math.PI / 2);
+  geo.computeVertexNormals();
+  carCache.set(key, geo);
+  return geo;
+}
+
+let plateTextures: THREE.CanvasTexture[] | null = null;
+/** Placas peruanas de fantasía (3 letras/números + 3 dígitos). */
+export function getPlateTexture(i: number): THREE.CanvasTexture {
+  if (!plateTextures) {
+    plateTextures = [];
+    const L = 'ABCDEFGHJKLMNPRSTUVXYZ';
+    for (let k = 0; k < 8; k++) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#f4f1e6'; g.fillRect(0, 0, 256, 128);
+      g.fillStyle = '#b91c1c'; g.fillRect(0, 0, 256, 22);
+      g.fillStyle = '#fff'; g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; g.fillText('PERÚ', 128, 17);
+      g.strokeStyle = '#222'; g.lineWidth = 6; g.strokeRect(5, 5, 246, 118);
+      const txt = `${L[(k * 5 + 3) % L.length]}${(k * 3 + 1) % 10}${L[(k * 7 + 11) % L.length]}-${100 + ((k * 137) % 900)}`;
+      g.fillStyle = '#111'; g.font = 'bold 62px monospace'; g.fillText(txt, 128, 98);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      plateTextures.push(t);
+    }
+  }
+  return plateTextures[((i % 8) + 8) % 8];
+}

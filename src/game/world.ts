@@ -470,6 +470,44 @@ function groundHeightBase(x: number, z: number): number {
   return 0;
 }
 
+const ROAD_GRID_X = [-265, -130, 0, 130, 260, 390];
+const ROAD_GRID_Z = [-855, -725, -595, -465, -325, -195, -65, 65, 195, 325];
+const roadVW = (x: number) => (x === 0 ? 26 : x === -130 || x === 260 ? 19 : 14);
+const roadHW = (z: number) => (z === -855 ? 22 : z === -595 || z === -195 ? 19 : 14);
+/**
+ * Altura a la que realmente queda la superficie de las calles de la cuadrícula sobre el suelo lógico (y=0):
+ * asfalto 0.26 m, vereda 0.185 m, rotonda de la torre y tableros de los puentes con su propia cota.
+ * Los vehículos la suman a groundHeightAt para que las ruedas apoyen en el asfalto y no queden hundidas.
+ */
+export function roadSurfaceLift(x: number, z: number): number {
+  if (x < -278 || x > 402 || z < -868 || z > 338) return 0;
+  const rr = Math.hypot(x, z + 195);
+  if (rr < 48.5) return rr >= 32.5 ? 0.225 : rr >= 24.5 ? 0.19 : 0;
+  const side = 3.5;
+  let lift = 0;
+  const inBridgeBand = z > -425 && z < -335;
+  for (const xr of ROAD_GRID_X) {
+    const d = Math.abs(x - xr), hw = roadVW(xr) / 2;
+    if (d >= hw + side) continue;
+    if (inBridgeBand) { if (d < hw && xr !== -265 && xr !== 390) return 0.05; continue; }
+    if (d < hw) return 0.26;
+    lift = 0.185;
+  }
+  if (inBridgeBand) return lift;
+  for (const zr of ROAD_GRID_Z) {
+    const d = Math.abs(z - zr), hw = roadHW(zr) / 2;
+    if (d >= hw + side) continue;
+    if (d < hw) return 0.26;
+    lift = 0.185;
+  }
+  return lift;
+}
+/** Altura de apoyo de un vehículo: terreno + superficie real de la calle. */
+export function vehicleGroundAt(x: number, z: number): number {
+  const g = groundHeightAt(x, z);
+  return Math.abs(g) < 0.01 ? roadSurfaceLift(x, z) : g;
+}
+
 export function getDistrictName(x: number, z: number): string {
   if (inStuntPark(x, z)) return 'Moto Park · Zona de Trucos';
   if (Math.hypot((x + 760) / 100, (z + 220) / 66) <= 1) return 'Isla Costa Verde';

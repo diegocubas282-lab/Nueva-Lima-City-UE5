@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createHeadGeometry, createPalmGeometry, createFingerGeometry, createShoeHeelGeometry, createShoeToeGeometry } from './bodyParts';
+import { createCarShellGeometry, createCarGreenhouseGeometry, createTireGeometry, getPlateTexture, createHeadGeometry, createPalmGeometry, createFingerGeometry, createShoeHeelGeometry, createShoeToeGeometry } from './bodyParts';
 import { ensureUVs, texturizeSkin, texturizeFabric, texturizeHair, texturizeLeather } from './characterTextures';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { NpcRole, PickupKind, VehicleEntity, VehicleType } from './types';
@@ -1062,7 +1062,7 @@ export function createVehicleModel(
     if (type !== 'combi' && type !== 'metropolitano' && type !== 'ambulance') {
       // Sculpted aerodynamic car body + beveled sloped cabin
       const lowerBody = new THREE.Mesh(
-        createSculptedCarBody(width, height, length, 0.1),
+        createCarShellGeometry(width, height, length, type === 'sports'),
         bodyMat
       );
       lowerBody.name = 'vehicle-body-shell';
@@ -1071,16 +1071,17 @@ export function createVehicleModel(
       lowerBody.receiveShadow = true;
       chassisGroup.add(lowerBody);
       const hood = new THREE.Mesh(
-        createBeveledBoxGeometry(width * 0.78, 0.075, length * 0.32, 0.035, 2),
+        createBeveledBoxGeometry(width * 0.74, 0.02, length * 0.27, 0.01, 1),
         bodyMat
       );
       hood.name = 'vehicle-part-hood';
-      hood.position.set(0, groundClear + height * 0.79, length * 0.29);
+      hood.rotation.x = 0;
+      hood.position.set(0, groundClear + height * (type === 'sports' ? 0.66 : 0.74), length * 0.3);
       hood.castShadow = true;
       chassisGroup.add(hood);
 
       const cabin = new THREE.Mesh(
-        createSculptedCabin(width * 0.84, 0.52, length * 0.54, 0.08),
+        createCarGreenhouseGeometry(width * 0.86, 0.52, length * (type === 'sports' ? 0.5 : 0.56)),
         glassMat
       );
       cabin.name = 'vehicle-glass-windshield';
@@ -1322,22 +1323,39 @@ export function createVehicleModel(
 
     const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
     const tailLightMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+    const bezelMat = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.4, metalness: 0.6 });
+    const roundCar = type !== 'combi' && type !== 'metropolitano' && type !== 'ambulance';
     [-width * 0.34, width * 0.34].forEach((lx) => {
-      const hl = new THREE.Mesh(createBeveledBoxGeometry(0.34, 0.16, 0.09, 0.03, 2), headLightMat);
-      hl.position.set(lx, groundClear + 0.42, length / 2 + 0.02);
+      const nose = roundCar ? (type === 'sports' ? 0.16 : 0.08) : 0;
+      const hy = groundClear + (roundCar ? (type === 'sports' ? 0.36 : 0.42) : 0.42);
+      const bezel = new THREE.Mesh(createBeveledBoxGeometry(0.4, 0.2, 0.08, 0.04, 2), bezelMat);
+      bezel.position.set(lx, hy, length / 2 - nose + 0.0);
+      chassisGroup.add(bezel);
+      const hl = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), headLightMat);
+      hl.scale.set(0.15, 0.065, 0.045);
+      hl.position.set(lx, hy, length / 2 - nose + 0.05);
       chassisGroup.add(hl);
+      const drl = new THREE.Mesh(createBeveledBoxGeometry(0.3, 0.025, 0.02, 0.008, 1), headLightMat);
+      drl.position.set(lx, hy - 0.1, length / 2 - nose + 0.045);
+      chassisGroup.add(drl);
 
       const tl = new THREE.Mesh(createBeveledBoxGeometry(0.4, 0.16, 0.09, 0.03, 2), tailLightMat);
-      tl.position.set(lx, groundClear + 0.42, -length / 2 - 0.02);
+      tl.position.set(lx, groundClear + 0.45, -length / 2 + (roundCar ? 0.08 : 0) - 0.02);
       chassisGroup.add(tl);
     });
+    if (roundCar) {
+      const strip = new THREE.Mesh(createBeveledBoxGeometry(width * 0.34, 0.05, 0.05, 0.015, 1), tailLightMat);
+      strip.position.set(0, groundClear + 0.47, -length / 2 + 0.05);
+      chassisGroup.add(strip);
+    }
 
     // Detalles realistas: placas, parachoques, espejos, manijas y parrilla
     const plateMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 });
     const trimMat = new THREE.MeshStandardMaterial({ color: 0x1b1f24, roughness: 0.7, metalness: 0.2 });
     for (const dir of [1, -1]) {
-      const plate = new THREE.Mesh(createBeveledBoxGeometry(0.46, 0.14, 0.03, 0.01, 1), plateMat);
-      plate.position.set(0, groundClear + 0.3, dir * (length / 2 + 0.03));
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.23), new THREE.MeshStandardMaterial({ map: getPlateTexture(id * 2 + (dir > 0 ? 0 : 1)), roughness: 0.45 }));
+      if (dir < 0) plate.rotation.y = Math.PI;
+      plate.position.set(0, groundClear + 0.3, dir * (length / 2 + (roundCar && dir > 0 ? -0.04 : 0.045)) + (roundCar && dir < 0 ? 0.07 : 0));
       chassisGroup.add(plate);
       const bumper = new THREE.Mesh(createBeveledBoxGeometry(width * 0.98, 0.15, 0.14, 0.05, 2), trimMat);
       bumper.position.set(0, groundClear + 0.2, dir * (length / 2 + 0.02));
@@ -1360,7 +1378,7 @@ export function createVehicleModel(
     }
 
     const tireWidth = type === 'metropolitano' ? 0.32 : 0.24;
-    const wheelGeo = new THREE.CylinderGeometry(wheelRadius, wheelRadius, tireWidth, 20);
+    const wheelGeo = createTireGeometry(wheelRadius, tireWidth);
     const rimGeo = new THREE.CylinderGeometry(wheelRadius * 0.58, wheelRadius * 0.58, tireWidth + 0.02, 20);
 
     const wheelPositions: Array<[number, number, number, boolean]> = [
@@ -1375,12 +1393,33 @@ export function createVehicleModel(
 
       const spinGroup = new THREE.Group();
       const w = new THREE.Mesh(wheelGeo, tireMat);
-      w.rotation.z = Math.PI / 2;
       spinGroup.add(w);
 
       const rim = new THREE.Mesh(rimGeo, chromeMat);
       rim.rotation.z = Math.PI / 2;
       spinGroup.add(rim);
+      {
+        const sd = wx < 0 ? -1 : 1;
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius * 0.17, wheelRadius * 0.2, 0.04, 16), trimMat);
+        cap.rotation.z = Math.PI / 2;
+        cap.position.x = sd * (tireWidth / 2 + 0.02);
+        spinGroup.add(cap);
+        for (let k = 0; k < 5; k++) {
+          const a = (k / 5) * Math.PI * 2;
+          const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.03, 8), chromeMat);
+          nut.rotation.z = Math.PI / 2;
+          nut.position.set(sd * (tireWidth / 2 + 0.02), Math.sin(a) * wheelRadius * 0.3, Math.cos(a) * wheelRadius * 0.3);
+          spinGroup.add(nut);
+        }
+      }
+      if (type !== 'metropolitano') {
+        // Pasarruedas: disco oscuro detrás del neumático
+        const sd = wx < 0 ? -1 : 1;
+        const arch = new THREE.Mesh(new THREE.CircleGeometry(wheelRadius * 1.16, 24), new THREE.MeshBasicMaterial({ color: 0x07090c }));
+        arch.rotation.y = sd * Math.PI / 2;
+        arch.position.set(sd * (width / 2 + 0.006), wy, wz);
+        chassisGroup.add(arch);
+      }
       // Radios y disco de freno visibles al girar
       const side = wx < 0 ? -1 : 1;
       for (let k = 0; k < 5; k++) {
