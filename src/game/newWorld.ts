@@ -2,7 +2,7 @@ import { decorateMetroStation } from './metroStations';
 import * as THREE from 'three';
 import { ARM, armendarizNearest, armendarizSamples } from './armendariz';
 import { decorateGamarraShop, decorateBodega, decorateJato, decorateBanco, decorateCasa, decorateVenue } from './interiorScenes';
-import { applyWorldBoxUVs, buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, COVER_WALLS, WORLD_COLLIDERS, MISSION_INTERIOR_VENUES, GAMARRA_SHOP_INTERIORS, groundHeightAt, metroFloorAt, type WorldHandles, type WorldColliderDef } from './world';
+import { applyWorldBoxUVs, buildLimaWorld, LIMA_BUILDINGS, INTERIOR_WALLS, COVER_WALLS, WORLD_COLLIDERS, MISSION_INTERIOR_VENUES, GAMARRA_SHOP_INTERIORS, groundHeightAt, parkReliefAt, metroFloorAt, type WorldHandles, type WorldColliderDef } from './world';
 import { buildHills, HILL_LINKS, HILL_VILLAGE_LINKS, hillHeightAt } from './terrain';
 import { buildSierra } from './sierra';
 import { buildRiverSource } from './river';
@@ -1505,8 +1505,20 @@ export function buildNuevaLimaWorld(
   const parkGrass = new THREE.MeshStandardMaterial({color:0x477a4c,map:textures.grass,roughness:0.98});
   const pathMat = new THREE.MeshStandardMaterial({color:0xc7bda9,map:textures.concrete,roughness:0.94});
   const addPark = (cx:number,cz:number,w:number,d:number) => {
-    const lawn = new THREE.Mesh(new THREE.BoxGeometry(w,0.22,d),parkGrass);
-    lawn.position.set(cx,0.05,cz); lawn.receiveShadow=true; scene.add(lawn);
+    // Césped con lomas suaves (mismo relieve que usa groundHeightAt para caminar sobre él).
+    const lawnGeo = new THREE.PlaneGeometry(w,d,Math.round(w/2),Math.round(d/2));
+    lawnGeo.rotateX(-Math.PI/2);
+    const lp = lawnGeo.attributes.position as THREE.BufferAttribute, luv = lawnGeo.attributes.uv as THREE.BufferAttribute;
+    for(let i=0;i<lp.count;i++){
+      const wx=cx+lp.getX(i), wz=cz+lp.getZ(i);
+      lp.setY(i,0.13+parkReliefAt(wx,wz));
+      luv.setXY(i,wx/8,wz/8);
+    }
+    lawnGeo.computeVertexNormals();
+    const lawn = new THREE.Mesh(lawnGeo,parkGrass);
+    lawn.position.set(cx,0,cz); lawn.receiveShadow=true; scene.add(lawn);
+    const lawnBase = new THREE.Mesh(new THREE.BoxGeometry(w,0.22,d),parkGrass);
+    lawnBase.position.set(cx,0.0,cz); scene.add(lawnBase);
     const paths = [
       [cx,cz,w,2.8],[cx,cz,w*0.56,2.4],
     ];
@@ -1517,8 +1529,9 @@ export function buildNuevaLimaWorld(
     for(let i=0;i<14;i++){
       const x=cx+(random()-0.5)*(w-12), z=cz+(random()-0.5)*(d-12);
       const tr=createTreeMesh({scale:0.95+random()*0.35,palm:i%5===0,tint:i%3===0?0x5aa04a:i%3===1?0x468f42:0x6aa84f});
-      tr.position.set(x,0,z); scene.add(tr);
-      addCollider(x,1.5,z,0.55,3,0.55,'park_tree');
+      const ty=parkReliefAt(x,z);
+      tr.position.set(x,ty,z); scene.add(tr);
+      addCollider(x,ty+1.5,z,0.55,3,0.55,'park_tree');
     }
     for(const side of [-1,1]){
       const curb=new THREE.Mesh(new THREE.BoxGeometry(w,0.32,0.55),curbMat);

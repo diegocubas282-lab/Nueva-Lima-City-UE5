@@ -386,8 +386,40 @@ export function groundHeightAt(x: number, z: number): number {
   return base;
 }
 
+/** Parques con lomas suaves: [cx, cz, ancho, fondo]. Los senderos (cruz) y el borde quedan planos. */
+export const RELIEF_PARKS: Array<[number, number, number, number]> = [[65, 0, 92, 82], [65, -530, 96, 76]];
+const smooth01 = (e0: number, e1: number, v: number) => { const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+/** Altura del relieve de parque (0 fuera de los parques). */
+export function parkReliefAt(x: number, z: number): number {
+  for (const [cx, cz, w, d] of RELIEF_PARKS) {
+    const dx = x - cx, dz = z - cz;
+    if (Math.abs(dx) >= w / 2 || Math.abs(dz) >= d / 2) continue;
+    const edge = Math.min(w / 2 - Math.abs(dx), d / 2 - Math.abs(dz));
+    // distancia a los dos senderos: horizontal (|dz|<1.4) y vertical (|dx|<1.2, |dz|<w*0.28)
+    const hPath = Math.abs(dz) - 1.4;
+    const vPath = Math.hypot(Math.max(Math.abs(dx) - 1.2, 0), Math.max(Math.abs(dz) - w * 0.28, 0));
+    const mask = smooth01(3, 9, edge) * smooth01(1.5, 7, hPath) * smooth01(1.5, 7, vPath);
+    if (mask <= 0) return 0;
+    // Sin lomas junto a edificios ni a otros objetos sólidos del parque.
+    let bd = 99;
+    for (const b of LIMA_BUILDINGS) {
+      const ex = Math.max(Math.abs(x - b.x) - b.w / 2, 0), ez = Math.max(Math.abs(z - b.z) - b.d / 2, 0);
+      const dd = Math.hypot(ex, ez);
+      if (dd < bd) bd = dd;
+      if (bd < 1) return 0;
+    }
+    const mask2 = mask * smooth01(4, 12, bd);
+    if (mask2 <= 0) return 0;
+    const u = x * 0.085, v = z * 0.07;
+    const n = 0.55 * (Math.sin(u + 1.3) * Math.sin(v + 0.4) * 0.5 + 0.5) + 0.3 * (Math.sin(u * 2.3 + z * 0.05) * Math.cos(v * 2.1 - x * 0.04) * 0.5 + 0.5) + 0.15 * (Math.sin(u * 4.1) * Math.sin(v * 3.7) * 0.5 + 0.5);
+    return 2.4 * mask2 * n;
+  }
+  return 0;
+}
+
 function groundHeightBase(x: number, z: number): number {
   if (inStuntPark(x, z)) return stuntHeightAt(x, z);
+  if (x > 15 && x < 115 && ((z > -45 && z < 45) || (z > -572 && z < -488))) { const r = parkReliefAt(x, z); if (r > 0) return r; }
   // Muelles transitables e isla nueva: alturas coherentes con sus mallas visibles.
   if (x >= -428 && x <= -386 && z >= -225 && z <= -215) return -22.9;
   if (x >= -662 && x <= -638 && z >= -225 && z <= -215) return -22.9;
