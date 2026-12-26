@@ -13,13 +13,39 @@ export const WEAPON_WHEEL_CATEGORIES: WeaponWheelCategoryDef[] = [
   { id: 'sniper', label: 'Francotiradores', shortLabel: 'Franco', weaponIds: ['sniper'] },
   { id: 'heavy', label: 'Armamento Pesado', shortLabel: 'Pesada', weaponIds: ['rpg'] },
   { id: 'throwable', label: 'Arrojadizos', shortLabel: 'Arroj.', weaponIds: ['grenade', 'molotov'] },
-  { id: 'melee', label: 'Cuerpo a Cuerpo', shortLabel: 'Melee', weaponIds: ['bat', 'crowbar'] },
+  { id: 'melee', label: 'Cuerpo a Cuerpo', shortLabel: 'Melee', weaponIds: ['fists', 'bat', 'crowbar'] },
   { id: 'pistol', label: 'Pistolas', shortLabel: 'Pistola', weaponIds: ['pistol'] },
   { id: 'smg', label: 'Subfusiles', shortLabel: 'SMG', weaponIds: ['uzi'] },
   { id: 'shotgun', label: 'Escopetas', shortLabel: 'Escopeta', weaponIds: ['shotgun'] },
 ];
 
 export const WEAPON_LIST: WeaponSpec[] = [
+  {
+    id: 'fists',
+    category: 'melee',
+    categoryLabel: 'Cuerpo a Cuerpo',
+    slot: 1,
+    name: 'Puños',
+    shortName: 'Puños',
+    fireMode: 'melee',
+    damage: 8,
+    pellets: 1,
+    fireRate: 3.1,
+    spread: 0,
+    range: 1.7,
+    projectileSpeed: 0,
+    magSize: 0,
+    maxReserve: 0,
+    reloadTime: 0,
+    recoilKick: 0.01,
+    explosiveRadius: 0,
+    tracerColor: 0xfde68a,
+    accentHex: '#fde68a',
+    driveByAllowed: false,
+    damageScore: 20,
+    rateScore: 70,
+    accuracyScore: 100,
+  },
   {
     id: 'bat',
     category: 'melee',
@@ -28,7 +54,7 @@ export const WEAPON_LIST: WeaponSpec[] = [
     name: 'Bate Urbano',
     shortName: 'Bate',
     fireMode: 'melee',
-    damage: 45,
+    damage: 19,
     pellets: 1,
     fireRate: 2.2,
     spread: 0,
@@ -54,7 +80,7 @@ export const WEAPON_LIST: WeaponSpec[] = [
     name: 'Pata de Cabra',
     shortName: 'Pata Cabra',
     fireMode: 'melee',
-    damage: 62,
+    damage: 26,
     pellets: 1,
     fireRate: 1.75,
     spread: 0,
@@ -293,6 +319,7 @@ export const WEAPONS_BY_ID: Record<WeaponId, WeaponSpec> = WEAPON_LIST.reduce(
 
 export function createInitialWeapons(): WeaponState[] {
   return [
+    { id: 'fists', ammoInMag: 0, reserveAmmo: 0 },
     { id: 'bat', ammoInMag: 0, reserveAmmo: 0 },
     { id: 'crowbar', ammoInMag: 0, reserveAmmo: 0 },
     { id: 'pistol', ammoInMag: 15, reserveAmmo: 60 },
@@ -311,6 +338,7 @@ export function createInitialWeapons(): WeaponState[] {
  */
 export function createWeaponMesh(id: WeaponId): THREE.Group {
   const group = new THREE.Group();
+  if (id === 'fists') return group;   // manos vacías
   // Metric normalization: 0.40 of legacy 5.3m rig -> authentic 1.80m human hand proportions
   const buildMesh = (): THREE.Group => {
     const inner = new THREE.Group();
@@ -332,18 +360,18 @@ export function createWeaponMesh(id: WeaponId): THREE.Group {
     });
 
     if (id === 'bat') {
-      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.55, 10), polymerMat);
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.55, 20), polymerMat);
       grip.position.set(0, -0.1, 0.1);
       grip.rotation.x = Math.PI / 2;
       inner.add(grip);
 
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.08, 1.35, 12), chromeMetal);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.08, 1.35, 20), chromeMetal);
       shaft.position.set(0, -0.1, 0.95);
       shaft.rotation.x = Math.PI / 2;
       inner.add(shaft);
 
       const cap = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.145, 0.145, 0.4, 12),
+        new THREE.CylinderGeometry(0.145, 0.145, 0.4, 20),
         new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 })
       );
       cap.position.set(0, -0.1, 1.5);
@@ -354,7 +382,7 @@ export function createWeaponMesh(id: WeaponId): THREE.Group {
 
     if (id === 'crowbar') {
       const bar = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.065, 0.065, 1.55, 10),
+        new THREE.CylinderGeometry(0.065, 0.065, 1.55, 20),
         new THREE.MeshStandardMaterial({ color: 0xb91c1c, metalness: 0.72, roughness: 0.35 })
       );
       bar.rotation.x = Math.PI / 2;
@@ -404,7 +432,7 @@ export function createWeaponMesh(id: WeaponId): THREE.Group {
     mag.position.set(0, -0.34, 0.16);
     inner.add(mag);
 
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.45, 10), chromeMetal);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.45, 20), chromeMetal);
     barrel.rotation.x = Math.PI / 2;
     barrel.position.set(0, 0.05, 0.96);
     inner.add(barrel);
@@ -427,12 +455,12 @@ export function createWeaponMesh(id: WeaponId): THREE.Group {
     receiver.position.set(0, 0.04, 0.38);
     inner.add(receiver);
 
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 1.15, 10), chromeMetal);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 1.15, 20), chromeMetal);
     barrel.rotation.x = Math.PI / 2;
     barrel.position.set(0, 0.11, 1.15);
     inner.add(barrel);
 
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.95, 10), gunMetal);
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.95, 20), gunMetal);
     tube.rotation.x = Math.PI / 2;
     tube.position.set(0, -0.02, 1.05);
     inner.add(tube);
@@ -456,7 +484,7 @@ export function createWeaponMesh(id: WeaponId): THREE.Group {
     handguard.position.set(0, 0.05, 1.12);
     inner.add(handguard);
 
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.75, 10), chromeMetal);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.75, 20), chromeMetal);
     barrel.rotation.x = Math.PI / 2;
     barrel.position.set(0, 0.06, 1.72);
     inner.add(barrel);
@@ -484,18 +512,18 @@ export function createWeaponMesh(id: WeaponId): THREE.Group {
     receiver.position.set(0, 0.05, 0.52);
     inner.add(receiver);
 
-    const longBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.055, 1.45, 10), chromeMetal);
+    const longBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.055, 1.45, 20), chromeMetal);
     longBarrel.rotation.x = Math.PI / 2;
     longBarrel.position.set(0, 0.08, 1.65);
     inner.add(longBarrel);
 
-    const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.085, 0.72, 12), polymerMat);
+    const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.085, 0.72, 20), polymerMat);
     scope.rotation.x = Math.PI / 2;
     scope.position.set(0, 0.28, 0.56);
     inner.add(scope);
 
     const scopeLens = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.075, 0.075, 0.04, 12),
+      new THREE.CylinderGeometry(0.075, 0.075, 0.04, 20),
       new THREE.MeshBasicMaterial({ color: 0xa78bfa })
     );
     scopeLens.rotation.x = Math.PI / 2;
@@ -506,7 +534,7 @@ export function createWeaponMesh(id: WeaponId): THREE.Group {
 
   if (id === 'grenade') {
     const body = new THREE.Mesh(
-      new THREE.SphereGeometry(0.22, 12, 10),
+      new THREE.SphereGeometry(0.22, 24, 16),
       new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.5, metalness: 0.3 })
     );
     body.position.set(0, 0.02, 0.22);
@@ -519,7 +547,7 @@ export function createWeaponMesh(id: WeaponId): THREE.Group {
 
   if (id === 'molotov') {
     const bottle = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.15, 0.52, 10),
+      new THREE.CylinderGeometry(0.11, 0.15, 0.52, 20),
       new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.25, metalness: 0.1 })
     );
     bottle.position.set(0, 0.05, 0.22);
@@ -535,7 +563,7 @@ export function createWeaponMesh(id: WeaponId): THREE.Group {
 
   // RPG-86
   const tube = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.16, 0.16, 2.35, 14),
+    new THREE.CylinderGeometry(0.16, 0.16, 2.35, 20),
     new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.55, metalness: 0.35 })
   );
   tube.rotation.x = Math.PI / 2;
@@ -546,7 +574,7 @@ export function createWeaponMesh(id: WeaponId): THREE.Group {
   grip.position.set(0, -0.15, 0.55);
   inner.add(grip);
 
-  const exhaustBell = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.15, 0.32, 14), gunMetal);
+  const exhaustBell = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.15, 0.32, 20), gunMetal);
   exhaustBell.rotation.x = Math.PI / 2;
   exhaustBell.position.set(0, 0.12, -0.68);
   inner.add(exhaustBell);
