@@ -236,6 +236,7 @@ export class NuevaLimaEngine {
   private dirLight!: THREE.DirectionalLight;
 
   private playerRig!: PlayerRig;
+  private playerCharacter: 'diego' | 'ironman' = 'diego';
   private weaponMeshes: Partial<Record<WeaponId, THREE.Group>> = {};
 
   private vehicles: VehicleEntity[] = [];
@@ -652,6 +653,10 @@ export class NuevaLimaEngine {
     this.playerRig.group.position.set(this.px, this.py, this.pz);
     this.wardrobe = new CharacterCustomizer(this.playerRig);
     this.wardrobe.updateBodyMorph(this.body.morph());
+    try {
+      this.playerCharacter = localStorage.getItem('nueva-lima-playable-character-v1') === 'ironman' ? 'ironman' : 'diego';
+    } catch { this.playerCharacter = 'diego'; }
+    this.applyPlayerCharacterVisibility();
     // Una instalación/partida nueva comienza con el aspecto y las estadísticas base.
     // La apariencia personalizada solo se recupera al cargar una partida guardada desde JATO.
     this.scene.add(this.playerRig.group);
@@ -2382,6 +2387,27 @@ export class NuevaLimaEngine {
       this.showBanner(line, 2.2);
       soundEngine.bark(line.replace(/[«»]/g, ''), Math.hypot(near.x - this.px, near.z - this.pz), near.id, near.id % 3 !== 0);
     }
+  }
+
+  /** Cambia de Diego a la armadura Mark VII sin sustituir el rig de movimiento. */
+  public selectPlayerCharacter(character: 'diego' | 'ironman') {
+    if (this.activeVehicle || this.flyingAircraft || this.playerRagdoll) {
+      this.showBanner('Baja del vehículo y espera a estar de pie para cambiar de personaje.', 2.4);
+      return;
+    }
+    this.playerCharacter = character;
+    this.applyPlayerCharacterVisibility();
+    try { localStorage.setItem('nueva-lima-playable-character-v1', character); } catch { /* almacenamiento opcional */ }
+    this.showBanner(character === 'ironman' ? 'Armadura Mark VII equipada' : 'Diego equipado', 2.0);
+    this.pushHUD(true);
+  }
+
+  private applyPlayerCharacterVisibility() {
+    if (!this.playerRig) return;
+    const armored = this.playerCharacter === 'ironman';
+    for (const part of this.playerRig.baseCharacterParts) part.visible = !armored;
+    for (const part of this.playerRig.ironManArmorParts) part.visible = armored;
+    // El disco de sombra y el soporte de armas se conservan en ambos personajes.
   }
 
   public setMarketMenuOpen(open: boolean, restaurant = false) {
@@ -9957,6 +9983,7 @@ export class NuevaLimaEngine {
     }
 
     this.onHUDUpdate({
+      playerCharacter: this.playerCharacter,
       started: this.started,
       gameOver: this.gameOver,
       weather: this.weather,
