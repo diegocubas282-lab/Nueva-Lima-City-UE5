@@ -32,6 +32,7 @@ CONTROL_RIG_TOKENS = ("meta_rig", "full_face_rig", "expression_rig", "source_rig
 def ensure_gltf_exporter():
     if hasattr(bpy.ops.export_scene, "gltf"):
         return
+    # En Blender 4.x el exportador suele venir como addon oficial.
     try:
         bpy.ops.preferences.addon_enable(module="io_scene_gltf2")
     except Exception as exc:
@@ -58,40 +59,46 @@ def group_overlap(mesh_obj, rig):
 
 
 def target_name_score(obj):
-    searchable = (obj.name + " " + obj.data.name).lower()
-    if "iron_man_mark_7_subsurf_" in searchable:
+    name = obj.name.lower()
+    if name == "iron_man_mark_7_subsurf_":
         return 1000
-    if "iron_man_mark_7" in searchable:
+    if "iron_man_mark_7" in name:
         return 900
-    if "iron" in searchable and "man" in searchable:
+    if "iron" in name and "man" in name:
         return 800
     return 0
 
 
 def find_main_mesh():
+    candidates = [obj for obj in bpy.data.objects if obj.type == "MESH"]
     ranked = []
-    for obj in (item for item in bpy.data.objects if item.type == "MESH"):
-        score = target_name_score(obj)
-        if score:
+    for obj in candidates:
+        name_score = target_name_score(obj)
+        if name_score:
             linked = bool(rig_modifiers(obj))
-            ranked.append((score + (100 if linked else 0) + min(len(obj.data.vertices), 99999) / 100000, obj))
+            ranked.append((name_score + (100 if linked else 0) + min(len(obj.data.vertices), 99999) / 100000, obj))
+    if not ranked:
+        # Último recurso: buscar por las etiquetas del modelo en datos o nombre.
+        for obj in candidates:
+            searchable = (obj.name + " " + obj.data.name).lower()
+            if "iron" in searchable and "man" in searchable:
+                ranked.append((target_name_score(obj) + min(len(obj.data.vertices), 99999) / 100000, obj))
     return max(ranked, key=lambda item: item[0])[1] if ranked else None
 
 
 def choose_armature(main_mesh):
+    # Primero, el rig realmente usado por el modificador Armature de la malla.
     linked = rig_modifiers(main_mesh)
     if linked:
         return max(linked, key=lambda rig: (group_overlap(main_mesh, rig), len(rig.data.bones)))
 
+    # Si el modificador falta, elegir el esqueleto con más grupos de pesos comunes.
     ranked = []
     for rig in (obj for obj in bpy.data.objects if obj.type == "ARMATURE"):
         overlap = group_overlap(main_mesh, rig)
         if overlap:
             name = rig.name.lower()
-            preferred = next(
-                (len(PREFERRED_RIG_NAMES) - i for i, token in enumerate(PREFERRED_RIG_NAMES) if token in name),
-                0,
-            )
+            preferred = next((len(PREFERRED_RIG_NAMES) - i for i, token in enumerate(PREFERRED_RIG_NAMES) if token in name), 0)
             control_penalty = 1000 if any(token in name for token in CONTROL_RIG_TOKENS) else 0
             ranked.append((overlap * 100 + preferred - control_penalty, rig))
     return max(ranked, key=lambda item: item[0])[1] if ranked else None
@@ -103,25 +110,27 @@ def is_control_rig(rig):
 
 def collect_character_meshes(main_mesh, rig):
     selected = []
+    bone_names = {bone.name for bone in rig.data.bones}
     for obj in (item for item in bpy.data.objects if item.type == "MESH"):
         linked = rig in rig_modifiers(obj)
         overlap = group_overlap(obj, rig)
+        # Piezas pesadas por el armature, accesorios vinculados al rig y la malla principal.
         bone_parented = obj.parent == rig and obj.parent_type == "BONE"
-        weighted_for_rig = overlap >= 4 and overlap / max(1, len(obj.vertex_groups)) >= 0.2
-        if obj == main_mesh or linked or weighted_for_rig or bone_parented:
+        if obj == main_mesh or linked or (overlap >= 4 and overlap / max(1, len(obj.vertex_groups)) >= 0.2) or bone_parented:
             if obj not in selected:
                 selected.append(obj)
 
     if main_mesh not in selected:
         selected.append(main_mesh)
 
-    # Piezas con pesos coincidentes necesitan un modificador de deformación.
+    # Vincular piezas con pesos válidos que no tenían Armature modifier.
     for obj in selected:
-        if group_overlap(obj, rig) > 0 and rig not in rig_modifiers(obj):
-            mod = obj.modifiers.new(name="IronMan_DeformRig", type="ARMATURE")
-            mod.object = rig
-            mod.use_vertex_groups = True
-            mod.use_bone_envelopes = False
+        if obj == main_mesh or group_overlap(obj, rig) > 0:
+            if rig not in rig_modifiers(obj):
+                mod = obj.modifiers.new(name="IronMan_DeformRig", type="ARMATURE")
+                mod.object = rig
+                mod.use_vertex_groups = True
+                mod.use_bone_envelopes = False
     return selected
 
 
@@ -129,9 +138,9 @@ def main():
     ensure_gltf_exporter()
     main_mesh = find_main_mesh()
     if main_mesh is None:
-        mesh_names = [obj.name for obj in bpy.data.objects if obj.type == "MESH"][:40]
+        names = [obj.name for obj in bpy.data.objects if obj.type == "MESH"][:40]
         raise RuntimeError(
-            "No localicé Iron_Man_mark_7_Subsurf_. Mallas disponibles: " + ", ".join(mesh_names)
+            "No localicé Iron_Man_mark_7_Subsurf_. Mallas disponibles: " + ", ".join(names)
         )
 
     rig = choose_armature(main_mesh)
@@ -149,6 +158,7 @@ def main():
 
     character_meshes = collect_character_meshes(main_mesh, rig)
 
+    # Selección estricta: solo la armadura deformadora y las piezas del personaje.
     bpy.ops.object.select_all(action="DESELECT")
     for obj in character_meshes:
         obj.hide_set(False)
