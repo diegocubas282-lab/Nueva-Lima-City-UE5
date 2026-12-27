@@ -1,4 +1,5 @@
 import { decorateMetroStation } from './metroStations';
+import { getStatueGeometry } from './statueModel';
 import * as THREE from 'three';
 import { ARM, armendarizNearest, armendarizSamples } from './armendariz';
 import { decorateGamarraShop, decorateBodega, decorateJato, decorateBanco, decorateCasa, decorateVenue } from './interiorScenes';
@@ -1121,6 +1122,21 @@ export function buildNuevaLimaWorld(
     plaza.receiveShadow = true;
     plaza.name = 'plazoleta-peatonal-galerias-gamarra';
     scene.add(plaza);
+    {
+      // Figura coronada (modelo del usuario) en la plazoleta.
+      const fx = 248, fz = 90, fy = plazaY + 0.12;
+      const figure = new THREE.Mesh(
+        getStatueGeometry(),
+        new THREE.MeshStandardMaterial({ color: 0x8d6f33, roughness: 0.45, metalness: 0.35 })
+      );
+      figure.name = 'figura-coronada-plazoleta';
+      figure.position.set(fx, fy, fz);
+      figure.rotation.y = Math.PI * 0.5;
+      figure.castShadow = true;
+      figure.receiveShadow = true;
+      scene.add(figure);
+      addCollider(fx, fy + 0.9, fz, 0.8, 1.8, 0.7, 'figura_plazoleta');
+    }
     // Senderos directos desde ambas puertas hacia la plazoleta.
     for (const x of [238, 282]) {
       const path = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.12, 17), pavingMat);
