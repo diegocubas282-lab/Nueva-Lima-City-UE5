@@ -300,3 +300,30 @@ export function getPlateTexture(i: number): THREE.CanvasTexture {
   }
   return plateTextures[((i % 8) + 8) % 8];
 }
+
+/** Carrocería de furgón/combi: caja redondeada con esquinas suaves y trompa ligeramente inclinada. */
+export function createVanShellGeometry(w: number, h: number, l: number): THREE.BufferGeometry {
+  const key = `v${w},${h},${l}`;
+  const hit = carCache.get(key);
+  if (hit) return hit;
+  const prof: Array<[number, number, number, number]> = [
+    [-0.5, 0.9, -0.44, 0.38], [-0.492, 0.97, -0.49, 0.46], [-0.46, 1.0, -0.5, 0.5], [0.3, 1.0, -0.5, 0.5],
+    [0.43, 1.0, -0.5, 0.49], [0.48, 0.985, -0.5, 0.44], [0.497, 0.96, -0.48, 0.36], [0.5, 0.92, -0.44, 0.3],
+  ];
+  const sections: LoftSection[] = prof.map(([t, wf, b, tp]) => ({ z: t * l, w: w * wf, h: (tp - b) * h, yc: ((tp + b) / 2) * h }));
+  const geo = createLoftGeometry(sections, 36, 5.2);
+  carCache.set(key, geo);
+  return geo;
+}
+
+/** Tapa de techo fina que sigue la curva de la cabina (da color de carrocería al techo y deja los vidrios a los lados). */
+export function createCarRoofGeometry(w: number, ch: number, l: number): THREE.BufferGeometry {
+  const key = `r${w},${ch},${l}`;
+  const hit = carCache.get(key);
+  if (hit) return hit;
+  const prof: Array<[number, number, number]> = [[-0.36, 0.86, 0.3], [-0.26, 0.94, 0.46], [-0.1, 0.97, 0.5], [0.1, 0.97, 0.5], [0.22, 0.95, 0.42], [0.3, 0.92, 0.3]];
+  const sections: LoftSection[] = prof.map(([t, wf, tp]) => ({ z: t * l, w: w * wf, h: 0.07, yc: tp * ch - 0.022 }));
+  const geo = createLoftGeometry(sections, 24, 3.4);
+  carCache.set(key, geo);
+  return geo;
+}

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createCarShellGeometry, createCarGreenhouseGeometry, createTireGeometry, getPlateTexture, createHeadGeometry, createPalmGeometry, createFingerGeometry, createShoeHeelGeometry, createShoeToeGeometry } from './bodyParts';
+import { createCarShellGeometry, createCarGreenhouseGeometry, createVanShellGeometry, createCarRoofGeometry, createTireGeometry, getPlateTexture, createHeadGeometry, createPalmGeometry, createFingerGeometry, createShoeHeelGeometry, createShoeToeGeometry } from './bodyParts';
 import { ensureUVs, texturizeSkin, texturizeFabric, texturizeHair, texturizeLeather } from './characterTextures';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { NpcRole, PickupKind, VehicleEntity, VehicleType } from './types';
@@ -687,7 +687,7 @@ export function createVehicleModel(
   const chassisGroup = new THREE.Group();
   group.add(chassisGroup);
 
-  let bodyColor = 0x334155;
+  let bodyColor = [0x2f5d8a, 0x9b2c2c, 0x3d6b4f, 0xbfc3ca, 0x2b2f3a, 0xc08a1e][Math.abs(id) % 6];
   let width = 1.92;
   let height = 0.74;
   let length = 4.45;
@@ -707,7 +707,7 @@ export function createVehicleModel(
     mass = 1.05; centerOfGravity = 0.34; suspensionStiffness = 10.5;
     lateralGrip = 8.4; handbrakeGrip = 0.34;
     maxSpeed = 42; accel = 23; handling = 3.15; maxHp = 175;
-    name = 'Deportivo Ochentero';
+    name = 'Deportivo Ochentero'; bodyColor = 0xc2182b;
   } else if (type === 'taxi') {
     bodyColor = 0xeab308;
     name = 'Taxi Formal Lima';
@@ -798,9 +798,9 @@ export function createVehicleModel(
     roughness: 0.18,
   });
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0b1220,
-    metalness: 0.35,
-    roughness: 0.08,
+    color: 0x24435e,
+    metalness: 0.1,
+    roughness: 0.05,
     clearcoat: 1.0,
     clearcoatRoughness: 0.06,
   });
@@ -1045,15 +1045,17 @@ export function createVehicleModel(
       type === 'sports' || type === 'police'
         ? new THREE.MeshPhysicalMaterial({
             color: bodyColor,
-            roughness: 0.2,
-            metalness: 0.68,
-            clearcoat: 0.3,
-            clearcoatRoughness: 0.35,
+            roughness: 0.28,
+            metalness: 0.22,
+            clearcoat: 0.35,
+            clearcoatRoughness: 0.2,
+            envMapIntensity: 0.55,
           })
         : new THREE.MeshStandardMaterial({
             color: bodyColor,
-            roughness: 0.34,
-            metalness: 0.45,
+            roughness: 0.42,
+            metalness: 0.1,
+            envMapIntensity: 0.6,
           });
 
     const wheelRadius = type === 'metropolitano' ? 0.48 : (type === 'combi' || type === 'ambulance') ? 0.39 : 0.35;
@@ -1081,45 +1083,39 @@ export function createVehicleModel(
       chassisGroup.add(hood);
 
       const cabin = new THREE.Mesh(
-        createCarGreenhouseGeometry(width * 0.86, 0.52, length * (type === 'sports' ? 0.5 : 0.56)),
+        createCarGreenhouseGeometry(width * 0.86, 0.64, length * (type === 'sports' ? 0.5 : 0.56)),
         glassMat
       );
       cabin.name = 'vehicle-glass-windshield';
-      cabin.position.set(0, groundClear + height + 0.21, -0.2);
+      cabin.position.set(0, groundClear + height + 0.27, -0.2);
       cabin.castShadow = true;
       chassisGroup.add(cabin);
       for (const side of [-1, 1]) {
         const door = new THREE.Mesh(
-          createBeveledBoxGeometry(0.055, height * 0.66, length * 0.36, 0.025, 2),
+          createBeveledBoxGeometry(0.03, height * 0.66, length * 0.36, 0.012, 2),
           bodyMat
         );
         door.name = side < 0 ? 'vehicle-door-left' : 'vehicle-door-right';
-        door.position.set(side * (width * 0.48), groundClear + height * 0.53, -0.02);
+        door.position.set(side * (width * 0.495), groundClear + height * 0.53, -0.02);
         door.castShadow = true;
         chassisGroup.add(door);
-        const sideWindow = new THREE.Mesh(
-          createBeveledBoxGeometry(0.035, 0.34, length * 0.34, 0.015, 2),
-          glassMat.clone()
-        );
-        sideWindow.name = side < 0 ? 'vehicle-glass-left' : 'vehicle-glass-right';
-        sideWindow.position.set(side * (width * 0.48), groundClear + height + 0.19, -0.2);
-        chassisGroup.add(sideWindow);
       }
 
       const roof = new THREE.Mesh(
-        createBeveledBoxGeometry(width * 0.78, 0.08, length * 0.34, 0.03, 2),
+        createCarRoofGeometry(width * 0.86, 0.64, length * (type === 'sports' ? 0.5 : 0.56)),
         type === 'police'
           ? new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 })
           : bodyMat
       );
-      roof.position.set(0, groundClear + height + 0.48, -0.22);
+      roof.position.set(0, groundClear + height + 0.27, -0.2);
       chassisGroup.add(roof);
     } else {
       // Beveled bus / cúster shell
       const lowerBody = new THREE.Mesh(
-        createBeveledBoxGeometry(width, height, length, 0.14, 3),
+        type === 'metropolitano' ? createBeveledBoxGeometry(width, height, length, 0.14, 3) : createVanShellGeometry(width, height, length),
         bodyMat
       );
+      lowerBody.name = 'vehicle-body-shell';
       lowerBody.position.y = height / 2 + groundClear;
       lowerBody.castShadow = true;
       lowerBody.receiveShadow = true;
@@ -1283,11 +1279,11 @@ export function createVehicleModel(
         createBeveledBoxGeometry(0.68, 0.2, 0.26, 0.05, 2),
         new THREE.MeshBasicMaterial({ color: 0xfef08a })
       );
-      sign.position.set(0, groundClear + height + 0.6, -0.18);
+      sign.position.set(0, groundClear + height + 0.72, -0.18);
       chassisGroup.add(sign);
 
       const sideStripe = new THREE.Mesh(
-        createBeveledBoxGeometry(width + 0.03, 0.13, length * 0.82, 0.02, 2),
+        createBeveledBoxGeometry(width + 0.012, 0.1, length * 0.5, 0.02, 2),
         new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55 })
       );
       sideStripe.position.set(0, groundClear + height * 0.55, 0);
@@ -1296,7 +1292,7 @@ export function createVehicleModel(
 
     if (type === 'police') {
       const whiteDoors = new THREE.Mesh(
-        createBeveledBoxGeometry(width + 0.03, height * 0.78, length * 0.4, 0.04, 2),
+        createBeveledBoxGeometry(width + 0.012, height * 0.74, length * 0.42, 0.04, 2),
         new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 })
       );
       whiteDoors.position.set(0, groundClear + height / 2, -0.08);
@@ -1306,18 +1302,18 @@ export function createVehicleModel(
         createBeveledBoxGeometry(0.46, 0.16, 0.24, 0.04, 2),
         new THREE.MeshBasicMaterial({ color: 0xef4444 })
       );
-      sirenRed.position.set(-0.32, groundClear + height + 0.58, -0.18);
+      sirenRed.position.set(-0.32, groundClear + height + 0.7, -0.18);
       chassisGroup.add(sirenRed);
 
       sirenBlue = new THREE.Mesh(
         createBeveledBoxGeometry(0.46, 0.16, 0.24, 0.04, 2),
         new THREE.MeshBasicMaterial({ color: 0x3b82f6 })
       );
-      sirenBlue.position.set(0.32, groundClear + height + 0.58, -0.18);
+      sirenBlue.position.set(0.32, groundClear + height + 0.7, -0.18);
       chassisGroup.add(sirenBlue);
 
       sirenLight = new THREE.PointLight(0x3b82f6, 0, 28);
-      sirenLight.position.set(0, groundClear + height + 1.0, -0.18);
+      sirenLight.position.set(0, groundClear + height + 1.12, -0.18);
       chassisGroup.add(sirenLight);
     }
 
