@@ -630,9 +630,193 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   bodyPivot.add(rightLegPivot);
   const rightLeg = makeLeg(rightLegPivot);
 
+
+  // Guardar las piezas humanas para alternar entre Diego y la armadura sin tocar la lógica de movimiento.
+  const baseCharacterParts: THREE.Object3D[] = [];
+  bodyPivot.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    if (mesh.isMesh && object !== muzzleFlash) baseCharacterParts.push(object);
+  });
+
+  // Armadura jugable Mark VII integrada sobre las mismas articulaciones del jugador.
+  // De esta forma hereda caminar, correr, saltar, nadar, cubrirse, combate y armas.
+  const ironManArmorParts: THREE.Object3D[] = [];
+  const armorRed = new THREE.MeshPhysicalMaterial({
+    color: 0x941b24, metalness: 0.78, roughness: 0.24,
+    clearcoat: 0.92, clearcoatRoughness: 0.16,
+  });
+  const armorRedDark = new THREE.MeshStandardMaterial({
+    color: 0x4b1018, metalness: 0.72, roughness: 0.32,
+  });
+  const armorGold = new THREE.MeshPhysicalMaterial({
+    color: 0xd6a83b, metalness: 0.82, roughness: 0.22,
+    clearcoat: 0.9, clearcoatRoughness: 0.14,
+  });
+  const armorBlack = new THREE.MeshStandardMaterial({
+    color: 0x101923, metalness: 0.55, roughness: 0.34,
+  });
+  const reactorMat = new THREE.MeshStandardMaterial({
+    color: 0x9be7ff, emissive: 0x39bdf8, emissiveIntensity: 2.2,
+    metalness: 0.25, roughness: 0.18,
+  });
+  const addArmor = (
+    parent: THREE.Object3D,
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material,
+    position: [number, number, number],
+    rotation: [number, number, number] = [0, 0, 0],
+  ): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(...position);
+    mesh.rotation.set(...rotation);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.visible = false;
+    parent.add(mesh);
+    ironManArmorParts.push(mesh);
+    return mesh;
+  };
+
+  // Casco cerrado: cubre pelo y rostro, con visor oscuro y placa frontal dorada.
+  const helmetShell = addArmor(
+    headGroup, new THREE.SphereGeometry(0.155, 24, 18), armorRed, [0, 0.17, 0]
+  );
+  helmetShell.scale.set(1.02, 1.13, 1.03);
+  const helmetCrown = addArmor(
+    headGroup, createBeveledBoxGeometry(0.19, 0.055, 0.12, 0.025, 3),
+    armorGold, [0, 0.285, 0.015]
+  );
+  helmetCrown.rotation.x = -0.08;
+  addArmor(
+    headGroup, createBeveledBoxGeometry(0.205, 0.145, 0.055, 0.035, 3),
+    armorGold, [0, 0.125, 0.125]
+  );
+  addArmor(
+    headGroup, createBeveledBoxGeometry(0.16, 0.028, 0.025, 0.009, 2),
+    armorBlack, [0, 0.19, 0.158]
+  );
+  addArmor(
+    headGroup, createBeveledBoxGeometry(0.12, 0.025, 0.025, 0.008, 2),
+    armorRedDark, [0, 0.235, 0.143]
+  );
+  addArmor(
+    headGroup, createBeveledBoxGeometry(0.19, 0.055, 0.06, 0.02, 2),
+    armorRed, [0, 0.055, 0.105]
+  );
+
+  // Pecho y abdomen segmentados.
+  addArmor(
+    bodyPivot, createBeveledBoxGeometry(0.51, 0.55, 0.31, 0.085, 4),
+    armorRed, [0, 1.16, 0.015]
+  );
+  for (const side of [-1, 1]) {
+    const pec = addArmor(
+      bodyPivot, createBeveledBoxGeometry(0.16, 0.22, 0.045, 0.028, 3),
+      armorGold, [side * 0.145, 1.31, 0.17]
+    );
+    pec.rotation.z = side * -0.08;
+    addArmor(
+      bodyPivot, createBeveledBoxGeometry(0.055, 0.34, 0.04, 0.018, 2),
+      armorGold, [side * 0.218, 1.15, 0.13]
+    );
+  }
+  const reactorRing = addArmor(
+    bodyPivot, new THREE.TorusGeometry(0.075, 0.014, 10, 32),
+    armorGold, [0, 1.205, 0.184]
+  );
+  reactorRing.rotation.set(0, 0, 0);
+  addArmor(
+    bodyPivot, new THREE.CylinderGeometry(0.057, 0.057, 0.016, 28),
+    reactorMat, [0, 1.205, 0.185], [Math.PI / 2, 0, 0]
+  );
+  for (let i = 0; i < 3; i++) {
+    addArmor(
+      bodyPivot, createBeveledBoxGeometry(0.34 - i * 0.018, 0.075, 0.235, 0.022, 3),
+      i === 1 ? armorGold : armorRedDark, [0, 1.005 - i * 0.085, 0.02]
+    );
+  }
+  addArmor(
+    bodyPivot, createBeveledBoxGeometry(0.46, 0.13, 0.285, 0.035, 3),
+    armorGold, [0, 0.84, 0.005]
+  );
+
+  // Hombros, brazos y guanteletes enlazados a las articulaciones existentes.
+  for (const arm of [leftArmPivot, rightArmPivot]) {
+    const pad = addArmor(arm, new THREE.SphereGeometry(0.12, 18, 14), armorGold, [0, 0.005, 0]);
+    pad.scale.set(1.18, 0.82, 1.12);
+    addArmor(
+      arm, createBeveledBoxGeometry(0.17, 0.25, 0.18, 0.045, 3),
+      armorRed, [0, -0.155, 0.005]
+    );
+    addArmor(
+      arm, createBeveledBoxGeometry(0.18, 0.045, 0.185, 0.014, 2),
+      armorGold, [0, -0.285, 0.008]
+    );
+  }
+  for (const elbow of [leftElbow, rightElbow]) {
+    addArmor(
+      elbow, createBeveledBoxGeometry(0.18, 0.28, 0.19, 0.04, 3),
+      armorRed, [0, -0.145, 0.012]
+    );
+    addArmor(
+      elbow, createBeveledBoxGeometry(0.185, 0.05, 0.195, 0.016, 2),
+      armorGold, [0, -0.275, 0.012]
+    );
+  }
+  for (const wrist of [leftHand.wrist, rightHand.wrist]) {
+    const glove = addArmor(
+      wrist, new THREE.SphereGeometry(0.075, 16, 12), armorRed, [0, -0.045, 0.015]
+    );
+    glove.scale.set(1.05, 0.82, 1.22);
+    addArmor(
+      wrist, createBeveledBoxGeometry(0.12, 0.035, 0.09, 0.012, 2),
+      armorGold, [0, -0.012, 0.018]
+    );
+  }
+
+  // Musleras, rodilleras, espinilleras y botas.
+  for (const leg of [leftLegPivot, rightLegPivot]) {
+    addArmor(
+      leg, createBeveledBoxGeometry(0.205, 0.34, 0.225, 0.045, 3),
+      armorRed, [0, -0.17, 0.012]
+    );
+    addArmor(
+      leg, createBeveledBoxGeometry(0.065, 0.28, 0.035, 0.012, 2),
+      armorGold, [0, -0.17, 0.132]
+    );
+  }
+  for (const knee of [leftLeg.knee, rightLeg.knee]) {
+    const kneepad = addArmor(
+      knee, new THREE.SphereGeometry(0.105, 18, 14), armorGold, [0, -0.015, 0.045]
+    );
+    kneepad.scale.set(1.02, 0.78, 0.6);
+    addArmor(
+      knee, createBeveledBoxGeometry(0.18, 0.31, 0.205, 0.04, 3),
+      armorRed, [0, -0.18, 0.012]
+    );
+    addArmor(
+      knee, createBeveledBoxGeometry(0.055, 0.25, 0.025, 0.01, 2),
+      armorGold, [0, -0.18, 0.12]
+    );
+  }
+  for (const ankle of [leftLeg.ankle, rightLeg.ankle]) {
+    addArmor(
+      ankle, createBeveledBoxGeometry(0.205, 0.13, 0.26, 0.035, 3),
+      armorRedDark, [0, -0.035, 0.005]
+    );
+  }
+  for (const toe of [leftLeg.toe, rightLeg.toe]) {
+    addArmor(
+      toe, createBeveledBoxGeometry(0.19, 0.075, 0.16, 0.025, 3),
+      armorGold, [0, 0.005, 0.065]
+    );
+  }
+
   ensureUVs(group);
   return {
     group,
+    baseCharacterParts,
+    ironManArmorParts,
     bodyPivot,
     torso,
     outfitMaterials: { jacket: jacketMat, pants: pantsMat, shoes: shoeMat },
