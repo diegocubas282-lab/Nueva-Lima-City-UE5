@@ -158,7 +158,9 @@ function stepPoseSpring(position: number, velocity: number, target: number, stif
 // Parámetros de "sensación" de manejo estilo Vice City. Se pueden tocar en vivo desde la consola:
 // window.VEHICLE_TUNING.counterSteerAssist = 3  (los cambios se aplican en el siguiente fotograma).
 export const VEHICLE_TUNING = {
-  gearTorque: [0, 1.55, 1.4, 1.1, 0.9, 0.75], // multiplicador de empuje por marcha (1.ª y 2.ª explosivas)
+  gearTorque: [0, 0.62, 0.52, 0.42, 0.34, 0.28], // multiplicador de empuje por marcha (arranque fuerte, cae al subir)
+  lateralGrip: 26,           // aceleración lateral máxima (m/s²) que limita el giro a alta velocidad
+  brakeDecel: 14,            // frenada base (m/s²)
   steerLowSpeed: 1.4,        // agilidad del volante a baja velocidad
   steerHighSpeed: 0.62,      // agilidad a velocidad máxima (evita trompos)
   counterSteerAssist: 2.4,   // ayuda para enderezar tras un derrape (0 = apagada)
@@ -7673,12 +7675,16 @@ export class NuevaLimaEngine {
       // S frena primero mientras avanzas; solo entra la marcha atrás al casi detenerse.
       const brakingAgainstMotion = Math.abs(v.speed) > 1.5 && Math.sign(throttle) !== Math.sign(v.speed);
       if (brakingAgainstMotion) {
-        v.speed = THREE.MathUtils.damp(v.speed, 0, (handbrake ? 9.5 : 8) * surface.gripMult, dt);
+        {
+          // Frenada lineal (≈1.7 g, más fuerte al ir rápido) en vez de un amortiguador exponencial que clavaba el coche.
+          const dec = (T.brakeDecel + Math.abs(v.speed) * 0.25 + (handbrake ? 6 : 0)) * surface.gripMult * dt;
+          v.speed -= Math.sign(v.speed) * Math.min(Math.abs(v.speed), dec);
+        }
       } else {
         // Arranque con mucho empuje y caída suave cerca de la punta (aceleración estilo Vice City).
         const ratio = THREE.MathUtils.clamp(Math.abs(v.speed) / Math.max(1, effectiveMax), 0, 1);
         const gearMul = T.gearTorque[Math.min(5, Math.max(1, v.gear))] ?? 0.8;
-        const punch = throttle > 0 ? gearMul * (v.shiftTimer > 0 ? 0.4 : 1) * (1 - 0.35 * ratio * ratio) : 0.9;
+        const punch = throttle > 0 ? gearMul * (v.shiftTimer > 0 ? 0.4 : 1) * (1 - 0.62 * ratio * ratio) : 0.9;
         v.speed += throttle * effectiveAccel * punch * dt;
       }
     } else {
@@ -7716,8 +7722,12 @@ export class NuevaLimaEngine {
     const lowSpeedAgility = THREE.MathUtils.lerp(T.steerLowSpeed, T.steerHighSpeed, Math.pow(speedRatio, 0.75));
     const driftSteering = handbrake ? 1.6 : this.isDrifting ? 1.3 : 1;
     if (speedAbs > 0.35) {
-      v.angle += steer * v.handling * lowSpeedAgility * driftSteering *
-        (v.speed >= 0 ? 1 : -1) * dt;
+      // Giro limitado por agarre lateral: a baja velocidad el volante es ágil; a alta, la velocidad
+      // de guiñada máxima baja como a/v (evita trompos y vuelcos a 150 km/h).
+      const rawYaw = steer * v.handling * lowSpeedAgility * driftSteering;
+      const yawCap = (T.lateralGrip * (handbrake ? 1.7 : this.isDrifting ? 1.35 : 1) * surface.gripMult) / Math.max(7, speedAbs);
+      const yaw = THREE.MathUtils.clamp(rawYaw, -yawCap, yawCap);
+      v.angle += yaw * (v.speed >= 0 ? 1 : -1) * dt;
     }
 
     const fwdX = Math.sin(v.angle);
@@ -7926,7 +7936,7 @@ export class NuevaLimaEngine {
       v.chassisGroup.position.set(-off.x, 0.62 - off.y, -off.z);
     } else if (trickBike) v.chassisGroup.position.set(0, 0, 0);
     v.frontWheelPivots.forEach((p) => (p.rotation.y = v.steerVisual));
-    v.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.6));
+    v.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 2.6));
 
     if (v.type === 'moto' || v.type === 'delivery') this.poseRiderOnBike(v, dt, steer, throttle);
     this.px = v.x;
@@ -8280,7 +8290,7 @@ export class NuevaLimaEngine {
       v.mesh.position.set(v.x, v.y, v.z);
       v.mesh.rotation.y = v.angle;
       v.chassisGroup.rotation.x = v.pitchVisual + this.slopePitch(v);
-      v.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 1.6));
+      v.wheels.forEach((w) => (w.rotation.x += v.speed * dt * 2.6));
     }
   }
 
