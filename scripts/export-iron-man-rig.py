@@ -90,7 +90,12 @@ def choose_armature(main_mesh):
     # Primero, el rig realmente usado por el modificador Armature de la malla.
     linked = rig_modifiers(main_mesh)
     if linked:
-        return max(linked, key=lambda rig: (group_overlap(main_mesh, rig), len(rig.data.bones)))
+        def deform_score(rig):
+            names = {bone.name for bone in rig.data.bones}
+            cc_base = sum(name.startswith("CC_Base_") for name in names)
+            control = any(token in rig.name.lower() for token in ("rigify", "metarig", "meta_rig"))
+            return group_overlap(main_mesh, rig) * 100 + cc_base * 10 + len(names) - (5000 if control else 0)
+        return max(linked, key=deform_score)
 
     # Si el modificador falta, elegir el esqueleto con más grupos de pesos comunes.
     ranked = []
@@ -105,7 +110,51 @@ def choose_armature(main_mesh):
 
 
 def is_control_rig(rig):
-    return any(token in rig.name.lower() for token in CONTROL_RIG_TOKENS)
+    name = rig.name.lower()
+    if any(token in name for token in CONTROL_RIG_TOKENS):
+        return True
+    bone_names = {bone.name for bone in rig.data.bones}
+    # El rig que deforma esta malla usa el esqueleto AccuRig CC_Base_*.
+    # El Rigify de controles usa nombres FK/IK/ORG y no debe sustituirlo.
+    return "rigify" in name and not any(bone.startswith("CC_Base_") for bone in bone_names)
+
+
+def action_fcurves(action):
+    try:
+        return list(action.fcurves)
+    except (AttributeError, TypeError):
+        return []
+
+
+def collect_compatible_actions(rig):
+    bone_names = {bone.name for bone in rig.data.bones}
+    compatible = []
+    for action in bpy.data.actions:
+        paths = [curve.data_path for curve in action_fcurves(action)]
+        matched = sum(any(('pose.bones["' + bone + '"]') in path for bone in bone_names) for path in paths)
+        if matched:
+            compatible.append((action, matched))
+    return sorted(compatible, key=lambda item: item[0].name.lower())
+
+
+def place_actions_on_nla(rig, compatible):
+    if not compatible:
+        print("[Iron Man] AVISO: no hay acciones enlazadas directamente al esqueleto CC_Base_*.")
+        return
+    animation_data = rig.animation_data_create()
+    existing_names = {strip.action.name for track in animation_data.nla_tracks for strip in track.strips if strip.action}
+    for action, matched in compatible:
+        if action.name in existing_names:
+            continue
+        track = animation_data.nla_tracks.new()
+        track.name = action.name[:63]
+        strip = track.strips.new(action.name[:63], int(action.frame_range[0]), action)
+        strip.name = action.name[:63]
+        strip.action_frame_start = action.frame_range[0]
+        strip.action_frame_end = action.frame_range[1]
+        strip.blend_type = "REPLACE"
+        strip.extrapolation = "NOTHING"
+        print("[Iron Man] Clip preparado:", action.name, "| canales:", matched, "| rango:", tuple(action.frame_range))
 
 
 def collect_character_meshes(main_mesh, rig):
@@ -157,6 +206,8 @@ def main():
         )
 
     character_meshes = collect_character_meshes(main_mesh, rig)
+    compatible_actions = collect_compatible_actions(rig)
+    place_actions_on_nla(rig, compatible_actions)
 
     # Selección estricta: solo la armadura deformadora y las piezas del personaje.
     bpy.ops.object.select_all(action="DESELECT")
@@ -176,6 +227,7 @@ def main():
     print("[Iron Man] Piezas exportadas:", len(character_meshes))
     print("[Iron Man] Grupos de peso coincidentes:", group_overlap(main_mesh, rig))
     print("[Iron Man] Acciones disponibles:", len(bpy.data.actions))
+    print("[Iron Man] Clips compatibles exportados:", [action.name for action, _ in compatible_actions])
     print("[Iron Man] Archivo de salida:", output)
 
     bpy.ops.export_scene.gltf(
@@ -185,7 +237,9 @@ def main():
         export_skins=True,
         export_animations=True,
         export_nla_strips=True,
+        export_force_sampling=True,
         export_def_bones=True,
+        export_all_influences=True,
         export_apply=True,
         export_yup=True,
         export_materials="EXPORT",
