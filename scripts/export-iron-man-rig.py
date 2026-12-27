@@ -207,6 +207,15 @@ def main():
 
     character_meshes = collect_character_meshes(main_mesh, rig)
     compatible_actions = collect_compatible_actions(rig)
+    compatible_names = [action.name.lower() for action, _ in compatible_actions]
+    has_walking = any("walk" in name for name in compatible_names)
+    has_running = any("run" in name for name in compatible_names)
+    if not has_walking or not has_running:
+        raise RuntimeError(
+            "No exportaré un personaje sin locomoción completa. "
+            "Se requieren clips de caminar y correr enlazados al rig CC_Base_*. "
+            "Clips compatibles detectados: " + (", ".join(compatible_names) or "ninguno")
+        )
     place_actions_on_nla(rig, compatible_actions)
 
     # Selección estricta: solo la armadura deformadora y las piezas del personaje.
