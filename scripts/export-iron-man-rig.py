@@ -78,9 +78,8 @@ def main():
     rig.select_set(True)
     bpy.context.view_layer.objects.active = rig
 
-    output = Path(bpy.data.filepath).with_name("iron-man-rigged.glb")
-    if not bpy.data.filepath:
-        output = Path.home() / "iron-man-rigged.glb"
+    blend_path = Path(bpy.data.filepath) if bpy.data.filepath else None
+    output = blend_path.with_name("iron-man-rigged.glb") if blend_path else Path.home() / "iron-man-rigged.glb"
 
     print("[Iron Man] Malla principal:", main_mesh.name)
     print("[Iron Man] Armature:", rig.name)
