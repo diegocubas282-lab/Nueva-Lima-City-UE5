@@ -1,12 +1,32 @@
-"""Exporta el Iron Man Mark VII del .blend a GLB conservando su armature.
+"""Exportador de Iron Man Mark VII a GLB para Nueva Lima City.
 
-Uso: abrir Iron-Man+Reshade.blend en Blender 4.x y ejecutar este archivo
-con Scripting > Run Script. El GLB se guarda junto al .blend.
+Archivo origen esperado: Iron-Man+Reshade.blend (Blender 4.x).
+
+Uso:
+  1. Abrir el .blend en Blender.
+  2. Ir a Scripting > Open y abrir este archivo.
+  3. Ejecutar Run Script.
+
+Genera iron-man-rigged.glb junto al .blend. No guarda ni sobrescribe el .blend.
+El script busca el objeto real Iron_Man_mark_7_Subsurf_ y detecta el armature
+por modificadores, grupos de vértices y jerarquía; no depende de que el rig
+se llame "iron_man_mark_7".
 """
 from pathlib import Path
 import bpy
 
-TARGET_TOKEN = "iron_man_mark_7"
+TARGET_MESH_NAMES = (
+    "iron_man_mark_7_subsurf_",
+    "iron_man_mark_7",
+    "iron man",
+)
+PREFERRED_RIG_NAMES = (
+    "armature",                 # armature importado del FBX / AccuRig
+    "rigified",                 # rig de deformación Rigify
+    "rig_original_rig",
+    "rig_retarget_rig",
+)
+CONTROL_RIG_TOKENS = ("meta_rig", "full_face_rig", "expression_rig", "source_rig")
 
 
 def ensure_gltf_exporter():
@@ -16,65 +36,124 @@ def ensure_gltf_exporter():
         bpy.ops.preferences.addon_enable(module="io_scene_gltf2")
     except Exception as exc:
         raise RuntimeError(
-            "No está habilitado el exportador glTF 2.0 de Blender. "
-            "Activa la extensión glTF 2.0 y vuelve a ejecutar."
+            "No está disponible glTF 2.0. En Blender activa el exportador "
+            "glTF 2.0 y ejecuta nuevamente el script."
         ) from exc
     if not hasattr(bpy.ops.export_scene, "gltf"):
         raise RuntimeError("Blender no expone bpy.ops.export_scene.gltf.")
 
 
-def armature_for_mesh(mesh_obj):
-    # Preferir el armature explícito del modificador: es el enlace real del skin.
-    for modifier in mesh_obj.modifiers:
-        if modifier.type == "ARMATURE" and modifier.object and modifier.object.type == "ARMATURE":
-            return modifier.object
+def rig_modifiers(mesh_obj):
+    return [
+        mod.object for mod in mesh_obj.modifiers
+        if mod.type == "ARMATURE" and mod.object is not None
+        and mod.object.type == "ARMATURE"
+    ]
 
-    # Respaldo: elegir el armature con mayor coincidencia de grupos de vértices.
-    group_names = {group.name for group in mesh_obj.vertex_groups}
+
+def group_overlap(mesh_obj, rig):
+    mesh_groups = {group.name for group in mesh_obj.vertex_groups}
+    bone_names = {bone.name for bone in rig.data.bones}
+    return len(mesh_groups.intersection(bone_names))
+
+
+def target_name_score(obj):
+    searchable = (obj.name + " " + obj.data.name).lower()
+    if "iron_man_mark_7_subsurf_" in searchable:
+        return 1000
+    if "iron_man_mark_7" in searchable:
+        return 900
+    if "iron" in searchable and "man" in searchable:
+        return 800
+    return 0
+
+
+def find_main_mesh():
+    ranked = []
+    for obj in (item for item in bpy.data.objects if item.type == "MESH"):
+        score = target_name_score(obj)
+        if score:
+            linked = bool(rig_modifiers(obj))
+            ranked.append((score + (100 if linked else 0) + min(len(obj.data.vertices), 99999) / 100000, obj))
+    return max(ranked, key=lambda item: item[0])[1] if ranked else None
+
+
+def choose_armature(main_mesh):
+    linked = rig_modifiers(main_mesh)
+    if linked:
+        return max(linked, key=lambda rig: (group_overlap(main_mesh, rig), len(rig.data.bones)))
+
     ranked = []
     for rig in (obj for obj in bpy.data.objects if obj.type == "ARMATURE"):
-        overlap = len(group_names.intersection({bone.name for bone in rig.data.bones}))
+        overlap = group_overlap(main_mesh, rig)
         if overlap:
-            ranked.append((overlap, rig))
+            name = rig.name.lower()
+            preferred = next(
+                (len(PREFERRED_RIG_NAMES) - i for i, token in enumerate(PREFERRED_RIG_NAMES) if token in name),
+                0,
+            )
+            control_penalty = 1000 if any(token in name for token in CONTROL_RIG_TOKENS) else 0
+            ranked.append((overlap * 100 + preferred - control_penalty, rig))
     return max(ranked, key=lambda item: item[0])[1] if ranked else None
+
+
+def is_control_rig(rig):
+    return any(token in rig.name.lower() for token in CONTROL_RIG_TOKENS)
+
+
+def collect_character_meshes(main_mesh, rig):
+    selected = []
+    for obj in (item for item in bpy.data.objects if item.type == "MESH"):
+        linked = rig in rig_modifiers(obj)
+        overlap = group_overlap(obj, rig)
+        bone_parented = obj.parent == rig and obj.parent_type == "BONE"
+        weighted_for_rig = overlap >= 4 and overlap / max(1, len(obj.vertex_groups)) >= 0.2
+        if obj == main_mesh or linked or weighted_for_rig or bone_parented:
+            if obj not in selected:
+                selected.append(obj)
+
+    if main_mesh not in selected:
+        selected.append(main_mesh)
+
+    # Piezas con pesos coincidentes necesitan un modificador de deformación.
+    for obj in selected:
+        if group_overlap(obj, rig) > 0 and rig not in rig_modifiers(obj):
+            mod = obj.modifiers.new(name="IronMan_DeformRig", type="ARMATURE")
+            mod.object = rig
+            mod.use_vertex_groups = True
+            mod.use_bone_envelopes = False
+    return selected
 
 
 def main():
     ensure_gltf_exporter()
-    meshes = [
-        obj for obj in bpy.data.objects
-        if obj.type == "MESH" and TARGET_TOKEN in obj.name.lower()
-    ]
-    if not meshes:
-        meshes = [
-            obj for obj in bpy.data.objects
-            if obj.type == "MESH" and "iron" in obj.name.lower() and "man" in obj.name.lower()
-        ]
-    if not meshes:
-        raise RuntimeError("No encontré la malla Iron Man Mark VII en este .blend.")
-
-    # Elegir la malla principal por cantidad de vértices.
-    main_mesh = max(meshes, key=lambda obj: len(obj.data.vertices))
-    rig = armature_for_mesh(main_mesh)
-    if rig is None:
+    main_mesh = find_main_mesh()
+    if main_mesh is None:
+        mesh_names = [obj.name for obj in bpy.data.objects if obj.type == "MESH"][:40]
         raise RuntimeError(
-            "Encontré la malla, pero no un armature enlazado ni grupos de pesos "
-            "que coincidan. No exportaré una malla estática fingiendo que está riggeada."
+            "No localicé Iron_Man_mark_7_Subsurf_. Mallas disponibles: " + ", ".join(mesh_names)
         )
 
-    # Exportar también otras piezas que estén vinculadas al mismo armature.
-    rigged_meshes = []
-    for obj in (item for item in bpy.data.objects if item.type == "MESH"):
-        bound = any(
-            mod.type == "ARMATURE" and mod.object == rig
-            for mod in obj.modifiers
+    rig = choose_armature(main_mesh)
+    if rig is None:
+        rig_names = [obj.name for obj in bpy.data.objects if obj.type == "ARMATURE"]
+        raise RuntimeError(
+            "Encontré la malla " + main_mesh.name + ", pero no pude enlazar su esqueleto. "
+            "Armatures detectados: " + (", ".join(rig_names) or "ninguno")
         )
-        if obj == main_mesh or bound:
-            rigged_meshes.append(obj)
+    if is_control_rig(rig):
+        raise RuntimeError(
+            "El rig detectado parece ser de control (" + rig.name + "). "
+            "No exportaré controles como si fueran huesos deformadores."
+        )
+
+    character_meshes = collect_character_meshes(main_mesh, rig)
 
     bpy.ops.object.select_all(action="DESELECT")
-    for obj in rigged_meshes:
+    for obj in character_meshes:
+        obj.hide_set(False)
         obj.select_set(True)
+    rig.hide_set(False)
     rig.select_set(True)
     bpy.context.view_layer.objects.active = rig
 
@@ -82,10 +161,12 @@ def main():
     output = blend_path.with_name("iron-man-rigged.glb") if blend_path else Path.home() / "iron-man-rigged.glb"
 
     print("[Iron Man] Malla principal:", main_mesh.name)
-    print("[Iron Man] Armature:", rig.name)
+    print("[Iron Man] Rig deformador:", rig.name)
     print("[Iron Man] Huesos:", len(rig.data.bones))
-    print("[Iron Man] Piezas exportadas:", len(rigged_meshes))
-    print("[Iron Man] GLB:", output)
+    print("[Iron Man] Piezas exportadas:", len(character_meshes))
+    print("[Iron Man] Grupos de peso coincidentes:", group_overlap(main_mesh, rig))
+    print("[Iron Man] Acciones disponibles:", len(bpy.data.actions))
+    print("[Iron Man] Archivo de salida:", output)
 
     bpy.ops.export_scene.gltf(
         filepath=str(output),
@@ -93,13 +174,15 @@ def main():
         use_selection=True,
         export_skins=True,
         export_animations=True,
+        export_nla_strips=True,
+        export_def_bones=True,
         export_apply=True,
         export_yup=True,
         export_materials="EXPORT",
     )
 
     if not output.exists() or output.stat().st_size < 1024:
-        raise RuntimeError("La exportación terminó, pero el GLB no se creó correctamente.")
+        raise RuntimeError("La exportación no creó un GLB válido (archivo ausente o demasiado pequeño).")
     print("[Iron Man] Exportación correcta:", output.stat().st_size, "bytes")
 
 
