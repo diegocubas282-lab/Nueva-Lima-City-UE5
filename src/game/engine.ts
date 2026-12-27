@@ -2525,7 +2525,7 @@ export class NuevaLimaEngine {
     } else if (this.meleeSwingTimer > 0) {
       target = findClip([/punch|attack|combat|fight/]);
     } else if (this.dashTimer > 0 || ((this.keys['ShiftLeft'] || this.keys['ShiftRight']) && Math.hypot(this.pvx, this.pvz) > 4.2)) {
-      target = findClip([/forwards running|running|run/]);
+      target = findClip([/forwards running/]) ?? findClip([/^running$/]) ?? findClip([/^run$/]) ?? findClip([/running|run/]);
     } else if (this.isSwimming) {
       target = findClip([/swim|floating/]);
     } else if (!this.grounded) {
