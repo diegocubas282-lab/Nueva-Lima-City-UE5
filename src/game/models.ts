@@ -1,3 +1,4 @@
+import { getMustangParts } from './mustangModel';
 import * as THREE from 'three';
 import { createCarShellGeometry, createCarGreenhouseGeometry, createVanShellGeometry, createCarRoofGeometry, createTireGeometry, getPlateTexture, createHeadGeometry, createPalmGeometry, createFingerGeometry, createShoeHeelGeometry, createShoeToeGeometry } from './bodyParts';
 import { ensureUVs, texturizeSkin, texturizeFabric, texturizeHair, texturizeLeather } from './characterTextures';
@@ -1040,9 +1041,106 @@ export function createVehicleModel(
       wheels.push(wheelGroup);
       if (isFront) frontWheelPivots.push(pivot);
     });
+  } else if (type === 'sports' || type === 'taxi' || type === 'police') {
+    // Modelo Mustang (decimado). Mismo casco para deportivo, taxi y patrullero; cambia pintura y accesorios.
+    const MS = 0.95;
+    const paintColor = type === 'police' ? 0xe9edf2 : bodyColor;
+    const paintMat = new THREE.MeshPhysicalMaterial({
+      color: paintColor, roughness: 0.3, metalness: 0.25, clearcoat: 0.6, clearcoatRoughness: 0.12, envMapIntensity: 0.7,
+    });
+    const mustGlass = new THREE.MeshPhysicalMaterial({ color: 0x1b2a38, roughness: 0.04, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.2 });
+    const mustTrim = new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.55, metalness: 0.3 });
+    const mustChrome = new THREE.MeshStandardMaterial({ color: 0xdfe5ec, roughness: 0.16, metalness: 0.95 });
+    const mustLight = new THREE.MeshBasicMaterial({ color: 0xfff4cc });
+    const mustRim = new THREE.MeshStandardMaterial({ color: 0x4b525c, roughness: 0.3, metalness: 0.9 });
+    const mustTire = new THREE.MeshStandardMaterial({ color: 0x0e0f12, roughness: 0.88 });
+    const mustMetal = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.35, metalness: 0.85 });
+    const mustCaliper = new THREE.MeshStandardMaterial({ color: 0xc0151f, roughness: 0.4 });
+    const mustPlate = new THREE.MeshStandardMaterial({ color: 0xf1f1ea, roughness: 0.5 });
+    const matOf: Record<string, THREE.Material> = {
+      paint: paintMat, glass: mustGlass, trim: mustTrim, chrome: mustChrome, light: mustLight, plate: mustPlate,
+      tire: mustTire, metal: mustMetal, caliper: mustCaliper,
+    };
+    const bodyHolder = new THREE.Group();
+    bodyHolder.scale.setScalar(MS);
+    chassisGroup.add(bodyHolder);
+    const wheelHolders: Record<string, { steer: THREE.Group; spin: THREE.Group }> = {};
+    let plateBox: THREE.Box3 | null = null;
+    for (const part of getMustangParts()) {
+      if (part.wheel) {
+        let h = wheelHolders[part.wheel];
+        if (!h) {
+          const steer = new THREE.Group();
+          steer.position.copy(part.center!).multiplyScalar(MS);
+          const spin = new THREE.Group();
+          spin.scale.setScalar(MS);
+          steer.add(spin);
+          group.add(steer);
+          h = wheelHolders[part.wheel] = { steer, spin };
+        }
+        const m = new THREE.Mesh(part.geo, part.mat === 'trim' ? mustRim : (matOf[part.mat] ?? mustTrim));
+        m.castShadow = true;
+        h.spin.add(m);
+        continue;
+      }
+      // La pintura se clona por vehículo: la deformación por choque modifica sus posiciones.
+      const geo = part.mat === 'paint' ? part.geo.clone() : part.geo;
+      const m = new THREE.Mesh(geo, matOf[part.mat] ?? mustTrim);
+      if (part.mat === 'paint') m.name = 'vehicle-body-shell';
+      else if (part.mat === 'glass') m.name = 'vehicle-glass-windshield';
+      m.castShadow = part.mat !== 'light';
+      m.receiveShadow = part.mat === 'paint';
+      bodyHolder.add(m);
+      if (part.mat === 'plate') plateBox = part.geo.boundingBox!.clone();
+    }
+    for (const key of ['LF', 'RF', 'LR', 'RR']) {
+      const h = wheelHolders[key];
+      if (!h) continue;
+      wheels.push(h.spin);
+      if (key.endsWith('F')) frontWheelPivots.push(h.steer);
+    }
+    // Placa trasera con textura
+    if (plateBox) {
+      const c = plateBox.getCenter(new THREE.Vector3());
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.25), new THREE.MeshStandardMaterial({ map: getPlateTexture(id * 2), roughness: 0.45 }));
+      plate.rotation.y = Math.PI;
+      plate.position.set(c.x * MS, c.y * MS, (plateBox.min.z - 0.004) * MS);
+      chassisGroup.add(plate);
+    }
+    // Luces traseras
+    const tailMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+    for (const sx of [-1, 1]) {
+      const tl = new THREE.Mesh(createBeveledBoxGeometry(0.5, 0.11, 0.05, 0.02, 2), tailMat);
+      tl.position.set(sx * 0.56, 0.98, -length / 2 + 0.02);
+      chassisGroup.add(tl);
+    }
+    const roofY = 1.4;
+    if (type === 'taxi') {
+      const sign = new THREE.Mesh(createBeveledBoxGeometry(0.68, 0.2, 0.26, 0.05, 2), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      sign.position.set(0, roofY + 0.1, -0.1);
+      chassisGroup.add(sign);
+    } else if (type === 'police') {
+      const bar = new THREE.Mesh(createBeveledBoxGeometry(1.1, 0.06, 0.3, 0.02, 1), mustTrim);
+      bar.position.set(0, roofY + 0.04, -0.1);
+      chassisGroup.add(bar);
+      sirenRed = new THREE.Mesh(createBeveledBoxGeometry(0.5, 0.13, 0.26, 0.04, 2), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      sirenRed.position.set(-0.28, roofY + 0.12, -0.1);
+      chassisGroup.add(sirenRed);
+      sirenBlue = new THREE.Mesh(createBeveledBoxGeometry(0.5, 0.13, 0.26, 0.04, 2), new THREE.MeshBasicMaterial({ color: 0x3b82f6 }));
+      sirenBlue.position.set(0.28, roofY + 0.12, -0.1);
+      chassisGroup.add(sirenBlue);
+      sirenLight = new THREE.PointLight(0x3b82f6, 0, 28);
+      sirenLight.position.set(0, roofY + 0.9, -0.1);
+      chassisGroup.add(sirenLight);
+    } else {
+      const wing = new THREE.Mesh(createBeveledBoxGeometry(width * 0.8, 0.04, 0.3, 0.015, 2), mustTrim);
+      wing.position.set(0, 1.22, -length / 2 + 0.2);
+      wing.visible = false;
+      chassisGroup.add(wing);
+    }
   } else {
     const bodyMat =
-      type === 'sports' || type === 'police'
+      (type as string) === 'sports' || (type as string) === 'police'
         ? new THREE.MeshPhysicalMaterial({
             color: bodyColor,
             roughness: 0.28,
@@ -1265,7 +1363,7 @@ export function createVehicleModel(
       chassisGroup.add(sirenLight);
     }
 
-    if (type === 'sports') {
+    if ((type as string) === 'sports') {
       const wing = new THREE.Mesh(
         createBeveledBoxGeometry(width * 0.9, 0.08, 0.32, 0.02, 2),
         bodyMat
@@ -1274,7 +1372,7 @@ export function createVehicleModel(
       chassisGroup.add(wing);
     }
 
-    if (type === 'taxi') {
+    if ((type as string) === 'taxi') {
       const sign = new THREE.Mesh(
         createBeveledBoxGeometry(0.68, 0.2, 0.26, 0.05, 2),
         new THREE.MeshBasicMaterial({ color: 0xfef08a })
@@ -1290,7 +1388,7 @@ export function createVehicleModel(
       chassisGroup.add(sideStripe);
     }
 
-    if (type === 'police') {
+    if ((type as string) === 'police') {
       const whiteDoors = new THREE.Mesh(
         createBeveledBoxGeometry(width + 0.012, height * 0.74, length * 0.42, 0.04, 2),
         new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 })
