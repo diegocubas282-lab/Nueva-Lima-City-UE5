@@ -2417,6 +2417,30 @@ export class NuevaLimaEngine {
       if (this.disposed || !this.playerRig) return;
       const source = gltf.scene;
       source.updateMatrixWorld(true);
+
+      // No sustituir la armadura provisional por un GLB estático o sin el rig AccuRig.
+      // Así evitamos que un export incompleto deje al jugador con una malla inmóvil.
+      const skinnedMeshes: THREE.SkinnedMesh[] = [];
+      const deformBoneNames = new Set<string>();
+      source.traverse((object) => {
+        const candidate = object as THREE.SkinnedMesh;
+        if (!candidate.isSkinnedMesh || !candidate.skeleton) return;
+        skinnedMeshes.push(candidate);
+        for (const bone of candidate.skeleton.bones) deformBoneNames.add(bone.name);
+      });
+      const hasAccuRigBones = [...deformBoneNames].some((name) => name.startsWith('CC_Base_'));
+      const animationNames = gltf.animations.map((clip) => clip.name.toLowerCase());
+      const hasWalkingClip = animationNames.some((name) => /walking|walk/.test(name));
+      const hasRunningClip = animationNames.some((name) => /forwards running|running|run/.test(name));
+      if (!skinnedMeshes.length || !hasAccuRigBones || !hasWalkingClip || !hasRunningClip) {
+        console.warn(
+          '[Iron Man] GLB rechazado: requiere malla skinned, huesos CC_Base_* y clips de caminar/correr. Se conserva la armadura provisional.',
+          { skinnedMeshes: skinnedMeshes.length, bones: deformBoneNames.size, animations: gltf.animations.map((clip) => clip.name) }
+        );
+        return;
+      }
+
+      for (const mesh of skinnedMeshes) mesh.frustumCulled = false;
       const bounds = new THREE.Box3().setFromObject(source);
       const size = bounds.getSize(new THREE.Vector3());
       if (!Number.isFinite(size.y) || size.y < 0.2) {
@@ -2437,7 +2461,7 @@ export class NuevaLimaEngine {
         if (!mesh.isMesh) return;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
-        mesh.frustumCulled = true;
+        if (!(mesh as THREE.SkinnedMesh).isSkinnedMesh) mesh.frustumCulled = true;
       });
 
       this.playerRig.group.add(wrapper);
