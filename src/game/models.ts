@@ -1252,6 +1252,7 @@ export function createVehicleModel(
     bodyHolder.scale.setScalar(MS);
     chassisGroup.add(bodyHolder);
     const wheelHolders: Record<string, { steer: THREE.Group; spin: THREE.Group }> = {};
+    const wheelOuterRadii: Record<string, number> = {};
     let plateBox: THREE.Box3 | null = null;
     for (const part of getMustangParts()) {
       if (part.wheel) {
@@ -1260,10 +1261,21 @@ export function createVehicleModel(
           const steer = new THREE.Group();
           steer.position.copy(part.center!).multiplyScalar(MS);
           const spin = new THREE.Group();
-          spin.scale.setScalar(MS);
           steer.add(spin);
           group.add(steer);
           h = wheelHolders[part.wheel] = { steer, spin };
+        }
+        // Los neumáticos del GLB pueden venir con escalas distintas por rueda.
+        // Medimos el radio exterior en el plano YZ y normalizamos los cuatro conjuntos
+        // con una escala uniforme, conservando proporciones y centrado de cada pieza.
+        if (part.mat === 'tire') {
+          part.geo.computeBoundingBox();
+          const size = new THREE.Vector3();
+          part.geo.boundingBox?.getSize(size);
+          const radius = Math.max(size.y, size.z) * 0.5;
+          if (Number.isFinite(radius) && radius > 0.01) {
+            wheelOuterRadii[part.wheel] = Math.max(wheelOuterRadii[part.wheel] ?? 0, radius);
+          }
         }
         const m = new THREE.Mesh(part.geo, part.mat === 'trim' ? mustRim : (matOf[part.mat] ?? mustTrim));
         m.castShadow = true;
@@ -1280,9 +1292,18 @@ export function createVehicleModel(
       bodyHolder.add(m);
       if (part.mat === 'plate') plateBox = part.geo.boundingBox!.clone();
     }
+    const validWheelRadii = Object.values(wheelOuterRadii).filter((radius) => Number.isFinite(radius) && radius > 0.01);
+    const referenceWheelRadius = validWheelRadii.length
+      ? validWheelRadii.reduce((sum, radius) => sum + radius, 0) / validWheelRadii.length
+      : 0;
     for (const key of ['LF', 'RF', 'LR', 'RR']) {
       const h = wheelHolders[key];
       if (!h) continue;
+      const sourceRadius = wheelOuterRadii[key];
+      const correction = referenceWheelRadius > 0 && sourceRadius
+        ? THREE.MathUtils.clamp(referenceWheelRadius / sourceRadius, 0.85, 1.18)
+        : 1;
+      h.spin.scale.setScalar(MS * correction);
       wheels.push(h.spin);
       if (key.endsWith('F')) frontWheelPivots.push(h.steer);
     }
