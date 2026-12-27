@@ -38,6 +38,9 @@ export interface PlayerRig {
   leftWrist?: THREE.Group; rightWrist?: THREE.Group;
   leftFingers?: THREE.Group; rightFingers?: THREE.Group;
   leftToe?: THREE.Group; rightToe?: THREE.Group;
+  /** Visibilidad intercambiable entre el modelo humano y la armadura. */
+  baseCharacterParts: THREE.Object3D[];
+  ironManArmorParts: THREE.Object3D[];
 }
 
 /**
