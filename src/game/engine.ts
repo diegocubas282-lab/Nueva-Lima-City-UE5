@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Ferry } from './ferry';
 import { towerStairFloor } from './towerStairs';
 import { shotPose, pickShot, handheld, easeInOut, clearFraction } from './cinematicCamera';
@@ -237,6 +238,11 @@ export class NuevaLimaEngine {
   private dirLight!: THREE.DirectionalLight;
 
   private playerRig!: PlayerRig;
+  private playerCharacter: 'diego' | 'ironman' = 'diego';
+  private ironManAssetRoot: THREE.Group | null = null;
+  private ironManMixer: THREE.AnimationMixer | null = null;
+  private ironManActions = new Map<string, THREE.AnimationAction>();
+  private ironManCurrentAction: THREE.AnimationAction | null = null;
   private weaponMeshes: Partial<Record<WeaponId, THREE.Group>> = {};
 
   private vehicles: VehicleEntity[] = [];
@@ -654,9 +660,14 @@ export class NuevaLimaEngine {
     this.playerRig.group.position.set(this.px, this.py, this.pz);
     this.wardrobe = new CharacterCustomizer(this.playerRig);
     this.wardrobe.updateBodyMorph(this.body.morph());
+    try {
+      this.playerCharacter = localStorage.getItem('nueva-lima-playable-character-v1') === 'ironman' ? 'ironman' : 'diego';
+    } catch { this.playerCharacter = 'diego'; }
+    this.applyPlayerCharacterVisibility();
     // Una instalación/partida nueva comienza con el aspecto y las estadísticas base.
     // La apariencia personalizada solo se recupera al cargar una partida guardada desde JATO.
     this.scene.add(this.playerRig.group);
+    this.loadIronManAsset();
 
     WEAPON_LIST.forEach((spec) => {
       const wm = createWeaponMesh(spec.id);
@@ -2384,6 +2395,160 @@ export class NuevaLimaEngine {
       this.showBanner(line, 2.2);
       soundEngine.bark(line.replace(/[«»]/g, ''), Math.hypot(near.x - this.px, near.z - this.pz), near.id, near.id % 3 !== 0);
     }
+  }
+
+  /** Cambia de Diego a la armadura Mark VII sin sustituir el rig de movimiento. */
+  public selectPlayerCharacter(character: 'diego' | 'ironman') {
+    if (this.activeVehicle || this.flyingAircraft || this.playerRagdoll) {
+      this.showBanner('Baja del vehículo y espera a estar de pie para cambiar de personaje.', 2.4);
+      return;
+    }
+    this.playerCharacter = character;
+    this.applyPlayerCharacterVisibility();
+    try { localStorage.setItem('nueva-lima-playable-character-v1', character); } catch { /* almacenamiento opcional */ }
+    this.showBanner(character === 'ironman' ? 'Armadura Mark VII equipada' : 'Diego equipado', 2.0);
+    this.pushHUD(true);
+  }
+
+  private loadIronManAsset() {
+    // El GLB original se coloca en public/models/iron-man-rigged.glb.
+    // Si todavía no existe, se mantiene la armadura provisional sin interrumpir el juego.
+    const assetUrl = new URL('models/iron-man-rigged.glb', document.baseURI).toString();
+    const loader = new GLTFLoader();
+    const applyLoadedModel = (gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }) => {
+      if (this.disposed || !this.playerRig) return;
+      const source = gltf.scene;
+      source.updateMatrixWorld(true);
+
+      // No sustituir la armadura provisional por un GLB estático o sin el rig AccuRig.
+      // Así evitamos que un export incompleto deje al jugador con una malla inmóvil.
+      const skinnedMeshes: THREE.SkinnedMesh[] = [];
+      const deformBoneNames = new Set<string>();
+      source.traverse((object) => {
+        const candidate = object as THREE.SkinnedMesh;
+        if (!candidate.isSkinnedMesh || !candidate.skeleton) return;
+        skinnedMeshes.push(candidate);
+        for (const bone of candidate.skeleton.bones) deformBoneNames.add(bone.name);
+      });
+      const hasAccuRigBones = [...deformBoneNames].some((name) => name.startsWith('CC_Base_'));
+      const animationNames = gltf.animations.map((clip) => clip.name.toLowerCase());
+      const hasWalkingClip = animationNames.some((name) => /walking|walk/.test(name));
+      const hasRunningClip = animationNames.some((name) => /forwards running|running|run/.test(name));
+      if (!skinnedMeshes.length || !hasAccuRigBones || !hasWalkingClip || !hasRunningClip) {
+        console.warn(
+          '[Iron Man] GLB rechazado: requiere malla skinned, huesos CC_Base_* y clips de caminar/correr. Se conserva la armadura provisional.',
+          { skinnedMeshes: skinnedMeshes.length, bones: deformBoneNames.size, animations: gltf.animations.map((clip) => clip.name) }
+        );
+        return;
+      }
+
+      for (const mesh of skinnedMeshes) mesh.frustumCulled = false;
+      const bounds = new THREE.Box3().setFromObject(source);
+      const size = bounds.getSize(new THREE.Vector3());
+      if (!Number.isFinite(size.y) || size.y < 0.2) {
+        console.warn('[Iron Man] GLB sin altura de personaje válida; se conserva el modelo provisional.');
+        return;
+      }
+
+      // Normaliza la escala a la altura de los NPC del juego y centra los pies en y=0.
+      const center = bounds.getCenter(new THREE.Vector3());
+      const scale = 1.8 / size.y;
+      const wrapper = new THREE.Group();
+      wrapper.name = 'iron-man-mark-vii-original';
+      wrapper.scale.setScalar(scale);
+      wrapper.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+      wrapper.add(source);
+      source.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        if (!(mesh as THREE.SkinnedMesh).isSkinnedMesh) mesh.frustumCulled = true;
+      });
+
+      this.playerRig.group.add(wrapper);
+      this.ironManAssetRoot = wrapper;
+      this.ironManMixer = new THREE.AnimationMixer(source);
+      this.ironManActions.clear();
+      for (const clip of gltf.animations) {
+        const key = clip.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        this.ironManActions.set(key, this.ironManMixer.clipAction(clip));
+      }
+      this.ironManCurrentAction = null;
+      this.applyPlayerCharacterVisibility();
+      console.info('[Iron Man] Modelo original cargado:', gltf.animations.map((clip) => clip.name));
+    };
+
+    const startLoad = () => loader.load(
+      assetUrl,
+      applyLoadedModel,
+      undefined,
+      (error) => console.warn('[Iron Man] No se pudo cargar public/models/iron-man-rigged.glb:', error)
+    );
+
+    // Evita un 404 en web cuando aún no se ha agregado el archivo.
+    // En Electron con file:// se solicita directamente porque HEAD no funciona de forma uniforme.
+    if (window.location.protocol === 'file:') {
+      startLoad();
+    } else {
+      fetch(assetUrl, { method: 'HEAD' })
+        .then((response) => { if (response.ok) startLoad(); })
+        .catch(() => { /* recurso todavía no instalado: conservar la armadura provisional */ });
+    }
+  }
+
+  private setIronManAnimation(name: string | null) {
+    if (!this.ironManMixer) return;
+    if (!name) {
+      if (this.ironManCurrentAction) {
+        this.ironManCurrentAction.fadeOut(0.16);
+        this.ironManCurrentAction = null;
+      }
+      return;
+    }
+    const action = this.ironManActions.get(name);
+    if (!action || action === this.ironManCurrentAction) return;
+    action.reset();
+    action.setLoop(THREE.LoopRepeat, Infinity);
+    action.fadeIn(0.18).play();
+    this.ironManCurrentAction?.fadeOut(0.18);
+    this.ironManCurrentAction = action;
+  }
+
+  private updateIronManAnimation(dt: number) {
+    if (this.playerCharacter !== 'ironman' || !this.ironManMixer || !this.ironManAssetRoot?.visible) return;
+    const clips = [...this.ironManActions.keys()];
+    const findClip = (patterns: RegExp[]) => clips.find((name) => patterns.some((pattern) => pattern.test(name))) ?? null;
+    let target: string | null = null;
+
+    // Los nombres detectados en el .blend incluyen "Walking" y "Forwards Running".
+    if (this.playerRagdoll) {
+      target = findClip([/fall|knock|hit|stumble/]);
+    } else if (this.meleeSwingTimer > 0) {
+      target = findClip([/punch|attack|combat|fight/]);
+    } else if (this.dashTimer > 0 || ((this.keys['ShiftLeft'] || this.keys['ShiftRight']) && Math.hypot(this.pvx, this.pvz) > 4.2)) {
+      target = findClip([/forwards running/]) ?? findClip([/^running$/]) ?? findClip([/^run$/]) ?? findClip([/running|run/]);
+    } else if (this.isSwimming) {
+      target = findClip([/swim|floating/]);
+    } else if (!this.grounded) {
+      target = findClip([/jump|fall|air/]);
+    } else if (Math.hypot(this.pvx, this.pvz) > 0.55) {
+      target = findClip([/walking|walk/]);
+    } else {
+      target = findClip([/idle|standing|stand|t pose/]);
+    }
+    this.setIronManAnimation(target);
+    this.ironManMixer.update(Math.min(dt, 0.05));
+  }
+
+  private applyPlayerCharacterVisibility() {
+    if (!this.playerRig) return;
+    const armored = this.playerCharacter === 'ironman';
+    const useOriginalModel = armored && !!this.ironManAssetRoot;
+    for (const part of this.playerRig.baseCharacterParts) part.visible = !armored;
+    for (const part of this.playerRig.ironManArmorParts) part.visible = armored && !useOriginalModel;
+    if (this.ironManAssetRoot) this.ironManAssetRoot.visible = useOriginalModel;
+    // El disco de sombra y el soporte de armas se conservan en ambos personajes.
   }
 
   public setMarketMenuOpen(open: boolean, restaurant = false) {
@@ -6114,6 +6279,7 @@ export class NuevaLimaEngine {
     } else {
       this.updatePreviewCamera(dt);
     }
+    this.updateIronManAnimation(dt);
     this.updateVehicleFlips(dt);
     this.updateRagdolls(dt);
     this.updateSoundscape(dt);
@@ -9961,6 +10127,7 @@ export class NuevaLimaEngine {
     }
 
     this.onHUDUpdate({
+      playerCharacter: this.playerCharacter,
       started: this.started,
       gameOver: this.gameOver,
       weather: this.weather,

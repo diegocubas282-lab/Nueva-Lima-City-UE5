@@ -11,6 +11,7 @@ type ActiveView = 'prototype';
 const INITIAL_HUD: HUDState = {
   started: false,
   gameOver: false,
+  playerCharacter: 'diego',
   weather: 'panza_de_burro',
   health: 100,
   maxHealth: 100,
@@ -244,6 +245,8 @@ export default function App() {
           onBuy={(id) => engineRef.current?.wardrobeBuy(id)}
           onDye={(i) => engineRef.current?.wardrobeDye(i)}
           onTrain={(k) => engineRef.current?.wardrobeTrain(k)}
+          selectedCharacter={hud.playerCharacter}
+          onSelectCharacter={(character) => engineRef.current?.selectPlayerCharacter(character)}
           onClose={() => engineRef.current?.setWardrobeOpen(false)}
         />
       )}

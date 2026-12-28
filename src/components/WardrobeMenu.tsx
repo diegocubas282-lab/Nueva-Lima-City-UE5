@@ -9,6 +9,8 @@ interface WardrobeMenuProps {
   onBuy: (id: string) => void;
   onDye: (index: number) => void;
   onTrain: (kind: 'weights' | 'cardio' | 'mobility' | 'circuit') => void;
+  selectedCharacter: 'diego' | 'ironman';
+  onSelectCharacter: (character: 'diego' | 'ironman') => void;
   onClose: () => void;
 }
 
@@ -35,7 +37,7 @@ function Bar({ label, value, color }: { label: string; value: number; color: str
   );
 }
 
-export function WardrobeMenu({ hud, onPreview, onClearPreview, onBuy, onDye, onTrain, onClose }: WardrobeMenuProps) {
+export function WardrobeMenu({ hud, onPreview, onClearPreview, onBuy, onDye, onTrain, selectedCharacter, onSelectCharacter, onClose }: WardrobeMenuProps) {
   const ch = hud.character;
   const [tab, setTab] = useState<Tab>(ch.store);
   const [selected, setSelected] = useState<string | null>(null);
@@ -77,6 +79,22 @@ export function WardrobeMenu({ hud, onPreview, onClearPreview, onBuy, onDye, onT
             </div>
           </div>
         </header>
+
+        <section className="border-b border-white/10 bg-black/20 px-3 py-3">
+          <p className="mb-2 text-[10px] font-black uppercase tracking-[0.22em] text-amber-200">Personaje jugable</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => onSelectCharacter('diego')} aria-pressed={selectedCharacter === 'diego'}
+              className={selectedCharacter === 'diego' ? 'rounded-lg border border-amber-300 bg-amber-300/15 px-3 py-2 text-left' : 'rounded-lg border border-white/15 px-3 py-2 text-left hover:bg-white/5'}>
+              <span className="block text-xs font-black uppercase">Diego</span>
+              <span className="mt-1 block text-[10px] text-white/55">Ropa y aspecto personalizables</span>
+            </button>
+            <button type="button" onClick={() => onSelectCharacter('ironman')} aria-pressed={selectedCharacter === 'ironman'}
+              className={selectedCharacter === 'ironman' ? 'rounded-lg border border-amber-300 bg-amber-300/15 px-3 py-2 text-left' : 'rounded-lg border border-white/15 px-3 py-2 text-left hover:bg-white/5'}>
+              <span className="block text-xs font-black uppercase text-amber-200">Iron Man · Mark VII</span>
+              <span className="mt-1 block text-[10px] text-white/55">Armadura completa · rig jugable</span>
+            </button>
+          </div>
+        </section>
 
         <nav className="flex gap-1 overflow-x-auto border-b border-white/10 px-3 py-2" aria-label="Tiendas">
           {(ch.locked ? TABS.filter((t) => t.id === ch.store) : TABS).map((t) => (
