@@ -72,7 +72,8 @@ import { mergeStaticMeshes } from './optimize';
 import { buildRooftopDetail, buildCityDetail, buildStreetInfrastructure } from './cityDetail';
 import { buildUrbanPresentation } from './urbanPresentation';
 import { buildStreetscape, STREETSCAPE_CELLS } from './streetscape';
-import { buildNuevaLimaWorld, settleOnParkRelief } from './newWorld';
+import { buildNuevaLimaWorld, settleOnParkRelief, IDLE_ANIMATORS } from './newWorld';
+import { attachRiggedBody } from './riggedBody';
 import { buildStuntPark, inStuntPark } from './stuntPark';
 import { BodyStatsManager } from './bodyStats';
 import { CharacterCustomizer, CATALOG, ITEMS_BY_ID, STORES, HAIR_COLORS, computeReputation, type StoreId, type SlotId } from './wardrobe';
@@ -649,6 +650,7 @@ export class NuevaLimaEngine {
 
     // Player Rig + Weapon Models
     this.playerRig = createPlayerModel(this.textures.contactShadow);
+    void attachRiggedBody(this.playerRig).catch((err) => console.warn('Cuerpo con esqueleto no disponible', err));
     this.playerRig.group.position.set(this.px, this.py, this.pz);
     this.wardrobe = new CharacterCustomizer(this.playerRig);
     this.wardrobe.updateBodyMorph(this.body.morph());
@@ -6108,6 +6110,7 @@ export class NuevaLimaEngine {
     this.updateWorldAnimations(dt, elapsed);
     if (this.started && !this.gameOver) {
       this.updateGame(dt, elapsed);
+      (this.playerRig as { syncBody?: () => void }).syncBody?.();
     } else {
       this.updatePreviewCamera(dt);
     }
@@ -6275,6 +6278,7 @@ export class NuevaLimaEngine {
     this.updateFerry(dt, elapsed);
     this.updateIslandCrates(elapsed);
     this.world.updateAirport?.(elapsed);
+    for (const f of IDLE_ANIMATORS) f(elapsed, this.px, this.pz);
     if (this.liftTimer > 0) {
       this.liftTimer = Math.max(0, this.liftTimer - dt);
       const k = 1 - this.liftTimer / this.liftDur;

@@ -1,5 +1,5 @@
 import { decorateMetroStation } from './metroStations';
-import { getStatueGeometry } from './statueModel';
+import { createRiggedQueen } from './riggedBody';
 import * as THREE from 'three';
 import { ARM, armendarizNearest, armendarizSamples } from './armendariz';
 import { decorateGamarraShop, decorateBodega, decorateJato, decorateBanco, decorateCasa, decorateVenue } from './interiorScenes';
@@ -50,6 +50,9 @@ import { buildMall, MALL, MALL_SHOP_POINTS } from './mall';
 import { AIRPORT } from './airportLayout';
 
 /** Apoya sobre la loma los objetos sueltos que quedaron dentro de un parque con relieve (idempotente). */
+/** Animaciones ligeras de props con esqueleto; el motor las llama cada fotograma con (tiempo, x, z del jugador). */
+export const IDLE_ANIMATORS: Array<(t: number, px: number, pz: number) => void> = [];
+
 export function settleOnParkRelief(scene: THREE.Scene): void {
   for(const [pcx,pcz,pw,pd] of RELIEF_PARKS){
     for(const o of scene.children){
@@ -1123,18 +1126,15 @@ export function buildNuevaLimaWorld(
     plaza.name = 'plazoleta-peatonal-galerias-gamarra';
     scene.add(plaza);
     {
-      // Figura coronada (modelo del usuario) en la plazoleta.
+      // Figura coronada (modelo del usuario) con esqueleto: respira y gira la cabeza lentamente.
       const fx = 248, fz = 90, fy = plazaY + 0.12;
-      const figure = new THREE.Mesh(
-        getStatueGeometry(),
-        new THREE.MeshStandardMaterial({ color: 0x8d6f33, roughness: 0.45, metalness: 0.35 })
-      );
-      figure.name = 'figura-coronada-plazoleta';
-      figure.position.set(fx, fy, fz);
-      figure.rotation.y = Math.PI * 0.5;
-      figure.castShadow = true;
-      figure.receiveShadow = true;
-      scene.add(figure);
+      void createRiggedQueen().then(({ group, update }) => {
+        group.name = 'figura-coronada-plazoleta';
+        group.position.set(fx, fy, fz);
+        group.rotation.y = Math.PI * 0.5;
+        scene.add(group);
+        IDLE_ANIMATORS.push((t, px, pz) => { if (Math.abs(px - fx) < 90 && Math.abs(pz - fz) < 90) update(t); });
+      });
       addCollider(fx, fy + 0.9, fz, 0.8, 1.8, 0.7, 'figura_plazoleta');
     }
     // Senderos directos desde ambas puertas hacia la plazoleta.
