@@ -32,61 +32,202 @@ function addUVs(geo: THREE.BufferGeometry, scale = 2.2) {
 }
 
 const q1 = new THREE.Quaternion();
-const q2 = new THREE.Quaternion();
 const e1 = new THREE.Euler();
+
+/**
+ * Recorte exacto de prendas por fragmento (dobladillos, mangas, cuello) usando la posición en reposo del vértice.
+ * aClip = (valor1, valor2, 0, tipo): 1 camisa (dobladillo, largo de manga) · 2 pantalón (dobladillo) · 3 calzado (altura) · 4 pelo.
+ * Los materiales sin el atributo (capucha, accesorios) tienen tipo 0 y no se recortan.
+ */
+function patchClip(mat: THREE.Material) {
+  if (mat.userData.clipPatched) return;
+  mat.userData.clipPatched = true;
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev?.call(mat, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace('void main() {', 'attribute vec4 aClip;\nvarying vec3 vRest;\nvarying vec4 vClip;\nvoid main() {')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position; vClip = aClip;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'varying vec3 vRest;\nvarying vec4 vClip;\nvoid main() {')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      {
+        float cax = abs(vRest.x); float cy = vRest.y; float cz = vRest.z;
+        bool carm = (cax > 0.215 && cy > 0.6 && cy < 1.5);
+        float ct = vClip.w;
+        if (ct > 0.5 && ct < 1.5) {
+          float ctop = 1.44 + min(0.2, max(0.0, (cax - 0.06) * 1.6));
+          if (carm) { if (cy < vClip.y) discard; }
+          else if (cy < vClip.x || cy > ctop) discard;
+        } else if (ct > 1.5 && ct < 2.5) {
+          if ((cax > 0.26 && cy > 0.55) || (cax > 0.215 && cy > 0.6)) discard;
+          if (cy > 0.98 || cy < vClip.x) discard;
+        } else if (ct > 2.5 && ct < 3.5) {
+          if (cy > vClip.x || cax > 0.3) discard;
+        } else if (ct > 3.5) {
+          if (!(cy > 1.775 || (cy > 1.64 && cz < -0.045))) discard;
+        }
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'clipPatched';
+  mat.needsUpdate = true;
+}
+
+// Grosor de cada peinado sobre el cráneo (metros, siguiendo la normal de la malla).
+const HAIR_OFFSET: Record<string, number> = {
+  short: 0.014, buzz: 0.005, bald: 0, pompadour: 0.02, long: 0.03, mohawk: 0.012, fade: 0.01, crew: 0.011, undercut: 0.014,
+  curly: 0.035, afro: 0.07, braids: 0.026, sidepart: 0.016, slickback: 0.016, mullet: 0.026, bun: 0.014,
+};
+
+type Shell = { mesh: THREE.SkinnedMesh; geo: THREE.BufferGeometry; base: Float32Array };
 
 /**
  * Cuerpo masculino con esqueleto real (SkinnedMesh) para el jugador.
  * Las animaciones existentes mueven los pivotes del rig clásico; cada fotograma se copian a los huesos.
- * Usa los mismos materiales de ropa/piel del rig, así el vestuario sigue cambiando de color.
+ * La ropa son "cascarones" de la misma malla, ligeramente inflados, que comparten el esqueleto:
+ * se deforman con el cuerpo y cambian de largo/grosor según la prenda equipada.
  */
 export async function attachRiggedBody(rig: PlayerRig): Promise<void> {
   const scene = await parseGlb(BODY_RIG_GLB_B64);
-  const mats: Record<string, THREE.Material> = {
-    skin: rig.skinMaterial, shirt: rig.outfitMaterials.jacket, pants: rig.outfitMaterials.pants,
-    shoes: rig.outfitMaterials.shoes, hair: rig.hairMaterial,
-  };
   const bones: Record<string, THREE.Bone> = {};
+  const meshes: THREE.SkinnedMesh[] = [];
   scene.traverse((o) => {
     if ((o as THREE.Bone).isBone) bones[o.name] = o as THREE.Bone;
-    const m = o as THREE.SkinnedMesh;
-    if (m.isSkinnedMesh) {
-      addUVs(m.geometry);
-      m.material = mats[(m.material as THREE.Material).name] ?? rig.skinMaterial;
-      m.frustumCulled = false;
-      m.castShadow = true;
-      m.receiveShadow = true;
-    }
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh);
   });
-  // Oculta las piezas primitivas del cuerpo (torso, cabeza, miembros); conserva armas, mochila y capucha.
-  const bodyMats = new Set<THREE.Material>([
-    rig.skinMaterial, rig.hairMaterial, rig.outfitMaterials.jacket, rig.outfitMaterials.pants, rig.outfitMaterials.shoes,
-  ]);
+  const template = meshes[0];
+  addUVs(template.geometry);
+  const pos0 = template.geometry.getAttribute('position') as THREE.BufferAttribute;
+  const nor0 = template.geometry.getAttribute('normal') as THREE.BufferAttribute;
+  const uv = template.geometry.getAttribute('uv') as THREE.BufferAttribute;
+  const skinIndex = template.geometry.getAttribute('skinIndex');
+  const skinWeight = template.geometry.getAttribute('skinWeight');
+  // Une los índices de las 5 regiones originales: todas las caras del cuerpo.
+  const allIdx: number[] = [];
+  for (const m of meshes) {
+    const ix = m.geometry.getIndex()!;
+    for (let i = 0; i < ix.count; i++) allIdx.push(ix.getX(i));
+  }
+  const faces = new Uint32Array(allIdx);
+  const nFaces = faces.length / 3;
+  const skeleton = template.skeleton;
+  const bindMatrix = template.bindMatrix.clone();
+  const parent = template.parent!;
+  for (const m of meshes) parent.remove(m);
+
+  const mkMesh = (material: THREE.Material, ownPositions: boolean): Shell => {
+    patchClip(material);
+    const geo = new THREE.BufferGeometry();
+    const base = new Float32Array(pos0.array as ArrayLike<number>);
+    geo.setAttribute('position', ownPositions ? new THREE.BufferAttribute(new Float32Array(base), 3) : pos0);
+    geo.setAttribute('normal', nor0);
+    geo.setAttribute('uv', uv);
+    geo.setAttribute('skinIndex', skinIndex);
+    geo.setAttribute('skinWeight', skinWeight);
+    geo.setAttribute('aClip', new THREE.BufferAttribute(new Float32Array(pos0.count * 4), 4));
+    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(0), 1));
+    const mesh = new THREE.SkinnedMesh(geo, material);
+    mesh.bind(skeleton, bindMatrix);
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return { mesh, geo, base };
+  };
+  const skinBody = mkMesh(rig.skinMaterial, false);
+  skinBody.geo.setIndex(new THREE.BufferAttribute(faces, 1));
+  const shirt = mkMesh(rig.outfitMaterials.jacket, true);
+  const pants = mkMesh(rig.outfitMaterials.pants, true);
+  const shoes = mkMesh(rig.outfitMaterials.shoes, true);
+  const hair = mkMesh(rig.hairMaterial, true);
+
+  // La prenda toma las caras que tocan su zona (superconjunto) y el shader recorta el borde exacto.
+  const vcx = new Float32Array(pos0.count), vcy = new Float32Array(pos0.count);
+  for (let i = 0; i < pos0.count; i++) { vcx[i] = Math.abs(pos0.getX(i)); vcy[i] = pos0.getY(i); }
+  const fill = (sh: Shell, pick: (cx: number, cy: number) => boolean, offset: number, clip: [number, number, number] = [0, 0, 0]) => {
+    const ok = new Uint8Array(pos0.count);
+    for (let i = 0; i < pos0.count; i++) ok[i] = pick(vcx[i], vcy[i]) ? 1 : 0;
+    const idx: number[] = [];
+    for (let f = 0; f < nFaces; f++) {
+      const a = faces[f * 3], b = faces[f * 3 + 1], c = faces[f * 3 + 2];
+      if (ok[a] + ok[b] + ok[c] >= 1) idx.push(a, b, c);
+    }
+    sh.geo.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+    sh.mesh.visible = idx.length > 0;
+    const cl = sh.geo.getAttribute('aClip') as THREE.BufferAttribute;
+    for (let i = 0; i < pos0.count; i++) cl.setXYZW(i, clip[0], clip[1], 0, clip[2]);
+    cl.needsUpdate = true;
+    const p = sh.geo.getAttribute('position') as THREE.BufferAttribute;
+    const arr = p.array as Float32Array;
+    for (let i = 0; i < pos0.count; i++) {
+      arr[i * 3] = sh.base[i * 3] + nor0.getX(i) * offset;
+      arr[i * 3 + 1] = sh.base[i * 3 + 1] + nor0.getY(i) * offset;
+      arr[i * 3 + 2] = sh.base[i * 3 + 2] + nor0.getZ(i) * offset;
+    }
+    p.needsUpdate = true;
+  };
+
   const holder = new THREE.Group();
   holder.name = 'rigged-body';
   holder.scale.setScalar(0.985);
   holder.add(scene);
   rig.group.add(holder);
+  // La cabeza clásica es más grande que la real: se reduce y se sube para que gorras, lentes y barba calcen.
+  rig.headGroup.scale.setScalar(0.75);
+  rig.headGroup.position.set(0, 1.575, 0.02);
+
+  let hidden: THREE.Object3D[] = [];
+  const bodyMats = new Set<THREE.Material>([
+    rig.skinMaterial, rig.outfitMaterials.jacket, rig.outfitMaterials.pants, rig.outfitMaterials.shoes,
+  ]);
+  const primitives: THREE.Mesh[] = [];
   rig.group.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || (o as THREE.SkinnedMesh).isSkinnedMesh) return;
-    let p: THREE.Object3D | null = o;
-    while (p) { if (p === holder) return; p = p.parent; }
+    for (let a: THREE.Object3D | null = o; a; a = a.parent) if (a === holder) return;
     const mat = m.material as THREE.Material;
-    // Cabeza completa (ojos, cejas, pelo, lentes, casco) y todo lo que use materiales del cuerpo.
-    let inHead = false;
-    for (let a: THREE.Object3D | null = o; a; a = a.parent) { if (a === rig.headGroup) { inHead = true; break; } }
-    if (o.name === 'riderHelmet' || (o.parent && o.parent.name === 'riderHelmet')) return;
-    const isTee = (mat as THREE.MeshStandardMaterial).color?.getHex?.() === 0x252b30;
-    if (inHead || isTee || bodyMats.has(mat) || m === rig.torso) m.visible = false;
+    if (m.geometry.type === 'TorusGeometry' && mat === rig.outfitMaterials.jacket) return; // capucha
+    const hex = (mat as THREE.MeshStandardMaterial).color?.getHex?.();
+    const isTee = hex === 0x252b30;
+    const isEye = m.geometry.type === 'SphereGeometry' && (hex === 0xf5eee5 || hex === 0x35251b || hex === 0x090909);
+    if (isTee || isEye || bodyMats.has(mat)) primitives.push(m);
   });
-  // Casco: sigue funcionando dentro de headGroup (visibilidad propia).
-  const hide = (obj: THREE.Object3D | undefined) => obj && (obj.visible = false);
-  void hide;
+  if (rig.mouth) primitives.push(rig.mouth);
+  if (rig.brows) primitives.push(...rig.brows);
 
-  const R = THREE.MathUtils;
-  void R;
-  const comp = (z: number) => q2.setFromEuler(e1.set(0, 0, z)).clone();
+  let packFitted = false;
+  rig.refreshOutfit = (info) => {
+    if (!packFitted && info.backpack.length) {
+      packFitted = true;
+      for (const b of info.backpack) { b.scale.multiplyScalar(0.82); b.position.z += 0.035; }
+    }
+    hidden = [...primitives, ...info.hide];
+    const { torso, legs, shoes: shoeItem, hair: hairItem } = info;
+    // Camisa / chaqueta
+    const bare = !!torso.bare;
+    const sleeves = torso.sleeves ?? 'long';
+    const hem = torso.loose ? 0.87 : torso.lapel ? 0.84 : 0.97;
+    const sleeveY = sleeves === 'long' ? 0.9 : sleeves === 'short' ? 1.25 : 9;
+    const shirtOff = torso.lapel ? 0.02 : torso.loose ? 0.03 : 0.01;
+    if (bare) fill(shirt, () => false, 0);
+    else fill(shirt, (_cx, cy) => cy > Math.min(hem, sleeveY) - 0.03 && cy < 1.62, shirtOff, [hem, sleeveY, 1]);
+    // Pantalón / short
+    const shorts = !!legs.shorts;
+    const shortHem = 0.97 - (legs.shortLen ?? 0.55) * 0.62;
+    const loosePants = legs.id.includes('cargo') || legs.id.includes('jogger');
+    const pantsHem = shorts ? shortHem : 0.07;
+    fill(pants, (_cx, cy) => cy < 1.0 && cy > pantsHem - 0.03, shorts ? 0.02 : loosePants ? 0.022 : 0.011, [pantsHem, 0, 2]);
+    // Calzado
+    const style = shoeItem.shoeStyle ?? 'sneaker';
+    const top = style === 'boot' ? 0.3 : style === 'high' ? 0.17 : style === 'sandal' ? 0.03 : 0.095;
+    fill(shoes, (cx, cy) => cy < top + 0.03 && cx < 0.3, style === 'boot' ? 0.02 : style === 'dress' ? 0.009 : 0.014, [top, 0, 3]);
+    // Pelo
+    const hs = hairItem.hairStyle ?? 'short';
+    if (hs === 'bald') fill(hair, () => false, 0);
+    else fill(hair, (_cx, cy) => cy > 1.6, HAIR_OFFSET[hs] ?? 0.014, [0, 0, 4]);
+  };
+
+  const comp = (z: number) => new THREE.Quaternion().setFromEuler(e1.set(0, 0, z));
   const armCompL = comp(-0.31), armCompR = comp(0.31);
   const legCompL = comp(-0.137), legCompR = comp(0.137);
   const setFrom = (bone: THREE.Bone | undefined, src: THREE.Object3D | undefined, c?: THREE.Quaternion) => {
@@ -95,9 +236,8 @@ export async function attachRiggedBody(rig: PlayerRig): Promise<void> {
     if (c) q1.multiply(c);
     bone.quaternion.copy(q1);
   };
-  const sg = rig.group;
-  void sg;
-  (rig as PlayerRig & { syncBody?: () => void }).syncBody = () => {
+  rig.syncBody = () => {
+    for (const h of hidden) h.visible = false;
     // Game "left" (x<0) = hueso _R; game "right" (x>0) = hueso _L.
     const bp = rig.bodyPivot;
     for (const [name, k] of [['spine1', 0.3], ['spine2', 0.35], ['chest', 0.35]] as const) {
@@ -120,7 +260,7 @@ export async function attachRiggedBody(rig: PlayerRig): Promise<void> {
     setFrom(bones.toe_R, rig.leftToe);
     setFrom(bones.toe_L, rig.rightToe);
   };
-  (rig as PlayerRig & { bodyReady?: boolean }).bodyReady = true;
+  rig.bodyReady = true;
 }
 
 /** Figura coronada con esqueleto: respiración, balanceo y giro lento de cabeza. Devuelve el grupo cuando carga. */

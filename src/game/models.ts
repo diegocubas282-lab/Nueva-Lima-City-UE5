@@ -41,6 +41,10 @@ export interface PlayerRig {
   /** Visibilidad intercambiable entre el modelo humano y la armadura. */
   baseCharacterParts: THREE.Object3D[];
   ironManArmorParts: THREE.Object3D[];
+  /** Cuerpo con esqueleto (SkinnedMesh): se llena al cargar el modelo. */
+  syncBody?: () => void;
+  refreshOutfit?: (info: import('./wardrobe').OutfitFit) => void;
+  bodyReady?: boolean;
 }
 
 /**

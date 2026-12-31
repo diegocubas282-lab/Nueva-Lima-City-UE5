@@ -355,6 +355,13 @@ export interface WardrobeSave {
 
 const GROWTH_SECONDS = 900; // 15 min de juego para el crecimiento completo
 
+/** Información que el cuerpo con esqueleto necesita para vestirse y ocultar las piezas primitivas. */
+export interface OutfitFit {
+  torso: WardrobeItem; legs: WardrobeItem; shoes: WardrobeItem; hair: WardrobeItem; cap: WardrobeItem;
+  hide: THREE.Object3D[];
+  backpack: THREE.Object3D[];
+}
+
 export class CharacterCustomizer {
   equipped: Record<SlotId, string> = { ...DEFAULT_EQUIPPED };
   tattoos: string[] = [];
@@ -1238,6 +1245,22 @@ export class CharacterCustomizer {
     this.applyTattoos(bare, sleeve);
     if (this.anatomy) { const show = bare && !torso.openFront; this.anatomy.front.visible = show; this.anatomy.back.visible = show; }
     this.updateBodyMorph(this.morph);
+    this.rig.refreshOutfit?.(this.fitInfo());
+  }
+
+  /** Vuelve a aplicar el vestuario (p. ej. cuando termina de cargar el cuerpo con esqueleto). */
+  refreshVisuals() { this.apply(); }
+
+  private fitInfo(): OutfitFit {
+    const hide: THREE.Object3D[] = [
+      ...this.baseHair, ...this.sleeves, ...this.skinArms, ...this.forearms, ...this.lowerSleeves, ...this.legMeshes, ...this.legLower,
+      ...this.skinLowerLegs, ...this.skinUpperLegs, ...this.shoeMeshes, ...this.shafts, this.belly, this.blazerPanels, this.hem,
+      this.chestOpen, this.tee as THREE.Object3D, this.belt as THREE.Object3D, this.details, this.watch, this.rig.torso,
+    ].filter(Boolean) as THREE.Object3D[];
+    if (this.anatomy) hide.push(this.anatomy.front, this.anatomy.back);
+    for (const m of Object.values(this.tattooMeshes)) hide.push(m);
+    if (this.muscles) for (const arr of Object.values(this.muscles)) if (Array.isArray(arr)) hide.push(...(arr as THREE.Object3D[]));
+    return { torso: this.item('torso'), legs: this.item('legs'), shoes: this.item('shoes'), hair: this.item('hair'), cap: this.item('cap'), hide, backpack: this.backpack };
   }
 
   private applyHairStyle() {

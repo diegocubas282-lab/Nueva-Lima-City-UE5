@@ -656,7 +656,7 @@ export class NuevaLimaEngine {
 
     // Player Rig + Weapon Models
     this.playerRig = createPlayerModel(this.textures.contactShadow);
-    void attachRiggedBody(this.playerRig).catch((err) => console.warn('Cuerpo con esqueleto no disponible', err));
+    void attachRiggedBody(this.playerRig).then(() => this.wardrobe.refreshVisuals()).catch((err) => console.warn('Cuerpo con esqueleto no disponible', err));
     this.playerRig.group.position.set(this.px, this.py, this.pz);
     this.wardrobe = new CharacterCustomizer(this.playerRig);
     this.wardrobe.updateBodyMorph(this.body.morph());
@@ -2546,6 +2546,8 @@ export class NuevaLimaEngine {
     const armored = this.playerCharacter === 'ironman';
     const useOriginalModel = armored && !!this.ironManAssetRoot;
     for (const part of this.playerRig.baseCharacterParts) part.visible = !armored;
+    const riggedBody = this.playerRig.group.getObjectByName('rigged-body');
+    if (riggedBody) riggedBody.visible = !armored;
     for (const part of this.playerRig.ironManArmorParts) part.visible = armored && !useOriginalModel;
     if (this.ironManAssetRoot) this.ironManAssetRoot.visible = useOriginalModel;
     // El disco de sombra y el soporte de armas se conservan en ambos personajes.
