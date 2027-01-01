@@ -248,6 +248,8 @@ export class NuevaLimaEngine {
   private combatReady = 0;
   private swingRise = 0;
   private swingBlend = 0;
+  /** Brazo que dispara el cable: alterna en cada enganche. */
+  private swingRight = false;
   private swingPrevX = 0;
   private swingPrevZ = 0;
   private swingRope: THREE.Mesh | null = null;
@@ -2666,6 +2668,7 @@ export class NuevaLimaEngine {
       return;
     }
     const len = THREE.MathUtils.clamp(Math.hypot(a.ax - this.px, a.ay - this.py, a.az - this.pz), 8, 44);
+    this.swingRight = !this.swingRight;
     this.swingPrevX = this.px; this.swingPrevZ = this.pz;
     this.swing = { ax: a.ax, ay: a.ay, az: a.az, len, len0: len, t: 0, stuck: 0 };
     soundEngine.playJump();
@@ -2676,6 +2679,7 @@ export class NuevaLimaEngine {
     const h = Math.hypot(this.pvx, this.pvz);
     if (h > 3) { this.pvx *= 1.06; this.pvz *= 1.06; }
     if (this.pvy > 0) this.pvy += 2.5;
+    if (this.keys['Space'] === false && this.pvy > -3) this.pvy += 1.5;
     this.swing = null;
     this.swingBlend = 0;
     if (this.swingRope) this.swingRope.visible = false;
@@ -2732,7 +2736,7 @@ export class NuevaLimaEngine {
       this.scene.add(this.swingAnchor);
     }
     const hand = new THREE.Vector3();
-    (this.playerRig.rightWrist ?? this.playerRig.rightArmPivot).getWorldPosition(hand);
+    ((this.swingRight ? this.playerRig.rightWrist : this.playerRig.leftWrist) ?? (this.swingRight ? this.playerRig.rightArmPivot : this.playerRig.leftArmPivot)).getWorldPosition(hand);
     const a = new THREE.Vector3(this.swing!.ax, this.swing!.ay, this.swing!.az);
     const len = hand.distanceTo(a);
     this.swingRope.visible = true;
@@ -2770,16 +2774,20 @@ export class NuevaLimaEngine {
     rig.headGroup.rotation.x = d(rig.headGroup.rotation.x, -THREE.MathUtils.clamp(climb * 0.4, 0, 0.45) - rig.bodyPivot.rotation.x * 0.5, 6);
     rig.headGroup.rotation.y = d(rig.headGroup.rotation.y, -rig.bodyPivot.rotation.y * 0.8, 6);
 
-    // Brazo del cable: apunta al ancla con un poco de holgura; el codo se tensa al bajar.
-    rig.rightArmPivot.rotation.x = d(rig.rightArmPivot.rotation.x, -(Math.PI / 2 + climb * 0.75) + sway * 0.3, 8);
-    rig.rightArmPivot.rotation.z = d(rig.rightArmPivot.rotation.z, -0.08, 6);
-    rig.rightElbow.rotation.x = d(rig.rightElbow.rotation.x, -0.22 + down * 0.12, 7);
-    if (rig.rightWrist) rig.rightWrist.rotation.x = d(rig.rightWrist.rotation.x, 0.15, 7);
+    // Brazo del cable (alterna en cada enganche): apunta al ancla; el codo se tensa al bajar.
+    const R = this.swingRight;
+    const act = R ? { arm: rig.rightArmPivot, el: rig.rightElbow, wr: rig.rightWrist } : { arm: rig.leftArmPivot, el: rig.leftElbow, wr: rig.leftWrist };
+    const fre = R ? { arm: rig.leftArmPivot, el: rig.leftElbow, wr: rig.leftWrist } : { arm: rig.rightArmPivot, el: rig.rightElbow, wr: rig.rightWrist };
+    const sg = R ? 1 : -1;   // signo lateral: el brazo derecho abre con z negativo, el izquierdo con positivo
+    act.arm.rotation.x = d(act.arm.rotation.x, -(Math.PI / 2 + climb * 0.75) + sway * 0.3, 8);
+    act.arm.rotation.z = d(act.arm.rotation.z, -0.08 * sg, 6);
+    act.el.rotation.x = d(act.el.rotation.x, -0.22 + down * 0.12, 7);
+    if (act.wr) act.wr.rotation.x = d(act.wr.rotation.x, 0.15, 7);
     // Brazo libre: se abre para equilibrar y cambia con el arco (atrás al bajar, al frente al subir).
-    rig.leftArmPivot.rotation.x = d(rig.leftArmPivot.rotation.x, -0.2 - up * 0.55 + down * 0.35 + sway2, 5);
-    rig.leftArmPivot.rotation.z = d(rig.leftArmPivot.rotation.z, 0.38 + flex * 0.3, 5);
-    rig.leftElbow.rotation.x = d(rig.leftElbow.rotation.x, -0.5 - up * 0.3, 6);
-    if (rig.leftWrist) rig.leftWrist.rotation.x = d(rig.leftWrist.rotation.x, 0.05, 6);
+    fre.arm.rotation.x = d(fre.arm.rotation.x, -0.2 - up * 0.55 + down * 0.35 + sway2, 5);
+    fre.arm.rotation.z = d(fre.arm.rotation.z, -(0.38 + flex * 0.3) * sg, 5);
+    fre.el.rotation.x = d(fre.el.rotation.x, -0.5 - up * 0.3, 6);
+    if (fre.wr) fre.wr.rotation.x = d(fre.wr.rotation.x, 0.05, 6);
 
     // Piernas: se arrastran atrás al bajar/acelerar y se adelantan al subir; desfasadas para que no sean simétricas.
     const trail = 0.55 * flex * (1 - up) + 0.12;        // positivo = hacia atrás
@@ -10163,6 +10171,9 @@ export class NuevaLimaEngine {
       const sr = Math.min(1.3, Math.abs(this.activeVehicle.speed) / Math.max(1, this.activeVehicle.maxSpeed));
       targetFov = vt.fovBase + sr * sr * vt.fovSpeedGain + (this.launchTimer > 0 ? 4 : 0);
       this.updateChaseCamera(dt);
+    } else if (this.swing) {
+      // Planos más abiertos al ganar velocidad en el columpio.
+      targetFov = 68 + Math.min(1, Math.hypot(this.pvx, this.pvy, this.pvz) / 30) * 10;
     } else if (this.isAiming) {
       targetFov = activeSpec.aimFov ?? 48;
     } else if ((this.keys['ShiftLeft'] || this.keys['ShiftRight']) && Math.hypot(this.pvx, this.pvz) > 7.5) {
