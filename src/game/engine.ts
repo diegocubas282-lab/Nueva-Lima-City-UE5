@@ -268,6 +268,8 @@ export class NuevaLimaEngine {
   private ironManDeployParts: Array<{ mesh: THREE.Object3D; stageIndex: number; baseScale: THREE.Vector3; basePosition: THREE.Vector3; offset: THREE.Vector3 }> = [];
   private ironManBaseScale = 1;
   private ironManRightHand: THREE.Object3D | null = null;
+  private ironManFlightPoseBones: Array<{ bone: THREE.Bone; rest: THREE.Quaternion; target: THREE.Quaternion }> = [];
+  private ironManFlightPoseApplied = false;
   private ironManFlying = false;
   private ironManFlightAltitude = 0;
   private ironManRepulsorActive = false;
@@ -2463,6 +2465,32 @@ export class NuevaLimaEngine {
       if (this.disposed || !this.playerRig) return;
       const source = gltf.scene;
       source.updateMatrixWorld(true);
+      this.ironManFlightPoseBones = [];
+      const flightPose: Array<[string, number, number, number]> = [
+        ['CC_Base_Spine02', 0.45, 0, 0],
+        ['CC_Base_Head', -0.35, 0, 0],
+        ['CC_Base_R_Upperarm', -1.45, 0, -0.1],
+        ['CC_Base_R_Forearm', -0.1, 0, 0],
+        ['CC_Base_R_Hand', 0, 0, 0],
+        ['CC_Base_L_Upperarm', -1.45, 0, 0.1],
+        ['CC_Base_L_Forearm', -0.1, 0, 0],
+        ['CC_Base_L_Hand', 0, 0, 0],
+        ['CC_Base_L_Thigh', 0.12, 0, 0.05],
+        ['CC_Base_L_Calf', 0.15, 0, 0],
+        ['CC_Base_L_Foot', 0.25, 0, 0],
+        ['CC_Base_L_ToeBase', 0.2, 0, 0],
+        ['CC_Base_R_Thigh', 0.12, 0, -0.05],
+        ['CC_Base_R_Calf', 0.15, 0, 0],
+        ['CC_Base_R_Foot', 0.25, 0, 0],
+        ['CC_Base_R_ToeBase', 0.2, 0, 0],
+      ];
+      for (const [boneName, x, y, z] of flightPose) {
+        const bone = source.getObjectByName(boneName) as THREE.Bone | undefined;
+        if (!bone?.isBone) continue;
+        const rest = bone.quaternion.clone();
+        const offset = new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
+        this.ironManFlightPoseBones.push({ bone, rest, target: rest.clone().multiply(offset) });
+      }
 
       // No sustituir la armadura provisional por un GLB estático o sin el rig AccuRig.
       // Así evitamos que un export incompleto deje al jugador con una malla inmóvil.
@@ -2632,8 +2660,8 @@ export class NuevaLimaEngine {
         const raw = THREE.MathUtils.clamp((this.ironManSuitProgress - start) / (end - start), 0, 1);
         const eased = raw * raw * (3 - 2 * raw);
         part.mesh.visible = eased > 0.01;
-        part.mesh.scale.lerpVectors(new THREE.Vector3(0.001, 0.001, 0.001), part.baseScale, eased);
-        part.mesh.position.lerpVectors(part.basePosition.clone().add(part.offset), part.basePosition, eased);
+        part.mesh.scale.copy(part.baseScale).multiplyScalar(eased).addScalar(0.001 * (1 - eased));
+        part.mesh.position.copy(part.basePosition).addScaledVector(part.offset, 1 - eased);
       }
     } else if (this.ironManAssetRoot) {
       // Si el GLB trae una sola malla, se revela como una pieza completa:
@@ -2791,6 +2819,15 @@ export class NuevaLimaEngine {
     }
     this.setIronManAnimation(target);
     this.ironManMixer.update(Math.min(dt, 0.05));
+    if (this.ironManFlying && this.ironManFlightPoseBones.length > 0) {
+      const poseBlend = Math.min(1, dt * 8);
+      for (const part of this.ironManFlightPoseBones) part.bone.quaternion.slerp(part.target, poseBlend);
+      this.ironManFlightPoseApplied = true;
+    } else if (this.ironManFlightPoseApplied) {
+      // Devolver los huesos sin pista animada a su pose de reposo al apagar el vuelo.
+      for (const part of this.ironManFlightPoseBones) part.bone.quaternion.copy(part.rest);
+      this.ironManFlightPoseApplied = false;
+    }
     if (!this.ironManFlying) {
       this.ironManAssetRoot.rotation.x = THREE.MathUtils.damp(this.ironManAssetRoot.rotation.x, 0, 7, dt);
       this.ironManAssetRoot.rotation.z = THREE.MathUtils.damp(this.ironManAssetRoot.rotation.z, 0, 7, dt);
