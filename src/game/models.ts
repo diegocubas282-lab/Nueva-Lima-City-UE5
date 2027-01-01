@@ -45,6 +45,8 @@ export interface PlayerRig {
   syncBody?: () => void;
   refreshOutfit?: (info: import('./wardrobe').OutfitFit) => void;
   bodyReady?: boolean;
+  /** Esqueleto real (THREE.Skeleton) de 16 huesos construido sobre las articulaciones del rig clásico. */
+  skeleton?: THREE.Skeleton;
 }
 
 /**
@@ -401,7 +403,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   const group = new THREE.Group();
   group.add(createContactShadow(contactShadowTex, 0.92, 0.92, 0.52));
 
-  const bodyPivot = new THREE.Group();
+  const bodyPivot = new THREE.Bone() as unknown as THREE.Group;
   group.add(bodyPivot);
 
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xe0a578, roughness: 0.64 });
@@ -448,7 +450,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   bodyPivot.add(belt);
 
   // Smooth Spherical Head + Jaw + Hair + Curved Sunglasses (top = 1.80 m)
-  const headGroup = new THREE.Group();
+  const headGroup = new THREE.Bone() as unknown as THREE.Group;
   headGroup.position.set(0, 1.46, 0);
   bodyPivot.add(headGroup);
 
@@ -518,7 +520,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   headGroup.add(playerMouthMesh);
 
   // Smooth Capsule Arms (shoulder at y = 1.40 m)
-  const leftArmPivot = new THREE.Group();
+  const leftArmPivot = new THREE.Bone() as unknown as THREE.Group;
   leftArmPivot.position.set(-0.31, 1.4, 0);
   bodyPivot.add(leftArmPivot);
 
@@ -530,7 +532,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   leftSleeve.castShadow = true;
   leftArmPivot.add(leftSleeve);
 
-  const leftElbow = new THREE.Group();
+  const leftElbow = new THREE.Bone() as unknown as THREE.Group;
   leftElbow.position.y = -0.29;
   leftArmPivot.add(leftElbow);
   const leftForearm = new THREE.Mesh(armLowerGeo(0.17), skinMat);
@@ -540,7 +542,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
 
 
   const makeHand = (elbow: THREE.Group, side: -1 | 1) => {
-    const wrist = new THREE.Group();
+    const wrist = new THREE.Bone() as unknown as THREE.Group;
     wrist.position.y = -0.285;
     elbow.add(wrist);
     const palm = new THREE.Mesh(createPalmGeometry(0.07, 0.082, 0.036), skinMat);
@@ -563,7 +565,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   };
   const leftHand = makeHand(leftElbow, -1);
 
-  const rightArmPivot = new THREE.Group();
+  const rightArmPivot = new THREE.Bone() as unknown as THREE.Group;
   rightArmPivot.position.set(0.31, 1.4, 0);
   bodyPivot.add(rightArmPivot);
 
@@ -575,7 +577,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   rightSleeve.castShadow = true;
   rightArmPivot.add(rightSleeve);
 
-  const rightElbow = new THREE.Group();
+  const rightElbow = new THREE.Bone() as unknown as THREE.Group;
   rightElbow.position.y = -0.29;
   rightArmPivot.add(rightElbow);
   const rightForearm = new THREE.Mesh(armLowerGeo(0.17), skinMat);
@@ -600,7 +602,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   weaponMount.add(muzzleFlash);
 
   // Smooth Capsule Legs + Beveled Sneakers (hip at y = 0.84 m, sole at y = 0.00 m)
-  const leftLegPivot = new THREE.Group();
+  const leftLegPivot = new THREE.Bone() as unknown as THREE.Group;
   leftLegPivot.position.set(-0.135, 0.84, 0);
   bodyPivot.add(leftLegPivot);
 
@@ -609,20 +611,20 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
     upper.position.y = -0.19;
     upper.castShadow = true;
     pivot.add(upper);
-    const knee = new THREE.Group();
+    const knee = new THREE.Bone() as unknown as THREE.Group;
     knee.position.y = -0.38;
     pivot.add(knee);
     const lower = new THREE.Mesh(legLowerGeo(0.17), pantsMat);
     lower.position.y = -0.19;
     lower.castShadow = true;
     knee.add(lower);
-    const ankle = new THREE.Group();
+    const ankle = new THREE.Bone() as unknown as THREE.Group;
     ankle.position.y = -0.36;
     knee.add(ankle);
     const shoe = new THREE.Mesh(createShoeHeelGeometry(0.18, 0.105, 0.16), shoeMat);
     shoe.position.set(0, -0.045, -0.025);
     ankle.add(shoe);
-    const toe = new THREE.Group();
+    const toe = new THREE.Bone() as unknown as THREE.Group;
     toe.position.set(0, -0.05, 0.055);
     ankle.add(toe);
     const forefoot = new THREE.Mesh(createShoeToeGeometry(0.18, 0.085, 0.13), shoeMat);
@@ -632,7 +634,7 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   };
   const leftLeg = makeLeg(leftLegPivot);
 
-  const rightLegPivot = new THREE.Group();
+  const rightLegPivot = new THREE.Bone() as unknown as THREE.Group;
   rightLegPivot.position.set(0.135, 0.84, 0);
   bodyPivot.add(rightLegPivot);
   const rightLeg = makeLeg(rightLegPivot);
@@ -820,7 +822,20 @@ export function createPlayerModel(contactShadowTex: THREE.CanvasTexture): Player
   }
 
   ensureUVs(group);
+  // Esqueleto real: las articulaciones ya son THREE.Bone (mismo comportamiento que un Group); se nombran y se agrupan en un Skeleton.
+  const boneList: Array<[string, THREE.Object3D | undefined]> = [
+    ['hips', bodyPivot], ['head', headGroup],
+    ['upperarm_L', leftArmPivot], ['forearm_L', leftElbow], ['hand_L', leftHand.wrist],
+    ['upperarm_R', rightArmPivot], ['forearm_R', rightElbow], ['hand_R', rightHand.wrist],
+    ['thigh_L', leftLegPivot], ['shin_L', leftLeg.knee], ['foot_L', leftLeg.ankle], ['toe_L', leftLeg.toe],
+    ['thigh_R', rightLegPivot], ['shin_R', rightLeg.knee], ['foot_R', rightLeg.ankle], ['toe_R', rightLeg.toe],
+  ];
+  for (const [name, obj] of boneList) if (obj) obj.name = name;
+  group.updateMatrixWorld(true);
+  const skeleton = new THREE.Skeleton(boneList.map(([, o]) => o as THREE.Bone).filter(Boolean));
+
   return {
+    skeleton,
     group,
     baseCharacterParts,
     ironManArmorParts,

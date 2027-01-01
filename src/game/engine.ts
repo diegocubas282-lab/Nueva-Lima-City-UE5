@@ -242,6 +242,7 @@ export class NuevaLimaEngine {
   private playerCharacter: 'diego' | 'ironman' | 'vigia' = 'diego';
   /** Columpio de cable del Vigía Nocturno: ancla en un edificio y péndulo con cuerda de largo fijo. */
   private swing: { ax: number; ay: number; az: number; len: number; len0: number; t: number; stuck: number } | null = null;
+  private skeletonHelper: THREE.SkeletonHelper | null = null;
   private swingFailCooldown = 0;
   /** Segundos restantes de 'modo combate': con 0 el personaje camina con las manos relajadas y el arma guardada. */
   private combatReady = 0;
@@ -3522,6 +3523,18 @@ export class NuevaLimaEngine {
     if (this.wardrobeOpen && e.code !== 'Escape' && e.code !== 'KeyO') { e.preventDefault(); return; }
     soundEngine.unlock();
 
+    if (e.code === 'F8' && !e.repeat) {
+      // Ver / ocultar el esqueleto del personaje (depuración).
+      if (this.skeletonHelper) { this.scene.remove(this.skeletonHelper); this.skeletonHelper.dispose(); this.skeletonHelper = null; }
+      else {
+        const h = new THREE.SkeletonHelper(this.playerRig.group);
+        const m = h.material as THREE.LineBasicMaterial;
+        m.depthTest = false; m.depthWrite = false; m.color.set(0x38bdf8); m.linewidth = 2;
+        h.renderOrder = 999;
+        this.skeletonHelper = h;
+        this.scene.add(h);
+      }
+    }
     if (e.code === 'F10' && !e.repeat) {
       e.preventDefault();
       const command = window.prompt('Comandos de Nueva Lima City: SALUD, ARMADURA, DINERO, REPARAR, GUARDAR, CARGAR');
