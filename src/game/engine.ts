@@ -247,6 +247,8 @@ export class NuevaLimaEngine {
   /** Segundos restantes de 'modo combate': con 0 el personaje camina con las manos relajadas y el arma guardada. */
   private combatReady = 0;
   private swingRise = 0;
+  private airBlend = 0;
+  private airState = new Map<string, number>();
   private swingBlend = 0;
   /** Brazo que dispara el cable: alterna en cada enganche. */
   private swingRight = false;
@@ -2720,6 +2722,65 @@ export class NuevaLimaEngine {
     if (sp > 36) { const f = 36 / sp; this.pvx *= f; this.pvy *= f; this.pvz *= f; }
   }
 
+  /**
+   * Poses de vuelo libre del Vigía según el ángulo de la trayectoria (estudio de movimiento de la referencia):
+   * picada (cabeza abajo, brazos al frente), planeo (cuerpo casi horizontal con brazos y piernas abiertos)
+   * y ascenso (brazos arriba, rodillas recogidas).
+   */
+  private applyAirPose(dt: number) {
+    const rig = this.playerRig;
+    const sp = Math.hypot(this.pvx, this.pvy, this.pvz);
+    const hs = Math.hypot(this.pvx, this.pvz);
+    const sstep = (a: number, b: number, x: number) => { const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    const gamma = Math.atan2(this.pvy, Math.max(0.5, hs));
+    const active = sstep(5, 11, sp);
+    this.airBlend = THREE.MathUtils.damp(this.airBlend, active, 6, dt);
+    const w = this.airBlend;
+    if (w < 0.02) return;
+    const wDive = sstep(-0.3, -0.75, gamma);
+    const wRise = sstep(0.3, 0.7, gamma);
+    const wGlide = Math.max(0, 1 - wDive - wRise);
+    const t = this.timer.getElapsed();
+    const flutter = Math.sin(t * 5.2) * 0.03 * w;
+    const mix = (glide: number, dive: number, rise: number) => glide * wGlide + dive * wDive + rise * wRise;
+    // Cada articulación tiene su propio valor suavizado; así la marcha (que corre antes) no la arrastra de vuelta.
+    const B = (key: string, obj: THREE.Object3D, axis: 'x' | 'y' | 'z', target: number, k = 8) => {
+      let st = this.airState.get(key);
+      if (st === undefined || this.airBlend < 0.06) st = obj.rotation[axis];
+      st = THREE.MathUtils.damp(st, target, k, dt);
+      this.airState.set(key, st);
+      obj.rotation[axis] += (st - obj.rotation[axis]) * w;
+    };
+    // El cuerpo se alinea con la trayectoria, cabeza al frente: horizontal (~90°) en planeo, cabeza abajo en picada.
+    const alignPitch = THREE.MathUtils.clamp((Math.PI / 2 - gamma) * 0.9, 0.15, 2.7);
+    B('body.x', rig.bodyPivot, 'x', alignPitch, 7);
+    B('body.z', rig.bodyPivot, 'z', THREE.MathUtils.clamp(-(this.pvx * Math.cos(this.pAngle) - this.pvz * Math.sin(this.pAngle)) * 0.02, -0.3, 0.3), 6);
+    B('head.x', rig.headGroup, 'x', -THREE.MathUtils.clamp(alignPitch * 0.7, 0, 1.2), 6);
+    // brazos: abiertos en planeo, al frente en picada, arriba al subir (derecho = z negativo hacia afuera)
+    const armX = mix(-0.55, -2.7, -1.7), armZ = mix(1.15, 0.12, 0.35);
+    B('rarm.x', rig.rightArmPivot, 'x', armX + flutter);
+    B('larm.x', rig.leftArmPivot, 'x', armX - flutter);
+    B('rarm.z', rig.rightArmPivot, 'z', -armZ);
+    B('larm.z', rig.leftArmPivot, 'z', armZ);
+    const elb = mix(-0.25, -0.08, -0.5);
+    B('rel', rig.rightElbow, 'x', elb);
+    B('lel', rig.leftElbow, 'x', elb);
+    // piernas: abiertas y atrás en planeo, juntas y rectas en picada, recogidas al subir
+    const hipX = mix(0.25, 0.1, -0.65), kneeX = mix(0.3, 0.08, 1.05), spread = mix(0.32, 0.03, 0.12);
+    B('rleg.x', rig.rightLegPivot, 'x', hipX + flutter);
+    B('lleg.x', rig.leftLegPivot, 'x', hipX - flutter);
+    B('rleg.z', rig.rightLegPivot, 'z', -spread);
+    B('lleg.z', rig.leftLegPivot, 'z', spread);
+    B('rkn', rig.rightKnee, 'x', kneeX);
+    B('lkn', rig.leftKnee, 'x', kneeX * 0.9);
+    B('rank', rig.rightAnkle, 'x', 0.3);
+    B('lank', rig.leftAnkle, 'x', 0.3);
+    // El tronco gira alrededor de la cadera (no de los pies): se compensa la posición del pivote.
+    const th = rig.bodyPivot.rotation.x;
+    rig.bodyPivot.position.y += (0.9 * (1 - Math.cos(th)) - rig.bodyPivot.position.y) * w;
+    rig.bodyPivot.position.z = -0.9 * Math.sin(th) * w;
+  }
+
   private updateSwingVisual() {
     if (!this.swing) {
       if (this.swingRope) this.swingRope.visible = false;
@@ -2768,7 +2829,7 @@ export class NuevaLimaEngine {
     const sway = Math.sin(t * 2.3) * 0.035, sway2 = Math.sin(t * 1.7 + 1.3) * 0.03;
 
     // Tronco: se echa hacia atrás al bajar y se encoge al subir; balanceo lateral según el movimiento.
-    rig.bodyPivot.rotation.x = d(rig.bodyPivot.rotation.x, 0.12 + THREE.MathUtils.clamp(fwd * 0.01, -0.25, 0.25) - down * 0.18 * flex + up * 0.2 * flex, 5);
+    rig.bodyPivot.rotation.x = d(rig.bodyPivot.rotation.x, 0.12 + THREE.MathUtils.clamp(fwd * 0.01, -0.25, 0.25) - down * 0.18 * flex + up * 0.2 * flex + flex * 0.3 * (1 - up), 5);
     rig.bodyPivot.rotation.z = d(rig.bodyPivot.rotation.z, THREE.MathUtils.clamp(-side * 0.022, -0.26, 0.26) + sway * 0.4, 5);
     rig.bodyPivot.rotation.y = d(rig.bodyPivot.rotation.y, 0.12 + sway2 * 0.4, 5);
     rig.headGroup.rotation.x = d(rig.headGroup.rotation.x, -THREE.MathUtils.clamp(climb * 0.4, 0, 0.45) - rig.bodyPivot.rotation.x * 0.5, 6);
@@ -8049,6 +8110,8 @@ export class NuevaLimaEngine {
     }
 
     if (this.swing) this.applySwingPose(dt);
+    else if (this.playerCharacter === 'vigia' && !this.grounded && !this.isSwimming) this.applyAirPose(dt);
+    else { this.airBlend = THREE.MathUtils.damp(this.airBlend, 0, 10, dt); this.airState.clear(); this.playerRig.bodyPivot.position.z = THREE.MathUtils.damp(this.playerRig.bodyPivot.position.z, 0, 12, dt); }
     this.updateSwingVisual();
 
     if (this.edgeTurnDir !== 0 && document.pointerLockElement !== this.renderer.domElement) {
