@@ -2738,19 +2738,35 @@ export class NuevaLimaEngine {
 
   private applySwingPose(dt: number) {
     const rig = this.playerRig;
-    const k = 14;
-    const d = (cur: number, to: number) => THREE.MathUtils.damp(cur, to, k, dt);
+    const d = (cur: number, to: number, k = 12) => THREE.MathUtils.damp(cur, to, k, dt);
     const sw = this.swing!;
-    const climb = Math.atan2(sw.ay - this.py, Math.hypot(sw.ax - this.px, sw.az - this.pz));
+    const horiz = Math.hypot(sw.ax - this.px, sw.az - this.pz);
+    const climb = Math.atan2(sw.ay - this.py, horiz);
+    // velocidad en ejes del personaje: adelante / lado
+    const fwd = this.pvx * Math.sin(this.pAngle) + this.pvz * Math.cos(this.pAngle);
+    const side = this.pvx * Math.cos(this.pAngle) - this.pvz * Math.sin(this.pAngle);
+    const flex = THREE.MathUtils.clamp(Math.hypot(this.pvx, this.pvy, this.pvz) / 12, 0, 1);
+    // tronco y cabeza (2): el tronco se inclina con la velocidad, la cabeza mira al ancla
+    rig.bodyPivot.rotation.x = d(rig.bodyPivot.rotation.x, 0.2 + THREE.MathUtils.clamp(fwd * 0.012, -0.3, 0.3));
+    rig.bodyPivot.rotation.z = d(rig.bodyPivot.rotation.z, THREE.MathUtils.clamp(-side * 0.026, -0.3, 0.3));
+    rig.headGroup.rotation.x = d(rig.headGroup.rotation.x, -THREE.MathUtils.clamp(climb * 0.45, 0, 0.5), 8);
+    // brazos (6): el derecho apunta al ancla; el izquierdo se abre para equilibrar
     rig.rightArmPivot.rotation.x = d(rig.rightArmPivot.rotation.x, -(Math.PI / 2 + climb * 0.8));
-    rig.rightElbow.rotation.x = d(rig.rightElbow.rotation.x, -0.1);
-    rig.leftArmPivot.rotation.x = d(rig.leftArmPivot.rotation.x, 0.55);
-    rig.leftElbow.rotation.x = d(rig.leftElbow.rotation.x, -0.9);
-    rig.leftLegPivot.rotation.x = d(rig.leftLegPivot.rotation.x, 0.75);
-    rig.leftKnee.rotation.x = d(rig.leftKnee.rotation.x, 1.1);
-    rig.rightLegPivot.rotation.x = d(rig.rightLegPivot.rotation.x, -0.25);
-    rig.rightKnee.rotation.x = d(rig.rightKnee.rotation.x, 0.5);
-    rig.bodyPivot.rotation.x = d(rig.bodyPivot.rotation.x, 0.28);
+    rig.rightElbow.rotation.x = d(rig.rightElbow.rotation.x, -0.15);
+    if (rig.rightWrist) rig.rightWrist.rotation.x = d(rig.rightWrist.rotation.x, 0.17);
+    rig.leftArmPivot.rotation.x = d(rig.leftArmPivot.rotation.x, -0.45);
+    rig.leftArmPivot.rotation.z = d(rig.leftArmPivot.rotation.z, 0.5);
+    rig.leftElbow.rotation.x = d(rig.leftElbow.rotation.x, -0.6);
+    if (rig.leftWrist) rig.leftWrist.rotation.x = d(rig.leftWrist.rotation.x, 0);
+    // piernas (8): una recogida, la otra más extendida; se flexionan más con la velocidad
+    rig.rightLegPivot.rotation.x = d(rig.rightLegPivot.rotation.x, 0.2 + 0.7 * flex);
+    rig.rightKnee.rotation.x = d(rig.rightKnee.rotation.x, 0.3 + 1.0 * flex);
+    rig.rightAnkle.rotation.x = d(rig.rightAnkle.rotation.x, 0.2 * flex);
+    if (rig.rightToe) rig.rightToe.rotation.x = d(rig.rightToe.rotation.x, 0.25 * flex);
+    rig.leftLegPivot.rotation.x = d(rig.leftLegPivot.rotation.x, -0.15 - 0.25 * flex);
+    rig.leftKnee.rotation.x = d(rig.leftKnee.rotation.x, 0.2 + 0.5 * flex);
+    rig.leftAnkle.rotation.x = d(rig.leftAnkle.rotation.x, 0.15 * flex);
+    if (rig.leftToe) rig.leftToe.rotation.x = d(rig.leftToe.rotation.x, 0.15 * flex);
   }
 
   public setMarketMenuOpen(open: boolean, restaurant = false) {
