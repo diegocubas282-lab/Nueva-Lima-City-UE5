@@ -365,6 +365,8 @@ export interface OutfitFit {
 export class CharacterCustomizer {
   equipped: Record<SlotId, string> = { ...DEFAULT_EQUIPPED };
   tattoos: string[] = [];
+  /** Se llama al terminar cada apply(); el motor lo usa para re-teñir al héroe. */
+  onApplied?: () => void;
   owned = new Set<string>(CATALOG.filter((i) => i.price === 0).map((i) => i.id));
   hairColor = 0x181512;
   hairGrowth = 1;
@@ -1246,12 +1248,13 @@ export class CharacterCustomizer {
     if (this.anatomy) { const show = bare && !torso.openFront; this.anatomy.front.visible = show; this.anatomy.back.visible = show; }
     this.updateBodyMorph(this.morph);
     this.rig.refreshOutfit?.(this.fitInfo());
+    this.onApplied?.();
   }
 
   /** Vuelve a aplicar el vestuario (p. ej. cuando termina de cargar el cuerpo con esqueleto). */
   refreshVisuals() { this.apply(); }
 
-  private fitInfo(): OutfitFit {
+  fitInfo(): OutfitFit {
     const hide: THREE.Object3D[] = [
       ...this.baseHair, ...this.sleeves, ...this.skinArms, ...this.forearms, ...this.lowerSleeves, ...this.legMeshes, ...this.legLower,
       ...this.skinLowerLegs, ...this.skinUpperLegs, ...this.shoeMeshes, ...this.shafts, this.belly, this.blazerPanels, this.hem,

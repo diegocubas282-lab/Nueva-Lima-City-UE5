@@ -9,8 +9,8 @@ interface WardrobeMenuProps {
   onBuy: (id: string) => void;
   onDye: (index: number) => void;
   onTrain: (kind: 'weights' | 'cardio' | 'mobility' | 'circuit') => void;
-  selectedCharacter: 'diego' | 'ironman';
-  onSelectCharacter: (character: 'diego' | 'ironman') => void;
+  selectedCharacter: 'diego' | 'ironman' | 'vigia';
+  onSelectCharacter: (character: 'diego' | 'ironman' | 'vigia') => void;
   onClose: () => void;
 }
 
@@ -82,7 +82,7 @@ export function WardrobeMenu({ hud, onPreview, onClearPreview, onBuy, onDye, onT
 
         <section className="border-b border-white/10 bg-black/20 px-3 py-3">
           <p className="mb-2 text-[10px] font-black uppercase tracking-[0.22em] text-amber-200">Personaje jugable</p>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             <button type="button" onClick={() => onSelectCharacter('diego')} aria-pressed={selectedCharacter === 'diego'}
               className={selectedCharacter === 'diego' ? 'rounded-lg border border-amber-300 bg-amber-300/15 px-3 py-2 text-left' : 'rounded-lg border border-white/15 px-3 py-2 text-left hover:bg-white/5'}>
               <span className="block text-xs font-black uppercase">Diego</span>
@@ -92,6 +92,11 @@ export function WardrobeMenu({ hud, onPreview, onClearPreview, onBuy, onDye, onT
               className={selectedCharacter === 'ironman' ? 'rounded-lg border border-amber-300 bg-amber-300/15 px-3 py-2 text-left' : 'rounded-lg border border-white/15 px-3 py-2 text-left hover:bg-white/5'}>
               <span className="block text-xs font-black uppercase text-amber-200">Iron Man · Mark VII</span>
               <span className="mt-1 block text-[10px] text-white/55">Armadura completa · rig jugable</span>
+            </button>
+            <button type="button" onClick={() => onSelectCharacter('vigia')} aria-pressed={selectedCharacter === 'vigia'}
+              className={selectedCharacter === 'vigia' ? 'rounded-lg border border-sky-300 bg-sky-300/15 px-3 py-2 text-left' : 'rounded-lg border border-white/15 px-3 py-2 text-left hover:bg-white/5'}>
+              <span className="block text-xs font-black uppercase text-sky-200">Vigía Nocturno</span>
+              <span className="mt-1 block text-[10px] text-white/55">Cable de gancho · Espacio en el aire para columpiarte</span>
             </button>
           </div>
         </section>

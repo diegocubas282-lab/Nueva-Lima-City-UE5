@@ -238,7 +238,16 @@ export class NuevaLimaEngine {
   private dirLight!: THREE.DirectionalLight;
 
   private playerRig!: PlayerRig;
-  private playerCharacter: 'diego' | 'ironman' = 'diego';
+  private playerCharacter: 'diego' | 'ironman' | 'vigia' = 'diego';
+  /** Columpio de cable del Vigía Nocturno: ancla en un edificio y péndulo con cuerda de largo fijo. */
+  private swing: { ax: number; ay: number; az: number; len: number; len0: number; t: number; stuck: number } | null = null;
+  private swingFailCooldown = 0;
+  private swingPrevX = 0;
+  private swingPrevZ = 0;
+  private swingRope: THREE.Mesh | null = null;
+  private swingAnchor: THREE.Mesh | null = null;
+  private heroVisor: THREE.Group | null = null;
+  private heroEmblem: THREE.Mesh | null = null;
   private ironManAssetRoot: THREE.Group | null = null;
   private ironManMixer: THREE.AnimationMixer | null = null;
   private ironManActions = new Map<string, THREE.AnimationAction>();
@@ -660,8 +669,10 @@ export class NuevaLimaEngine {
     this.playerRig.group.position.set(this.px, this.py, this.pz);
     this.wardrobe = new CharacterCustomizer(this.playerRig);
     this.wardrobe.updateBodyMorph(this.body.morph());
+    this.wardrobe.onApplied = () => this.applyHeroLook();
     try {
-      this.playerCharacter = localStorage.getItem('nueva-lima-playable-character-v1') === 'ironman' ? 'ironman' : 'diego';
+      const savedChar = localStorage.getItem('nueva-lima-playable-character-v1');
+      this.playerCharacter = savedChar === 'ironman' ? 'ironman' : savedChar === 'vigia' ? 'vigia' : 'diego';
     } catch { this.playerCharacter = 'diego'; }
     this.applyPlayerCharacterVisibility();
     // Una instalación/partida nueva comienza con el aspecto y las estadísticas base.
@@ -2398,7 +2409,7 @@ export class NuevaLimaEngine {
   }
 
   /** Cambia de Diego a la armadura Mark VII sin sustituir el rig de movimiento. */
-  public selectPlayerCharacter(character: 'diego' | 'ironman') {
+  public selectPlayerCharacter(character: 'diego' | 'ironman' | 'vigia') {
     if (this.activeVehicle || this.flyingAircraft || this.playerRagdoll) {
       this.showBanner('Baja del vehículo y espera a estar de pie para cambiar de personaje.', 2.4);
       return;
@@ -2406,7 +2417,9 @@ export class NuevaLimaEngine {
     this.playerCharacter = character;
     this.applyPlayerCharacterVisibility();
     try { localStorage.setItem('nueva-lima-playable-character-v1', character); } catch { /* almacenamiento opcional */ }
-    this.showBanner(character === 'ironman' ? 'Armadura Mark VII equipada' : 'Diego equipado', 2.0);
+    this.releaseSwing();
+    this.wardrobe.refreshVisuals();
+    this.showBanner(character === 'ironman' ? 'Armadura Mark VII equipada' : character === 'vigia' ? 'Vigía Nocturno · en el aire mantén Espacio para columpiarte de un edificio' : 'Diego equipado', character === 'vigia' ? 4.5 : 2.0);
     this.pushHUD(true);
   }
 
@@ -2551,6 +2564,191 @@ export class NuevaLimaEngine {
     for (const part of this.playerRig.ironManArmorParts) part.visible = armored && !useOriginalModel;
     if (this.ironManAssetRoot) this.ironManAssetRoot.visible = useOriginalModel;
     // El disco de sombra y el soporte de armas se conservan en ambos personajes.
+  }
+
+  /** Aspecto fijo del Vigía: traje negro con detalles azules y visor. Se reaplica tras cada apply() del guardarropa. */
+  private applyHeroLook() {
+    const rig = this.playerRig;
+    if (!rig) return;
+    const hero = this.playerCharacter === 'vigia';
+    if (!this.heroVisor) {
+      const g = new THREE.Group();
+      const m = new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0ea5e9, emissiveIntensity: 0.9, roughness: 0.35 });
+      for (const side of [-1, 1]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.022, 0.03), m);
+        bar.position.set(side * 0.058, 0.138, 0.134);
+        bar.rotation.set(0, side * -0.45, side * 0.24);
+        g.add(bar);
+      }
+      // Emblema propio: rombo azul en el pecho (se mueve con el torso).
+      const em = new THREE.Mesh(new THREE.CircleGeometry(0.075, 4), new THREE.MeshStandardMaterial({ color: 0x1d4ed8, emissive: 0x1e40af, emissiveIntensity: 0.7, roughness: 0.4 }));
+      em.rotation.z = Math.PI / 4 * 0 + Math.PI / 2 * 0;
+      em.scale.set(0.8, 1.15, 1);
+      em.position.set(0, 1.33, 0.142);
+      em.name = 'hero-emblem';
+      rig.bodyPivot.add(em);
+      this.heroEmblem = em;
+      rig.headGroup.add(g);
+      this.heroVisor = g;
+    }
+    this.heroVisor.visible = hero;
+    if (this.heroEmblem) this.heroEmblem.visible = hero;
+    rig.hairMaterial.visible = !hero;
+    if (!hero) return;
+    const flat = (m: THREE.Material, color: number) => {
+      const sm = m as THREE.MeshStandardMaterial;
+      sm.color.setHex(color);
+      if (sm.map) { sm.map = null; sm.needsUpdate = true; }
+      sm.roughness = 0.5;
+    };
+    flat(rig.skinMaterial, 0x0b0e14);
+    flat(rig.outfitMaterials.jacket, 0x0c0f16);
+    flat(rig.outfitMaterials.pants, 0x15337a);
+    flat(rig.outfitMaterials.shoes, 0x0b0e14);
+    const info = this.wardrobe.fitInfo();
+    const fixed = (it: typeof info.torso, extra: Record<string, unknown>) => ({ ...it, ...extra }) as typeof info.torso;
+    rig.refreshOutfit?.({
+      ...info,
+      torso: fixed(info.torso, { loose: false, lapel: false, bare: false, hood: false, sleeves: 'long' }),
+      legs: fixed(info.legs, { shorts: false, id: 'legs_heroe' }),
+      shoes: fixed(info.shoes, { shoeStyle: 'boot' }),
+      hair: fixed(info.hair, { hairStyle: 'bald' }),
+    });
+    // sin capucha ni gorra para que se vea la máscara
+    rig.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && mesh.geometry.type === 'TorusGeometry' && mesh.material === rig.outfitMaterials.jacket) mesh.visible = false;
+    });
+  }
+
+  // ---------- Columpio de cable (Vigía Nocturno) ----------
+  private findSwingAnchor(): { ax: number; ay: number; az: number } | null {
+    const fx = -Math.sin(this.camYaw), fz = -Math.cos(this.camYaw);
+    let best: { ax: number; ay: number; az: number; score: number } | null = null;
+    for (const d of [8, 14, 20, 26, 32, 38]) {
+      for (const a of [0, -0.5, 0.5]) {
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const dx = fx * ca - fz * sa, dz = fx * sa + fz * ca;
+        const sx = this.px + dx * d, sz = this.pz + dz * d;
+        for (const wc of this.solidCollidersAt(sx, sz)) {
+          if (wc.tag.startsWith('torre_escalera_')) continue;
+          const top = wc.y + wc.h;
+          if (top < this.py + 9) continue;
+          const cx = THREE.MathUtils.clamp(this.px, wc.x - wc.w / 2, wc.x + wc.w / 2);
+          const cz = THREE.MathUtils.clamp(this.pz, wc.z - wc.d / 2, wc.z + wc.d / 2);
+          const hx = cx - this.px, hz = cz - this.pz;
+          const hd = Math.hypot(hx, hz);
+          if (hd < 5 || hd > 46) continue;
+          if ((hx * fx + hz * fz) / hd < 0.35) continue;
+          const ay = Math.min(top - 0.6, this.py + 26);
+          if (ay < this.py + 7) continue;
+          const score = hd + Math.abs(a) * 12 + Math.abs(ay - (this.py + 20)) * 0.4;
+          if (!best || score < best.score) best = { ax: cx - (hx / hd) * 2.2, ay, az: cz - (hz / hd) * 2.2, score };
+        }
+      }
+    }
+    return best;
+  }
+
+  private tryAttachSwing() {
+    if (this.swing || this.grounded || this.playerCharacter !== 'vigia') return;
+    const a = this.findSwingAnchor();
+    if (!a) {
+      if (this.swingFailCooldown <= 0) { this.showBanner('No hay dónde enganchar el cable: apunta la cámara hacia un edificio alto', 1.6); this.swingFailCooldown = 1.2; }
+      return;
+    }
+    const len = THREE.MathUtils.clamp(Math.hypot(a.ax - this.px, a.ay - this.py, a.az - this.pz), 8, 44);
+    this.swingPrevX = this.px; this.swingPrevZ = this.pz;
+    this.swing = { ax: a.ax, ay: a.ay, az: a.az, len, len0: len, t: 0, stuck: 0 };
+    soundEngine.playJump();
+  }
+
+  private releaseSwing() {
+    if (!this.swing) return;
+    const h = Math.hypot(this.pvx, this.pvz);
+    if (h > 3) { this.pvx *= 1.06; this.pvz *= 1.06; }
+    if (this.pvy > 0) this.pvy += 2.5;
+    this.swing = null;
+    if (this.swingRope) this.swingRope.visible = false;
+    if (this.swingAnchor) this.swingAnchor.visible = false;
+  }
+
+  /** Péndulo: cuerda de largo fijo (restricción esférica) + empuje al pasar bajo el ancla + control aéreo suave. */
+  private stepSwing(dt: number, wishX: number, wishZ: number) {
+    const sw = this.swing;
+    if (!sw) return;
+    sw.t += dt;
+    const prevX = this.swingPrevX, prevZ = this.swingPrevZ;
+    let dx = this.px - sw.ax, dy = this.py - sw.ay, dz = this.pz - sw.az;
+    let dist = Math.hypot(dx, dy, dz) || 1;
+    // la cuerda se recoge un poco para no arrastrar al suelo
+    // Recoge cable para mantener al menos 3.5 m de altura sobre el suelo bajo el jugador (el arco no llega a tocar la calle).
+    const targetLen = Math.max(8, Math.min(sw.len0, sw.ay - (groundHeightAt(this.px, this.pz) + 3.5)));
+    sw.len = THREE.MathUtils.damp(sw.len, targetLen, 6, dt);
+    if (dist > sw.len) {
+      const nx = dx / dist, ny = dy / dist, nz = dz / dist;
+      this.px = sw.ax + nx * sw.len; this.py = sw.ay + ny * sw.len; this.pz = sw.az + nz * sw.len;
+      const vr = this.pvx * nx + this.pvy * ny + this.pvz * nz;
+      if (vr > 0) { this.pvx -= vr * nx; this.pvy -= vr * ny; this.pvz -= vr * nz; }
+      dist = sw.len; dx = this.px - sw.ax; dy = this.py - sw.ay; dz = this.pz - sw.az;
+    }
+    const h = Math.hypot(this.pvx, this.pvz);
+    if (h > 1 && this.py < sw.ay - 3) {
+      const k = 9 * dt / h;
+      this.pvx += this.pvx * k; this.pvz += this.pvz * k;
+    }
+    this.pvx += wishX * 7 * dt; this.pvz += wishZ * 7 * dt;
+    // Atascado contra una pared: velocidad alta pero sin avanzar → soltar el cable.
+    const moved = Math.hypot(this.px - prevX, this.pz - prevZ) / Math.max(dt, 1e-4);
+    if (sw.t > 0.5 && Math.hypot(this.pvx, this.pvz) > 6 && moved < 1.5) sw.stuck += dt; else sw.stuck = 0;
+    this.swingPrevX = this.px; this.swingPrevZ = this.pz;
+    if (sw.stuck > 0.25) { this.releaseSwing(); return; }
+    const sp = Math.hypot(this.pvx, this.pvy, this.pvz);
+    if (sp > 36) { const f = 36 / sp; this.pvx *= f; this.pvy *= f; this.pvz *= f; }
+  }
+
+  private updateSwingVisual() {
+    if (!this.swing) {
+      if (this.swingRope) this.swingRope.visible = false;
+      if (this.swingAnchor) this.swingAnchor.visible = false;
+      return;
+    }
+    if (!this.swingRope) {
+      const geo = new THREE.CylinderGeometry(0.06, 0.06, 1, 6);
+      geo.rotateX(Math.PI / 2);
+      this.swingRope = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
+      this.swingRope.frustumCulled = false;
+      this.scene.add(this.swingRope);
+      this.swingAnchor = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+      this.scene.add(this.swingAnchor);
+    }
+    const hand = new THREE.Vector3();
+    (this.playerRig.rightWrist ?? this.playerRig.rightArmPivot).getWorldPosition(hand);
+    const a = new THREE.Vector3(this.swing!.ax, this.swing!.ay, this.swing!.az);
+    const len = hand.distanceTo(a);
+    this.swingRope.visible = true;
+    this.swingRope.position.copy(hand).lerp(a, 0.5);
+    this.swingRope.scale.set(1, 1, len);
+    this.swingRope.lookAt(a);
+    this.swingAnchor!.visible = true;
+    this.swingAnchor!.position.copy(a);
+  }
+
+  private applySwingPose(dt: number) {
+    const rig = this.playerRig;
+    const k = 14;
+    const d = (cur: number, to: number) => THREE.MathUtils.damp(cur, to, k, dt);
+    const sw = this.swing!;
+    const climb = Math.atan2(sw.ay - this.py, Math.hypot(sw.ax - this.px, sw.az - this.pz));
+    rig.rightArmPivot.rotation.x = d(rig.rightArmPivot.rotation.x, -(Math.PI / 2 + climb * 0.8));
+    rig.rightElbow.rotation.x = d(rig.rightElbow.rotation.x, -0.1);
+    rig.leftArmPivot.rotation.x = d(rig.leftArmPivot.rotation.x, 0.55);
+    rig.leftElbow.rotation.x = d(rig.leftElbow.rotation.x, -0.9);
+    rig.leftLegPivot.rotation.x = d(rig.leftLegPivot.rotation.x, 0.75);
+    rig.leftKnee.rotation.x = d(rig.leftKnee.rotation.x, 1.1);
+    rig.rightLegPivot.rotation.x = d(rig.rightLegPivot.rotation.x, -0.25);
+    rig.rightKnee.rotation.x = d(rig.rightKnee.rotation.x, 0.5);
+    rig.bodyPivot.rotation.x = d(rig.bodyPivot.rotation.x, 0.28);
   }
 
   public setMarketMenuOpen(open: boolean, restaurant = false) {
@@ -3410,12 +3608,16 @@ export class NuevaLimaEngine {
         this.trySoftLockOn();
       }
     } else if (e.code === 'KeyB') this.bribePolice();
-    else if (e.code === 'Space' && !this.activeVehicle && !this.isSwimming) this.triggerJumpOrClimb();
+    else if (e.code === 'Space' && !this.activeVehicle && !this.isSwimming) {
+      if (this.playerCharacter === 'vigia' && !this.grounded) this.tryAttachSwing();
+      else if (!e.repeat) this.triggerJumpOrClimb();
+    }
   };
 
   private onKeyUp = (e: KeyboardEvent) => {
     this.keys[e.code] = false;
     if (e.code === 'KeyQ') this.meleeGuardHeld = false;
+    if (e.code === 'Space') this.releaseSwing();
     if (e.code === 'Tab') {
       e.preventDefault();
       this.setWeaponWheelOpen(false);
@@ -7472,7 +7674,7 @@ export class NuevaLimaEngine {
         const dashDirZ = wishX !== 0 || wishZ !== 0 ? wishZ : Math.cos(this.pAngle);
         this.pvx = dashDirX * 17.5;
         this.pvz = dashDirZ * 17.5;
-      } else {
+      } else if (!this.swing) {
         const dampLambda = this.grounded ? 14 : 5;
         this.pvx = THREE.MathUtils.damp(this.pvx, wishX * baseSpeed, dampLambda, dt);
         this.pvz = THREE.MathUtils.damp(this.pvz, wishZ * baseSpeed, dampLambda, dt);
@@ -7519,11 +7721,14 @@ export class NuevaLimaEngine {
         (inCentralUnderground ? -12.15 : groundHeightAt(this.px, this.pz));
       this.pvy -= 22 * dt;
       this.py += this.pvy * dt;
+      this.swingFailCooldown = Math.max(0, this.swingFailCooldown - dt);
+      if (this.swing) this.stepSwing(dt, wishX, wishZ);
 
       if (this.py <= floorY) {
         this.py = floorY;
         this.pvy = 0;
         this.grounded = true;
+        if (this.swing) this.releaseSwing();
       } else {
         this.grounded = false;
       }
@@ -7762,6 +7967,9 @@ export class NuevaLimaEngine {
         this.playerRig.leftArmPivot.rotation.z, roll * 0.35, 9, dt
       );
     }
+
+    if (this.swing) this.applySwingPose(dt);
+    this.updateSwingVisual();
 
     if (this.edgeTurnDir !== 0 && document.pointerLockElement !== this.renderer.domElement) {
       this.camYaw += this.edgeTurnDir * dt * 2.1;

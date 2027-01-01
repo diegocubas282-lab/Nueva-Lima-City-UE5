@@ -384,7 +384,7 @@ export interface CharacterHUD {
 
 export interface HUDState {
   /** Personaje controlado por el jugador. */
-  playerCharacter: 'diego' | 'ironman';
+  playerCharacter: 'diego' | 'ironman' | 'vigia';
   started: boolean;
   gameOver: boolean;
   weather: WeatherMode;
