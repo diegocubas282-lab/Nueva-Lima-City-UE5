@@ -243,6 +243,10 @@ export class NuevaLimaEngine {
   /** Columpio de cable del Vigía Nocturno: ancla en un edificio y péndulo con cuerda de largo fijo. */
   private swing: { ax: number; ay: number; az: number; len: number; len0: number; t: number; stuck: number } | null = null;
   private swingFailCooldown = 0;
+  /** Segundos restantes de 'modo combate': con 0 el personaje camina con las manos relajadas y el arma guardada. */
+  private combatReady = 0;
+  private swingRise = 0;
+  private swingBlend = 0;
   private swingPrevX = 0;
   private swingPrevZ = 0;
   private swingRope: THREE.Mesh | null = null;
@@ -2184,6 +2188,7 @@ export class NuevaLimaEngine {
       return;
     }
     this.currentWeaponId = id;
+    this.combatReady = 3;
     this.isReloading = false;
     this.reloadTimer = 0;
     Object.entries(this.weaponMeshes).forEach(([k, mesh]) => {
@@ -2671,6 +2676,7 @@ export class NuevaLimaEngine {
     if (h > 3) { this.pvx *= 1.06; this.pvz *= 1.06; }
     if (this.pvy > 0) this.pvy += 2.5;
     this.swing = null;
+    this.swingBlend = 0;
     if (this.swingRope) this.swingRope.visible = false;
     if (this.swingAnchor) this.swingAnchor.visible = false;
   }
@@ -2738,35 +2744,58 @@ export class NuevaLimaEngine {
 
   private applySwingPose(dt: number) {
     const rig = this.playerRig;
-    const d = (cur: number, to: number, k = 12) => THREE.MathUtils.damp(cur, to, k, dt);
     const sw = this.swing!;
+    // Entrada gradual (0.3 s) para que el cuerpo no "salte" a la pose al enganchar.
+    this.swingBlend = Math.min(1, this.swingBlend + dt / 0.3);
+    const w = this.swingBlend * this.swingBlend * (3 - 2 * this.swingBlend);
+    const d = (cur: number, to: number, k = 7) => THREE.MathUtils.damp(cur, cur + (to - cur) * w, k, dt);
+    const t = this.timer.getElapsed();
     const horiz = Math.hypot(sw.ax - this.px, sw.az - this.pz);
     const climb = Math.atan2(sw.ay - this.py, horiz);
-    // velocidad en ejes del personaje: adelante / lado
     const fwd = this.pvx * Math.sin(this.pAngle) + this.pvz * Math.cos(this.pAngle);
     const side = this.pvx * Math.cos(this.pAngle) - this.pvz * Math.sin(this.pAngle);
-    const flex = THREE.MathUtils.clamp(Math.hypot(this.pvx, this.pvy, this.pvz) / 12, 0, 1);
-    // tronco y cabeza (2): el tronco se inclina con la velocidad, la cabeza mira al ancla
-    rig.bodyPivot.rotation.x = d(rig.bodyPivot.rotation.x, 0.2 + THREE.MathUtils.clamp(fwd * 0.012, -0.3, 0.3));
-    rig.bodyPivot.rotation.z = d(rig.bodyPivot.rotation.z, THREE.MathUtils.clamp(-side * 0.026, -0.3, 0.3));
-    rig.headGroup.rotation.x = d(rig.headGroup.rotation.x, -THREE.MathUtils.clamp(climb * 0.45, 0, 0.5), 8);
-    // brazos (6): el derecho apunta al ancla; el izquierdo se abre para equilibrar
-    rig.rightArmPivot.rotation.x = d(rig.rightArmPivot.rotation.x, -(Math.PI / 2 + climb * 0.8));
-    rig.rightElbow.rotation.x = d(rig.rightElbow.rotation.x, -0.15);
-    if (rig.rightWrist) rig.rightWrist.rotation.x = d(rig.rightWrist.rotation.x, 0.17);
-    rig.leftArmPivot.rotation.x = d(rig.leftArmPivot.rotation.x, -0.45);
-    rig.leftArmPivot.rotation.z = d(rig.leftArmPivot.rotation.z, 0.5);
-    rig.leftElbow.rotation.x = d(rig.leftElbow.rotation.x, -0.6);
-    if (rig.leftWrist) rig.leftWrist.rotation.x = d(rig.leftWrist.rotation.x, 0);
-    // piernas (8): una recogida, la otra más extendida; se flexionan más con la velocidad
-    rig.rightLegPivot.rotation.x = d(rig.rightLegPivot.rotation.x, 0.2 + 0.7 * flex);
-    rig.rightKnee.rotation.x = d(rig.rightKnee.rotation.x, 0.3 + 1.0 * flex);
-    rig.rightAnkle.rotation.x = d(rig.rightAnkle.rotation.x, 0.2 * flex);
-    if (rig.rightToe) rig.rightToe.rotation.x = d(rig.rightToe.rotation.x, 0.25 * flex);
-    rig.leftLegPivot.rotation.x = d(rig.leftLegPivot.rotation.x, -0.15 - 0.25 * flex);
-    rig.leftKnee.rotation.x = d(rig.leftKnee.rotation.x, 0.2 + 0.5 * flex);
-    rig.leftAnkle.rotation.x = d(rig.leftAnkle.rotation.x, 0.15 * flex);
-    if (rig.leftToe) rig.leftToe.rotation.x = d(rig.leftToe.rotation.x, 0.15 * flex);
+    const speed = Math.hypot(this.pvx, this.pvy, this.pvz);
+    const flex = THREE.MathUtils.clamp(speed / 14, 0, 1);
+    // Fase del arco: subiendo (+1) o bajando (-1), suavizada para evitar cambios bruscos.
+    this.swingRise = THREE.MathUtils.damp(this.swingRise, THREE.MathUtils.clamp(this.pvy / 9, -1, 1), 3.5, dt);
+    const rise = this.swingRise;
+    const up = Math.max(0, rise), down = Math.max(0, -rise);
+    const sway = Math.sin(t * 2.3) * 0.035, sway2 = Math.sin(t * 1.7 + 1.3) * 0.03;
+
+    // Tronco: se echa hacia atrás al bajar y se encoge al subir; balanceo lateral según el movimiento.
+    rig.bodyPivot.rotation.x = d(rig.bodyPivot.rotation.x, 0.12 + THREE.MathUtils.clamp(fwd * 0.01, -0.25, 0.25) - down * 0.18 * flex + up * 0.2 * flex, 5);
+    rig.bodyPivot.rotation.z = d(rig.bodyPivot.rotation.z, THREE.MathUtils.clamp(-side * 0.022, -0.26, 0.26) + sway * 0.4, 5);
+    rig.bodyPivot.rotation.y = d(rig.bodyPivot.rotation.y, 0.12 + sway2 * 0.4, 5);
+    rig.headGroup.rotation.x = d(rig.headGroup.rotation.x, -THREE.MathUtils.clamp(climb * 0.4, 0, 0.45) - rig.bodyPivot.rotation.x * 0.5, 6);
+    rig.headGroup.rotation.y = d(rig.headGroup.rotation.y, -rig.bodyPivot.rotation.y * 0.8, 6);
+
+    // Brazo del cable: apunta al ancla con un poco de holgura; el codo se tensa al bajar.
+    rig.rightArmPivot.rotation.x = d(rig.rightArmPivot.rotation.x, -(Math.PI / 2 + climb * 0.75) + sway * 0.3, 8);
+    rig.rightArmPivot.rotation.z = d(rig.rightArmPivot.rotation.z, -0.08, 6);
+    rig.rightElbow.rotation.x = d(rig.rightElbow.rotation.x, -0.22 + down * 0.12, 7);
+    if (rig.rightWrist) rig.rightWrist.rotation.x = d(rig.rightWrist.rotation.x, 0.15, 7);
+    // Brazo libre: se abre para equilibrar y cambia con el arco (atrás al bajar, al frente al subir).
+    rig.leftArmPivot.rotation.x = d(rig.leftArmPivot.rotation.x, -0.2 - up * 0.55 + down * 0.35 + sway2, 5);
+    rig.leftArmPivot.rotation.z = d(rig.leftArmPivot.rotation.z, 0.38 + flex * 0.3, 5);
+    rig.leftElbow.rotation.x = d(rig.leftElbow.rotation.x, -0.5 - up * 0.3, 6);
+    if (rig.leftWrist) rig.leftWrist.rotation.x = d(rig.leftWrist.rotation.x, 0.05, 6);
+
+    // Piernas: se arrastran atrás al bajar/acelerar y se adelantan al subir; desfasadas para que no sean simétricas.
+    const trail = 0.55 * flex * (1 - up) + 0.12;        // positivo = hacia atrás
+    const reach = 0.7 * flex * up;                       // hacia adelante al subir
+    const rHip = trail - reach + sway2 * 0.5;
+    const lHip = trail * 0.45 - reach * 0.6 - 0.1 - sway * 0.5;
+    const rKnee = 0.35 + flex * 0.75 - up * 0.2;
+    const lKnee = 0.25 + flex * 0.35 + down * 0.15;
+    rig.rightLegPivot.rotation.x = d(rig.rightLegPivot.rotation.x, rHip, 5);
+    rig.leftLegPivot.rotation.x = d(rig.leftLegPivot.rotation.x, lHip, 5);
+    rig.rightKnee.rotation.x = d(rig.rightKnee.rotation.x, rKnee, 6);
+    rig.leftKnee.rotation.x = d(rig.leftKnee.rotation.x, lKnee, 6);
+    // Los pies compensan cadera y rodilla (punta algo hacia abajo en el aire).
+    rig.rightAnkle.rotation.x = d(rig.rightAnkle.rotation.x, -(rHip + rKnee) * 0.35 + 0.18, 6);
+    rig.leftAnkle.rotation.x = d(rig.leftAnkle.rotation.x, -(lHip + lKnee) * 0.35 + 0.18, 6);
+    if (rig.rightToe) rig.rightToe.rotation.x = d(rig.rightToe.rotation.x, 0.15 + 0.15 * flex, 6);
+    if (rig.leftToe) rig.leftToe.rotation.x = d(rig.leftToe.rotation.x, 0.12 + 0.1 * flex, 6);
   }
 
   public setMarketMenuOpen(open: boolean, restaurant = false) {
@@ -6357,6 +6386,7 @@ export class NuevaLimaEngine {
   }
 
   private damagePlayer(dmg: number, source: 'melee' | 'projectile' | 'impact' | 'other' = 'other', attacker?: EnemyEntity) {
+    this.combatReady = 5;
     if (this.gameOver || this.dashTimer > 0) return;
     let effectiveDmg = this.inCover ? dmg * 0.25 : dmg;
     if (
@@ -7842,6 +7872,11 @@ export class NuevaLimaEngine {
       const legSwing = stride * ampN * (onMetroStairs ? 0.62 : 0.34 + run * 0.2);
       const armSwing = Math.sin(phase - 0.35) * ampN * (onMetroStairs ? 0.4 : 0.26 + run * 0.2);  // los brazos van un poco desfasados
       const rig = this.playerRig;
+      // Modo combate: solo mientras pelea, apunta, recarga, esquiva o lo golpean; después de unos segundos vuelve a manos libres.
+      if (this.isAiming || this.isMouseFiring || this.isReloading || this.meleeSwingTimer > 0 || this.meleeGuardHeld || this.dashTimer > 0 || this.playerStumbleTimer > 0 || this.weaponWheelOpen) this.combatReady = 4;
+      else this.combatReady = Math.max(0, this.combatReady - dt);
+      const relaxedArms = this.combatReady <= 0 && !this.swing && !this.inCover;
+      { const wm = this.weaponMeshes[this.currentWeaponId]; if (wm) wm.visible = !(relaxedArms || this.swing); }
       // Flexión de rodilla: máxima al despegar el pie (primera mitad de la fase de balanceo)
       const swingBump = (ph: number) => Math.pow(Math.max(0, -Math.cos(ph + 0.45)), 1.25);
       // En escaleras el pie necesita despejar cada peldaño: aumenta la flexión
@@ -7885,11 +7920,11 @@ export class NuevaLimaEngine {
       rig.rightLegPivot.rotation.y = THREE.MathUtils.damp(rig.rightLegPivot.rotation.y, -rig.bodyPivot.rotation.y * 0.75, 14, dt);
       // Manos y pies: dedos semiflexionados, puño cerrado con puños o arma, punta del pie al despegar.
       if (rig.leftWrist && rig.rightWrist && rig.leftFingers && rig.rightFingers && rig.leftToe && rig.rightToe) {
-        const fistMode = this.currentWeaponId === 'fists';
+        const fistMode = this.currentWeaponId === 'fists' && !relaxedArms;
         const hasGrip = fistMode || this.currentWeaponId === 'bat' || this.currentWeaponId === 'crowbar' || true;
         const relaxed = -0.32 - Math.sin(t * 0.9) * 0.04 - ampN * 0.1;
         rig.leftFingers.rotation.x = THREE.MathUtils.damp(rig.leftFingers.rotation.x, fistMode ? -1.45 : relaxed, 16, dt);
-        rig.rightFingers.rotation.x = THREE.MathUtils.damp(rig.rightFingers.rotation.x, hasGrip ? (fistMode ? -1.45 : -1.15) : relaxed, 16, dt);
+        rig.rightFingers.rotation.x = THREE.MathUtils.damp(rig.rightFingers.rotation.x, relaxedArms ? relaxed : hasGrip ? (fistMode ? -1.45 : -1.15) : relaxed, 16, dt);
         rig.leftWrist.rotation.x = THREE.MathUtils.damp(rig.leftWrist.rotation.x, -rig.leftElbow.rotation.x * 0.3 + 0.08, 10, dt);
         rig.rightWrist.rotation.x = THREE.MathUtils.damp(rig.rightWrist.rotation.x, fistMode ? 0 : -rig.rightElbow.rotation.x * 0.3 + 0.08, 10, dt);
         rig.leftToe.rotation.x = THREE.MathUtils.damp(rig.leftToe.rotation.x, -Math.max(0, -hipL) * 1.1, 16, dt);
@@ -7899,7 +7934,13 @@ export class NuevaLimaEngine {
         rig.leftArmPivot.rotation.x = THREE.MathUtils.damp(rig.leftArmPivot.rotation.x, Math.sin(t * 1.3) * 0.025, 6, dt);
       }
 
-      if (this.currentWeaponId === 'fists' || this.currentWeaponId === 'bat' || this.currentWeaponId === 'crowbar') {
+      if (relaxedArms && (this.currentWeaponId === 'fists' || this.currentWeaponId === 'bat' || this.currentWeaponId === 'crowbar' || true)) {
+        // Manos tranquilas: los brazos cuelgan y se balancean con el paso; sin guardia ni arma en la mano.
+        const rg = this.playerRig;
+        rg.rightArmPivot.rotation.x = THREE.MathUtils.damp(rg.rightArmPivot.rotation.x, armSwing + (gaitOn ? 0.06 : Math.sin(t * 1.1 + 1) * 0.025), 9, dt);
+        rg.rightArmPivot.rotation.z = THREE.MathUtils.damp(rg.rightArmPivot.rotation.z, -0.06, 8, dt);
+        rg.rightElbow.rotation.x = THREE.MathUtils.damp(rg.rightElbow.rotation.x, -(elbowBase + Math.max(0, -Math.sin(phase - 0.35)) * ampN * (0.22 + run * 0.35) + (gaitOn ? 0 : 0.1)), 12, dt);
+      } else if (this.currentWeaponId === 'fists' || this.currentWeaponId === 'bat' || this.currentWeaponId === 'crowbar') {
         // Fases del golpe: preparación (0-30%), impacto rápido (30-55%), recuperación.
         const dur = this.meleeSwingDur;
         const u = this.meleeSwingTimer > 0 ? 1 - this.meleeSwingTimer / dur : 1;
