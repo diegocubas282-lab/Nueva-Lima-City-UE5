@@ -75,6 +75,7 @@ import { buildUrbanPresentation } from './urbanPresentation';
 import { buildStreetscape, STREETSCAPE_CELLS } from './streetscape';
 import { buildNuevaLimaWorld, settleOnParkRelief, IDLE_ANIMATORS } from './newWorld';
 import { attachRiggedBody } from './riggedBody';
+const USE_RIGGED_PLAYER_BODY = false;
 import { buildStuntPark, inStuntPark } from './stuntPark';
 import { BodyStatsManager } from './bodyStats';
 import { CharacterCustomizer, CATALOG, ITEMS_BY_ID, STORES, HAIR_COLORS, computeReputation, type StoreId, type SlotId } from './wardrobe';
@@ -665,7 +666,8 @@ export class NuevaLimaEngine {
 
     // Player Rig + Weapon Models
     this.playerRig = createPlayerModel(this.textures.contactShadow);
-    void attachRiggedBody(this.playerRig).then(() => this.wardrobe.refreshVisuals()).catch((err) => console.warn('Cuerpo con esqueleto no disponible', err));
+    // Cuerpo con esqueleto desactivado a pedido (se veía feo): se usa el modelo clásico. Poner true para reactivarlo.
+    if (USE_RIGGED_PLAYER_BODY) void attachRiggedBody(this.playerRig).then(() => this.wardrobe.refreshVisuals()).catch((err) => console.warn('Cuerpo con esqueleto no disponible', err));
     this.playerRig.group.position.set(this.px, this.py, this.pz);
     this.wardrobe = new CharacterCustomizer(this.playerRig);
     this.wardrobe.updateBodyMorph(this.body.morph());
@@ -2584,7 +2586,7 @@ export class NuevaLimaEngine {
       const em = new THREE.Mesh(new THREE.CircleGeometry(0.075, 4), new THREE.MeshStandardMaterial({ color: 0x1d4ed8, emissive: 0x1e40af, emissiveIntensity: 0.7, roughness: 0.4 }));
       em.rotation.z = Math.PI / 4 * 0 + Math.PI / 2 * 0;
       em.scale.set(0.8, 1.15, 1);
-      em.position.set(0, 1.33, 0.142);
+      em.position.set(0, 1.33, this.playerRig.bodyReady ? 0.142 : 0.19);
       em.name = 'hero-emblem';
       rig.bodyPivot.add(em);
       this.heroEmblem = em;
