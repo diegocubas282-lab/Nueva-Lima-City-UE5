@@ -262,6 +262,19 @@ export class NuevaLimaEngine {
   private ironManMixer: THREE.AnimationMixer | null = null;
   private ironManActions = new Map<string, THREE.AnimationAction>();
   private ironManCurrentAction: THREE.AnimationAction | null = null;
+  private ironManSuitProgress = 0;
+  private ironManSuitTarget = 0;
+  private ironManDeploySpeed = 1.15;
+  private ironManDeployParts: Array<{ mesh: THREE.Object3D; stageIndex: number; baseScale: THREE.Vector3; basePosition: THREE.Vector3; offset: THREE.Vector3 }> = [];
+  private ironManBaseScale = 1;
+  private ironManRightHand: THREE.Object3D | null = null;
+  private ironManFlying = false;
+  private ironManFlightAltitude = 0;
+  private ironManRepulsorActive = false;
+  private ironManRepulsorBeam: THREE.Line | null = null;
+  private ironManRepulsorOrigin = new THREE.Vector3();
+  private ironManRepulsorEnd = new THREE.Vector3();
+  private ironManRepulsorDirection = new THREE.Vector3();
   private weaponMeshes: Partial<Record<WeaponId, THREE.Group>> = {};
 
   private vehicles: VehicleEntity[] = [];
@@ -685,6 +698,8 @@ export class NuevaLimaEngine {
       const savedChar = localStorage.getItem('nueva-lima-playable-character-v1');
       this.playerCharacter = savedChar === 'ironman' ? 'ironman' : savedChar === 'vigia' ? 'vigia' : 'diego';
     } catch { this.playerCharacter = 'diego'; }
+    this.ironManSuitProgress = this.playerCharacter === 'ironman' ? 1 : 0;
+    this.ironManSuitTarget = this.ironManSuitProgress;
     this.applyPlayerCharacterVisibility();
     // Una instalación/partida nueva comienza con el aspecto y las estadísticas base.
     // La apariencia personalizada solo se recupera al cargar una partida guardada desde JATO.
@@ -2427,6 +2442,10 @@ export class NuevaLimaEngine {
       return;
     }
     this.playerCharacter = character;
+    this.ironManSuitProgress = character === 'ironman' ? 1 : 0;
+    this.ironManSuitTarget = this.ironManSuitProgress;
+    this.ironManFlying = false;
+    this.ironManRepulsorActive = false;
     this.applyPlayerCharacterVisibility();
     try { localStorage.setItem('nueva-lima-playable-character-v1', character); } catch { /* almacenamiento opcional */ }
     this.releaseSwing();
@@ -2483,6 +2502,33 @@ export class NuevaLimaEngine {
       wrapper.scale.setScalar(scale);
       wrapper.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
       wrapper.add(source);
+      this.ironManBaseScale = wrapper.scale.x;
+      this.ironManDeployParts = [];
+      this.ironManRightHand = null;
+      let deployPartIndex = 0;
+      source.traverse((object) => {
+        const objectName = object.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+        if (objectName === 'cc base r hand' || objectName.endsWith(' cc base r hand')) {
+          this.ironManRightHand = object;
+        }
+        const candidate = object as THREE.Mesh;
+        if (!candidate.isMesh) return;
+        let stageIndex = -1;
+        if (/reactor|arc core|chest core|core/.test(objectName)) stageIndex = 0;
+        else if (/chest|torso|spine|back|abdomen/.test(objectName)) stageIndex = 1;
+        else if (/arm|shoulder|elbow|wrist|hand|leg|thigh|calf|knee|foot|boot/.test(objectName)) stageIndex = 2;
+        else if (/helmet|head|faceplate|visor/.test(objectName)) stageIndex = 3;
+        if (stageIndex >= 0) {
+          const baseScale = candidate.scale.clone();
+          const basePosition = candidate.position.clone();
+          const offset = new THREE.Vector3(
+            (deployPartIndex++ % 2 === 0 ? 1 : -1) * 0.18,
+            stageIndex === 3 ? 0.24 : 0.06,
+            0.12
+          );
+          this.ironManDeployParts.push({ mesh: candidate, stageIndex, baseScale, basePosition, offset });
+        }
+      });
       source.traverse((object) => {
         const mesh = object as THREE.Mesh;
         if (!mesh.isMesh) return;
@@ -2493,6 +2539,7 @@ export class NuevaLimaEngine {
 
       this.playerRig.group.add(wrapper);
       this.ironManAssetRoot = wrapper;
+      wrapper.scale.setScalar(this.ironManBaseScale * Math.max(0.001, this.ironManSuitProgress));
       this.ironManMixer = new THREE.AnimationMixer(source);
       this.ironManActions.clear();
       for (const clip of gltf.animations) {
@@ -2522,6 +2569,181 @@ export class NuevaLimaEngine {
     }
   }
 
+  private toggleIronManSuit() {
+    if (this.playerCharacter !== 'ironman') {
+      this.showBanner('Selecciona Iron Man desde el vestidor para usar su armadura.', 2.2);
+      return;
+    }
+    this.ironManSuitTarget = this.ironManSuitTarget > 0.5 ? 0 : 1;
+    if (this.ironManSuitTarget === 0) {
+      this.ironManFlying = false;
+      this.ironManRepulsorActive = false;
+      if (this.ironManRepulsorBeam) this.ironManRepulsorBeam.visible = false;
+      this.showBanner('Retirando armadura Mark VII…', 2.2);
+    } else {
+      this.showBanner('Desplegando armadura Mark VII…', 2.2);
+    }
+    this.applyPlayerCharacterVisibility();
+  }
+
+  private toggleIronManFlight() {
+    if (this.playerCharacter !== 'ironman' || this.ironManSuitProgress < 0.75 || this.ironManSuitTarget < 0.75) {
+      this.showBanner('El vuelo requiere la armadura Mark VII desplegada al 75%.', 2.4);
+      return;
+    }
+    if (this.ironManFlying) {
+      this.ironManFlying = false;
+      this.pvy = 0;
+      if (this.ironManAssetRoot) this.ironManAssetRoot.rotation.x = 0;
+      this.showBanner('Repulsores apagados · descenso normal', 2.0);
+      return;
+    }
+    const surfaceY = groundHeightAt(this.px, this.pz);
+    if (this.activeVehicle || this.flyingAircraft || this.isSwimming || this.playerRagdoll || this.insideInteriorId || this.swing || this.py < surfaceY - 1.25) {
+      this.showBanner('Despega desde una zona exterior y estando a pie.', 2.4);
+      return;
+    }
+    this.releaseSwing();
+    this.inCover = false;
+    this.ironManFlying = true;
+    this.grounded = false;
+    this.ironManFlightAltitude = Math.max(this.py + 4.2, surfaceY + 3.5);
+    this.pvy = Math.max(this.pvy, 2.5);
+    this.showBanner('Vuelo Mark VII · WASD dirección · Espacio subir · Ctrl bajar · Shift turbo · B aterrizar', 4.2);
+  }
+
+  private updateIronManSuitDeployment(dt: number) {
+    const delta = this.ironManSuitTarget - this.ironManSuitProgress;
+    if (Math.abs(delta) > 0.0001) {
+      const step = this.ironManDeploySpeed * dt;
+      this.ironManSuitProgress += Math.sign(delta) * Math.min(Math.abs(delta), step);
+    }
+    this.ironManSuitProgress = THREE.MathUtils.clamp(this.ironManSuitProgress, 0, 1);
+
+    const stageWindows: Array<[number, number]> = [
+      [0, 0.25],
+      [0.18, 0.52],
+      [0.38, 0.82],
+      [0.72, 1],
+    ];
+    if (this.ironManDeployParts.length > 0) {
+      for (const part of this.ironManDeployParts) {
+        const [start, end] = stageWindows[part.stageIndex] ?? stageWindows[2];
+        const raw = THREE.MathUtils.clamp((this.ironManSuitProgress - start) / (end - start), 0, 1);
+        const eased = raw * raw * (3 - 2 * raw);
+        part.mesh.visible = eased > 0.01;
+        part.mesh.scale.lerpVectors(new THREE.Vector3(0.001, 0.001, 0.001), part.baseScale, eased);
+        part.mesh.position.lerpVectors(part.basePosition.clone().add(part.offset), part.basePosition, eased);
+      }
+    } else if (this.ironManAssetRoot) {
+      // Si el GLB trae una sola malla, se revela como una pieza completa:
+      // no fingimos separar casco, torso y extremidades que no existan en el archivo.
+      this.ironManAssetRoot.scale.setScalar(this.ironManBaseScale * Math.max(0.001, this.ironManSuitProgress));
+    }
+
+    if (this.ironManAssetRoot) {
+      this.ironManAssetRoot.visible = this.playerCharacter === 'ironman' && this.ironManSuitProgress > 0.01;
+    }
+    if (this.ironManSuitProgress < 0.75) {
+      this.ironManFlying = false;
+      this.ironManRepulsorActive = false;
+      if (this.ironManRepulsorBeam) this.ironManRepulsorBeam.visible = false;
+    }
+    if (this.ironManSuitProgress <= 0.001 && this.ironManSuitTarget <= 0.001) {
+      this.applyPlayerCharacterVisibility();
+    }
+  }
+
+  private updateIronManFlightMovement(dt: number, wishX: number, wishZ: number) {
+    const boosting = !!(this.keys['ShiftLeft'] || this.keys['ShiftRight']);
+    const speed = boosting ? 22 : 13.5;
+    this.pvx = THREE.MathUtils.damp(this.pvx, wishX * speed, 4.2, dt);
+    this.pvz = THREE.MathUtils.damp(this.pvz, wishZ * speed, 4.2, dt);
+
+    const verticalInput = (this.keys['Space'] ? 1 : 0) - (this.keys['ControlLeft'] || this.keys['ControlRight'] ? 1 : 0);
+    const floorY = groundHeightAt(this.px, this.pz);
+    const climbSpeed = boosting ? 22 : 12;
+    this.ironManFlightAltitude += verticalInput * climbSpeed * dt;
+    this.ironManFlightAltitude = THREE.MathUtils.clamp(this.ironManFlightAltitude, floorY + 2.2, floorY + 145);
+    const desiredVerticalSpeed = THREE.MathUtils.clamp((this.ironManFlightAltitude - this.py) * 2.6, -10, 10);
+    this.pvy = THREE.MathUtils.damp(this.pvy, desiredVerticalSpeed, 4.8, dt);
+
+    const intendedX = this.px + this.pvx * dt;
+    const intendedZ = this.pz + this.pvz * dt;
+    const resolved = this.resolveBuildingCollision(intendedX, this.py, intendedZ, 0.42);
+    if (Math.abs(resolved[0] - intendedX) > 0.02) this.pvx = 0;
+    if (Math.abs(resolved[1] - intendedZ) > 0.02) this.pvz = 0;
+    this.px = resolved[0];
+    this.pz = resolved[1];
+    this.py += this.pvy * dt;
+    const currentFloor = groundHeightAt(this.px, this.pz);
+    if (this.py < currentFloor + 1.8) {
+      this.py = currentFloor + 1.8;
+      this.pvy = Math.max(0, this.pvy);
+      this.ironManFlightAltitude = Math.max(this.ironManFlightAltitude, currentFloor + 2.2);
+    }
+
+    const horizontalSpeed = Math.hypot(this.pvx, this.pvz);
+    if (horizontalSpeed > 0.7) {
+      const targetAngle = Math.atan2(this.pvx, this.pvz);
+      let diff = targetAngle - this.pAngle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.pAngle += diff * Math.min(1, dt * 7.5);
+    }
+    this.grounded = false;
+    this.playerRig.group.position.set(this.px, this.py, this.pz);
+    this.playerRig.group.rotation.y = this.pAngle;
+
+    const forwardLean = Math.min(0.42, horizontalSpeed * 0.018);
+    const verticalLean = verticalInput > 0 ? -0.12 : verticalInput < 0 ? 0.1 : 0;
+    if (this.ironManAssetRoot) {
+      this.ironManAssetRoot.rotation.x = THREE.MathUtils.damp(this.ironManAssetRoot.rotation.x, -forwardLean + verticalLean, 5.5, dt);
+      this.ironManAssetRoot.rotation.z = THREE.MathUtils.damp(this.ironManAssetRoot.rotation.z, -wishX * 0.12, 5.5, dt);
+    }
+    this.playerRig.bodyPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.bodyPivot.rotation.x, -0.28 - forwardLean, 7, dt);
+    this.playerRig.leftArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftArmPivot.rotation.x, -1.18, 7, dt);
+    this.playerRig.rightArmPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightArmPivot.rotation.x, -1.18, 7, dt);
+    this.playerRig.leftElbow.rotation.x = THREE.MathUtils.damp(this.playerRig.leftElbow.rotation.x, -0.12, 7, dt);
+    this.playerRig.rightElbow.rotation.x = THREE.MathUtils.damp(this.playerRig.rightElbow.rotation.x, -0.12, 7, dt);
+    this.playerRig.leftLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.leftLegPivot.rotation.x, 0.18, 7, dt);
+    this.playerRig.rightLegPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.rightLegPivot.rotation.x, 0.18, 7, dt);
+  }
+
+  private updateIronManRepulsor() {
+    const canFire = this.ironManRepulsorActive && this.playerCharacter === 'ironman' &&
+      this.ironManSuitProgress >= 0.75 && this.ironManSuitTarget >= 0.75;
+    if (!canFire) {
+      if (this.ironManRepulsorBeam) this.ironManRepulsorBeam.visible = false;
+      return;
+    }
+    if (!this.ironManRepulsorBeam) {
+      const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+      const material = new THREE.LineBasicMaterial({
+        color: 0x7dd3fc,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      this.ironManRepulsorBeam = new THREE.Line(geometry, material);
+      this.ironManRepulsorBeam.frustumCulled = false;
+      this.ironManRepulsorBeam.renderOrder = 8;
+      this.scene.add(this.ironManRepulsorBeam);
+    }
+
+    const hand = this.ironManRightHand ?? this.playerRig.rightWrist ?? this.playerRig.rightArmPivot;
+    hand.updateWorldMatrix(true, false);
+    hand.getWorldPosition(this.ironManRepulsorOrigin);
+    this.camera.getWorldDirection(this.ironManRepulsorDirection).normalize();
+    this.ironManRepulsorEnd.copy(this.ironManRepulsorOrigin).addScaledVector(this.ironManRepulsorDirection, 38);
+    const positions = this.ironManRepulsorBeam.geometry.getAttribute('position') as THREE.BufferAttribute;
+    positions.setXYZ(0, this.ironManRepulsorOrigin.x, this.ironManRepulsorOrigin.y, this.ironManRepulsorOrigin.z);
+    positions.setXYZ(1, this.ironManRepulsorEnd.x, this.ironManRepulsorEnd.y, this.ironManRepulsorEnd.z);
+    positions.needsUpdate = true;
+    this.ironManRepulsorBeam.visible = true;
+  }
+
   private setIronManAnimation(name: string | null) {
     if (!this.ironManMixer) return;
     if (!name) {
@@ -2547,7 +2769,12 @@ export class NuevaLimaEngine {
     let target: string | null = null;
 
     // Los nombres detectados en el .blend incluyen "Walking" y "Forwards Running".
-    if (this.playerRagdoll) {
+    if (this.ironManFlying) {
+      target = findClip([/fly|flight|hover|jet/]) ??
+        (Math.hypot(this.pvx, this.pvz) > 0.6
+          ? findClip([/forwards running/]) ?? findClip([/^running$/]) ?? findClip([/^run$/]) ?? findClip([/running|run/])
+          : findClip([/idle|standing|stand|t pose/]));
+    } else if (this.playerRagdoll) {
       target = findClip([/fall|knock|hit|stumble/]);
     } else if (this.meleeSwingTimer > 0) {
       target = findClip([/punch|attack|combat|fight/]);
@@ -2564,17 +2791,21 @@ export class NuevaLimaEngine {
     }
     this.setIronManAnimation(target);
     this.ironManMixer.update(Math.min(dt, 0.05));
+    if (!this.ironManFlying) {
+      this.ironManAssetRoot.rotation.x = THREE.MathUtils.damp(this.ironManAssetRoot.rotation.x, 0, 7, dt);
+      this.ironManAssetRoot.rotation.z = THREE.MathUtils.damp(this.ironManAssetRoot.rotation.z, 0, 7, dt);
+    }
   }
 
   private applyPlayerCharacterVisibility() {
     if (!this.playerRig) return;
-    const armored = this.playerCharacter === 'ironman';
+    const armored = this.playerCharacter === 'ironman' && (this.ironManSuitTarget > 0.01 || this.ironManSuitProgress > 0.01);
     const useOriginalModel = armored && !!this.ironManAssetRoot;
     for (const part of this.playerRig.baseCharacterParts) part.visible = !armored;
     const riggedBody = this.playerRig.group.getObjectByName('rigged-body');
     if (riggedBody) riggedBody.visible = !armored;
     for (const part of this.playerRig.ironManArmorParts) part.visible = armored && !useOriginalModel;
-    if (this.ironManAssetRoot) this.ironManAssetRoot.visible = useOriginalModel;
+    if (this.ironManAssetRoot) this.ironManAssetRoot.visible = useOriginalModel && this.ironManSuitProgress > 0.01;
     // El disco de sombra y el soporte de armas se conservan en ambos personajes.
   }
 
@@ -3678,6 +3909,18 @@ export class NuevaLimaEngine {
     }
     if (this.freeCamera) return;
 
+    // Teclas libres para el equipo Iron Man; R y F se reservan para recarga y vehículos.
+    if (e.code === 'KeyV' && !e.repeat) {
+      e.preventDefault();
+      this.toggleIronManSuit();
+      return;
+    }
+    if (e.code === 'KeyB' && !e.repeat) {
+      e.preventDefault();
+      this.toggleIronManFlight();
+      return;
+    }
+
     if (e.code === 'Digit1') {
       const meleeOrder: WeaponId[] = ['fists', 'bat', 'crowbar'];
       const mi = meleeOrder.indexOf(this.currentWeaponId);
@@ -3775,9 +4018,16 @@ export class NuevaLimaEngine {
     }
 
     if (e.button === 0) {
-      this.isMouseFiring = true;
-      this.isDraggingCam = true;
-      this.tryFireWeapon();
+      if (this.playerCharacter === 'ironman' && this.ironManSuitProgress >= 0.75 && this.ironManSuitTarget >= 0.75) {
+        this.ironManRepulsorActive = true;
+        this.isDraggingCam = true;
+        this.weaponHudTimer = 3.8;
+        this.updateIronManRepulsor();
+      } else {
+        this.isMouseFiring = true;
+        this.isDraggingCam = true;
+        this.tryFireWeapon();
+      }
     } else if (e.button === 2) {
       this.isAimToggle = false;
       const wasAiming = this.isAiming;
@@ -3791,7 +4041,11 @@ export class NuevaLimaEngine {
   };
 
   private onMouseUp = (e: MouseEvent) => {
-    if (e.button === 0) this.isMouseFiring = false;
+    if (e.button === 0) {
+      this.isMouseFiring = false;
+      this.ironManRepulsorActive = false;
+      if (this.ironManRepulsorBeam) this.ironManRepulsorBeam.visible = false;
+    }
     if (e.button === 2) {
       this.isAimToggle = false;
       this.isAiming = false;
@@ -3885,6 +4139,8 @@ export class NuevaLimaEngine {
   private onWindowBlur = () => {
     this.keys = {};
     this.isMouseFiring = false;
+    this.ironManRepulsorActive = false;
+    if (this.ironManRepulsorBeam) this.ironManRepulsorBeam.visible = false;
     this.isDraggingCam = false;
     this.isAiming = false;
     this.isAimToggle = false;
@@ -3969,6 +4225,12 @@ export class NuevaLimaEngine {
     this.disposed = true;
     this.perfEl?.remove();
     this.perfEl = null;
+    if (this.ironManRepulsorBeam) {
+      this.scene.remove(this.ironManRepulsorBeam);
+      this.ironManRepulsorBeam.geometry.dispose();
+      (this.ironManRepulsorBeam.material as THREE.Material).dispose();
+      this.ironManRepulsorBeam = null;
+    }
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.timeoutId);
     this.frameId = 0;
@@ -6613,7 +6875,9 @@ export class NuevaLimaEngine {
     } else {
       this.updatePreviewCamera(dt);
     }
+    this.updateIronManSuitDeployment(dt);
     this.updateIronManAnimation(dt);
+    this.updateIronManRepulsor();
     this.updateVehicleFlips(dt);
     this.updateRagdolls(dt);
     this.updateSoundscape(dt);
@@ -7731,6 +7995,11 @@ export class NuevaLimaEngine {
       const len = Math.hypot(wishX, wishZ) || 1;
       wishX /= len;
       wishZ /= len;
+    }
+
+    if (this.ironManFlying && this.playerCharacter === 'ironman' && this.ironManSuitProgress >= 0.75) {
+      this.updateIronManFlightMovement(dt, wishX, wishZ);
+      return;
     }
 
     if (this.isSwimming && waterY !== null) {
