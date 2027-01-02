@@ -261,6 +261,9 @@ export class NuevaLimaEngine {
   private heroEmblem: THREE.Mesh | null = null;
   private heroDetails: HeroDetails | null = null;
   private heroSuitIndex = 0;
+  /** Animación de cambio de traje/personaje: pose de concentración, estallido de energía y cambio de modelo en el pico. */
+  private transform: { t: number; color: number; onMid: () => void; swapped: boolean; spark: number } | null = null;
+  private transformFx: { group: THREE.Group; rings: THREE.Mesh[]; column: THREE.Mesh; flash: THREE.Mesh } | null = null;
   private ironManAssetRoot: THREE.Group | null = null;
   private ironManMixer: THREE.AnimationMixer | null = null;
   private ironManActions = new Map<string, THREE.AnimationAction>();
@@ -2447,6 +2450,12 @@ export class NuevaLimaEngine {
       this.showBanner('Baja del vehículo y espera a estar de pie para cambiar de personaje.', 2.4);
       return;
     }
+    if (character === this.playerCharacter) { this.pushHUD(true); return; }
+    const suitAccent = HERO_SUITS[this.heroSuitIndex]?.accent ?? 0x38bdf8;
+    this.startTransform(character === 'ironman' ? 0xffb13b : character === 'vigia' ? suitAccent : 0xfff1c2, () => this.applyCharacterSwitch(character));
+  }
+
+  private applyCharacterSwitch(character: 'diego' | 'ironman' | 'vigia') {
     this.playerCharacter = character;
     this.ironManSuitProgress = character === 'ironman' ? 1 : 0;
     this.ironManSuitTarget = this.ironManSuitProgress;
@@ -2916,13 +2925,96 @@ export class NuevaLimaEngine {
     });
   }
 
+  private startTransform(color: number, onMid: () => void) {
+    if (this.transform && !this.transform.swapped) this.transform.onMid();   // si había un cambio a medias, se completa
+    if (!this.transformFx) {
+      const group = new THREE.Group();
+      const mk = (geo: THREE.BufferGeometry) => {
+        const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+        m.frustumCulled = false;
+        group.add(m);
+        return m;
+      };
+      const rings = [0, 1, 2].map(() => { const r = mk(new THREE.TorusGeometry(0.5, 0.035, 8, 40)); r.rotation.x = Math.PI / 2; return r; });
+      const column = mk(new THREE.CylinderGeometry(0.55, 0.7, 3.4, 24, 1, true));
+      const flash = mk(new THREE.SphereGeometry(1, 20, 14));
+      group.visible = false;
+      this.scene.add(group);
+      this.transformFx = { group, rings, column, flash };
+    }
+    for (const m of [...this.transformFx.rings, this.transformFx.column, this.transformFx.flash]) (m.material as THREE.MeshBasicMaterial).color.setHex(color);
+    this.transformFx.group.visible = true;
+    this.transform = { t: 0, color, onMid, swapped: false, spark: 0 };
+    this.releaseSwing();
+    this.showBanner('Cambiando de traje…', 1.2);
+  }
+
+  private stepTransform(dt: number) {
+    const tr = this.transform, fx = this.transformFx;
+    if (!tr || !fx) return;
+    const T = 1.4, MID = 0.55;
+    tr.t += dt;
+    if (!tr.swapped && tr.t >= MID) { tr.swapped = true; tr.onMid(); }
+    const t = tr.t;
+    const sstep = (a: number, b: number, x: number) => { const k = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+    // ---- efectos de luz
+    fx.group.position.set(this.px, this.py, this.pz);
+    fx.rings.forEach((ring, i) => {
+      const u = THREE.MathUtils.clamp((t - (0.1 + 0.16 * i)) / 0.75, 0, 1);
+      const on = u > 0 && u < 1;
+      ring.visible = on;
+      ring.scale.setScalar(0.5 + u * 2.6);
+      ring.position.y = 0.05 + u * 2.3;
+      (ring.material as THREE.MeshBasicMaterial).opacity = on ? (1 - u) * 0.9 : 0;
+    });
+    const colEnv = Math.sin(Math.PI * THREE.MathUtils.clamp(t / T, 0, 1));
+    fx.column.position.y = 1.7;
+    fx.column.scale.set(0.6 + colEnv * 0.6, 0.4 + colEnv * 0.6, 0.6 + colEnv * 0.6);
+    (fx.column.material as THREE.MeshBasicMaterial).opacity = colEnv * 0.3;
+    const fu = THREE.MathUtils.clamp((t - MID) / 0.4, 0, 1);
+    fx.flash.visible = t >= MID && fu < 1;
+    fx.flash.position.y = 1.0;
+    fx.flash.scale.setScalar(0.4 + fu * 1.7);
+    (fx.flash.material as THREE.MeshBasicMaterial).opacity = (1 - fu) * 0.38;
+    tr.spark -= dt;
+    if (tr.spark <= 0 && t < T - 0.3) {
+      tr.spark = 0.05;
+      this.spawnParticles(this.px + (Math.random() - 0.5) * 0.8, this.py + 0.2 + Math.random() * 1.7, this.pz + (Math.random() - 0.5) * 0.8, tr.color, t < MID ? 2 : 5);
+    }
+    // ---- pose: concentración (brazos cruzados, rodillas flexionadas) → estallido (brazos abiertos, pecho afuera) → suelta
+    const env = sstep(0, 0.18, t) * (1 - sstep(0.95, T, t));
+    const b = sstep(MID - 0.1, MID + 0.08, t);
+    const mixAB = (a: number, c: number) => a * (1 - b) + c * b;
+    const rig = this.playerRig;
+    const S = (obj: THREE.Object3D, axis: 'x' | 'y' | 'z', target: number) => { obj.rotation[axis] += (target - obj.rotation[axis]) * env; };
+    const twist = Math.sin(t * 9) * 0.05 * (1 - b);
+    S(rig.rightArmPivot, 'x', mixAB(-0.95, -0.3)); S(rig.leftArmPivot, 'x', mixAB(-0.95, -0.3));
+    S(rig.rightArmPivot, 'z', mixAB(0.4, -1.3)); S(rig.leftArmPivot, 'z', mixAB(-0.4, 1.3));
+    S(rig.rightElbow, 'x', mixAB(-1.95, -0.15)); S(rig.leftElbow, 'x', mixAB(-1.95, -0.15));
+    S(rig.rightLegPivot, 'x', mixAB(-0.2, 0.05)); S(rig.leftLegPivot, 'x', mixAB(-0.2, 0.05));
+    S(rig.rightKnee, 'x', mixAB(0.5, 0.05)); S(rig.leftKnee, 'x', mixAB(0.5, 0.05));
+    S(rig.rightLegPivot, 'z', mixAB(0, -0.12)); S(rig.leftLegPivot, 'z', mixAB(0, 0.12));
+    S(rig.bodyPivot, 'x', mixAB(0.22, -0.12)); S(rig.bodyPivot, 'y', twist);
+    S(rig.headGroup, 'x', mixAB(0.1, -0.3));
+    rig.bodyPivot.position.y += (mixAB(-0.1, 0.1) - rig.bodyPivot.position.y) * env;
+    if (t >= T) {
+      this.transform = null;
+      fx.group.visible = false;
+    }
+  }
+
   public selectHeroSuit(index: number) {
     if (index < 0 || index >= HERO_SUITS.length) return;
-    this.heroSuitIndex = index;
-    try { localStorage.setItem('nueva-lima-hero-suit-v1', String(index)); } catch { /* opcional */ }
-    if (this.playerCharacter === 'vigia') this.wardrobe.refreshVisuals();
-    this.showBanner(`Traje ${HERO_SUITS[index].name}`, 1.6);
-    this.pushHUD(true);
+    if (index === this.heroSuitIndex) return;
+    const apply = () => {
+      this.heroSuitIndex = index;
+      try { localStorage.setItem('nueva-lima-hero-suit-v1', String(index)); } catch { /* opcional */ }
+      if (this.playerCharacter === 'vigia') this.wardrobe.refreshVisuals();
+      this.showBanner(`Traje ${HERO_SUITS[index].name}`, 1.6);
+      this.pushHUD(true);
+    };
+    if (this.playerCharacter === 'vigia') this.startTransform(HERO_SUITS[index].accent, apply);
+    else apply();
   }
 
   // ---------- Columpio de cable (Vigía Nocturno) ----------
@@ -7544,6 +7636,7 @@ export class NuevaLimaEngine {
   private updateGame(dt: number, elapsed: number) {
     if (this.wardrobeOpen) {
       this.updateWardrobeScene(dt, elapsed);
+      this.stepTransform(dt);
       return;
     }
     this.body.tick(dt);
@@ -7719,7 +7812,9 @@ export class NuevaLimaEngine {
         this.updateKnockdown(simDt);
       } else if (!this.activeVehicle) {
         this.updatePlayerOnFoot(simDt, elapsed);
+        this.stepTransform(simDt);
       } else {
+        if (this.transform) { if (!this.transform.swapped) this.transform.onMid(); this.transform = null; if (this.transformFx) this.transformFx.group.visible = false; }
         this.updatePlayerDriving(simDt);
       }
     }
@@ -8062,6 +8157,8 @@ export class NuevaLimaEngine {
       this.updateIronManFlightMovement(dt, wishX, wishZ);
       return;
     }
+
+    if (this.transform) { wishX = 0; wishZ = 0; }
 
     if (this.isSwimming && waterY !== null) {
       const swimSpeed = sprinting ? 7.0 : 4.2;
