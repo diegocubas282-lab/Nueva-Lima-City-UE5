@@ -12,6 +12,7 @@ const INITIAL_HUD: HUDState = {
   started: false,
   gameOver: false,
   playerCharacter: 'diego',
+  heroSuit: 0,
   weather: 'panza_de_burro',
   health: 100,
   maxHealth: 100,
@@ -247,6 +248,8 @@ export default function App() {
           onTrain={(k) => engineRef.current?.wardrobeTrain(k)}
           selectedCharacter={hud.playerCharacter}
           onSelectCharacter={(character) => engineRef.current?.selectPlayerCharacter(character)}
+          heroSuit={hud.heroSuit}
+          onSelectHeroSuit={(i) => engineRef.current?.selectHeroSuit(i)}
           onClose={() => engineRef.current?.setWardrobeOpen(false)}
         />
       )}

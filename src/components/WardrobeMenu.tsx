@@ -11,6 +11,8 @@ interface WardrobeMenuProps {
   onTrain: (kind: 'weights' | 'cardio' | 'mobility' | 'circuit') => void;
   selectedCharacter: 'diego' | 'ironman' | 'vigia';
   onSelectCharacter: (character: 'diego' | 'ironman' | 'vigia') => void;
+  heroSuit: number;
+  onSelectHeroSuit: (index: number) => void;
   onClose: () => void;
 }
 
@@ -37,7 +39,7 @@ function Bar({ label, value, color }: { label: string; value: number; color: str
   );
 }
 
-export function WardrobeMenu({ hud, onPreview, onClearPreview, onBuy, onDye, onTrain, selectedCharacter, onSelectCharacter, onClose }: WardrobeMenuProps) {
+export function WardrobeMenu({ hud, onPreview, onClearPreview, onBuy, onDye, onTrain, selectedCharacter, onSelectCharacter, heroSuit, onSelectHeroSuit, onClose }: WardrobeMenuProps) {
   const ch = hud.character;
   const [tab, setTab] = useState<Tab>(ch.store);
   const [selected, setSelected] = useState<string | null>(null);
@@ -99,6 +101,17 @@ export function WardrobeMenu({ hud, onPreview, onClearPreview, onBuy, onDye, onT
               <span className="mt-1 block text-[10px] text-white/55">Cable de gancho · Espacio en el aire para columpiarte</span>
             </button>
           </div>
+          {selectedCharacter === 'vigia' && (
+            <div className="mt-2 flex items-center gap-2">
+              <span className="text-[10px] font-black uppercase tracking-[0.18em] text-sky-200">Traje</span>
+              {['Nocturno', 'Medianoche', 'Sombra'].map((name, i) => (
+                <button key={name} type="button" onClick={() => onSelectHeroSuit(i)} aria-pressed={heroSuit === i}
+                  className={heroSuit === i ? 'rounded-md border border-sky-300 bg-sky-300/15 px-2 py-1 text-[11px] font-bold' : 'rounded-md border border-white/15 px-2 py-1 text-[11px] hover:bg-white/5'}>
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
         </section>
 
         <nav className="flex gap-1 overflow-x-auto border-b border-white/10 px-3 py-2" aria-label="Tiendas">

@@ -75,6 +75,7 @@ import { buildUrbanPresentation } from './urbanPresentation';
 import { buildStreetscape, STREETSCAPE_CELLS } from './streetscape';
 import { buildNuevaLimaWorld, settleOnParkRelief, IDLE_ANIMATORS } from './newWorld';
 import { attachRiggedBody } from './riggedBody';
+import { HERO_SUITS, createHeroDetails, type HeroDetails } from './heroSuit';
 const USE_RIGGED_PLAYER_BODY = false;
 import { buildStuntPark, inStuntPark } from './stuntPark';
 import { BodyStatsManager } from './bodyStats';
@@ -258,6 +259,8 @@ export class NuevaLimaEngine {
   private swingAnchor: THREE.Mesh | null = null;
   private heroVisor: THREE.Group | null = null;
   private heroEmblem: THREE.Mesh | null = null;
+  private heroDetails: HeroDetails | null = null;
+  private heroSuitIndex = 0;
   private ironManAssetRoot: THREE.Group | null = null;
   private ironManMixer: THREE.AnimationMixer | null = null;
   private ironManActions = new Map<string, THREE.AnimationAction>();
@@ -680,6 +683,7 @@ export class NuevaLimaEngine {
     this.playerRig.group.position.set(this.px, this.py, this.pz);
     this.wardrobe = new CharacterCustomizer(this.playerRig);
     this.wardrobe.updateBodyMorph(this.body.morph());
+    try { const si = Number(localStorage.getItem('nueva-lima-hero-suit-v1')); if (si >= 0 && si < HERO_SUITS.length) this.heroSuitIndex = si; } catch { /* opcional */ }
     this.wardrobe.onApplied = () => this.applyHeroLook();
     try {
       const savedChar = localStorage.getItem('nueva-lima-playable-character-v1');
@@ -2603,8 +2607,19 @@ export class NuevaLimaEngine {
       rig.headGroup.add(g);
       this.heroVisor = g;
     }
+    if (!this.heroDetails) this.heroDetails = createHeroDetails(rig);
+    const suit = HERO_SUITS[this.heroSuitIndex] ?? HERO_SUITS[0];
+    for (const o of this.heroDetails.objects) o.visible = hero;
+    this.heroDetails.accent.color.setHex(suit.accent);
+    this.heroDetails.accent.emissive.setHex(suit.accent);
+    this.heroDetails.plate.color.setHex(suit.plate);
     this.heroVisor.visible = hero;
-    if (this.heroEmblem) this.heroEmblem.visible = hero;
+    this.heroVisor.traverse((o) => { const mm = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (mm && (o as THREE.Mesh).isMesh) { mm.color.setHex(suit.accent); mm.emissive.setHex(suit.accent); } });
+    if (this.heroEmblem) {
+      this.heroEmblem.visible = hero;
+      const em = this.heroEmblem.material as THREE.MeshStandardMaterial;
+      em.color.setHex(suit.accent); em.emissive.setHex(suit.accent);
+    }
     rig.hairMaterial.visible = !hero;
     if (!hero) return;
     const flat = (m: THREE.Material, color: number) => {
@@ -2613,10 +2628,10 @@ export class NuevaLimaEngine {
       if (sm.map) { sm.map = null; sm.needsUpdate = true; }
       sm.roughness = 0.5;
     };
-    flat(rig.skinMaterial, 0x0b0e14);
-    flat(rig.outfitMaterials.jacket, 0x0c0f16);
-    flat(rig.outfitMaterials.pants, 0x15337a);
-    flat(rig.outfitMaterials.shoes, 0x0b0e14);
+    flat(rig.skinMaterial, suit.skin);
+    flat(rig.outfitMaterials.jacket, suit.jacket);
+    flat(rig.outfitMaterials.pants, suit.pants);
+    flat(rig.outfitMaterials.shoes, suit.shoes);
     const info = this.wardrobe.fitInfo();
     const fixed = (it: typeof info.torso, extra: Record<string, unknown>) => ({ ...it, ...extra }) as typeof info.torso;
     rig.refreshOutfit?.({
@@ -2631,6 +2646,15 @@ export class NuevaLimaEngine {
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh && mesh.geometry.type === 'TorusGeometry' && mesh.material === rig.outfitMaterials.jacket) mesh.visible = false;
     });
+  }
+
+  public selectHeroSuit(index: number) {
+    if (index < 0 || index >= HERO_SUITS.length) return;
+    this.heroSuitIndex = index;
+    try { localStorage.setItem('nueva-lima-hero-suit-v1', String(index)); } catch { /* opcional */ }
+    if (this.playerCharacter === 'vigia') this.wardrobe.refreshVisuals();
+    this.showBanner(`Traje ${HERO_SUITS[index].name}`, 1.6);
+    this.pushHUD(true);
   }
 
   // ---------- Columpio de cable (Vigía Nocturno) ----------
@@ -10484,6 +10508,7 @@ export class NuevaLimaEngine {
 
     this.onHUDUpdate({
       playerCharacter: this.playerCharacter,
+      heroSuit: this.heroSuitIndex,
       started: this.started,
       gameOver: this.gameOver,
       weather: this.weather,
