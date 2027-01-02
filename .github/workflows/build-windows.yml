@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - mejoras/ejecutable-windows
+      - feature/arquitectura-lima-sin-rascacielos
   pull_request:
     branches:
       - main
@@ -28,8 +29,40 @@ jobs:
         run: npm install
       - name: TypeScript validation
         run: npm run lint
+      - name: World streaming tests
+        run: npm run test:all
+      - name: Configure Windows code signing
+        id: signing
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_BASE64) -or [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PASSWORD)) {
+            Write-Warning "No Windows signing certificate configured. The executable will remain unsigned and SmartScreen may warn."
+            "configured=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            exit 0
+          }
+          $certificatePath = Join-Path $env:RUNNER_TEMP "nueva-lima-code-signing.pfx"
+          $certificateBytes = [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64)
+          [System.IO.File]::WriteAllBytes($certificatePath, $certificateBytes)
+          "CSC_LINK=$certificatePath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CSC_KEY_PASSWORD=$env:WINDOWS_CERTIFICATE_PASSWORD" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "configured=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
       - name: Build and package Windows app
         run: npm run package:win
+      - name: Verify Windows signatures when certificate is configured
+        if: steps.signing.outputs.configured == 'true'
+        shell: pwsh
+        run: |
+          $executables = Get-ChildItem "release/*.exe"
+          foreach ($executable in $executables) {
+            $signature = Get-AuthenticodeSignature $executable.FullName
+            if ($signature.Status -ne "Valid") {
+              throw "Invalid or missing Authenticode signature: $($executable.Name) ($($signature.Status))"
+            }
+            Write-Host "Verified signature: $($executable.Name) - $($signature.SignerCertificate.Subject)"
+          }
       - name: Upload executable files
         uses: actions/upload-artifact@v7
         with:

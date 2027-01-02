@@ -79,6 +79,19 @@ function buildNormalMapFromHeight(
   strength: number,
   aniso: number
 ): THREE.DataTexture {
+  // Suaviza el relieve: el ruido por píxel producía destellos blancos al alejarse
+  const soft = new Float32Array(heights.length);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let sum = 0;
+      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+        sum += heights[((y + oy + size) % size) * size + ((x + ox + size) % size)];
+      }
+      soft[y * size + x] = sum / 9;
+    }
+  }
+  heights = soft;
+  strength *= 0.7;
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     const ym = (y - 1 + size) % size;
@@ -105,6 +118,9 @@ function buildNormalMapFromHeight(
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = aniso;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
 }
@@ -126,7 +142,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   roughCanvas.height = 1024;
   const rgCtx = roughCanvas.getContext('2d')!;
   rgCtx.scale(2, 2);
-  rgCtx.fillStyle = '#b8b8b8';
+  rgCtx.fillStyle = '#e4e4e4';
   rgCtx.fillRect(0, 0, 512, 512);
 
   const roadHeights = new Float32Array(256 * 256);
@@ -134,32 +150,35 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     roadHeights[i] = (Math.random() - 0.5) * 0.4;
   }
 
-  for (let i = 0; i < 18000; i++) {
+  // Asphalt aggregate should read as a fine surface, not white pixel noise at gameplay distance.
+  for (let i = 0; i < 7200; i++) {
     const v = 26 + Math.floor(Math.random() * 24);
     const x = Math.random() * 512;
     const y = Math.random() * 512;
     rCtx.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
-    rCtx.fillRect(x, y, 2, 2);
+    rCtx.fillRect(x, y, 1.35, 1.35);
   }
 
   // Asphalt patches & subtle aggregate cracks
-  rCtx.fillStyle = 'rgba(18, 20, 26, 0.52)';
-  rCtx.fillRect(64, 90, 86, 68);
-  rCtx.fillRect(340, 290, 96, 82);
-  rgCtx.fillStyle = '#909090';
-  rgCtx.fillRect(64, 90, 86, 68);
+  for (const [px, py, pw, ph] of [[64, 90, 86, 68], [340, 290, 96, 82]]) {
+    const g = rCtx.createRadialGradient(px + pw / 2, py + ph / 2, 4, px + pw / 2, py + ph / 2, Math.max(pw, ph) * 0.8);
+    g.addColorStop(0, 'rgba(18, 20, 26, 0.26)');
+    g.addColorStop(1, 'rgba(18, 20, 26, 0)');
+    rCtx.fillStyle = g;
+    rCtx.fillRect(px - 40, py - 40, pw + 80, ph + 80);
+  }
 
   const trackGrad1 = rgCtx.createLinearGradient(85, 0, 175, 0);
-  trackGrad1.addColorStop(0, '#c4c4c4');
-  trackGrad1.addColorStop(0.5, '#686868');
-  trackGrad1.addColorStop(1, '#c4c4c4');
+  trackGrad1.addColorStop(0, '#e4e4e4');
+  trackGrad1.addColorStop(0.5, '#d6d6d6');
+  trackGrad1.addColorStop(1, '#e4e4e4');
   rgCtx.fillStyle = trackGrad1;
   rgCtx.fillRect(85, 0, 90, 512);
 
   const trackGrad2 = rgCtx.createLinearGradient(335, 0, 425, 0);
-  trackGrad2.addColorStop(0, '#c4c4c4');
-  trackGrad2.addColorStop(0.5, '#626262');
-  trackGrad2.addColorStop(1, '#c4c4c4');
+  trackGrad2.addColorStop(0, '#e4e4e4');
+  trackGrad2.addColorStop(0.5, '#d6d6d6');
+  trackGrad2.addColorStop(1, '#e4e4e4');
   rgCtx.fillStyle = trackGrad2;
   rgCtx.fillRect(335, 0, 90, 512);
 
@@ -270,28 +289,47 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const concreteNormal = buildNormalMapFromHeight(concHeights, 256, 1.4, aniso);
 
   // 1c. Cerro Dry Soil & Coastal Cliff Rock (World-Aligned Anti-Stretching)
+  // Tierra/roca de acantilado: ruido de valor tileable en 3 octavas + estratos, sin ruido por píxel.
+  const SOIL = 256;
   const soilCanvas = document.createElement('canvas');
-  soilCanvas.width = 256;
-  soilCanvas.height = 256;
+  soilCanvas.width = SOIL;
+  soilCanvas.height = SOIL;
   const soCtx = soilCanvas.getContext('2d')!;
-  soCtx.fillStyle = '#5c4b3b';
-  soCtx.fillRect(0, 0, 256, 256);
-  const soilHeights = new Float32Array(256 * 256);
-  for (let i = 0; i < 256 * 256; i++) {
-    const n = Math.random();
-    soilHeights[i] = (n - 0.5) * 0.8;
-    if (n > 0.72) {
-      const x = i % 256;
-      const y = (i / 256) | 0;
-      soCtx.fillStyle = n > 0.88 ? '#6f5b48' : '#4a3c2f';
-      soCtx.fillRect(x, y, 3, 2);
+  let soilSeed = 9127;
+  const rnd = () => { soilSeed = (soilSeed * 1664525 + 1013904223) >>> 0; return soilSeed / 0x100000000; };
+  const grids = [8, 16, 32].map((n) => ({ n, v: Float32Array.from({ length: n * n }, () => rnd()) }));
+  const smooth = (t: number) => t * t * (3 - 2 * t);
+  const vnoise = (g: { n: number; v: Float32Array }, x: number, y: number) => {
+    const fx = (x / SOIL) * g.n, fy = (y / SOIL) * g.n;
+    const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = smooth(fx - x0), ty = smooth(fy - y0);
+    const at = (i: number, j: number) => g.v[((j % g.n) * g.n) + (i % g.n)];
+    const a = at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx;
+    const b2 = at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx;
+    return a * (1 - ty) + b2 * ty;
+  };
+  const img = soCtx.createImageData(SOIL, SOIL);
+  const soilHeights = new Float32Array(SOIL * SOIL);
+  for (let y = 0; y < SOIL; y++) {
+    for (let x = 0; x < SOIL; x++) {
+      const h = vnoise(grids[0], x, y) * 0.5 + vnoise(grids[1], x, y) * 0.3 + vnoise(grids[2], x, y) * 0.2;
+      const strata = Math.sin((y / SOIL) * Math.PI * 2 * 6 + h * 4) * 0.5 + 0.5;
+      const k = 0.72 + h * 0.34 + strata * 0.1;
+      const i = (y * SOIL + x) * 4;
+      img.data[i] = Math.min(255, 118 * k);
+      img.data[i + 1] = Math.min(255, 96 * k);
+      img.data[i + 2] = Math.min(255, 74 * k);
+      img.data[i + 3] = 255;
+      soilHeights[y * SOIL + x] = (h - 0.5) * 0.9;
     }
   }
+  soCtx.putImageData(img, 0, 0);
   const cerroSoil = new THREE.CanvasTexture(soilCanvas);
   cerroSoil.colorSpace = THREE.SRGBColorSpace;
   cerroSoil.wrapS = THREE.RepeatWrapping;
   cerroSoil.wrapT = THREE.RepeatWrapping;
   cerroSoil.anisotropy = aniso;
+  cerroSoil.generateMipmaps = true;
+  cerroSoil.minFilter = THREE.LinearMipmapLinearFilter;
   const cerroSoilNormal = buildNormalMapFromHeight(soilHeights, 256, 1.9, aniso);
 
   // 2. Modern Corporate Glass Tower (San Isidro / Miraflores 2026)
@@ -315,14 +353,14 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       const x = padX + c * (winW + padX);
       const y = padY + r * (winH + padY);
       const lit = Math.random();
-      if (lit > 0.74) {
-        mCtx.fillStyle = lit > 0.9 ? '#dbeafe' : '#fef3c7';
-      } else if (lit > 0.34) {
-        mCtx.fillStyle = '#334155';
-      } else {
-        mCtx.fillStyle = '#1e293b';
-      }
+      const g = mCtx.createLinearGradient(x, y, x, y + winH);
+      if (lit > 0.9) { g.addColorStop(0, '#f6e7b4'); g.addColorStop(1, '#e2c680'); }
+      else if (lit > 0.4) { g.addColorStop(0, '#46607c'); g.addColorStop(1, '#2c3f55'); }
+      else { g.addColorStop(0, '#34485f'); g.addColorStop(1, '#202d3e'); }
+      mCtx.fillStyle = g;
       mCtx.fillRect(x, y, winW, winH);
+      mCtx.fillStyle = 'rgba(255,255,255,0.10)';
+      mCtx.fillRect(x, y, winW, 1.5);
     }
   }
   const modernBuilding = new THREE.CanvasTexture(modCanvas);
@@ -371,14 +409,38 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
 
   // 4. Lima Parks Grass (Kennedy, El Olivar, Mayta Cápac)
   const grassCanvas = document.createElement('canvas');
-  grassCanvas.width = 256;
-  grassCanvas.height = 256;
+  grassCanvas.width = 1024;
+  grassCanvas.height = 1024;
   const gCtx = grassCanvas.getContext('2d')!;
-  gCtx.fillStyle = '#24663c';
-  gCtx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 8000; i++) {
-    gCtx.fillStyle = Math.random() > 0.45 ? '#2b7a48' : '#1b4f2e';
-    gCtx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+  let gs = 9917;
+  const gr = () => { gs = (gs * 1664525 + 1013904223) >>> 0; return gs / 4294967296; };
+  gCtx.fillStyle = '#2d6a3a';
+  gCtx.fillRect(0, 0, 1024, 1024);
+  // manchas grandes: pasto seco, zonas sombreadas y tierra suelta (envuelven en los bordes)
+  const blotch = (x: number, y: number, r: number, color: string) => {
+    for (const ox of [-1024, 0, 1024]) for (const oy of [-1024, 0, 1024]) {
+      const g = gCtx.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+      g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+      gCtx.fillStyle = g; gCtx.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+    }
+  };
+  for (let i = 0; i < 70; i++) {
+    const t = gr();
+    blotch(gr() * 1024, gr() * 1024, 50 + gr() * 120,
+      t < 0.35 ? 'rgba(150,150,70,0.30)' : t < 0.65 ? 'rgba(20,70,35,0.34)' : t < 0.9 ? 'rgba(70,150,70,0.22)' : 'rgba(120,96,64,0.30)');
+  }
+  // briznas de pasto individuales
+  for (let i = 0; i < 42000; i++) {
+    const x = gr() * 1024, y = gr() * 1024, len = 4 + gr() * 9, lean = (gr() - 0.5) * 5;
+    const t = gr();
+    gCtx.strokeStyle = t < 0.3 ? 'rgba(160,185,80,0.55)' : t < 0.65 ? 'rgba(55,140,70,0.55)' : 'rgba(18,60,32,0.6)';
+    gCtx.lineWidth = 1 + gr() * 0.8;
+    gCtx.beginPath(); gCtx.moveTo(x, y); gCtx.lineTo(x + lean, y - len); gCtx.stroke();
+  }
+  // hojitas de trébol / flores diminutas
+  for (let i = 0; i < 260; i++) {
+    gCtx.fillStyle = gr() < 0.5 ? 'rgba(245,240,200,0.85)' : 'rgba(250,215,90,0.8)';
+    gCtx.fillRect(gr() * 1024, gr() * 1024, 2, 2);
   }
   const grass = new THREE.CanvasTexture(grassCanvas);
   grass.colorSpace = THREE.SRGBColorSpace;
@@ -419,34 +481,53 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
 
   // 6. Realistic Lima Coastal Sky Dome (muted overcast coastal haze / Pacific sunset)
   const skyCanvas = document.createElement('canvas');
-  skyCanvas.width = 512;
-  skyCanvas.height = 512;
+  skyCanvas.width = 2048;
+  skyCanvas.height = 1024;
   const sCtx = skyCanvas.getContext('2d')!;
-  const skyGrad = sCtx.createLinearGradient(0, 0, 0, 512);
-  // Lima "panza de burro": layered pale grey cloud cover with a warm low horizon.
-  skyGrad.addColorStop(0.0, '#66717d');
-  skyGrad.addColorStop(0.28, '#89939d');
-  skyGrad.addColorStop(0.52, '#b3b9bd');
-  skyGrad.addColorStop(0.72, '#c8c8c4');
-  skyGrad.addColorStop(0.86, '#d0c6b8');
-  skyGrad.addColorStop(1.0, '#777d82');
+  const SW = skyCanvas.width, SH = skyCanvas.height;
+  // Cielo costero: azul velado arriba, bruma casi blanca en el horizonte (v=0.5) y mismo tono bajo el horizonte.
+  const skyGrad = sCtx.createLinearGradient(0, 0, 0, SH);
+  skyGrad.addColorStop(0.0, '#86aedb');
+  skyGrad.addColorStop(0.22, '#a4c4e4');
+  skyGrad.addColorStop(0.40, '#cfdeea');
+  skyGrad.addColorStop(0.495, '#eef1f1');
+  skyGrad.addColorStop(0.5, '#eceeee');
+  skyGrad.addColorStop(1.0, '#e4e7e8');
   sCtx.fillStyle = skyGrad;
-  sCtx.fillRect(0, 0, 512, 512);
-  // Thin diffuse cloud bands for Lima's coastal overcast sky; static texture keeps GPU cost low.
-  for (let i = 0; i < 34; i++) {
-    const x = (i * 83) % 560 - 24;
-    const y = 48 + ((i * 47) % 300);
-    const rx = 46 + ((i * 19) % 92);
-    const ry = 8 + ((i * 11) % 22);
-    const cloud = sCtx.createRadialGradient(x, y, 2, x, y, rx);
-    cloud.addColorStop(0, 'rgba(244, 245, 244, 0.20)');
-    cloud.addColorStop(0.55, 'rgba(230, 233, 234, 0.10)');
-    cloud.addColorStop(1, 'rgba(230, 233, 234, 0)');
-    sCtx.fillStyle = cloud;
-    sCtx.beginPath();
-    sCtx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-    sCtx.fill();
+  sCtx.fillRect(0, 0, SW, SH);
+  // Nubes: bancos de cúmulos suaves hechos de muchas manchas difusas (luz arriba, vientre gris).
+  let cs = 4242;
+  const cr = () => { cs = (cs * 1664525 + 1013904223) >>> 0; return cs / 4294967296; };
+  const puff = (x: number, y: number, r: number, a: number, tone: number) => {
+    const g = sCtx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(${tone},${tone},${tone + 2},${a})`);
+    g.addColorStop(0.6, `rgba(${tone},${tone},${tone + 2},${a * 0.45})`);
+    g.addColorStop(1, `rgba(${tone},${tone},${tone + 2},0)`);
+    sCtx.fillStyle = g;
+    sCtx.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  for (let bank = 0; bank < 26; bank++) {
+    const bx = cr() * SW, by = SH * (0.12 + cr() * 0.34);
+    const size = 60 + cr() * 150;
+    const flat = 0.35 + cr() * 0.25; // achatadas
+    for (let i = 0; i < 26; i++) {
+      const dx = (cr() - 0.5) * size * 3.2, dy = (cr() - 0.5) * size * flat;
+      const rr = size * (0.35 + cr() * 0.55);
+      // vientre gris primero, luego copete blanco encima
+      puff(bx + dx, by + dy + rr * 0.18, rr, 0.20, 196);
+    }
+    for (let i = 0; i < 30; i++) {
+      const dx = (cr() - 0.5) * size * 3.0, dy = (cr() - 0.5) * size * flat;
+      const rr = size * (0.3 + cr() * 0.5);
+      puff(bx + dx, by + dy - rr * 0.18, rr, 0.34, 255);
+    }
   }
+  // Velo de bruma sobre el horizonte para fundir con la niebla de la ciudad.
+  const haze = sCtx.createLinearGradient(0, SH * 0.36, 0, SH * 0.52);
+  haze.addColorStop(0, 'rgba(236,240,241,0)');
+  haze.addColorStop(1, 'rgba(236,240,241,0.85)');
+  sCtx.fillStyle = haze;
+  sCtx.fillRect(0, SH * 0.36, SW, SH * 0.16);
 
   const sky = new THREE.CanvasTexture(skyCanvas);
   sky.colorSpace = THREE.SRGBColorSpace;

@@ -1,4 +1,6 @@
 import type { RadioStationId, WeaponId } from './types';
+import { voiceKey } from './voice';
+import type { SoundBus } from './soundscape';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -9,6 +11,12 @@ class SoundEngine {
   private radioStation: RadioStationId = 'off';
   private radioIntervalId: number | null = null;
   private radioStep = 0;
+  private tireSquealSource: AudioBufferSourceNode | null = null;
+  private tireSquealGain: GainNode | null = null;
+  private tireSquealFilter: BiquadFilterNode | null = null;
+  private voiceAudio: HTMLAudioElement | null = null;
+  private voiceManifest: Record<string, string> = {};
+  private voiceManifestPromise: Promise<void> | null = null;
   public muted = false;
 
   private ensureContext(): AudioContext | null {
@@ -48,9 +56,123 @@ class SoundEngine {
 
   public unlock() {
     this.ensureContext();
+    void this.loadVoiceManifest();
+  }
+
+  private loadVoiceManifest(): Promise<void> {
+    if (this.voiceManifestPromise) return this.voiceManifestPromise;
+    this.voiceManifestPromise = fetch('/audio/voices/manifest.json')
+      .then((response) => response.ok ? response.json() as Promise<Record<string, string>> : {})
+      .then((manifest) => { this.voiceManifest = manifest; })
+      .catch(() => { this.voiceManifest = {}; });
+    return this.voiceManifestPromise;
+  }
+
+  public async playVoiceLine(speaker: string, text: string) {
+    if (this.muted || typeof window === 'undefined' || !speaker || !text) return;
+    await this.loadVoiceManifest();
+    if (this.muted) return;
+    const asset = this.voiceManifest[voiceKey(speaker, text)];
+    if (!asset) { this.speakLine(speaker, text); return; }
+    this.stopVoice();
+    const audio = new Audio(asset);
+    audio.preload = 'auto';
+    audio.volume = 0.92;
+    this.voiceAudio = audio;
+    audio.addEventListener('ended', () => { if (this.voiceAudio === audio) this.voiceAudio = null; }, { once: true });
+    audio.addEventListener('error', () => { if (this.voiceAudio === audio) this.voiceAudio = null; }, { once: true });
+    try { await audio.play(); } catch { if (this.voiceAudio === audio) this.voiceAudio = null; }
+  }
+
+  /** Bus de audio compartido (contexto, salida filtrada y ruido) para el paisaje sonoro. */
+  public getBus(): SoundBus | null {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.noiseBuffer || !this.masterFilter) return null;
+    return { ctx, out: this.masterFilter, noise: this.noiseBuffer };
+  }
+
+  // ---------- Voces (síntesis del sistema cuando no hay audio grabado) ----------
+  private ttsVoices: SpeechSynthesisVoice[] = [];
+  private lastBark = 0;
+
+  private tts(): SpeechSynthesis | null {
+    return typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null;
+  }
+
+  private spanishVoices(): SpeechSynthesisVoice[] {
+    const tts = this.tts();
+    if (!tts) return [];
+    if (!this.ttsVoices.length) this.ttsVoices = tts.getVoices().filter((v) => /^es/i.test(v.lang));
+    return this.ttsVoices;
+  }
+
+  private pickVoice(male: boolean, seed: number): SpeechSynthesisVoice | null {
+    const all = this.spanishVoices();
+    if (!all.length) return null;
+    const maleRe = /(pablo|raul|raúl|jorge|diego|carlos|juan|alvaro|álvaro|enrique|miguel|andres|andrés|male|hombre)/i;
+    const femRe = /(sabina|helena|laura|paulina|monica|mónica|elena|lucia|lucía|maria|maría|female|mujer|paloma|dalia|elvira|marisol)/i;
+    const pref = (v: SpeechSynthesisVoice) => (/es-(PE|MX|US|419|CO|AR|CL)/i.test(v.lang) ? 0 : 1);
+    const gendered = all.filter((v) => (male ? maleRe : femRe).test(v.name));
+    const pool = (gendered.length ? gendered : all).slice().sort((a, b) => pref(a) - pref(b));
+    const best = pool.filter((v) => pref(v) === pref(pool[0]));
+    return best[Math.abs(seed) % best.length];
+  }
+
+  private hash(text: string): number {
+    let h = 7;
+    for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
+    return Math.abs(h);
+  }
+
+  private speakRaw(text: string, male: boolean, seed: number, pitch: number, rate: number, volume: number) {
+    const tts = this.tts();
+    if (!tts || this.muted) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'es-PE';
+    const voice = this.pickVoice(male, seed);
+    if (voice) { u.voice = voice; u.lang = voice.lang; }
+    u.pitch = Math.min(2, Math.max(0.1, pitch));
+    u.rate = Math.min(1.6, Math.max(0.6, rate));
+    u.volume = Math.min(1, Math.max(0, volume));
+    tts.speak(u);
+  }
+
+  /** Línea de diálogo/cinemática: voz distinta según el personaje. */
+  private speakLine(speaker: string, text: string) {
+    const tts = this.tts();
+    if (!tts) return;
+    tts.cancel();
+    const h = this.hash(speaker);
+    const fem = /(rosa|mar[ií]a|carmen|luc[ií]a|sof[ií]a|ana|do[ñn]a|se[ñn]ora|madre|mam[áa]|abuela|enfermera|doctora|vendedora|locutora|cajera|recepcionista)/i.test(speaker);
+    const lucho = /lucho/i.test(speaker);
+    const pitch = lucho ? 0.62 : fem ? 1.15 + (h % 20) / 100 : 0.8 + (h % 35) / 100;
+    const rate = lucho ? 0.86 : 0.98 + (h % 14) / 100;
+    this.speakRaw(text, !fem, h, pitch, rate, 0.95);
+  }
+
+  /** Frase corta de un NPC (barks): volumen por distancia, sin pisar diálogos ni otros barks. */
+  public bark(text: string, dist: number, seed: number, male = true) {
+    const tts = this.tts();
+    if (!tts || this.muted || this.voiceAudio) return;
+    const now = performance.now();
+    if (now - this.lastBark < 1500 || tts.speaking) return;
+    const vol = Math.pow(Math.max(0, 1 - dist / 34), 1.2);
+    if (vol < 0.08) return;
+    this.lastBark = now;
+    const h = Math.abs(seed | 0);
+    this.speakRaw(text, male, h, (male ? 0.78 : 1.12) + (h % 30) / 100, 1.02 + (h % 18) / 100, vol * 0.9);
+  }
+
+  public stopVoice() {
+    this.tts()?.cancel();
+    if (!this.voiceAudio) return;
+    this.voiceAudio.pause();
+    this.voiceAudio.currentTime = 0;
+    this.voiceAudio = null;
   }
 
   public setMuted(mute: boolean) {
+    if (mute) { this.setTireSqueal(0); this.stopVoice(); }
     this.muted = mute;
     if (mute) {
       this.stopRadioLoop();
@@ -213,6 +335,9 @@ class SoundEngine {
 
   public playWeaponFire(weaponId: WeaponId) {
     switch (weaponId) {
+      case 'fists':
+        this.playNoise(0.07, 900, 'bandpass', 0.1, 260);   // puñetazo al aire
+        break;
       case 'bat':
       case 'crowbar':
         this.playNoise(0.12, 650, 'bandpass', 0.14, 220);
@@ -359,6 +484,12 @@ class SoundEngine {
     });
   }
 
+  /** Quejido de dolor de un NPC (tono según su voz). */
+  public playNpcPain(pitch = 1) {
+    this.playTone(300 * pitch, 190 * pitch, 'sawtooth', 0.1, 0.22);
+    this.playTone(450 * pitch, 260 * pitch, 'triangle', 0.05, 0.16, 0.03);
+  }
+
   public playPlayerHurt() {
     this.playTone(180, 85, 'sawtooth', 0.14, 0.14);
   }
@@ -367,6 +498,48 @@ class SoundEngine {
     const strength = Math.max(0.15, Math.min(1, intensity));
     this.playNoise(0.16, 780, 'lowpass', 0.28 * strength, 140);
     this.playTone(115, 38, 'triangle', 0.15, 0.24 * strength);
+  }
+
+  /** Low, restrained tire scrub; avoid the piercing synthetic squeal. */
+  public setTireSqueal(intensity: number) {
+    const level = Math.max(0, Math.min(1, intensity));
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (level < 0.12) {
+      if (this.tireSquealGain) {
+        this.tireSquealGain.gain.setTargetAtTime(0, ctx.currentTime, 0.09);
+        const source = this.tireSquealSource;
+        this.tireSquealSource = null;
+        this.tireSquealGain = null;
+        this.tireSquealFilter = null;
+        if (source) {
+          try { source.stop(ctx.currentTime + 0.28); } catch { /* already stopped */ }
+        }
+      }
+      return;
+    }
+    if (!this.tireSquealSource && this.noiseBuffer && this.masterFilter) {
+      const source = ctx.createBufferSource();
+      source.buffer = this.noiseBuffer;
+      source.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(520, ctx.currentTime);
+      filter.Q.setValueAtTime(0.42, ctx.currentTime);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0, ctx.currentTime);
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.getOutputNode(ctx));
+      source.start();
+      this.tireSquealSource = source;
+      this.tireSquealFilter = filter;
+      this.tireSquealGain = gain;
+    }
+    if (this.tireSquealGain && this.tireSquealFilter) {
+      this.tireSquealGain.gain.setTargetAtTime(0.045 * level, ctx.currentTime, 0.11);
+      this.tireSquealFilter.frequency.setTargetAtTime(420 + level * 520, ctx.currentTime, 0.14);
+    }
   }
 
   public playSplash() {

@@ -6,6 +6,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 app.commandLine.appendSwitch('enable-gpu-rasterization');
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
+// Forzar aceleración por GPU (tarjeta dedicada en laptops híbridas) y evitar el render por software.
+app.commandLine.appendSwitch('force_high_performance_gpu');
+app.commandLine.appendSwitch('enable-zero-copy');
+app.commandLine.appendSwitch('enable-features', 'CanvasOopRasterization');
+if (process.platform === 'win32') app.commandLine.appendSwitch('use-angle', 'd3d11');
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -34,6 +39,8 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  // Aviso en consola si Chromium terminó usando render por software.
+  console.log('[GPU]', JSON.stringify(app.getGPUFeatureStatus()));
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
