@@ -2938,9 +2938,10 @@ export class NuevaLimaEngine {
 
   private beginBeamCharge() {
     if (this.playerCharacter === 'diego') return;
-    if (this.beam || this.transform || this.activeVehicle || this.isSwimming || this.swing || this.wardrobeOpen || this.playerRagdoll || this.flyingAircraft) return;
+    if (this.beam || this.transform || this.activeVehicle || this.isSwimming || this.wardrobeOpen || this.playerRagdoll || this.flyingAircraft) return;
     if (this.beamCooldown > 0) return;
     if (this.stamina < 25) { this.showBanner('Sin energía suficiente para el rayo', 1.2); return; }
+    if (this.swing) this.releaseSwing();   // se suelta el cable y el rayo se carga en el aire
     this.beam = { phase: 'charge', t: 0, charge: 0, dirX: 0, dirY: 0, dirZ: 1, hitTimer: 0, boomTimer: 0, len: 0, endX: 0, endY: 0, endZ: 0 };
     this.combatReady = 4;
     if (!this.beamFx) {
@@ -3003,6 +3004,12 @@ export class NuevaLimaEngine {
     while (diff < -Math.PI) diff += Math.PI * 2;
     this.pAngle += diff * Math.min(1, dt * 16);
     this.playerRig.group.rotation.y = this.pAngle;
+    // En el aire el personaje queda suspendido mientras carga y dispara (sin caer ni seguir la inercia).
+    if (!this.grounded) {
+      this.pvy = THREE.MathUtils.damp(this.pvy, 0, 9, dt);
+      this.pvx = THREE.MathUtils.damp(this.pvx, 0, 2.5, dt);
+      this.pvz = THREE.MathUtils.damp(this.pvz, 0, 2.5, dt);
+    }
     fx.group.visible = true;
     const fwdX = Math.sin(this.pAngle), fwdZ = Math.cos(this.pAngle);
     const ox = this.px + fwdX * 0.55, oy = this.py + 1.12, oz = this.pz + fwdZ * 0.55;
@@ -3131,6 +3138,7 @@ export class NuevaLimaEngine {
     S(rig.rightLegPivot, 'z', -0.2); S(rig.leftLegPivot, 'z', 0.2);
     S(rig.rightKnee, 'x', 0.35); S(rig.leftKnee, 'x', 0.3);
     rig.bodyPivot.position.y += (-0.07 - rig.bodyPivot.position.y) * w;
+    rig.bodyPivot.position.z *= 1 - w;
   }
 
   private startTransform(color: number, onMid: () => void) {
