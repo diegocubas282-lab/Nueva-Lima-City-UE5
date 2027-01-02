@@ -27,7 +27,7 @@ export interface HeroDetails {
 
 /**
  * Piezas físicas del traje (cinturón con bolsas, arnés, hombreras, guanteletes con lanzador de cable,
- * rodilleras, franjas laterales, cuello y aletas de la máscara). Van pegadas a los huesos del rig,
+ * rodilleras, franjas laterales, cuello y casco). Van pegadas a los huesos del rig,
  * así se mueven con cualquier animación. Los colores salen de la versión de traje elegida.
  */
 export function createHeroDetails(rig: PlayerRig): HeroDetails {
@@ -80,11 +80,15 @@ export function createHeroDetails(rig: PlayerRig): HeroDetails {
     add(knee, box(0.09, 0.012, 0.047), accent, 0, 0.05, 0.07);
     add(ankle, cyl(0.072, 0.07, 0.035), accent, 0, 0.03, 0);
   }
-  // Cuello y aletas de la máscara
+  // Cuello y casco (cúpula integral, cresta, orejeras y ventilación trasera; el visor se pone desde el motor)
   add(rig.headGroup, new THREE.TorusGeometry(0.075, 0.02, 8, 20), plate, 0, -0.04, 0, [Math.PI / 2, 0, 0]);
+  add(rig.headGroup, new THREE.SphereGeometry(1, 28, 18), plate, 0, 0.165, -0.004, [0, 0, 0], [0.148, 0.17, 0.158]);
+  add(rig.headGroup, box(0.022, 0.03, 0.2), accent, 0, 0.335, -0.01);                 // cresta superior
+  add(rig.headGroup, box(0.16, 0.012, 0.02), accent, 0, 0.082, 0.138, [0.25, 0, 0]);   // mentonera
+  add(rig.headGroup, box(0.07, 0.025, 0.02), accent, 0, 0.2, -0.157);                  // ventilación trasera
   for (const s of [-1, 1]) {
-    add(rig.headGroup, box(0.012, 0.06, 0.07), plate, s * 0.13, 0.15, -0.01, [0, 0, s * -0.2]);
-    add(rig.headGroup, box(0.012, 0.012, 0.05), accent, s * 0.133, 0.18, -0.01);
+    add(rig.headGroup, cyl(0.04, 0.04, 0.035, 14), plate, s * 0.147, 0.15, 0.0, [0, 0, Math.PI / 2]);
+    add(rig.headGroup, cyl(0.026, 0.026, 0.04, 14), accent, s * 0.152, 0.15, 0.0, [0, 0, Math.PI / 2]);
   }
   for (const o of objects) o.visible = false;
   return { objects, accent, plate };

@@ -2859,8 +2859,8 @@ export class NuevaLimaEngine {
       const g = new THREE.Group();
       const m = new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0ea5e9, emissiveIntensity: 0.9, roughness: 0.35 });
       for (const side of [-1, 1]) {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.022, 0.03), m);
-        bar.position.set(side * 0.058, 0.138, 0.134);
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.026, 0.03), m);
+        bar.position.set(side * 0.064, 0.158, 0.149);
         bar.rotation.set(0, side * -0.45, side * 0.24);
         g.add(bar);
       }
