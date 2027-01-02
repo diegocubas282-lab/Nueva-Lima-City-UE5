@@ -263,6 +263,11 @@ export class NuevaLimaEngine {
   private heroSuitIndex = 0;
   /** Animación de cambio de traje/personaje: pose de concentración, estallido de energía y cambio de modelo en el pico. */
   private transform: { t: number; color: number; onMid: () => void; swapped: boolean; spark: number } | null = null;
+  /** Rayo de energía (Iron Man y Vigía): mantener T carga la esfera; al soltar dispara un haz sostenido. */
+  private beam: { phase: 'charge' | 'fire'; t: number; charge: number; dirX: number; dirY: number; dirZ: number; hitTimer: number; boomTimer: number; len: number; endX: number; endY: number; endZ: number } | null = null;
+  private beamCooldown = 0;
+  private beamPose = 0;
+  private beamFx: { group: THREE.Group; orb: THREE.Mesh; orbGlow: THREE.Mesh; core: THREE.Mesh; glow: THREE.Mesh; rings: THREE.Mesh[]; impact: THREE.Mesh } | null = null;
   private transformFx: { group: THREE.Group; rings: THREE.Mesh[]; column: THREE.Mesh; flash: THREE.Mesh } | null = null;
   private ironManAssetRoot: THREE.Group | null = null;
   private ironManMixer: THREE.AnimationMixer | null = null;
@@ -2465,7 +2470,7 @@ export class NuevaLimaEngine {
     try { localStorage.setItem('nueva-lima-playable-character-v1', character); } catch { /* almacenamiento opcional */ }
     this.releaseSwing();
     this.wardrobe.refreshVisuals();
-    this.showBanner(character === 'ironman' ? 'Armadura Mark VII equipada' : character === 'vigia' ? 'Vigía Nocturno · en el aire mantén Espacio para columpiarte de un edificio' : 'Diego equipado', character === 'vigia' ? 4.5 : 2.0);
+    this.showBanner(character === 'ironman' ? 'Armadura Mark VII equipada · mantén T para cargar el rayo de energía' : character === 'vigia' ? 'Vigía Nocturno · en el aire mantén Espacio para columpiarte · mantén T para cargar el rayo' : 'Diego equipado', character === 'vigia' ? 4.5 : 2.0);
     this.pushHUD(true);
   }
 
@@ -2923,6 +2928,209 @@ export class NuevaLimaEngine {
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh && mesh.geometry.type === 'TorusGeometry' && mesh.material === rig.outfitMaterials.jacket) mesh.visible = false;
     });
+  }
+
+  private beamColors() {
+    if (this.playerCharacter === 'ironman') return { main: 0xffb13b, core: 0xfff4d6 };
+    const accent = HERO_SUITS[this.heroSuitIndex]?.accent ?? 0x38bdf8;
+    return { main: accent, core: 0xeaf8ff };
+  }
+
+  private beginBeamCharge() {
+    if (this.playerCharacter === 'diego') return;
+    if (this.beam || this.transform || this.activeVehicle || this.isSwimming || this.swing || this.wardrobeOpen || this.playerRagdoll || this.flyingAircraft) return;
+    if (this.beamCooldown > 0) return;
+    if (this.stamina < 25) { this.showBanner('Sin energía suficiente para el rayo', 1.2); return; }
+    this.beam = { phase: 'charge', t: 0, charge: 0, dirX: 0, dirY: 0, dirZ: 1, hitTimer: 0, boomTimer: 0, len: 0, endX: 0, endY: 0, endZ: 0 };
+    this.combatReady = 4;
+    if (!this.beamFx) {
+      const group = new THREE.Group();
+      const mat = (color: number, op: number, side: THREE.Side = THREE.FrontSide) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side });
+      const cylZ = () => { const g = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true); g.rotateX(Math.PI / 2); g.translate(0, 0, 0.5); return g; };
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), mat(0xffffff, 0.95));
+      const orbGlow = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), mat(0xffffff, 0.4));
+      const core = new THREE.Mesh(cylZ(), mat(0xffffff, 0.95, THREE.DoubleSide));
+      const glow = new THREE.Mesh(cylZ(), mat(0xffffff, 0.4, THREE.DoubleSide));
+      const impact = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), mat(0xffffff, 0.6));
+      const rings = Array.from({ length: 6 }, () => new THREE.Mesh(new THREE.TorusGeometry(1, 0.08, 6, 24), mat(0xffffff, 0.7)));
+      for (const m of [orb, orbGlow, core, glow, impact, ...rings]) { m.frustumCulled = false; m.renderOrder = 9; m.visible = false; group.add(m); }
+      this.scene.add(group);
+      this.beamFx = { group, orb, orbGlow, core, glow, rings, impact };
+    }
+    const c = this.beamColors();
+    const fx = this.beamFx;
+    (fx.orb.material as THREE.MeshBasicMaterial).color.setHex(c.core);
+    (fx.orbGlow.material as THREE.MeshBasicMaterial).color.setHex(c.main);
+    (fx.core.material as THREE.MeshBasicMaterial).color.setHex(c.core);
+    (fx.glow.material as THREE.MeshBasicMaterial).color.setHex(c.main);
+    (fx.impact.material as THREE.MeshBasicMaterial).color.setHex(c.main);
+    for (const r of fx.rings) (r.material as THREE.MeshBasicMaterial).color.setHex(c.main);
+  }
+
+  private releaseBeam() {
+    const b = this.beam;
+    if (!b || b.phase !== 'charge') return;
+    if (b.charge < 0.35) { this.cancelBeam(); return; }
+    // Dirección del disparo: hacia donde mira la cámara.
+    const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
+    b.dirX = -Math.sin(this.camYaw) * cp; b.dirZ = -Math.cos(this.camYaw) * cp; b.dirY = -sp;
+    b.phase = 'fire'; b.t = 0; b.hitTimer = 0; b.boomTimer = 0; b.len = 0;
+    this.stamina = Math.max(0, this.stamina - 20);
+    this.camShake = Math.max(this.camShake, 0.6);
+    soundEngine.playCollision(0.6);
+  }
+
+  private cancelBeam() {
+    this.beam = null;
+    if (this.beamFx) this.beamFx.group.visible = false;
+  }
+
+  private stepEnergyBeam(dt: number) {
+    this.beamCooldown = Math.max(0, this.beamCooldown - dt);
+    const b = this.beam, fx = this.beamFx;
+    const wasPose = this.beamPose;
+    this.beamPose = THREE.MathUtils.damp(this.beamPose, b ? 1 : 0, b ? 14 : 9, dt);
+    if (!b || !fx || this.playerCharacter === 'diego') {
+      if (b) this.cancelBeam();
+      if (wasPose > 0.01) this.applyBeamPose(null);
+      return;
+    }
+    if (this.activeVehicle || this.isSwimming || this.playerRagdoll) { this.cancelBeam(); return; }
+    // El personaje mira hacia donde apunta la cámara.
+    const targetAng = this.camYaw + Math.PI;
+    let diff = targetAng - this.pAngle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    this.pAngle += diff * Math.min(1, dt * 16);
+    this.playerRig.group.rotation.y = this.pAngle;
+    fx.group.visible = true;
+    const fwdX = Math.sin(this.pAngle), fwdZ = Math.cos(this.pAngle);
+    const ox = this.px + fwdX * 0.55, oy = this.py + 1.12, oz = this.pz + fwdZ * 0.55;
+    const c = this.beamColors();
+    const tNow = this.timer.getElapsed();
+    if (b.phase === 'charge') {
+      b.charge = Math.min(1.6, b.charge + dt);
+      this.stamina = Math.max(0, this.stamina - 6 * dt);
+      const k = Math.min(1, b.charge / 1.2);
+      const r = 0.1 + k * 0.38 + Math.sin(tNow * 30) * 0.015;
+      fx.orb.visible = fx.orbGlow.visible = true;
+      fx.core.visible = fx.glow.visible = fx.impact.visible = false;
+      for (const rg of fx.rings) rg.visible = false;
+      fx.orb.position.set(ox, oy, oz); fx.orb.scale.setScalar(r);
+      fx.orbGlow.position.set(ox, oy, oz); fx.orbGlow.scale.setScalar(r * (1.9 + Math.sin(tNow * 17) * 0.15));
+      fx.group.position.set(0, 0, 0); fx.group.rotation.set(0, 0, 0); fx.group.scale.setScalar(1);
+      // chispas que convergen en la esfera
+      if (Math.random() < 0.6) this.spawnParticles(ox + (Math.random() - 0.5) * 1.6, oy + (Math.random() - 0.3) * 1.2, oz + (Math.random() - 0.5) * 1.6, c.main, 1);
+      if (b.charge >= 1.6 || this.stamina <= 1) this.releaseBeam();
+      this.camShake = Math.max(this.camShake, 0.05 + k * 0.1);
+      this.applyBeamPose(b);
+      return;
+    }
+    // ---- disparo sostenido
+    const dur = 0.7 + b.charge * 0.7;
+    b.t += dt;
+    const fade = 1 - THREE.MathUtils.smoothstep(b.t, dur - 0.25, dur);
+    const radius = (0.16 + b.charge * 0.2) * (0.8 + 0.2 * fade);
+    // Largo: marcha por el rayo hasta chocar con suelo, edificio o límite.
+    const maxLen = 70;
+    let hitLen = maxLen;
+    for (let d = 1.5; d <= maxLen; d += 1.5) {
+      const x = ox + b.dirX * d, y = oy + b.dirY * d, z = oz + b.dirZ * d;
+      if (y < groundHeightAt(x, z) + 0.05) { hitLen = d; break; }
+      let blocked = false;
+      for (const wc of this.solidCollidersAt(x, z)) {
+        if (Math.abs(x - wc.x) < wc.w / 2 && Math.abs(z - wc.z) < wc.d / 2 && y > wc.y && y < wc.y + wc.h) { blocked = true; break; }
+      }
+      if (blocked) { hitLen = d; break; }
+    }
+    b.len = Math.min(hitLen, b.len + 260 * dt);
+    b.endX = ox + b.dirX * b.len; b.endY = oy + b.dirY * b.len; b.endZ = oz + b.dirZ * b.len;
+    fx.orb.visible = fx.orbGlow.visible = false;
+    fx.group.position.set(ox, oy, oz);
+    fx.group.lookAt(ox + b.dirX, oy + b.dirY, oz + b.dirZ);
+    fx.group.scale.setScalar(1);
+    fx.core.visible = fx.glow.visible = true;
+    const pulse = 1 + Math.sin(tNow * 50) * 0.08;
+    fx.core.scale.set(radius * 0.55 * pulse, radius * 0.55 * pulse, b.len);
+    fx.glow.scale.set(radius * 1.35 * pulse, radius * 1.35 * pulse, b.len);
+    (fx.core.material as THREE.MeshBasicMaterial).opacity = 0.95 * fade;
+    (fx.glow.material as THREE.MeshBasicMaterial).opacity = 0.45 * fade;
+    fx.rings.forEach((rg, i) => {
+      rg.visible = true;
+      const z = (((tNow * 45 + i * (b.len / fx.rings.length)) % Math.max(1, b.len)));
+      rg.position.set(0, 0, z);
+      rg.scale.setScalar(radius * 1.6);
+      (rg.material as THREE.MeshBasicMaterial).opacity = 0.6 * fade;
+    });
+    const ended = b.len >= hitLen - 0.01;
+    fx.impact.visible = ended;
+    fx.impact.position.set(0, 0, 0);
+    if (ended) {
+      // El punto de impacto vive en coordenadas del mundo: se saca del grupo mediante posición relativa.
+      fx.impact.position.copy(fx.group.worldToLocal(new THREE.Vector3(b.endX, b.endY, b.endZ)));
+      fx.impact.scale.setScalar((radius * 3 + Math.sin(tNow * 40) * 0.15) * (0.6 + 0.4 * fade));
+      (fx.impact.material as THREE.MeshBasicMaterial).opacity = 0.6 * fade;
+    }
+    // Daño en línea y en el punto de impacto
+    b.hitTimer -= dt; b.boomTimer -= dt;
+    if (b.hitTimer <= 0) {
+      b.hitTimer = 0.1;
+      const lineDmg = 10 + b.charge * 12;
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const en = this.enemies[i];
+        if (!en) continue;
+        const ex = en.x - ox, ez = en.z - oz, ey = (en.mesh?.position.y ?? this.py) + 1 - oy;
+        const along = ex * b.dirX + ey * b.dirY + ez * b.dirZ;
+        if (along < 0 || along > b.len + 1.5) continue;
+        const px = ex - b.dirX * along, py = ey - b.dirY * along, pz = ez - b.dirZ * along;
+        if (Math.hypot(px, py, pz) < 1.3 + radius * 2) this.damageEnemy(i, lineDmg, b.dirX * 5, b.dirZ * 5);
+      }
+    }
+    if (ended && b.boomTimer <= 0) {
+      b.boomTimer = 0.22;
+      this.spawnExplosionVisual(b.endX, b.endY, b.endZ, 1.8 + b.charge * 1.6);
+      this.spawnParticles(b.endX, b.endY, b.endZ, c.main, 8);
+      this.camShake = Math.max(this.camShake, 0.45);
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const en = this.enemies[i];
+        if (en && Math.hypot(en.x - b.endX, en.z - b.endZ) < 4.5 + b.charge * 2) this.damageEnemy(i, 12 + b.charge * 10, (en.x - b.endX) * 1.2, (en.z - b.endZ) * 1.2);
+      }
+    }
+    this.camShake = Math.max(this.camShake, 0.18 * fade);
+    // retroceso leve
+    this.pvx -= b.dirX * 1.4 * dt * 10 * fade * (b.t < 0.2 ? 1 : 0.15);
+    this.pvz -= b.dirZ * 1.4 * dt * 10 * fade * (b.t < 0.2 ? 1 : 0.15);
+    this.applyBeamPose(b);
+    if (b.t >= dur) {
+      this.beam = null; this.beamCooldown = 1.2;
+      fx.group.visible = false;
+    }
+  }
+
+  /** Pose: carga con las manos en copa junto a la cadera; disparo con ambos brazos estirados hacia el blanco. */
+  private applyBeamPose(b: { phase: 'charge' | 'fire' } | null) {
+    const w = this.beamPose;
+    if (w < 0.01) return;
+    const rig = this.playerRig;
+    const fire = b?.phase === 'fire';
+    const S = (obj: THREE.Object3D, axis: 'x' | 'y' | 'z', target: number) => { obj.rotation[axis] += (target - obj.rotation[axis]) * w; };
+    const pitchAim = THREE.MathUtils.clamp(-this.camPitch, -0.6, 0.6);
+    if (fire) {
+      S(rig.rightArmPivot, 'x', -Math.PI / 2 + pitchAim * 0.9); S(rig.leftArmPivot, 'x', -Math.PI / 2 + pitchAim * 0.9);
+      S(rig.rightArmPivot, 'z', -0.08); S(rig.leftArmPivot, 'z', 0.08);
+      S(rig.rightElbow, 'x', -0.06); S(rig.leftElbow, 'x', -0.06);
+      S(rig.bodyPivot, 'x', -0.12);
+      S(rig.headGroup, 'x', 0.0);
+    } else {
+      S(rig.rightArmPivot, 'x', -0.55); S(rig.leftArmPivot, 'x', -0.55);
+      S(rig.rightArmPivot, 'z', 0.3); S(rig.leftArmPivot, 'z', -0.3);
+      S(rig.rightElbow, 'x', -1.45); S(rig.leftElbow, 'x', -1.45);
+      S(rig.bodyPivot, 'x', 0.1);
+    }
+    S(rig.rightLegPivot, 'x', 0.18); S(rig.leftLegPivot, 'x', -0.1);
+    S(rig.rightLegPivot, 'z', -0.2); S(rig.leftLegPivot, 'z', 0.2);
+    S(rig.rightKnee, 'x', 0.35); S(rig.leftKnee, 'x', 0.3);
+    rig.bodyPivot.position.y += (-0.07 - rig.bodyPivot.position.y) * w;
   }
 
   private startTransform(color: number, onMid: () => void) {
@@ -3976,6 +4184,7 @@ export class NuevaLimaEngine {
     if (this.wardrobeOpen && e.code !== 'Escape' && e.code !== 'KeyO') { e.preventDefault(); return; }
     soundEngine.unlock();
 
+    if (e.code === 'KeyT' && !e.repeat) this.beginBeamCharge();
     if (e.code === 'F8' && !e.repeat) {
       // Ver / ocultar el esqueleto del personaje (depuración).
       if (this.skeletonHelper) { this.scene.remove(this.skeletonHelper); this.skeletonHelper.dispose(); this.skeletonHelper = null; }
@@ -4143,6 +4352,7 @@ export class NuevaLimaEngine {
     this.keys[e.code] = false;
     if (e.code === 'KeyQ') this.meleeGuardHeld = false;
     if (e.code === 'Space') this.releaseSwing();
+    if (e.code === 'KeyT') this.releaseBeam();
     if (e.code === 'Tab') {
       e.preventDefault();
       this.setWeaponWheelOpen(false);
@@ -7813,6 +8023,7 @@ export class NuevaLimaEngine {
       } else if (!this.activeVehicle) {
         this.updatePlayerOnFoot(simDt, elapsed);
         this.stepTransform(simDt);
+        this.stepEnergyBeam(simDt);
       } else {
         if (this.transform) { if (!this.transform.swapped) this.transform.onMid(); this.transform = null; if (this.transformFx) this.transformFx.group.visible = false; }
         this.updatePlayerDriving(simDt);
@@ -8158,7 +8369,7 @@ export class NuevaLimaEngine {
       return;
     }
 
-    if (this.transform) { wishX = 0; wishZ = 0; }
+    if (this.transform || this.beam) { wishX = 0; wishZ = 0; }
 
     if (this.isSwimming && waterY !== null) {
       const swimSpeed = sprinting ? 7.0 : 4.2;
