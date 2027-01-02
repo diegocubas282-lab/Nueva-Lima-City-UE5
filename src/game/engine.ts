@@ -2929,8 +2929,8 @@ export class NuevaLimaEngine {
   private findSwingAnchor(): { ax: number; ay: number; az: number } | null {
     const fx = -Math.sin(this.camYaw), fz = -Math.cos(this.camYaw);
     let best: { ax: number; ay: number; az: number; score: number } | null = null;
-    for (const d of [8, 14, 20, 26, 32, 38]) {
-      for (const a of [0, -0.5, 0.5]) {
+    for (const d of [8, 14, 20, 26, 32, 38, 46]) {
+      for (const a of [0, -0.5, 0.5, -1.0, 1.0]) {
         const ca = Math.cos(a), sa = Math.sin(a);
         const dx = fx * ca - fz * sa, dz = fx * sa + fz * ca;
         const sx = this.px + dx * d, sz = this.pz + dz * d;
@@ -2942,8 +2942,8 @@ export class NuevaLimaEngine {
           const cz = THREE.MathUtils.clamp(this.pz, wc.z - wc.d / 2, wc.z + wc.d / 2);
           const hx = cx - this.px, hz = cz - this.pz;
           const hd = Math.hypot(hx, hz);
-          if (hd < 5 || hd > 46) continue;
-          if ((hx * fx + hz * fz) / hd < 0.35) continue;
+          if (hd < 5 || hd > 54) continue;
+          if ((hx * fx + hz * fz) / hd < 0.3) continue;
           const ay = Math.min(top - 0.6, this.py + 26);
           if (ay < this.py + 7) continue;
           const score = hd + Math.abs(a) * 12 + Math.abs(ay - (this.py + 20)) * 0.4;

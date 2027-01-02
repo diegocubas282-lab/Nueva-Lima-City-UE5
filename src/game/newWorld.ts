@@ -739,6 +739,7 @@ export function buildNuevaLimaWorld(
     { minX:-45, maxX:390, minZ:-850, maxZ:-480, count:50, style:'smp' },
   ];
   let fillerRecipeIndex = 0;
+  const tallFiller: Array<{ x: number; z: number }> = [];
   for (const zone of fillerZones) {
     let placed = 0;
     for (let attempt = 0; attempt < zone.count * 8 && placed < zone.count; attempt++) {
@@ -754,7 +755,14 @@ export function buildNuevaLimaWorld(
       if (occupied.some((p) => Math.abs(p.x-x) < (p.w+w)/2 && Math.abs(p.z-z) < (p.d+d)/2)) continue;
       if (Math.abs(z + 380) < 50) continue;
       occupied.push({x,z,w:w+8,d:d+8});
-      const floors = zone.style === 'miraflores' ? 4 + Math.floor(random()*4) : 2 + Math.floor(random()*3);
+      let floors = zone.style === 'miraflores' ? 4 + Math.floor(random()*4) : 2 + Math.floor(random()*3);
+      // Algunos edificios suben a 9–14 pisos (28–43 m) para servir de anclas del columpio; selección determinista,
+      // sin consumir el generador aleatorio (el resto del relleno no cambia de lugar) y separados entre sí.
+      const tallHash = ((fillerRecipeIndex * 2654435761) >>> 0) % 100;
+      if (tallHash < 60 && !tallFiller.some((m) => Math.hypot(m.x - x, m.z - z) < 30)) {
+        floors = 9 + (tallHash % 7);
+        tallFiller.push({ x, z });
+      }
       const h = floors * 3.1;
       const terrainY = groundHeightAt(x, z);
       const color = zone.style === 'smp' ? 0xc7b79b : zone.style === 'callao' ? 0x9ca7ad : 0xc5c0b5;
@@ -767,6 +775,50 @@ export function buildNuevaLimaWorld(
       addCollider(x,terrainY+h/2,z,w,h,d,'new_residential_building');
       placed++;
     }
+  }
+
+  // Torres medianas de departamentos/oficinas (10–16 pisos, 31–50 m; no son rascacielos) repartidas por los distritos.
+  // Sirven de anclas para el columpio del Vigía: van separadas entre sí para dejar arcos largos.
+  {
+    const midRise: Array<{ x: number; z: number }> = [];
+    const palettes = [0xc5c0b5, 0xb9c4cc, 0xd1c4a8, 0xa9b3ba, 0xbfb4a3];
+    const towerZones = [
+      { minX:-245, maxX:-120, minZ:-250, maxZ:300, count:7, style:'miraflores' },
+      { minX:-45, maxX:165, minZ:-330, maxZ:300, count:8, style:'centro' },
+      { minX:-245, maxX:-110, minZ:-850, maxZ:-490, count:5, style:'callao' },
+      { minX:-45, maxX:390, minZ:-850, maxZ:-480, count:9, style:'smp' },
+    ];
+    let towerIndex = 0;
+    for (const zone of towerZones) {
+      let placedTowers = 0;
+      for (let attempt = 0; attempt < zone.count * 120 && placedTowers < zone.count; attempt++) {
+        const x = zone.minX + random() * (zone.maxX - zone.minX);
+        const z = zone.minZ + random() * (zone.maxZ - zone.minZ);
+        const w = 18 + random() * 7;
+        const d = 18 + random() * 7;
+        if (overlapsAirport(x,z,w,d)) continue;
+        if (overlapsRimacChannel(x,z,w,d)) continue;
+        if (!isRoadClearance(x,z,w,d)) continue;
+        if (overlapsMissionAccess(x, z, w + 4, d + 4)) continue;
+        if (Math.abs(z + 380) < 50) continue;
+        if (occupied.some((p) => Math.abs(p.x-x) < (p.w+w)/2 && Math.abs(p.z-z) < (p.d+d)/2)) continue;
+        if (midRise.some((m) => Math.hypot(m.x-x, m.z-z) < 34)) continue;
+        occupied.push({x,z,w:w+8,d:d+8});
+        midRise.push({x,z});
+        const floors = 10 + Math.floor(random() * 7);
+        const h = floors * 3.1;
+        const terrainY = groundHeightAt(x, z);
+        registerCityBuilding(citySectorDefinitions, {
+          id: `tower:${towerIndex}`, kind: 'filler',
+          x, z, width: w, depth: d, height: h, baseY: terrainY,
+          style: zone.style, color: palettes[towerIndex % palettes.length], seed: 20270101 + towerIndex,
+        });
+        towerIndex++;
+        addCollider(x,terrainY+h/2,z,w,h,d,'new_residential_building');
+        placedTowers++;
+      }
+    }
+    console.info('[World placement] Torres medianas para columpio:', towerIndex, 'y edificios elevados:', tallFiller.length);
   }
 
   // Interiores reconstruidos con los mismos vanos y puertas interactivas del juego.
